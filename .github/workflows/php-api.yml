@@ -1,0 +1,30 @@
+name: PHP API
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths: ['api/**', 'includes/**', 'tests/php/**', '.github/workflows/php-api.yml']
+  pull_request:
+    paths: ['api/**', 'includes/**', 'tests/php/**', '.github/workflows/php-api.yml']
+
+jobs:
+  check:
+    name: Lint & test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2' # matches production (PHP 8.2)
+          extensions: fileinfo, pdo_mysql
+          coverage: none
+      - name: Syntax check
+        run: find api includes tests/php -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: No BOM in PHP files
+        run: |
+          if grep -rlI $'^\xEF\xBB\xBF' --include='*.php' api includes tests/php; then
+            echo "PHP files must be UTF-8 without BOM"; exit 1
+          fi
+      - name: Video upload tests
+        run: php tests/php/video_upload_test.php

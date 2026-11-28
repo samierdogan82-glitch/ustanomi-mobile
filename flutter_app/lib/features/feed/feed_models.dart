@@ -34,13 +34,19 @@ class FeedVideo {
       return fallback;
     }
 
+    // talent_feed.php sends proHandle as "@name".
+    final String handle =
+        s(<String>['handle', 'proHandle', 'pro_handle', 'username']);
+    final String title = s(<String>['skillTitle', 'skill_title', 'title']);
     return FeedVideo(
       id: s(<String>['id', 'talent_id']),
       videoUrl: s(<String>['video_url', 'videoUrl', 'media_url']),
-      proName: s(<String>['pro_name', 'proName', 'name'], 'Usta'),
-      handle: s(<String>['handle', 'username']),
-      category: s(<String>['category']),
-      caption: s(<String>['caption', 'title', 'description']),
+      proName: s(<String>['pro_name', 'proName', 'name'],
+          handle.isEmpty ? 'Usta' : handle.replaceFirst('@', '')),
+      handle: handle.replaceFirst('@', ''),
+      category: s(<String>['category'],
+          clusterLabel(s(<String>['clusterCode', 'cluster_code']))),
+      caption: s(<String>['caption', 'description'], title),
       city: s(<String>['city']),
       rating: double.tryParse(s(<String>['rating'], '0')) ?? 0,
       likesCount: int.tryParse(
@@ -51,6 +57,14 @@ class FeedVideo {
     );
   }
 }
+
+/// Backend cluster code -> label shown on the video.
+String clusterLabel(String code) => switch (code) {
+      'HOME_TECH' => 'Teknik Servis',
+      'RENOVATION' => 'Tadilat',
+      'HOME_SERVICES' => 'Ev Hizmetleri',
+      _ => '',
+    };
 
 /// Compact Turkish count: 1240 -> 1,2B, 2_300_000 -> 2,3M.
 String formatCompactCount(int n) {

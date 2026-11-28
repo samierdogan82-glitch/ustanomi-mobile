@@ -236,10 +236,16 @@ CREATE TABLE IF NOT EXISTS talent_posts (
   skill_title VARCHAR(180) NOT NULL,
   description TEXT NOT NULL,
   starting_price_kurus BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  video_filename VARCHAR(80) NULL,
+  video_mime VARCHAR(40) NULL,
+  video_size_bytes BIGINT UNSIGNED NULL,
+  video_sha256 CHAR(64) NULL,
+  video_duration_ms INT UNSIGNED NULL,
   likes_count INT UNSIGNED NOT NULL DEFAULT 0,
   work_requests_count INT UNSIGNED NOT NULL DEFAULT 0,
   trending_score INT UNSIGNED NOT NULL DEFAULT 100,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_talent_video_sha (pro_user_id, video_sha256),
   CONSTRAINT fk_talent_pro FOREIGN KEY (pro_user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
   INDEX idx_talent_trending (trending_score DESC, likes_count DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -62,4 +62,21 @@ void main() {
       );
     });
   });
+
+  test('FeedVideo.fromJson reads talent_feed.php camelCase shape', () {
+    final FeedVideo v = FeedVideo.fromJson(<String, Object?>{
+      'id': 9,
+      'proHandle': '@ali_tesisat',
+      'clusterCode': 'HOME_TECH',
+      'skillTitle': 'Kombi bakımı',
+      'description': '',
+      'likesCount': 12,
+      'videoUrl': 'https://cdn/x.mp4',
+    });
+    expect(v.handle, 'ali_tesisat');
+    expect(v.proName, 'ali_tesisat');
+    expect(v.category, 'Teknik Servis');
+    expect(v.caption, 'Kombi bakımı');
+    expect(v.likesCount, 12);
+  });
 }

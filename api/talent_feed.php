@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/video-upload.php';
 
 init_secure_session();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -9,7 +10,7 @@ if ($method === 'GET') {
     $cluster = trim((string)($_GET['cluster'] ?? ''));
 
     $sql    = 'SELECT id, pro_user_id, pro_handle, cluster_code, skill_title, description,
-                      starting_price_kurus, likes_count, work_requests_count, trending_score, created_at
+                      starting_price_kurus, video_filename, likes_count, work_requests_count, trending_score, created_at
                FROM talent_posts
                WHERE 1=1';
     $params = [];
@@ -34,6 +35,7 @@ if ($method === 'GET') {
             'skillTitle'        => e((string)$row['skill_title']),
             'description'       => e((string)$row['description']),
             'startingPriceTl'   => round(((int)$row['starting_price_kurus']) / 100, 2),
+            'videoUrl'          => showcase_video_url($row['video_filename'] !== null ? (string)$row['video_filename'] : null),
             'likesCount'        => (int)$row['likes_count'],
             'workRequestsCount' => (int)$row['work_requests_count'],
             'trendingScore'     => (int)$row['trending_score'],

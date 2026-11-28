@@ -7,7 +7,7 @@ import 'feed_models.dart';
 /// Backend path for the video feed. Override with `--dart-define=USTANOMI_FEED_PATH=...`
 /// once the live API route is confirmed.
 const String kFeedPath = String.fromEnvironment('USTANOMI_FEED_PATH',
-    defaultValue: '/api/talent_feed');
+    defaultValue: '/api/talent_feed.php');
 
 class FeedRepository {
   FeedRepository(this._api);
