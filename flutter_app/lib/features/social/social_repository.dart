@@ -20,6 +20,11 @@ abstract interface class SocialRepository {
 
   /// Which of [ids] the signed-in user already liked / saved on the server.
   Future<({Set<String> liked, Set<String> saved})> state(List<String> ids);
+
+  /// Blocking hides the user's content both ways and drops any follow.
+  Future<void> block(int userId);
+  Future<void> unblock(int userId);
+  Future<List<BlockedUser>> blocked();
 }
 
 List<FeedVideo> _posts(Object? list) => list is List
@@ -123,6 +128,28 @@ class ApiSocialRepository implements SocialRepository {
         .get(kSocialPath, query: <String, Object?>{'action': 'saved'});
     return _posts(r is Map ? r['posts'] : null);
   }
+
+  @override
+  Future<void> block(int userId) => _api.post(
+      kSocialPath, <String, Object?>{'action': 'block', 'targetId': userId});
+
+  @override
+  Future<void> unblock(int userId) => _api.post(
+      kSocialPath, <String, Object?>{'action': 'unblock', 'targetId': userId});
+
+  @override
+  Future<List<BlockedUser>> blocked() async {
+    final Object? r = await _api
+        .get(kSocialPath, query: <String, Object?>{'action': 'blocked'});
+    final Object? list = r is Map ? r['blocked'] : null;
+    return list is List
+        ? list
+            .whereType<Map<Object?, Object?>>()
+            .map((Map<Object?, Object?> m) =>
+                BlockedUser.fromJson(m.cast<String, Object?>()))
+            .toList(growable: false)
+        : const <BlockedUser>[];
+  }
 }
 
 /// In-memory social layer over the demo feed.
@@ -139,7 +166,11 @@ class DemoSocialRepository implements SocialRepository {
   };
   final Set<String> _saved = <String>{};
   final Set<int> _following = <int>{};
+  final Set<int> _blocked = <int>{};
   int _nextId = 100;
+
+  /// Demo pros are numbered by their first video's position in [demoFeed].
+  static int _demoUserId(FeedVideo first) => demoFeed.indexOf(first) + 1;
 
   @override
   Future<void> setLike(String postId, {required bool on}) async {}
@@ -181,7 +212,7 @@ class DemoSocialRepository implements SocialRepository {
         demoFeed.where((FeedVideo v) => v.handle == handle).toList();
     if (posts.isEmpty) throw ApiException('Usta bulunamadı.');
     final FeedVideo first = posts.first;
-    final int userId = demoFeed.indexOf(first) + 1;
+    final int userId = _demoUserId(first);
     return ProProfile(
       userId: userId,
       handle: handle,
@@ -193,10 +224,30 @@ class DemoSocialRepository implements SocialRepository {
       postsCount: posts.length,
       likesTotal: posts.fold<int>(0, (int a, FeedVideo v) => a + v.likesCount),
       isFollowing: _following.contains(userId),
+      isBlocked: _blocked.contains(userId),
       isMe: false,
       posts: posts,
     );
   }
+
+  @override
+  Future<void> block(int userId) async {
+    _blocked.add(userId);
+    _following.remove(userId);
+  }
+
+  @override
+  Future<void> unblock(int userId) async => _blocked.remove(userId);
+
+  @override
+  Future<List<BlockedUser>> blocked() async => <BlockedUser>[
+        for (final int id in _blocked)
+          if (id >= 1 && id <= demoFeed.length)
+            BlockedUser(
+                userId: id,
+                displayName: demoFeed[id - 1].proName,
+                handle: '@${demoFeed[id - 1].handle}'),
+      ];
 
   @override
   Future<List<FeedVideo>> saved() async =>

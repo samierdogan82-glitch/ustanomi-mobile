@@ -2,12 +2,14 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/video-upload.php';
+require_once __DIR__ . '/../includes/social.php';
 
 init_secure_session();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 
 if ($method === 'GET') {
     $cluster = trim((string)($_GET['cluster'] ?? ''));
+    $viewer  = (int)($_SESSION['user_id'] ?? 0);
 
     $sql    = 'SELECT id, pro_user_id, pro_handle, cluster_code, skill_title, description,
                       starting_price_kurus, video_filename, poster_filename, likes_count, work_requests_count, trending_score, created_at
@@ -18,6 +20,11 @@ if ($method === 'GET') {
     if ($cluster !== '') {
         $sql .= ' AND cluster_code = :cluster';
         $params[':cluster'] = $cluster;
+    }
+    // Signed-in viewers never see pros they blocked or who blocked them.
+    if ($viewer > 0) {
+        $sql .= ' AND ' . blocked_filter_sql('pro_user_id', ':me');
+        $params[':me'] = $viewer;
     }
 
     $sql .= ' ORDER BY trending_score DESC, likes_count DESC, created_at DESC LIMIT 50';

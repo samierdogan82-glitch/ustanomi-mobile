@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
+import '../social/social_repository.dart';
 import 'messages_models.dart';
 import 'messages_repository.dart';
 
@@ -165,6 +166,43 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
+  /// Blocks the other party after confirmation and leaves the chat.
+  Future<void> _blockOther(ChatPerson o) async {
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      builder: (BuildContext context) => AlertDialog(
+        title: Text('${o.name} engellensin mi?'),
+        content: const Text(
+            'Birbirinize mesaj gönderemezsiniz; bu sohbet gelen kutundan kalkar.'),
+        actions: <Widget>[
+          TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Vazgeç')),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(
+                backgroundColor: UstanomiTokens.accentCoral),
+            child: const Text('Engelle'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await ref.read(socialRepositoryProvider).block(o.userId);
+      if (!mounted) return;
+      ref.invalidate(inboxProvider);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Hesap engellendi.')));
+      Navigator.of(context).maybePop();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ChatPerson? o = _other;
@@ -198,6 +236,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ],
           ]),
         ),
+        actions: <Widget>[
+          if (o != null)
+            PopupMenuButton<String>(
+              tooltip: 'Daha fazla',
+              icon: const Icon(Icons.more_vert),
+              onSelected: (String v) {
+                if (v == 'block') _blockOther(o);
+              },
+              itemBuilder: (_) => const <PopupMenuEntry<String>>[
+                PopupMenuItem<String>(value: 'block', child: Text('Engelle')),
+              ],
+            ),
+        ],
       ),
       body: Column(children: <Widget>[
         if (!_revealed)

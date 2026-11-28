@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/social.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
@@ -34,6 +35,13 @@ $sql = 'SELECT t.id, t.pro_user_id, t.pro_handle, t.cluster_code, t.skill_title,
         WHERE 1=1';
 
 $params = [];
+
+// Signed-in viewers never see pros they blocked or who blocked them.
+$viewer = (int)($_SESSION['user_id'] ?? 0);
+if ($viewer > 0) {
+    $sql .= ' AND ' . blocked_filter_sql('t.pro_user_id', ':me');
+    $params[':me'] = $viewer;
+}
 
 if ($clusterCode !== '' && $clusterCode !== 'ALL') {
     $sql .= ' AND t.cluster_code = :cluster';

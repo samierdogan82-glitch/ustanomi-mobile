@@ -139,6 +139,12 @@ class ProfileScreen extends ConsumerWidget {
           if (auth.isLoggedIn) ...<Widget>[
             const _SectionTitle('HESAP'),
             ListTile(
+              leading: const Icon(Icons.block),
+              title: const Text('Engellenen hesaplar'),
+              trailing: const Icon(Icons.chevron_right, size: 18),
+              onTap: () => context.push('/profile/blocked'),
+            ),
+            ListTile(
               leading: const Icon(Icons.logout),
               title: const Text('Çıkış yap'),
               onTap: () {

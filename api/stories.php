@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/stories.php';
+require_once __DIR__ . '/../includes/social.php';
 init_secure_session();
 
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -39,10 +40,13 @@ function story_rows_with_urls(array $rows): array
 
 if ($method === 'GET') {
     $action = (string)($_GET['action'] ?? 'feed');
+    // Signed-in viewers never see stories of pros they blocked or who blocked them.
+    $blockSql    = $viewer > 0 ? ' AND ' . blocked_filter_sql('s.pro_user_id', ':me') : '';
+    $blockParams = $viewer > 0 ? [':me' => $viewer] : [];
 
     if ($action === 'feed') {
-        $stmt = $pdo->prepare(STORY_FEED_SQL . ' ORDER BY s.created_at ASC LIMIT 500');
-        $stmt->execute([':viewer' => $viewer]);
+        $stmt = $pdo->prepare(STORY_FEED_SQL . $blockSql . ' ORDER BY s.created_at ASC LIMIT 500');
+        $stmt->execute([':viewer' => $viewer] + $blockParams);
         json_response(['status' => 'ok', 'groups' => story_groups(story_rows_with_urls($stmt->fetchAll()), $viewer)]);
     }
 
@@ -51,8 +55,8 @@ if ($method === 'GET') {
         if ($proId === false || $proId === null) {
             json_response(['status' => 'error', 'message' => 'Geçersiz usta.'], 400);
         }
-        $stmt = $pdo->prepare(STORY_FEED_SQL . ' AND s.pro_user_id = :pro ORDER BY s.created_at ASC LIMIT 50');
-        $stmt->execute([':viewer' => $viewer, ':pro' => (int)$proId]);
+        $stmt = $pdo->prepare(STORY_FEED_SQL . $blockSql . ' AND s.pro_user_id = :pro ORDER BY s.created_at ASC LIMIT 50');
+        $stmt->execute([':viewer' => $viewer, ':pro' => (int)$proId] + $blockParams);
         $groups = story_groups(story_rows_with_urls($stmt->fetchAll()), $viewer);
         json_response(['status' => 'ok', 'group' => $groups[0] ?? null]);
     }

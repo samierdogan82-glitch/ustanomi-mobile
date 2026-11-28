@@ -17,6 +17,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/messaging.php';
 require_once __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/social.php';
 
 init_secure_session();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -84,14 +85,18 @@ if ($method === 'GET') {
     $action = (string)($_GET['action'] ?? '');
 
     if ($action === 'inbox') {
+        // One participant is me and self blocks do not exist, so filtering both
+        // columns hides exactly the threads with a blocked / blocking other party.
         $last = $pdo->prepare(
             'SELECT m.* FROM dm_messages m
              JOIN (SELECT thread_code, MAX(id) AS last_id FROM dm_messages
                    WHERE (sender_user_id = :u OR recipient_user_id = :u2) AND moderation_state = "VISIBLE"
                    GROUP BY thread_code) t ON t.last_id = m.id
+             WHERE ' . blocked_filter_sql('m.sender_user_id', ':b1') . '
+               AND ' . blocked_filter_sql('m.recipient_user_id', ':b2') . '
              ORDER BY m.id DESC LIMIT 50'
         );
-        $last->execute([':u' => $uid, ':u2' => $uid]);
+        $last->execute([':u' => $uid, ':u2' => $uid, ':b1' => $uid, ':b2' => $uid]);
         $rows = $last->fetchAll();
 
         $unread = $pdo->prepare(
@@ -191,6 +196,9 @@ $rcpt->execute([':id' => $recipientId]);
 $recipient = $rcpt->fetch();
 if (!$recipient || (int)$recipient['is_active'] !== 1) {
     json_response(['status' => 'error', 'message' => 'Alıcı bulunamadı.'], 404);
+}
+if (is_blocked_between($pdo, $uid, $recipientId)) {
+    json_response(['status' => 'error', 'message' => 'Bu kullanıcıya mesaj gönderemezsiniz.'], 403);
 }
 if (!in_array($messageType, ['TEXT', 'PROFORMA_ESCROW_CARD', 'LOCATION_PIN'], true)) {
     $messageType = 'TEXT';

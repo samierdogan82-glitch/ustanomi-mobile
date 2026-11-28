@@ -8,9 +8,14 @@ declare(strict_types=1);
  * GET  ?action=comments&talentPostId=  -> visible comments, newest first
  * GET  ?action=profile&handle=         -> pro profile, stats, videos, isFollowing
  * GET  ?action=saved                   -> my saved videos (auth)
+ * GET  ?action=blocked                 -> users I blocked (auth)
  * POST {action: like|save|follow, targetId, on: bool}   idempotent toggle (auth)
  * POST {action: comment, talentPostId, body}             (auth)
  * POST {action: delete_comment, commentId}               own comments only (auth)
+ * POST {action: block|unblock, targetId}                 (auth); block drops follows both ways
+ *
+ * Content by users who blocked the viewer, or whom the viewer blocked, is
+ * hidden everywhere (blocked_filter_sql in includes/social.php).
  */
 
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
@@ -51,16 +56,22 @@ if ($method === 'GET') {
         if ($postId === null) {
             json_response(['status' => 'error', 'message' => 'Geçersiz video.'], 400);
         }
+        $me     = (int)($_SESSION['user_id'] ?? 0);
+        $params = [':p' => $postId];
+        $filter = '';
+        if ($me > 0) {
+            $filter        = ' AND ' . blocked_filter_sql('c.user_id', ':me');
+            $params[':me'] = $me;
+        }
         $stmt = $pdo->prepare(
             'SELECT c.id, c.user_id, c.body, c.created_at, u.full_name, sp.handle
              FROM talent_comments c
              JOIN users u ON u.id = c.user_id
              LEFT JOIN pro_social_profiles sp ON sp.user_id = c.user_id
-             WHERE c.talent_post_id = :p AND c.moderation_state = "VISIBLE"
+             WHERE c.talent_post_id = :p AND c.moderation_state = "VISIBLE"' . $filter . '
              ORDER BY c.id DESC LIMIT 100'
         );
-        $stmt->execute([':p' => $postId]);
-        $me = (int)($_SESSION['user_id'] ?? 0);
+        $stmt->execute($params);
         $comments = array_map(static fn(array $r): array => [
             'id'         => (int)$r['id'],
             'authorName' => e((string)$r['full_name']),
@@ -89,11 +100,23 @@ if ($method === 'GET') {
             json_response(['status' => 'error', 'message' => 'Usta bulunamadı.'], 404);
         }
         $proId = (int)$pro['user_id'];
+        $me    = (int)($_SESSION['user_id'] ?? 0);
+        $isBlocked = false;
+        if ($me > 0 && $me !== $proId) {
+            // The pro blocked me: the profile does not exist for me.
+            $bb = $pdo->prepare('SELECT 1 FROM user_blocks WHERE blocker_user_id = :p AND blocked_user_id = :me');
+            $bb->execute([':p' => $proId, ':me' => $me]);
+            if ($bb->fetchColumn()) {
+                json_response(['status' => 'error', 'message' => 'Usta bulunamadı.'], 404);
+            }
+            $ib = $pdo->prepare('SELECT 1 FROM user_blocks WHERE blocker_user_id = :me AND blocked_user_id = :p');
+            $ib->execute([':me' => $me, ':p' => $proId]);
+            $isBlocked = (bool)$ib->fetchColumn();
+        }
         $posts = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . ' FROM talent_posts p
              WHERE p.pro_user_id = :u AND p.moderation_state = "VISIBLE" ORDER BY p.id DESC LIMIT 60');
         $posts->execute([':u' => $proId]);
         $postRows = array_map('social_post_row', $posts->fetchAll());
-        $me = (int)($_SESSION['user_id'] ?? 0);
         $isFollowing = false;
         if ($me > 0) {
             $f = $pdo->prepare('SELECT 1 FROM pro_follows WHERE follower_user_id = :me AND pro_user_id = :p');
@@ -116,6 +139,7 @@ if ($method === 'GET') {
                 'likesTotal'          => array_sum(array_column($postRows, 'likesCount')),
                 'responseTimeMinutes' => (int)$pro['response_time_minutes'],
                 'isFollowing'         => $isFollowing,
+                'isBlocked'           => $isBlocked,
                 'isMe'                => $me === $proId,
             ],
             'posts' => $postRows,
@@ -145,9 +169,28 @@ if ($method === 'GET') {
     if ($action === 'saved') {
         $stmt = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . ' FROM talent_saves s
              JOIN talent_posts p ON p.id = s.talent_post_id
-             WHERE s.user_id = :u AND p.moderation_state = "VISIBLE" ORDER BY s.created_at DESC LIMIT 100');
-        $stmt->execute([':u' => $user['id']]);
+             WHERE s.user_id = :u AND p.moderation_state = "VISIBLE"
+               AND ' . blocked_filter_sql('p.pro_user_id', ':me') . '
+             ORDER BY s.created_at DESC LIMIT 100');
+        $stmt->execute([':u' => $user['id'], ':me' => $user['id']]);
         json_response(['status' => 'ok', 'posts' => array_map('social_post_row', $stmt->fetchAll())]);
+    }
+
+    if ($action === 'blocked') {
+        $stmt = $pdo->prepare(
+            'SELECT b.blocked_user_id, u.full_name, sp.handle
+             FROM user_blocks b
+             JOIN users u ON u.id = b.blocked_user_id
+             LEFT JOIN pro_social_profiles sp ON sp.user_id = b.blocked_user_id
+             WHERE b.blocker_user_id = :me ORDER BY b.created_at DESC LIMIT 500'
+        );
+        $stmt->execute([':me' => $user['id']]);
+        $blocked = array_map(static fn(array $r): array => [
+            'userId'      => (int)$r['blocked_user_id'],
+            'handle'      => $r['handle'] !== null ? '@' . e((string)$r['handle']) : null,
+            'displayName' => e((string)$r['full_name']),
+        ], $stmt->fetchAll());
+        json_response(['status' => 'ok', 'blocked' => $blocked]);
     }
 
     json_response(['status' => 'error', 'message' => 'Bilinmeyen işlem.'], 400);
@@ -184,6 +227,9 @@ if (isset(USTANOMI_SOCIAL_TOGGLES[$action])) {
     $chk->execute([':id' => $targetId]);
     if (!$chk->fetchColumn()) {
         json_response(['status' => 'error', 'message' => 'İçerik bulunamadı.'], 404);
+    }
+    if ($action === 'follow' && $on && is_blocked_between($pdo, $uid, $targetId)) {
+        json_response(['status' => 'error', 'message' => 'Bu kullanıcıyı takip edemezsiniz.'], 403);
     }
 
     $pdo->beginTransaction();
@@ -232,6 +278,9 @@ if ($action === 'comment') {
     $post = $chk->fetch();
     if (!$post) {
         json_response(['status' => 'error', 'message' => 'Video bulunamadı.'], 404);
+    }
+    if (is_blocked_between($pdo, $uid, (int)$post['pro_user_id'])) {
+        json_response(['status' => 'error', 'message' => 'Bu videoya yorum yapamazsınız.'], 403);
     }
     $pdo->beginTransaction();
     try {
@@ -283,6 +332,45 @@ if ($action === 'delete_comment') {
         throw $ex;
     }
     json_response(['status' => 'ok', 'commentId' => $commentId]);
+}
+
+if ($action === 'block' || $action === 'unblock') {
+    enforce_waf_rate_limit('social_block', 60, 60);
+    $targetId = social_id($payload['targetId'] ?? null);
+    if ($targetId === null) {
+        json_response(['status' => 'error', 'message' => 'Geçersiz hedef.'], 400);
+    }
+    if ($targetId === $uid) {
+        json_response(['status' => 'error', 'message' => 'Kendinizi engelleyemezsiniz.'], 400);
+    }
+    $chk = $pdo->prepare('SELECT 1 FROM users WHERE id = :id');
+    $chk->execute([':id' => $targetId]);
+    if (!$chk->fetchColumn()) {
+        json_response(['status' => 'error', 'message' => 'Kullanıcı bulunamadı.'], 404);
+    }
+    $pdo->beginTransaction();
+    try {
+        if ($action === 'block') {
+            $w = $pdo->prepare('INSERT IGNORE INTO user_blocks (blocker_user_id, blocked_user_id) VALUES (:me, :t)');
+            $w->execute([':me' => $uid, ':t' => $targetId]);
+            // Blocking ends the relationship: no follows in either direction.
+            remove_follows_between($pdo, $uid, $targetId);
+        } else {
+            $w = $pdo->prepare('DELETE FROM user_blocks WHERE blocker_user_id = :me AND blocked_user_id = :t');
+            $w->execute([':me' => $uid, ':t' => $targetId]);
+        }
+        $changed = $w->rowCount() === 1;
+        $pdo->commit();
+    } catch (Throwable $ex) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $ex;
+    }
+    if ($changed) {
+        log_security_audit($action === 'block' ? 'USER_BLOCKED' : 'USER_UNBLOCKED', 'USER', (string)$targetId);
+    }
+    json_response(['status' => 'ok', 'action' => $action, 'targetId' => $targetId, 'on' => $action === 'block']);
 }
 
 json_response(['status' => 'error', 'message' => 'Bilinmeyen işlem.'], 400);

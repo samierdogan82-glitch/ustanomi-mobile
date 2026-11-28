@@ -2,8 +2,8 @@
 declare(strict_types=1);
 
 /**
- * Social layer helpers (api/social.php). No DB access, so they are unit-tested
- * in tests/php/social_test.php.
+ * Social layer helpers (api/social.php). The pure parts (no DB access) are
+ * unit-tested in tests/php/social_test.php.
  */
 
 const USTANOMI_COMMENT_MAX_CHARS = 500;
@@ -64,6 +64,56 @@ function parse_id_list(string $csv, int $max = 50): array
         }
     }
     return array_values($ids);
+}
+
+/**
+ * SQL condition that hides rows whose author blocked the viewer or is blocked
+ * by the viewer. $authorExpr is a column such as 'p.pro_user_id'; $viewerParam
+ * a named placeholder the caller binds to the viewer id. The placeholder is
+ * used exactly once (native prepares forbid repeats). Self blocks cannot exist,
+ * so a viewer's own rows are never hidden.
+ */
+function blocked_filter_sql(string $authorExpr, string $viewerParam): string
+{
+    if (preg_match('/^[a-z_]+(\.[a-z_]+)?$/', $authorExpr) !== 1) {
+        throw new InvalidArgumentException('bad author column');
+    }
+    if (preg_match('/^:[a-z_][a-z0-9_]*$/', $viewerParam) !== 1) {
+        throw new InvalidArgumentException('bad placeholder');
+    }
+    return "NOT EXISTS (SELECT 1 FROM user_blocks ub
+        WHERE $viewerParam IN (ub.blocker_user_id, ub.blocked_user_id)
+          AND $authorExpr IN (ub.blocker_user_id, ub.blocked_user_id))";
+}
+
+/** True when either user blocked the other. */
+function is_blocked_between(PDO $pdo, int $a, int $b): bool
+{
+    if ($a <= 0 || $b <= 0 || $a === $b) {
+        return false;
+    }
+    $q = $pdo->prepare(
+        'SELECT 1 FROM user_blocks
+         WHERE (blocker_user_id = ? AND blocked_user_id = ?) OR (blocker_user_id = ? AND blocked_user_id = ?) LIMIT 1'
+    );
+    $q->execute([$a, $b, $b, $a]);
+    return (bool)$q->fetchColumn();
+}
+
+/**
+ * Blocking removes any follow relation in both directions and keeps
+ * followers_count consistent. Runs inside the caller's transaction.
+ */
+function remove_follows_between(PDO $pdo, int $a, int $b): void
+{
+    $del = $pdo->prepare('DELETE FROM pro_follows WHERE follower_user_id = :f AND pro_user_id = :p');
+    $dec = $pdo->prepare('UPDATE pro_social_profiles SET ' . counter_delta_sql('followers_count', false) . ' WHERE user_id = :p');
+    foreach ([[$a, $b], [$b, $a]] as [$follower, $pro]) {
+        $del->execute([':f' => $follower, ':p' => $pro]);
+        if ($del->rowCount() === 1) {
+            $dec->execute([':p' => $pro]);
+        }
+    }
 }
 
 /** Never below zero, even if counters drifted before this table existed. */
