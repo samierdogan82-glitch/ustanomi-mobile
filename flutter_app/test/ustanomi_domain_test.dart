@@ -3,7 +3,8 @@ import 'package:ustanomi_flutter/core/ustanomi_domain.dart';
 
 void main() {
   group('UstanomiDomain Core Skills Verification', () {
-    test('88/12 kurus-exact integer escrow split never loses a single kurus', () {
+    test('88/12 kurus-exact integer escrow split never loses a single kurus',
+        () {
       final EscrowSplitResult split =
           UstanomiDomain.calculateEscrowSplitKurus(250000); // 2.500,00 TL
       expect(split.totalKurus, 250000);
@@ -12,7 +13,8 @@ void main() {
       expect(split.platformFeeKurus + split.proPayoutKurus, split.totalKurus);
     });
 
-    test('validates 11-digit Turkish TCKN, 10-digit VKN, and 26-char TR IBAN', () {
+    test('validates 11-digit Turkish TCKN, 10-digit VKN, and 26-char TR IBAN',
+        () {
       expect(UstanomiDomain.validateTurkishTckn('10000000146'), isTrue);
       expect(UstanomiDomain.validateTurkishTckn('10000000147'), isFalse);
       expect(
@@ -25,7 +27,8 @@ void main() {
       );
     });
 
-    test('builds B2B Sealed Proforma (PRF-2026) and Fixed Contract (SZL-2026)', () {
+    test('builds B2B Sealed Proforma (PRF-2026) and Fixed Contract (SZL-2026)',
+        () {
       final B2bProformaContract contract =
           UstanomiDomain.buildB2bProformaContract(
         tenderCode: 'TNDR-9042',
@@ -65,7 +68,8 @@ void main() {
       expect(deliveredSigned.canRelease, isTrue);
     });
 
-    test('parses 10-platform external commerce URLs including Sahibinden.com', () {
+    test('parses 10-platform external commerce URLs including Sahibinden.com',
+        () {
       final ImportedCommerceListing listing =
           UstanomiDomain.parseExternalCommerceListing(
         'https://www.sahibinden.com/ilan/vasita-yedek-parca-1189402190/detay',

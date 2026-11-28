@@ -187,7 +187,8 @@ class UstanomiDomain {
   static const int liveGiftPlatformFeeBps = 1500; // 15.00%
 
   /// Kuruş-exact live stream profession gift settlement (85% Creator / 15% Platform)
-  static EscrowSplitResult calculateLiveGiftSplitKurus(int coins, {int quantity = 1}) {
+  static EscrowSplitResult calculateLiveGiftSplitKurus(int coins,
+      {int quantity = 1}) {
     if (coins <= 0 || quantity <= 0) {
       throw ArgumentError('coins and quantity must be positive integers.');
     }
@@ -270,7 +271,8 @@ class UstanomiDomain {
     if (!RegExp(r'^TR\d{24}$').hasMatch(cleaned)) {
       return false;
     }
-    final String rearranged = '${cleaned.substring(4)}${cleaned.substring(0, 4)}';
+    final String rearranged =
+        '${cleaned.substring(4)}${cleaned.substring(0, 4)}';
     final StringBuffer numeric = StringBuffer();
     for (int i = 0; i < rearranged.length; i++) {
       final int code = rearranged.codeUnitAt(i);
@@ -300,7 +302,8 @@ class UstanomiDomain {
   }
 
   /// Multi-currency display formatter (`tabular-nums` ready)
-  static String formatMoneyFromKurus(int amountKurus, {String currency = 'TRY'}) {
+  static String formatMoneyFromKurus(int amountKurus,
+      {String currency = 'TRY'}) {
     final double rate = fxRatesFromTry[currency] ?? 1.0;
     final double majorValue = (amountKurus / 100.0) / rate;
     final String symbol = switch (currency) {
@@ -507,7 +510,8 @@ class UstanomiDomain {
       platformLabel: platformLabel,
       externalId: externalId,
       sourceUrl: input,
-      suggestedTitle: '$platformLabel #$externalId Onaylı Vitrin & Hizmet Paketi',
+      suggestedTitle:
+          '$platformLabel #$externalId Onaylı Vitrin & Hizmet Paketi',
       suggestedCategory: suggestedCategory,
       suggestedPriceKurus: suggestedPriceKurus,
       autoSyncEnabled: true,
