@@ -1,0 +1,293 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/network/api_client.dart';
+import '../../core/ustanomi_domain.dart';
+import '../upload/upload_repository.dart' show kShowcaseClusters;
+
+const String kSearchMarketplacePath = String.fromEnvironment(
+    'USTANOMI_SEARCH_PATH',
+    defaultValue: '/api/search_marketplace.php');
+
+/// Sort orders `search_marketplace.php` understands.
+enum MarketplaceSort {
+  trending('TRENDING', 'Trend'),
+  price('PRICE', 'Fiyat'),
+  fastest('RESPONSE_TIME', 'En hızlı');
+
+  const MarketplaceSort(this.code, this.label);
+  final String code;
+  final String label;
+}
+
+/// Backend cluster codes shown as chips. `null` cluster = all.
+const List<(String?, String)> kMarketplaceClusters = <(String?, String)>[
+  (null, 'Tümü'),
+  ('HOME_TECH', 'Ev Teknik'),
+  ('RENOVATION', 'Tadilat'),
+  ('HOME_SERVICES', 'Ev Hizmetleri'),
+];
+
+/// One marketplace search: everything the server filters on.
+class MarketplaceSearch {
+  const MarketplaceSearch({
+    this.query = '',
+    this.cluster,
+    this.city,
+    this.onlyOpen = false,
+    this.onlyKyc = false,
+    this.maxPriceKurus,
+    this.sort = MarketplaceSort.trending,
+  });
+
+  final String query;
+  final String? cluster;
+  final String? city;
+  final bool onlyOpen;
+  final bool onlyKyc;
+  final int? maxPriceKurus;
+  final MarketplaceSort sort;
+
+  bool get hasFilters =>
+      cluster != null ||
+      (city ?? '').isNotEmpty ||
+      onlyOpen ||
+      onlyKyc ||
+      maxPriceKurus != null;
+
+  MarketplaceSearch copyWith({
+    String? query,
+    Object? cluster = _unset,
+    Object? city = _unset,
+    bool? onlyOpen,
+    bool? onlyKyc,
+    Object? maxPriceKurus = _unset,
+    MarketplaceSort? sort,
+  }) =>
+      MarketplaceSearch(
+        query: query ?? this.query,
+        cluster: cluster == _unset ? this.cluster : cluster as String?,
+        city: city == _unset ? this.city : city as String?,
+        onlyOpen: onlyOpen ?? this.onlyOpen,
+        onlyKyc: onlyKyc ?? this.onlyKyc,
+        maxPriceKurus: maxPriceKurus == _unset
+            ? this.maxPriceKurus
+            : maxPriceKurus as int?,
+        sort: sort ?? this.sort,
+      );
+
+  /// GET parameters for `search_marketplace.php` (only what is set).
+  Map<String, Object?> toQuery() => <String, Object?>{
+        if (query.trim().isNotEmpty) 'q': query.trim(),
+        if (cluster != null) 'cluster': cluster,
+        if ((city ?? '').isNotEmpty) 'city': city,
+        if (onlyOpen) 'onlyOpen': '1',
+        if (onlyKyc) 'onlyKyc': '1',
+        if (maxPriceKurus != null) 'maxPriceTl': maxPriceKurus! ~/ 100,
+        'sortBy': sort.code,
+        'currency': 'TRY',
+      };
+
+  /// Same search expressed for the offline domain filter (demo mode).
+  MarketplaceFilterCriteria toCriteria() => MarketplaceFilterCriteria(
+        query: query,
+        city: city,
+        onlyOpenNow: onlyOpen,
+        onlyVerifiedKyc: onlyKyc,
+        maxPriceKurus: maxPriceKurus,
+        sortBy: switch (sort) {
+          MarketplaceSort.price => 'PRICE_ASC',
+          MarketplaceSort.fastest => 'DISTANCE_ASC',
+          MarketplaceSort.trending => 'TRENDING',
+        },
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is MarketplaceSearch &&
+      other.query == query &&
+      other.cluster == cluster &&
+      other.city == city &&
+      other.onlyOpen == onlyOpen &&
+      other.onlyKyc == onlyKyc &&
+      other.maxPriceKurus == maxPriceKurus &&
+      other.sort == sort;
+
+  @override
+  int get hashCode =>
+      Object.hash(query, cluster, city, onlyOpen, onlyKyc, maxPriceKurus, sort);
+}
+
+const Object _unset = Object();
+
+abstract interface class MarketplaceRepository {
+  Future<List<MarketplaceItem>> search(MarketplaceSearch search);
+}
+
+class ApiMarketplaceRepository implements MarketplaceRepository {
+  ApiMarketplaceRepository(this._api);
+  final ApiClient _api;
+
+  @override
+  Future<List<MarketplaceItem>> search(MarketplaceSearch search) async {
+    final Object? r =
+        await _api.get(kSearchMarketplacePath, query: search.toQuery());
+    final Object? list = r is Map ? r['results'] : r;
+    if (list is! List) return const <MarketplaceItem>[];
+    return list
+        .whereType<Map<Object?, Object?>>()
+        .map((Map<Object?, Object?> m) =>
+            marketplaceItemFromJson(m.cast<String, Object?>()))
+        .toList(growable: false);
+  }
+}
+
+/// Maps one `search_marketplace.php` row to the domain model.
+MarketplaceItem marketplaceItemFromJson(Map<String, Object?> j) {
+  String s(String k, [String fallback = '']) => '${j[k] ?? fallback}';
+  int i(String k) => int.tryParse('${j[k] ?? 0}') ?? 0;
+  final String handle = s('proHandle').replaceFirst('@', '');
+  final String cluster = s('clusterCode');
+  final String availability = s('availabilityMode', 'OPEN');
+  final int responseMinutes = i('responseTimeMinutes');
+  return MarketplaceItem(
+    id: s('id'),
+    title: s('skillTitle'),
+    proName: handle.isEmpty ? 'Usta' : handle,
+    handle: handle,
+    category: _clusterLabel(cluster),
+    city: s('city'),
+    district: s('district'),
+    // The server has no distance; response time stands in for "nearness".
+    distanceKm: responseMinutes / 10,
+    priceKurus: ((double.tryParse(s('priceTl')) ?? 0) * 100).round(),
+    rating: 0,
+    urgencyCode: 'P3_NORMAL',
+    workMode: 'ONSITE',
+    scheduleState: switch (availability) {
+      'ON_DUTY_24_7' => 'DUTY_24_7',
+      'OPEN' => 'OPEN_NOW',
+      _ => 'CLOSED',
+    },
+    verifiedKyc: j['isKycVerified'] == true || s('isKycVerified') == '1',
+    escrowEligible: true,
+    corporateInvoice: false,
+    warrantyMonths: 0,
+    likesCount: i('likesCount'),
+    hiresCount: i('workRequestsCount'),
+  );
+}
+
+String _clusterLabel(String code) {
+  for (final (String?, String) c in kMarketplaceClusters) {
+    if (c.$1 == code) return c.$2;
+  }
+  return code.isEmpty ? 'Hizmet' : code;
+}
+
+/// Demo: filters the bundled listings offline, honouring the cluster chip.
+class DemoMarketplaceRepository implements MarketplaceRepository {
+  const DemoMarketplaceRepository([this.items = demoMarketplace]);
+  final List<MarketplaceItem> items;
+
+  @override
+  Future<List<MarketplaceItem>> search(MarketplaceSearch search) async {
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    final Iterable<MarketplaceItem> pool = search.cluster == null
+        ? items
+        : items.where((MarketplaceItem m) =>
+            kShowcaseClusters[m.category] == search.cluster);
+    return UstanomiDomain.filterMarketplaceListings(
+        pool.toList(growable: false), search.toCriteria());
+  }
+}
+
+final Provider<MarketplaceRepository> marketplaceRepositoryProvider =
+    Provider<MarketplaceRepository>((Ref ref) {
+  final ApiClient api = ref.watch(apiClientProvider);
+  return api.isConfigured
+      ? ApiMarketplaceRepository(api)
+      : const DemoMarketplaceRepository();
+});
+
+const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
+  MarketplaceItem(
+      id: 'm1',
+      title: 'Sigorta panosu yenileme',
+      proName: 'Usta Mehmet',
+      handle: 'mehmet.elektrik',
+      category: 'Elektrik',
+      city: 'İstanbul',
+      district: 'Kadıköy',
+      distanceKm: 2.4,
+      priceKurus: 150000,
+      rating: 4.9,
+      urgencyCode: 'P2_HIGH',
+      workMode: 'ONSITE',
+      scheduleState: 'OPEN_NOW',
+      verifiedKyc: true,
+      escrowEligible: true,
+      corporateInvoice: true,
+      warrantyMonths: 12,
+      likesCount: 1240,
+      hiresCount: 310),
+  MarketplaceItem(
+      id: 'm2',
+      title: 'Salon boya badana',
+      proName: 'Usta Ayşe',
+      handle: 'ayse.boya',
+      category: 'Boya & Badana',
+      city: 'Ankara',
+      district: 'Çankaya',
+      distanceKm: 5.1,
+      priceKurus: 420000,
+      rating: 4.8,
+      urgencyCode: 'P3_NORMAL',
+      workMode: 'ONSITE',
+      scheduleState: 'OPEN_NOW',
+      verifiedKyc: true,
+      escrowEligible: true,
+      corporateInvoice: false,
+      warrantyMonths: 6,
+      likesCount: 980,
+      hiresCount: 122),
+  MarketplaceItem(
+      id: 'm3',
+      title: 'Kırmadan su kaçağı tespiti',
+      proName: 'Usta Ali',
+      handle: 'ali.tesisat',
+      category: 'Tesisat',
+      city: 'İzmir',
+      district: 'Bornova',
+      distanceKm: 3.7,
+      priceKurus: 90000,
+      rating: 4.7,
+      urgencyCode: 'P1_CRITICAL',
+      workMode: 'ONSITE',
+      scheduleState: 'DUTY_24_7',
+      verifiedKyc: false,
+      escrowEligible: true,
+      corporateInvoice: false,
+      warrantyMonths: 3,
+      likesCount: 2310,
+      hiresCount: 540),
+  MarketplaceItem(
+      id: 'm4',
+      title: 'Gardırop ve mutfak montajı',
+      proName: 'Usta Zeynep',
+      handle: 'zeynep.montaj',
+      category: 'Mobilya Montaj',
+      city: 'Bursa',
+      district: 'Nilüfer',
+      distanceKm: 1.2,
+      priceKurus: 60000,
+      rating: 5.0,
+      urgencyCode: 'P3_NORMAL',
+      workMode: 'ONSITE',
+      scheduleState: 'CLOSED',
+      verifiedKyc: true,
+      escrowEligible: false,
+      corporateInvoice: true,
+      warrantyMonths: 12,
+      likesCount: 3105,
+      hiresCount: 802),
+];
