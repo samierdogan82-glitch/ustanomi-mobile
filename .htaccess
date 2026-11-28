@@ -1,5 +1,6 @@
 # Ustanomi — web root is the repository root (api/, admin/, uploads/ and the
 # static app in www/). Everything that is not meant to be served is denied.
+# Written for Apache and OpenLiteSpeed (CyberPanel): rewrite rules only, no <If>.
 
 Options -Indexes -ExecCGI
 ServerSignature Off
@@ -20,6 +21,9 @@ ServerSignature Off
     RewriteCond %{REQUEST_URI} !^/\.well-known/
     RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 
+    # Uploaded files are data, never code (works on Apache and OpenLiteSpeed).
+    RewriteRule ^uploads/.*\.(?i:php|phtml|phar|pl|py|cgi|sh)$ - [F,L]
+
     # Private folders: never served.
     RewriteRule ^(includes|database|tests|flutter_app|scripts|android|ios|store-assets|node_modules|docs|\.git|\.github|\.claude|\.agents)(/|$) - [F,L]
     # Private files: dotfiles, env, lock files and the repo's markdown/json at the root.
@@ -38,9 +42,3 @@ ServerSignature Off
     RewriteRule ^ /www/index.html [L]
 </IfModule>
 
-# Uploaded files are data, never code (uploads/.htaccess repeats this).
-<FilesMatch "\.(?i:php|phtml|phar|pl|py|cgi|sh)$">
-    <If "%{REQUEST_URI} =~ m#^/uploads/#">
-        Require all denied
-    </If>
-</FilesMatch>
