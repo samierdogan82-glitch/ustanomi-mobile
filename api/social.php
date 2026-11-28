@@ -1,0 +1,276 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Social layer for the app: likes, saves, follows, comments, pro profiles.
+ *
+ * GET  ?action=state&ids=1,2,3        -> which posts I liked / saved (auth)
+ * GET  ?action=comments&talentPostId=  -> visible comments, newest first
+ * GET  ?action=profile&handle=         -> pro profile, stats, videos, isFollowing
+ * GET  ?action=saved                   -> my saved videos (auth)
+ * POST {action: like|save|follow, targetId, on: bool}   idempotent toggle (auth)
+ * POST {action: comment, talentPostId, body}             (auth)
+ * POST {action: delete_comment, commentId}               own comments only (auth)
+ */
+
+require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/video-upload.php';
+require_once __DIR__ . '/../includes/social.php';
+init_secure_session();
+
+$method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+$pdo    = db();
+
+/** Talent post as the app's feed card expects it. */
+function social_post_row(array $r): array
+{
+    return [
+        'id'            => (int)$r['id'],
+        'proUserId'     => (int)$r['pro_user_id'],
+        'proHandle'     => '@' . e(ltrim((string)$r['pro_handle'], '@')),
+        'clusterCode'   => e((string)$r['cluster_code']),
+        'skillTitle'    => e((string)$r['skill_title']),
+        'description'   => e((string)$r['description']),
+        'likesCount'    => (int)$r['likes_count'],
+        'commentsCount' => (int)($r['comments_count'] ?? 0),
+        'videoUrl'      => showcase_video_url($r['video_filename'] !== null ? (string)$r['video_filename'] : null),
+        'createdAt'     => (string)$r['created_at'],
+    ];
+}
+
+const SOCIAL_POST_COLUMNS = 'p.id, p.pro_user_id, p.pro_handle, p.cluster_code, p.skill_title, p.description,
+    p.likes_count, p.comments_count, p.video_filename, p.created_at';
+
+if ($method === 'GET') {
+    $action = (string)($_GET['action'] ?? '');
+
+    if ($action === 'comments') {
+        $postId = social_id($_GET['talentPostId'] ?? null);
+        if ($postId === null) {
+            json_response(['status' => 'error', 'message' => 'Geçersiz video.'], 400);
+        }
+        $stmt = $pdo->prepare(
+            'SELECT c.id, c.user_id, c.body, c.created_at, u.full_name, sp.handle
+             FROM talent_comments c
+             JOIN users u ON u.id = c.user_id
+             LEFT JOIN pro_social_profiles sp ON sp.user_id = c.user_id
+             WHERE c.talent_post_id = :p AND c.moderation_state = "VISIBLE"
+             ORDER BY c.id DESC LIMIT 100'
+        );
+        $stmt->execute([':p' => $postId]);
+        $me = (int)($_SESSION['user_id'] ?? 0);
+        $comments = array_map(static fn(array $r): array => [
+            'id'         => (int)$r['id'],
+            'authorName' => e((string)$r['full_name']),
+            'authorHandle' => $r['handle'] !== null ? '@' . e((string)$r['handle']) : null,
+            'body'       => e((string)$r['body']),
+            'createdAt'  => (string)$r['created_at'],
+            'mine'       => $me > 0 && (int)$r['user_id'] === $me,
+        ], $stmt->fetchAll());
+        json_response(['status' => 'ok', 'comments' => $comments]);
+    }
+
+    if ($action === 'profile') {
+        $handle = normalize_handle((string)($_GET['handle'] ?? ''));
+        if ($handle === null) {
+            json_response(['status' => 'error', 'message' => 'Geçersiz kullanıcı adı.'], 400);
+        }
+        $p = $pdo->prepare(
+            'SELECT sp.user_id, sp.handle, sp.profession_title, sp.cluster_code, sp.city, sp.district,
+                    sp.followers_count, sp.response_time_minutes, u.full_name, u.is_verified_master
+             FROM pro_social_profiles sp JOIN users u ON u.id = sp.user_id
+             WHERE sp.handle = :h LIMIT 1'
+        );
+        $p->execute([':h' => $handle]);
+        $pro = $p->fetch();
+        if (!$pro) {
+            json_response(['status' => 'error', 'message' => 'Usta bulunamadı.'], 404);
+        }
+        $proId = (int)$pro['user_id'];
+        $posts = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . ' FROM talent_posts p
+             WHERE p.pro_user_id = :u AND p.moderation_state = "VISIBLE" ORDER BY p.id DESC LIMIT 60');
+        $posts->execute([':u' => $proId]);
+        $postRows = array_map('social_post_row', $posts->fetchAll());
+        $me = (int)($_SESSION['user_id'] ?? 0);
+        $isFollowing = false;
+        if ($me > 0) {
+            $f = $pdo->prepare('SELECT 1 FROM pro_follows WHERE follower_user_id = :me AND pro_user_id = :p');
+            $f->execute([':me' => $me, ':p' => $proId]);
+            $isFollowing = (bool)$f->fetchColumn();
+        }
+        json_response([
+            'status'  => 'ok',
+            'profile' => [
+                'userId'              => $proId,
+                'handle'              => '@' . e((string)$pro['handle']),
+                'displayName'         => e((string)$pro['full_name']),
+                'professionTitle'     => e((string)$pro['profession_title']),
+                'clusterCode'         => e((string)$pro['cluster_code']),
+                'city'                => e((string)$pro['city']),
+                'district'            => e((string)$pro['district']),
+                'isVerifiedPro'       => (int)$pro['is_verified_master'] === 1,
+                'followersCount'      => (int)$pro['followers_count'],
+                'postsCount'          => count($postRows),
+                'likesTotal'          => array_sum(array_column($postRows, 'likesCount')),
+                'responseTimeMinutes' => (int)$pro['response_time_minutes'],
+                'isFollowing'         => $isFollowing,
+                'isMe'                => $me === $proId,
+            ],
+            'posts' => $postRows,
+        ]);
+    }
+
+    // Remaining GET actions need a signed-in user.
+    $user = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
+
+    if ($action === 'state') {
+        $ids = parse_id_list((string)($_GET['ids'] ?? ''));
+        if ($ids === []) {
+            json_response(['status' => 'ok', 'liked' => [], 'saved' => []]);
+        }
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $liked = $pdo->prepare("SELECT talent_post_id FROM talent_likes WHERE user_id = ? AND talent_post_id IN ($in)");
+        $liked->execute([$user['id'], ...$ids]);
+        $saved = $pdo->prepare("SELECT talent_post_id FROM talent_saves WHERE user_id = ? AND talent_post_id IN ($in)");
+        $saved->execute([$user['id'], ...$ids]);
+        json_response([
+            'status' => 'ok',
+            'liked'  => array_map('intval', $liked->fetchAll(PDO::FETCH_COLUMN)),
+            'saved'  => array_map('intval', $saved->fetchAll(PDO::FETCH_COLUMN)),
+        ]);
+    }
+
+    if ($action === 'saved') {
+        $stmt = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . ' FROM talent_saves s
+             JOIN talent_posts p ON p.id = s.talent_post_id
+             WHERE s.user_id = :u AND p.moderation_state = "VISIBLE" ORDER BY s.created_at DESC LIMIT 100');
+        $stmt->execute([':u' => $user['id']]);
+        json_response(['status' => 'ok', 'posts' => array_map('social_post_row', $stmt->fetchAll())]);
+    }
+
+    json_response(['status' => 'error', 'message' => 'Bilinmeyen işlem.'], 400);
+}
+
+if ($method !== 'POST') {
+    json_response(['status' => 'error', 'message' => 'Desteklenmeyen HTTP metodu.'], 405);
+}
+
+$payload = read_json_body();
+require_valid_csrf($payload);
+$user   = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
+$action = (string)($payload['action'] ?? '');
+$uid    = (int)$user['id'];
+
+if (isset(USTANOMI_SOCIAL_TOGGLES[$action])) {
+    enforce_waf_rate_limit('social_toggle', 120, 60);
+    $cfg      = USTANOMI_SOCIAL_TOGGLES[$action];
+    $targetId = social_id($payload['targetId'] ?? null);
+    $on       = filter_var($payload['on'] ?? true, FILTER_VALIDATE_BOOLEAN);
+    if ($targetId === null) {
+        json_response(['status' => 'error', 'message' => 'Geçersiz hedef.'], 400);
+    }
+
+    // The target must exist and be visible; nobody follows themselves.
+    if ($action === 'follow') {
+        if ($targetId === $uid) {
+            json_response(['status' => 'error', 'message' => 'Kendinizi takip edemezsiniz.'], 400);
+        }
+        $chk = $pdo->prepare('SELECT 1 FROM pro_social_profiles WHERE user_id = :id');
+    } else {
+        $chk = $pdo->prepare('SELECT 1 FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE"');
+    }
+    $chk->execute([':id' => $targetId]);
+    if (!$chk->fetchColumn()) {
+        json_response(['status' => 'error', 'message' => 'İçerik bulunamadı.'], 404);
+    }
+
+    $pdo->beginTransaction();
+    try {
+        if ($on) {
+            $w = $pdo->prepare("INSERT IGNORE INTO {$cfg['table']} ({$cfg['owner']}, {$cfg['target']}) VALUES (:o, :t)");
+        } else {
+            $w = $pdo->prepare("DELETE FROM {$cfg['table']} WHERE {$cfg['owner']} = :o AND {$cfg['target']} = :t");
+        }
+        $w->execute([':o' => $uid, ':t' => $targetId]);
+        // Counters move only when the relation actually changed: repeat taps are no-ops.
+        if ($w->rowCount() === 1 && $cfg['counter'] !== null) {
+            $counterTable = $action === 'follow' ? 'pro_social_profiles' : 'talent_posts';
+            $key          = $action === 'follow' ? 'user_id' : 'id';
+            $extra        = $action === 'like' ? ', trending_score = trending_score ' . ($on ? '+ 2' : '- LEAST(trending_score, 2)') : '';
+            $c = $pdo->prepare("UPDATE $counterTable SET " . counter_delta_sql($cfg['counter'], $on) . "$extra WHERE $key = :t");
+            $c->execute([':t' => $targetId]);
+        }
+        $pdo->commit();
+    } catch (Throwable $ex) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $ex;
+    }
+    json_response(['status' => 'ok', 'action' => $action, 'targetId' => $targetId, 'on' => $on]);
+}
+
+if ($action === 'comment') {
+    enforce_waf_rate_limit('social_comment', 20, 600);
+    $postId = social_id($payload['talentPostId'] ?? null);
+    try {
+        $body = normalize_comment_body((string)($payload['body'] ?? ''));
+    } catch (InvalidArgumentException $ex) {
+        json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
+    }
+    if ($postId === null) {
+        json_response(['status' => 'error', 'message' => 'Geçersiz video.'], 400);
+    }
+    $chk = $pdo->prepare('SELECT 1 FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE"');
+    $chk->execute([':id' => $postId]);
+    if (!$chk->fetchColumn()) {
+        json_response(['status' => 'error', 'message' => 'Video bulunamadı.'], 404);
+    }
+    $pdo->beginTransaction();
+    try {
+        $ins = $pdo->prepare('INSERT INTO talent_comments (talent_post_id, user_id, body) VALUES (:p, :u, :b)');
+        $ins->execute([':p' => $postId, ':u' => $uid, ':b' => $body]);
+        $id = (int)$pdo->lastInsertId();
+        $pdo->prepare('UPDATE talent_posts SET ' . counter_delta_sql('comments_count', true) . ' WHERE id = :p')
+            ->execute([':p' => $postId]);
+        $pdo->commit();
+    } catch (Throwable $ex) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $ex;
+    }
+    json_response(['status' => 'ok', 'comment' => [
+        'id' => $id, 'authorName' => e((string)($user['full_name'] ?? '')), 'authorHandle' => null,
+        'body' => e($body), 'createdAt' => gmdate('Y-m-d H:i:s'), 'mine' => true,
+    ]], 201);
+}
+
+if ($action === 'delete_comment') {
+    $commentId = social_id($payload['commentId'] ?? null);
+    $row = null;
+    if ($commentId !== null) {
+        $q = $pdo->prepare('SELECT talent_post_id, user_id, moderation_state FROM talent_comments WHERE id = :id');
+        $q->execute([':id' => $commentId]);
+        $row = $q->fetch();
+    }
+    // Same answer for "missing" and "not yours": do not reveal other users' comment ids.
+    if (!$row || (int)$row['user_id'] !== $uid || $row['moderation_state'] !== 'VISIBLE') {
+        json_response(['status' => 'error', 'message' => 'Yorum bulunamadı.'], 404);
+    }
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('UPDATE talent_comments SET moderation_state = "DELETED" WHERE id = :id')->execute([':id' => $commentId]);
+        $pdo->prepare('UPDATE talent_posts SET ' . counter_delta_sql('comments_count', false) . ' WHERE id = :p')
+            ->execute([':p' => (int)$row['talent_post_id']]);
+        $pdo->commit();
+    } catch (Throwable $ex) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $ex;
+    }
+    json_response(['status' => 'ok', 'commentId' => $commentId]);
+}
+
+json_response(['status' => 'error', 'message' => 'Bilinmeyen işlem.'], 400);

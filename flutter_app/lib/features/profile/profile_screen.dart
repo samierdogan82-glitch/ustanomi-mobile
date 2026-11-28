@@ -8,7 +8,37 @@ import '../auth/auth_controller.dart';
 import '../auth/phone.dart';
 import '../requests/lead_models.dart';
 import '../requests/leads_repository.dart';
+import '../feed/feed_models.dart';
+import '../social/social_controller.dart';
+import '../social/social_repository.dart';
+import '../social/video_grid.dart';
 import 'account_repository.dart';
+
+/// The signed-in user's saved videos; refetches when the saved set changes.
+final FutureProvider<List<FeedVideo>> savedVideosProvider =
+    FutureProvider<List<FeedVideo>>((Ref ref) {
+  ref.watch(savedPostsProvider);
+  return ref.watch(socialRepositoryProvider).saved();
+});
+
+class _SavedVideos extends ConsumerWidget {
+  const _SavedVideos();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref.watch(savedVideosProvider).when(
+          loading: () => const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator())),
+          error: (Object e, _) => const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Kaydedilenler yüklenemedi.',
+                  style: TextStyle(color: UstanomiTokens.textMuted))),
+          data: (List<FeedVideo> v) => VideoGrid(
+              videos: v, emptyText: 'Kaydettiğin videolar burada görünür.'),
+        );
+  }
+}
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -51,6 +81,10 @@ class ProfileScreen extends ConsumerWidget {
             ),
           ],
           const SizedBox(height: 24),
+          if (auth.isLoggedIn) ...<Widget>[
+            const _SectionTitle('KAYDEDİLENLER'),
+            const _SavedVideos(),
+          ],
           const _SectionTitle('UYGULAMA'),
           ListTile(
             leading: const Icon(Icons.cloud_outlined),

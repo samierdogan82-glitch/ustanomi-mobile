@@ -1,0 +1,142 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:ustanomi_flutter/core/network/api_client.dart';
+import 'package:ustanomi_flutter/features/feed/feed_models.dart';
+import 'package:ustanomi_flutter/features/social/comments_sheet.dart';
+import 'package:ustanomi_flutter/features/social/pro_profile_screen.dart';
+import 'package:ustanomi_flutter/features/social/social_controller.dart';
+import 'package:ustanomi_flutter/features/social/social_models.dart';
+import 'package:ustanomi_flutter/features/social/social_repository.dart';
+
+/// Demo repo whose like/save calls fail, to test optimistic rollback.
+class _FailingSocial extends DemoSocialRepository {
+  @override
+  Future<void> setLike(String postId, {required bool on}) async =>
+      throw ApiException('Bağlantı yok');
+}
+
+void main() {
+  test('FeedVideo reads commentsCount and proUserId', () {
+    final FeedVideo v = FeedVideo.fromJson(<String, Object?>{
+      'id': 3,
+      'proUserId': 12,
+      'commentsCount': '4',
+      'videoUrl': 'https://x/y.mp4',
+    });
+    expect(v.proUserId, 12);
+    expect(v.commentsCount, 4);
+  });
+
+  test('relativeTimeTr', () {
+    final DateTime now = DateTime(2026, 1, 10, 12);
+    expect(relativeTimeTr(now, now: now), 'şimdi');
+    expect(relativeTimeTr(now.subtract(const Duration(minutes: 5)), now: now),
+        '5 dk');
+    expect(relativeTimeTr(now.subtract(const Duration(hours: 3)), now: now),
+        '3 sa');
+    expect(relativeTimeTr(now.subtract(const Duration(days: 9)), now: now),
+        '1 hf');
+  });
+
+  group('optimistic sets', () {
+    test('like flips at once and rolls back on failure', () async {
+      final ProviderContainer c = ProviderContainer(overrides: [
+        socialRepositoryProvider.overrideWithValue(_FailingSocial()),
+      ]);
+      addTearDown(c.dispose);
+      final Future<void> call = c.read(likedPostsProvider.notifier).toggle('7');
+      expect(c.read(likedPostsProvider), contains('7'));
+      await expectLater(call, throwsA(isA<ApiException>()));
+      expect(c.read(likedPostsProvider), isNot(contains('7')));
+    });
+
+    test('counts never double count what the server already has', () {
+      final ProviderContainer c = ProviderContainer(overrides: [
+        socialRepositoryProvider.overrideWithValue(DemoSocialRepository()),
+      ]);
+      addTearDown(c.dispose);
+      final LikedPosts liked = c.read(likedPostsProvider.notifier);
+      // Server says I already liked post 1 (count 10 includes me).
+      liked.hydrate(<String>['1', '2'], <String>{'1'});
+      expect(liked.adjust('1', 10), 10);
+      expect(liked.adjust('2', 5), 5);
+      liked.set('2', on: true);
+      expect(liked.adjust('2', 5), 6);
+      liked.set('1', on: false);
+      expect(liked.adjust('1', 10), 9);
+    });
+  });
+
+  testWidgets('comments: post, see it, delete it', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final ProviderContainer c = ProviderContainer(overrides: [
+      socialRepositoryProvider.overrideWithValue(DemoSocialRepository()),
+    ]);
+    addTearDown(c.dispose);
+
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: c,
+      child:
+          const MaterialApp(home: Scaffold(body: CommentsSheet(postId: 'd1'))),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('1 yorum'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Ne zaman müsaitsiniz?');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Gönder'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 yorum'), findsOneWidget);
+    expect(find.text('Ne zaman müsaitsiniz?'), findsOneWidget);
+    expect(c.read(commentDeltasProvider)['d1'], 1);
+
+    await tester.tap(find.byTooltip('Seçenekler').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sil'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 yorum'), findsOneWidget);
+    expect(c.read(commentDeltasProvider)['d1'], 0);
+  });
+
+  testWidgets('pro profile: stats, follow toggles follower count',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        socialRepositoryProvider.overrideWithValue(DemoSocialRepository()),
+      ],
+      child:
+          const MaterialApp(home: ProProfileScreen(handle: 'mehmet.elektrik')),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Usta Mehmet'), findsOneWidget);
+    expect(find.text('157'), findsOneWidget); // 120 + 1 * 37 followers
+    await tester.tap(find.text('Takip et'));
+    await tester.pump();
+    expect(find.text('Takip ediliyor'), findsOneWidget);
+    expect(find.text('158'), findsOneWidget);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Takip ediliyor'));
+    await tester.pumpAndSettle();
+    expect(find.text('157'), findsOneWidget);
+  });
+
+  testWidgets('unknown pro shows a friendly error',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        socialRepositoryProvider.overrideWithValue(DemoSocialRepository()),
+      ],
+      child: const MaterialApp(home: ProProfileScreen(handle: 'yok_boyle')),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Usta bulunamadı.'), findsOneWidget);
+  });
+}

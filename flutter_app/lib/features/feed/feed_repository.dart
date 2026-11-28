@@ -68,7 +68,8 @@ const List<FeedVideo> demoFeed = <FeedVideo>[
       city: 'İstanbul',
       rating: 4.9,
       likesCount: 1240,
-      verifiedKyc: true),
+      verifiedKyc: true,
+      commentsCount: 1), // matches DemoSocialRepository's seeded comment
   FeedVideo(
       id: 'd2',
       videoUrl: '$_tv/sintel/mp4/h264/360/Sintel_360_10s_1MB.mp4',

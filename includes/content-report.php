@@ -6,8 +6,8 @@ declare(strict_types=1);
  * Kept free of DB access so it can be unit-tested without MySQL.
  */
 
-/** Types the app can report today; the table also allows COMMENT / DM_MESSAGE / LIVE_STREAM. */
-const USTANOMI_REPORTABLE_TYPES = ['TALENT_POST', 'PROFILE'];
+/** Types the app can report today; the table also allows DM_MESSAGE / LIVE_STREAM. */
+const USTANOMI_REPORTABLE_TYPES = ['TALENT_POST', 'PROFILE', 'COMMENT'];
 
 /** Must match moderation_reports.reason_code. */
 const USTANOMI_REPORT_REASONS = ['SPAM', 'FRAUD', 'ABUSE', 'OFF_PLATFORM_PAYMENT', 'INAPPROPRIATE', 'OTHER'];

@@ -106,13 +106,25 @@ if ($action === 'like_talent') {
         json_response(['status' => 'error', 'message' => 'Geçersiz yetenek paylaşımı.'], 400);
     }
 
-    $stmt = db()->prepare(
-        'UPDATE talent_posts
-         SET likes_count = likes_count + 1,
-             trending_score = trending_score + 2
-         WHERE id = :id'
+    // One like per user: previously every request added a like, so a single
+    // account could push any post up the trending list. Counter moves only
+    // when talent_likes actually gained a row (see api/social.php).
+    $pdo = db();
+    $pdo->beginTransaction();
+    $ins = $pdo->prepare(
+        'INSERT IGNORE INTO talent_likes (user_id, talent_post_id)
+         SELECT :u, id FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE"'
     );
-    $stmt->execute([':id' => $talentPostId]);
+    $ins->execute([':u' => $user['id'], ':id' => $talentPostId]);
+    if ($ins->rowCount() === 1) {
+        $pdo->prepare(
+            'UPDATE talent_posts
+             SET likes_count = likes_count + 1,
+                 trending_score = trending_score + 2
+             WHERE id = :id'
+        )->execute([':id' => $talentPostId]);
+    }
+    $pdo->commit();
 
     json_response([
         'status'       => 'ok',

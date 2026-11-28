@@ -11,6 +11,8 @@ class FeedVideo {
     required this.rating,
     required this.likesCount,
     required this.verifiedKyc,
+    this.commentsCount = 0,
+    this.proUserId,
   });
 
   final String id;
@@ -23,6 +25,10 @@ class FeedVideo {
   final double rating;
   final int likesCount;
   final bool verifiedKyc;
+  final int commentsCount;
+
+  /// Owner's user id (needed to follow them); null for demo/local items.
+  final int? proUserId;
 
   /// Tolerant parser: accepts snake_case or camelCase keys from the backend.
   factory FeedVideo.fromJson(Map<String, Object?> j) {
@@ -54,6 +60,10 @@ class FeedVideo {
           0,
       verifiedKyc: s(<String>['verified_kyc', 'verifiedKyc']) == 'true' ||
           s(<String>['verified_kyc', 'verifiedKyc']) == '1',
+      commentsCount:
+          int.tryParse(s(<String>['commentsCount', 'comments_count'], '0')) ??
+              0,
+      proUserId: int.tryParse(s(<String>['proUserId', 'pro_user_id'])),
     );
   }
 }

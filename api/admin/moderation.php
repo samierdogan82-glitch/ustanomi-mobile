@@ -18,10 +18,11 @@ if ($method === 'GET' && $action === 'list') {
     $stmt = $pdo->prepare(
         'SELECT r.id, r.target_type, r.target_id, r.target_owner_user_id, r.reason_code, r.details, r.status, r.created_at,
                 u.full_name AS reporter_name,
-                tp.skill_title AS target_title, tp.video_filename AS target_video, tp.moderation_state AS target_state
+                COALESCE(tp.skill_title, tc.body) AS target_title, tp.video_filename AS target_video, tp.moderation_state AS target_state
          FROM moderation_reports r
          JOIN users u ON u.id = r.reporter_user_id
          LEFT JOIN talent_posts tp ON r.target_type = "TALENT_POST" AND tp.id = r.target_id
+         LEFT JOIN talent_comments tc ON r.target_type = "COMMENT" AND tc.id = r.target_id
          WHERE r.status = :s ORDER BY r.id ASC LIMIT 200'
     );
     $stmt->execute([':s' => $status]);
@@ -65,6 +66,15 @@ try {
         if ($rep['target_type'] === 'TALENT_POST') {
             $u = $pdo->prepare('UPDATE talent_posts SET moderation_state = :s WHERE id = :id');
             $u->execute([':s' => $state, ':id' => $targetId]);
+        } elseif ($rep['target_type'] === 'COMMENT') {
+            // Drop the comment from the post's count only on its first removal.
+            $u = $pdo->prepare('UPDATE talent_comments SET moderation_state = :s WHERE id = :id AND moderation_state = "VISIBLE"');
+            $u->execute([':s' => $state, ':id' => $targetId]);
+            if ($u->rowCount() === 1) {
+                $pdo->prepare('UPDATE talent_posts p JOIN talent_comments c ON c.talent_post_id = p.id
+                               SET p.comments_count = GREATEST(p.comments_count, 1) - 1 WHERE c.id = :id')
+                    ->execute([':id' => $targetId]);
+            }
         } elseif ($rep['target_type'] === 'DM_MESSAGE') {
             $u = $pdo->prepare('UPDATE dm_messages SET moderation_state = :s WHERE id = :id');
             $u->execute([':s' => $state, ':id' => $targetId]);

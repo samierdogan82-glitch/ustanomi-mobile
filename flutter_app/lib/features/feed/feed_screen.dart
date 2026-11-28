@@ -8,26 +8,14 @@ import '../../app/router.dart';
 import '../../app/theme.dart';
 import '../moderation/report_sheet.dart';
 import '../auth/auth_controller.dart';
+import '../social/comments_sheet.dart';
+import '../social/social_controller.dart';
+import '../social/social_repository.dart';
+import '../../core/network/api_client.dart';
+import 'package:go_router/go_router.dart';
 import 'feed_models.dart';
 import 'feed_repository.dart';
 import 'video_pool.dart';
-
-/// Liked video ids (local until the like API is wired).
-final NotifierProvider<LikedVideos, Set<String>> likedVideosProvider =
-    NotifierProvider<LikedVideos, Set<String>>(LikedVideos.new);
-
-class LikedVideos extends Notifier<Set<String>> {
-  @override
-  Set<String> build() => <String>{};
-
-  void toggle(String id) => state = state.contains(id)
-      ? (<String>{...state}..remove(id))
-      : <String>{...state, id};
-
-  void like(String id) {
-    if (!state.contains(id)) state = <String>{...state, id};
-  }
-}
 
 class FeedScreen extends ConsumerWidget {
   const FeedScreen({super.key});
@@ -42,7 +30,7 @@ class FeedScreen extends ConsumerWidget {
         child: feed.when(
           data: (List<FeedVideo> videos) => videos.isEmpty
               ? const _FeedMessage(text: 'Henüz video yok.')
-              : _FeedPager(videos: videos),
+              : FeedPager(videos: videos),
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (Object e, _) => _FeedMessage(
             text: 'Akış yüklenemedi.',
@@ -54,33 +42,55 @@ class FeedScreen extends ConsumerWidget {
   }
 }
 
-class _FeedPager extends StatefulWidget {
-  const _FeedPager({required this.videos});
+/// Vertical full-screen video pager; also used for a pro's videos and saved items.
+class FeedPager extends ConsumerStatefulWidget {
+  const FeedPager({super.key, required this.videos, this.initialIndex = 0});
   final List<FeedVideo> videos;
+  final int initialIndex;
 
   @override
-  State<_FeedPager> createState() => _FeedPagerState();
+  ConsumerState<FeedPager> createState() => _FeedPagerState();
 }
 
-class _FeedPagerState extends State<_FeedPager> with WidgetsBindingObserver {
+class _FeedPagerState extends ConsumerState<FeedPager>
+    with WidgetsBindingObserver {
   late final VideoPool _pool = VideoPool(widget.videos);
-  final PageController _page = PageController();
+  late final PageController _page =
+      PageController(initialPage: widget.initialIndex);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _pool.focus(0);
+    _pool.focus(widget.initialIndex);
+    Future<void>.microtask(_hydrate);
+  }
+
+  /// Ask the server which of these videos I already liked / saved.
+  Future<void> _hydrate() async {
+    if (!mounted || !ref.read(authControllerProvider).isLoggedIn) return;
+    final List<String> ids =
+        widget.videos.map((FeedVideo v) => v.id).toList(growable: false);
+    try {
+      final ({Set<String> liked, Set<String> saved}) st =
+          await ref.read(socialRepositoryProvider).state(ids);
+      if (!mounted) return;
+      ref.read(likedPostsProvider.notifier).hydrate(ids, st.liked);
+      ref.read(savedPostsProvider.notifier).hydrate(ids, st.saved);
+    } on ApiException {
+      // Counts fall back to the server numbers; toggles still work.
+    }
   }
 
   @override
-  void didUpdateWidget(covariant _FeedPager old) {
+  void didUpdateWidget(covariant FeedPager old) {
     super.didUpdateWidget(old);
     // A fresh upload lands on top: show it right away.
     final bool newTop = widget.videos.isNotEmpty &&
         (old.videos.isEmpty || widget.videos.first.id != old.videos.first.id);
     _pool.updateVideos(widget.videos, focusIndex: newTop ? 0 : null);
     if (newTop && _page.hasClients) _page.jumpToPage(0);
+    if (!identical(old.videos, widget.videos)) _hydrate();
   }
 
   @override
@@ -157,15 +167,36 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
 
   void _doubleTapLike() {
     HapticFeedback.lightImpact();
-    ref.read(likedVideosProvider.notifier).like(widget.video.id);
     _heart.forward(from: 0);
+    _guard(
+        ref.read(likedPostsProvider.notifier).set(widget.video.id, on: true));
+  }
+
+  /// Runs a social call; local-only videos and failures surface as a snackbar.
+  Future<void> _guard(Future<void> call) async {
+    try {
+      await call;
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final FeedVideo v = widget.video;
     final bool liked = ref
-        .watch(likedVideosProvider.select((Set<String> s) => s.contains(v.id)));
+        .watch(likedPostsProvider.select((Set<String> s) => s.contains(v.id)));
+    final bool saved = ref
+        .watch(savedPostsProvider.select((Set<String> s) => s.contains(v.id)));
+    final int likes =
+        ref.read(likedPostsProvider.notifier).adjust(v.id, v.likesCount);
+    final int comments = v.commentsCount +
+        ref.watch(
+            commentDeltasProvider.select((Map<String, int> m) => m[v.id] ?? 0));
+    final bool isLocal = v.id.startsWith('local_');
     final VideoPlayerController? c = widget.controller;
     final bool ready = c != null && c.value.isInitialized;
 
@@ -250,12 +281,20 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                 const SizedBox(width: 8),
                 _ActionRail(
                   liked: liked,
-                  likes: v.likesCount + (liked ? 1 : 0),
+                  likes: likes,
+                  saved: saved,
+                  comments: comments,
                   muted: widget.muted,
                   onLike: () {
                     HapticFeedback.selectionClick();
-                    ref.read(likedVideosProvider.notifier).toggle(v.id);
+                    _guard(ref.read(likedPostsProvider.notifier).toggle(v.id));
                   },
+                  onComment:
+                      isLocal ? null : () => showCommentsSheet(context, v.id),
+                  onSave: isLocal
+                      ? null
+                      : () => _guard(
+                          ref.read(savedPostsProvider.notifier).toggle(v.id)),
                   onShare: () => SharePlus.instance.share(
                     ShareParams(
                         text:
@@ -263,7 +302,7 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                   ),
                   onMute: widget.onToggleMute,
                   // Own uploads (not yet on the server) cannot be reported.
-                  onReport: v.id.startsWith('local_')
+                  onReport: isLocal
                       ? null
                       : () => showReportSheet(context,
                           targetType: 'TALENT_POST', targetId: v.id),
@@ -290,10 +329,15 @@ class _VideoInfo extends ConsumerWidget {
       children: <Widget>[
         Row(children: <Widget>[
           Flexible(
-            child: Text('@${video.handle}',
-                overflow: TextOverflow.ellipsis,
-                style: t.titleMedium?.copyWith(
-                    color: Colors.white, fontWeight: FontWeight.w700)),
+            child: GestureDetector(
+              onTap: video.handle.isEmpty || video.id.startsWith('local_')
+                  ? null
+                  : () => context.push('/pro/${video.handle}'),
+              child: Text('@${video.handle}',
+                  overflow: TextOverflow.ellipsis,
+                  style: t.titleMedium?.copyWith(
+                      color: Colors.white, fontWeight: FontWeight.w700)),
+            ),
           ),
           if (video.verifiedKyc) ...<Widget>[
             const SizedBox(width: 4),
@@ -339,16 +383,24 @@ class _ActionRail extends StatelessWidget {
   const _ActionRail({
     required this.liked,
     required this.likes,
+    required this.saved,
+    required this.comments,
     required this.muted,
     required this.onLike,
     required this.onShare,
     required this.onMute,
+    this.onComment,
+    this.onSave,
     this.onReport,
   });
 
   final bool liked;
   final int likes;
+  final bool saved;
+  final int comments;
   final bool muted;
+  final VoidCallback? onComment;
+  final VoidCallback? onSave;
   final VoidCallback onLike;
   final VoidCallback onShare;
   final VoidCallback onMute;
@@ -366,6 +418,21 @@ class _ActionRail extends StatelessWidget {
           semantic: liked ? 'Beğeniyi kaldır' : 'Beğen',
           onTap: onLike,
         ),
+        if (onComment != null)
+          _RailButton(
+            icon: Icons.mode_comment_outlined,
+            label: formatCompactCount(comments),
+            semantic: 'Yorumlar',
+            onTap: onComment!,
+          ),
+        if (onSave != null)
+          _RailButton(
+            icon: saved ? Icons.bookmark : Icons.bookmark_border,
+            color: saved ? UstanomiTokens.accentAmber : Colors.white,
+            label: saved ? 'Kaydedildi' : 'Kaydet',
+            semantic: saved ? 'Kaydedilenlerden çıkar' : 'Kaydet',
+            onTap: onSave!,
+          ),
         _RailButton(
             icon: Icons.reply,
             label: 'Paylaş',

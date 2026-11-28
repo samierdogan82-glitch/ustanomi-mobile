@@ -1,0 +1,222 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/router.dart';
+import '../../app/theme.dart';
+import '../../core/network/api_client.dart';
+import '../auth/auth_controller.dart';
+import '../feed/feed_models.dart';
+import '../moderation/report_sheet.dart';
+import 'social_models.dart';
+import 'social_repository.dart';
+import 'video_grid.dart';
+
+final proProfileProvider = FutureProvider.autoDispose
+    .family<ProProfile, String>((Ref ref, String handle) =>
+        ref.watch(socialRepositoryProvider).profile(handle));
+
+class ProProfileScreen extends ConsumerStatefulWidget {
+  const ProProfileScreen({super.key, required this.handle});
+  final String handle;
+
+  @override
+  ConsumerState<ProProfileScreen> createState() => _ProProfileScreenState();
+}
+
+class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
+  /// Local follow state so the button flips at once; null = use server value.
+  bool? _following;
+  int _followerDelta = 0;
+  bool _busy = false;
+
+  Future<void> _toggleFollow(ProProfile p) async {
+    if (_busy) return;
+    final bool was = _following ?? p.isFollowing;
+    setState(() {
+      _busy = true;
+      _following = !was;
+      _followerDelta += was ? -1 : 1;
+    });
+    HapticFeedback.selectionClick();
+    try {
+      await ref.read(socialRepositoryProvider).setFollow(p.userId, on: !was);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _following = was;
+        _followerDelta += was ? 1 : -1;
+      });
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AsyncValue<ProProfile> profile =
+        ref.watch(proProfileProvider(widget.handle));
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: UstanomiTokens.bgPrimary,
+        title: Text('@${widget.handle}'),
+        // Opened from a shared link there is nothing to pop back to.
+        leading: Navigator.of(context).canPop()
+            ? null
+            : IconButton(
+                tooltip: 'Ana sayfa',
+                icon: const Icon(Icons.home_outlined),
+                onPressed: () => context.go('/feed'),
+              ),
+        actions: <Widget>[
+          if (profile.value case final ProProfile p when !p.isMe)
+            IconButton(
+              tooltip: 'Profili şikâyet et',
+              icon: const Icon(Icons.flag_outlined),
+              onPressed: () => showReportSheet(context,
+                  targetType: 'PROFILE', targetId: '${p.userId}'),
+            ),
+        ],
+      ),
+      body: profile.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (Object e, _) => Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+            Text(e is ApiException ? e.message : 'Profil yüklenemedi.',
+                style: const TextStyle(color: UstanomiTokens.textMuted)),
+            TextButton(
+              onPressed: () =>
+                  ref.invalidate(proProfileProvider(widget.handle)),
+              child: const Text('Tekrar dene'),
+            ),
+          ]),
+        ),
+        data: (ProProfile p) => _ProfileBody(
+          profile: p,
+          following: _following ?? p.isFollowing,
+          followers: p.followersCount + _followerDelta,
+          busy: _busy,
+          onFollow: () => _toggleFollow(p),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileBody extends ConsumerWidget {
+  const _ProfileBody({
+    required this.profile,
+    required this.following,
+    required this.followers,
+    required this.busy,
+    required this.onFollow,
+  });
+
+  final ProProfile profile;
+  final bool following;
+  final int followers;
+  final bool busy;
+  final VoidCallback onFollow;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ProProfile p = profile;
+    return ListView(children: <Widget>[
+      const SizedBox(height: 20),
+      Center(
+        child: CircleAvatar(
+          radius: 42,
+          backgroundColor: UstanomiTokens.bgElevated,
+          child: Text(
+            p.displayName.isEmpty ? '?' : p.displayName.characters.first,
+            style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
+          ),
+        ),
+      ),
+      const SizedBox(height: 10),
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: <Widget>[
+        Flexible(
+          child: Text(p.displayName,
+              overflow: TextOverflow.ellipsis,
+              style:
+                  const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        ),
+        if (p.isVerifiedPro) ...<Widget>[
+          const SizedBox(width: 4),
+          const Icon(Icons.verified,
+              size: 18, color: UstanomiTokens.accentPrimary),
+        ],
+      ]),
+      const SizedBox(height: 2),
+      Text(
+        <String>[p.professionTitle, p.city]
+            .where((String s) => s.isNotEmpty)
+            .join(' · '),
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: UstanomiTokens.accentAmber),
+      ),
+      const SizedBox(height: 16),
+      Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: <Widget>[
+        _Stat(value: p.postsCount, label: 'Video'),
+        _Stat(value: followers, label: 'Takipçi'),
+        _Stat(value: p.likesTotal, label: 'Beğeni'),
+      ]),
+      const SizedBox(height: 16),
+      if (!p.isMe)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(children: <Widget>[
+            Expanded(
+              child: following
+                  ? OutlinedButton(
+                      onPressed: busy ? null : onFollow,
+                      child: const Text('Takip ediliyor'),
+                    )
+                  : FilledButton(
+                      onPressed: busy ? null : onFollow,
+                      child: const Text('Takip et'),
+                    ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => startQuoteFlow(
+                  context,
+                  loggedIn: ref.read(authControllerProvider).isLoggedIn,
+                  serviceTitle: '${p.professionTitle} – ${p.displayName}',
+                  category: p.professionTitle,
+                ),
+                icon: const Icon(Icons.handshake_outlined, size: 18),
+                label: const Text('Teklif al'),
+              ),
+            ),
+          ]),
+        ),
+      const SizedBox(height: 16),
+      const Divider(height: 1),
+      const Padding(
+        padding: EdgeInsets.symmetric(vertical: 10),
+        child: Icon(Icons.grid_on, color: UstanomiTokens.textMuted),
+      ),
+      VideoGrid(videos: p.posts),
+    ]);
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.value, required this.label});
+  final int value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Column(children: <Widget>[
+        Text(formatCompactCount(value),
+            style: UstanomiTokens.tabularMono.copyWith(fontSize: 18)),
+        Text(label,
+            style:
+                const TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
+      ]);
+}

@@ -10,6 +10,7 @@ import '../features/requests/leads_repository.dart';
 import '../features/requests/offers_screen.dart';
 import '../features/requests/request_form_screen.dart';
 import '../features/requests/requests_screen.dart';
+import '../features/social/pro_profile_screen.dart';
 import '../features/upload/upload_screen.dart';
 import 'theme.dart';
 
@@ -54,6 +55,11 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
         builder: (BuildContext context, GoRouterState state) => UploadScreen(
           onPublished: (_) => context.go('/feed'),
         ),
+      ),
+      GoRoute(
+        path: '/pro/:handle',
+        builder: (BuildContext context, GoRouterState state) =>
+            ProProfileScreen(handle: state.pathParameters['handle'] ?? ''),
       ),
       StatefulShellRoute.indexedStack(
         builder: (BuildContext context, GoRouterState state,

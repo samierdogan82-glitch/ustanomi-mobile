@@ -17,6 +17,10 @@ class _BlockedAccountRepository implements AccountRepository {
 
 Future<ProviderContainer> _signedIn(
     WidgetTester tester, AccountRepository account) async {
+  // Tall phone: the profile list (saved grid + account section) is lazy.
+  tester.view.physicalSize = const Size(1080, 3600);
+  tester.view.devicePixelRatio = 2.5;
+  addTearDown(tester.view.reset);
   final ProviderContainer c = ProviderContainer(overrides: [
     authRepositoryProvider.overrideWithValue(DemoAuthRepository()),
     leadsRepositoryProvider.overrideWithValue(DemoLeadsRepository()),

@@ -1,0 +1,215 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/network/api_client.dart';
+import '../feed/feed_models.dart';
+import '../feed/feed_repository.dart';
+import 'social_models.dart';
+
+const String kSocialPath = String.fromEnvironment('USTANOMI_SOCIAL_PATH',
+    defaultValue: '/api/social.php');
+
+abstract interface class SocialRepository {
+  Future<void> setLike(String postId, {required bool on});
+  Future<void> setSave(String postId, {required bool on});
+  Future<void> setFollow(int proUserId, {required bool on});
+  Future<List<VideoComment>> comments(String postId);
+  Future<VideoComment> addComment(String postId, String body);
+  Future<void> deleteComment(int commentId);
+  Future<ProProfile> profile(String handle);
+  Future<List<FeedVideo>> saved();
+
+  /// Which of [ids] the signed-in user already liked / saved on the server.
+  Future<({Set<String> liked, Set<String> saved})> state(List<String> ids);
+}
+
+List<FeedVideo> _posts(Object? list) => list is List
+    ? list
+        .whereType<Map<Object?, Object?>>()
+        .map((Map<Object?, Object?> m) =>
+            FeedVideo.fromJson(m.cast<String, Object?>()))
+        .toList(growable: false)
+    : const <FeedVideo>[];
+
+class ApiSocialRepository implements SocialRepository {
+  ApiSocialRepository(this._api);
+  final ApiClient _api;
+
+  int _id(String postId) =>
+      int.tryParse(postId) ??
+      (throw ApiException('Bu video için işlem yapılamaz.'));
+
+  Future<void> _toggle(String action, int targetId, bool on) =>
+      _api.post(kSocialPath, <String, Object?>{
+        'action': action,
+        'targetId': targetId,
+        'on': on,
+      });
+
+  @override
+  Future<void> setLike(String postId, {required bool on}) =>
+      _toggle('like', _id(postId), on);
+
+  @override
+  Future<void> setSave(String postId, {required bool on}) =>
+      _toggle('save', _id(postId), on);
+
+  @override
+  Future<void> setFollow(int proUserId, {required bool on}) =>
+      _toggle('follow', proUserId, on);
+
+  @override
+  Future<List<VideoComment>> comments(String postId) async {
+    final Object? r = await _api.get(kSocialPath, query: <String, Object?>{
+      'action': 'comments',
+      'talentPostId': _id(postId),
+    });
+    final Object? list = r is Map ? r['comments'] : null;
+    return list is List
+        ? list
+            .whereType<Map<Object?, Object?>>()
+            .map((Map<Object?, Object?> m) =>
+                VideoComment.fromJson(m.cast<String, Object?>()))
+            .toList(growable: false)
+        : const <VideoComment>[];
+  }
+
+  @override
+  Future<VideoComment> addComment(String postId, String body) async {
+    final Object? r = await _api.post(kSocialPath, <String, Object?>{
+      'action': 'comment',
+      'talentPostId': _id(postId),
+      'body': body,
+    });
+    final Object? c = r is Map ? r['comment'] : null;
+    if (c is! Map) throw ApiException('Yorum gönderilemedi.');
+    return VideoComment.fromJson(c.cast<String, Object?>());
+  }
+
+  @override
+  Future<void> deleteComment(int commentId) => _api.post(kSocialPath,
+      <String, Object?>{'action': 'delete_comment', 'commentId': commentId});
+
+  @override
+  Future<ProProfile> profile(String handle) async {
+    final Object? r = await _api.get(kSocialPath,
+        query: <String, Object?>{'action': 'profile', 'handle': handle});
+    if (r is! Map || r['profile'] is! Map) {
+      throw ApiException('Usta bulunamadı.');
+    }
+    return ProProfile.fromJson(
+        (r['profile'] as Map<Object?, Object?>).cast<String, Object?>(),
+        _posts(r['posts']));
+  }
+
+  @override
+  Future<({Set<String> liked, Set<String> saved})> state(
+      List<String> ids) async {
+    final List<int> numeric = ids.map(int.tryParse).whereType<int>().toList();
+    if (numeric.isEmpty) return (liked: <String>{}, saved: <String>{});
+    final Object? r = await _api.get(kSocialPath, query: <String, Object?>{
+      'action': 'state',
+      'ids': numeric.take(50).join(','),
+    });
+    Set<String> ids0(Object? l) =>
+        l is List ? l.map((Object? e) => '$e').toSet() : <String>{};
+    return r is Map
+        ? (liked: ids0(r['liked']), saved: ids0(r['saved']))
+        : (liked: <String>{}, saved: <String>{});
+  }
+
+  @override
+  Future<List<FeedVideo>> saved() async {
+    final Object? r = await _api
+        .get(kSocialPath, query: <String, Object?>{'action': 'saved'});
+    return _posts(r is Map ? r['posts'] : null);
+  }
+}
+
+/// In-memory social layer over the demo feed.
+class DemoSocialRepository implements SocialRepository {
+  final Map<String, List<VideoComment>> _comments =
+      <String, List<VideoComment>>{
+    'd1': <VideoComment>[
+      VideoComment(
+          id: 1,
+          authorName: 'Zeynep K.',
+          body: 'Çok temiz işçilik, teşekkürler!',
+          createdAt: DateTime.now().subtract(const Duration(hours: 3))),
+    ],
+  };
+  final Set<String> _saved = <String>{};
+  final Set<int> _following = <int>{};
+  int _nextId = 100;
+
+  @override
+  Future<void> setLike(String postId, {required bool on}) async {}
+
+  @override
+  Future<void> setSave(String postId, {required bool on}) async =>
+      on ? _saved.add(postId) : _saved.remove(postId);
+
+  @override
+  Future<void> setFollow(int proUserId, {required bool on}) async =>
+      on ? _following.add(proUserId) : _following.remove(proUserId);
+
+  @override
+  Future<List<VideoComment>> comments(String postId) async =>
+      List<VideoComment>.of(_comments[postId] ?? const <VideoComment>[]);
+
+  @override
+  Future<VideoComment> addComment(String postId, String body) async {
+    final VideoComment c = VideoComment(
+        id: _nextId++,
+        authorName: 'Siz',
+        body: body.trim(),
+        createdAt: DateTime.now(),
+        mine: true);
+    (_comments[postId] ??= <VideoComment>[]).insert(0, c);
+    return c;
+  }
+
+  @override
+  Future<void> deleteComment(int commentId) async {
+    for (final List<VideoComment> l in _comments.values) {
+      l.removeWhere((VideoComment c) => c.id == commentId);
+    }
+  }
+
+  @override
+  Future<ProProfile> profile(String handle) async {
+    final List<FeedVideo> posts =
+        demoFeed.where((FeedVideo v) => v.handle == handle).toList();
+    if (posts.isEmpty) throw ApiException('Usta bulunamadı.');
+    final FeedVideo first = posts.first;
+    final int userId = demoFeed.indexOf(first) + 1;
+    return ProProfile(
+      userId: userId,
+      handle: handle,
+      displayName: first.proName,
+      professionTitle: first.category,
+      city: first.city,
+      isVerifiedPro: first.verifiedKyc,
+      followersCount: 120 + userId * 37 + (_following.contains(userId) ? 1 : 0),
+      postsCount: posts.length,
+      likesTotal: posts.fold<int>(0, (int a, FeedVideo v) => a + v.likesCount),
+      isFollowing: _following.contains(userId),
+      isMe: false,
+      posts: posts,
+    );
+  }
+
+  @override
+  Future<List<FeedVideo>> saved() async =>
+      demoFeed.where((FeedVideo v) => _saved.contains(v.id)).toList();
+
+  @override
+  Future<({Set<String> liked, Set<String> saved})> state(
+          List<String> ids) async =>
+      (liked: <String>{}, saved: ids.where(_saved.contains).toSet());
+}
+
+final Provider<SocialRepository> socialRepositoryProvider =
+    Provider<SocialRepository>((Ref ref) {
+  final ApiClient api = ref.watch(apiClientProvider);
+  return api.isConfigured ? ApiSocialRepository(api) : DemoSocialRepository();
+});
