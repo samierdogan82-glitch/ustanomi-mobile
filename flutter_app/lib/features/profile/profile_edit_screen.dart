@@ -1,0 +1,150 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/nav.dart';
+import '../../app/theme.dart';
+import '../../core/network/api_client.dart';
+import '../auth/auth_controller.dart';
+import '../auth/auth_repository.dart';
+import '../requests/lead_models.dart';
+
+/// Edit name, city and (for pros) handle + profession title (`/profile/edit`).
+class ProfileEditScreen extends ConsumerStatefulWidget {
+  const ProfileEditScreen({super.key, this.onSaved});
+  final VoidCallback? onSaved;
+
+  @override
+  ConsumerState<ProfileEditScreen> createState() => _ProfileEditScreenState();
+}
+
+class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
+  late final TextEditingController _name;
+  late final TextEditingController _handle;
+  late final TextEditingController _title;
+  late String _city;
+  Map<String, String> _errors = const <String, String>{};
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final AuthUser? u = ref.read(authControllerProvider).user;
+    _name = TextEditingController(
+        text: u == null || u.displayName == 'Kullanıcı' ? '' : u.displayName);
+    _handle =
+        TextEditingController(text: (u?.handle ?? '').replaceFirst('@', ''));
+    _title = TextEditingController(text: u?.professionTitle ?? '');
+    _city = (u?.city ?? '').isNotEmpty ? u!.city : '';
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _handle.dispose();
+    _title.dispose();
+    super.dispose();
+  }
+
+  ProfileUpdate _draft(bool pro) => ProfileUpdate(
+        fullName: _name.text,
+        city: _city,
+        handle: pro ? _handle.text : null,
+        professionTitle: pro ? _title.text : null,
+      );
+
+  Future<void> _save(bool pro) async {
+    final ProfileUpdate d = _draft(pro);
+    final Map<String, String> errors = d.validate(isPro: pro);
+    setState(() => _errors = errors);
+    if (errors.isNotEmpty) return;
+    setState(() => _saving = true);
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(authControllerProvider.notifier).updateProfile(d);
+      messenger
+          .showSnackBar(const SnackBar(content: Text('Profil güncellendi.')));
+      if (!mounted) return;
+      if (widget.onSaved != null) {
+        widget.onSaved!();
+      } else {
+        backOrHome(context);
+      }
+    } on ApiException catch (e) {
+      setState(() => _errors = <String, String>{'form': e.message});
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool pro =
+        ref.watch(authControllerProvider.select((AuthState s) => s.isPro));
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => backOrHome(context)),
+        title: const Text('Profili düzenle'),
+        backgroundColor: UstanomiTokens.bgPrimary,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+        children: <Widget>[
+          TextField(
+            controller: _name,
+            textCapitalization: TextCapitalization.words,
+            decoration: InputDecoration(
+                labelText: 'Ad soyad', errorText: _errors['fullName']),
+          ),
+          const SizedBox(height: 12),
+          DropdownMenu<String>(
+            initialSelection: _city.isEmpty ? null : _city,
+            label: const Text('Şehir'),
+            expandedInsets: EdgeInsets.zero,
+            onSelected: (String? v) => setState(() => _city = v ?? ''),
+            dropdownMenuEntries: <DropdownMenuEntry<String>>[
+              for (final String c in kLeadCities)
+                DropdownMenuEntry<String>(value: c, label: c),
+            ],
+          ),
+          if (pro) ...<Widget>[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _handle,
+              decoration: InputDecoration(
+                  labelText: 'Kullanıcı adı',
+                  prefixText: '@',
+                  helperText:
+                      'Harf, rakam ve alt çizgi; profil adresiniz olur.',
+                  errorText: _errors['handle']),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _title,
+              decoration: InputDecoration(
+                  labelText: 'Meslek başlığı',
+                  hintText: 'Elektrik ustası',
+                  errorText: _errors['professionTitle']),
+            ),
+          ],
+          if (_errors['form'] != null) ...<Widget>[
+            const SizedBox(height: 12),
+            Text(_errors['form']!,
+                style: const TextStyle(color: UstanomiTokens.accentCoral)),
+          ],
+          const SizedBox(height: 20),
+          FilledButton(
+            onPressed: _saving ? null : () => _save(pro),
+            child: _saving
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Text('Kaydet'),
+          ),
+        ],
+      ),
+    );
+  }
+}

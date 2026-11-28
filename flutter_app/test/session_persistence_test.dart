@@ -41,6 +41,10 @@ class _FakeServer implements AuthRepository {
   }
 
   @override
+  Future<AuthUser> updateProfile(ProfileUpdate update) async =>
+      AuthUser(id: 9, displayName: update.fullName, role: 'MASTER');
+
+  @override
   Future<void> signOut() async => signOuts++;
 }
 

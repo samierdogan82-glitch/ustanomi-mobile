@@ -1,0 +1,104 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Profile editing helpers for api/me.php (pure: unit-tested without a DB).
+ */
+
+require_once __DIR__ . '/social.php';
+
+const PROFILE_CITIES = ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Kocaeli', 'Konya', 'Adana', 'Gaziantep', 'Kayseri'];
+
+/**
+ * Validates an `update_profile` payload for the given role.
+ *
+ * @param array<string,mixed> $payload
+ * @return array{errors: array<string,string>, values: array<string,string>}
+ */
+function validate_profile_update(array $payload, string $role): array
+{
+    $errors = [];
+    $values = [];
+
+    $fullName = preg_replace('/\s+/u', ' ', trim((string)($payload['fullName'] ?? '')));
+    $len = mb_strlen((string)$fullName);
+    if ($len < 2 || $len > 150) {
+        $errors['fullName'] = 'Ad soyad 2-150 karakter olmalı.';
+    } elseif (preg_match('/[<>{}\\\\\/]/u', (string)$fullName) === 1) {
+        $errors['fullName'] = 'Ad soyad geçersiz karakter içeriyor.';
+    } else {
+        $values['fullName'] = (string)$fullName;
+    }
+
+    $city = trim((string)($payload['city'] ?? ''));
+    if ($city !== '') {
+        if (mb_strlen($city) > 80) {
+            $errors['city'] = 'Şehir en fazla 80 karakter olabilir.';
+        } else {
+            $values['city'] = $city;
+        }
+    }
+
+    if ($role === 'MASTER') {
+        $rawHandle = trim((string)($payload['handle'] ?? ''));
+        if ($rawHandle !== '') {
+            $handle = normalize_handle($rawHandle);
+            if ($handle === null) {
+                $errors['handle'] = 'Kullanıcı adı 2-64 karakter; harf, rakam ve alt çizgi.';
+            } else {
+                $values['handle'] = $handle;
+            }
+        }
+        $title = preg_replace('/\s+/u', ' ', trim((string)($payload['professionTitle'] ?? '')));
+        if ($title !== '') {
+            if (mb_strlen((string)$title) > 140) {
+                $errors['professionTitle'] = 'Meslek başlığı en fazla 140 karakter olabilir.';
+            } else {
+                $values['professionTitle'] = (string)$title;
+            }
+        }
+    }
+
+    return ['errors' => $errors, 'values' => $values];
+}
+
+/**
+ * The `user` object me.php returns (GET and after an update).
+ *
+ * @param array<string,mixed> $user  users row (id, full_name, role, is_verified_master)
+ * @param array<string,mixed> $extra phone + pro_social_profiles columns (may be empty)
+ * @return array<string,mixed>
+ */
+function me_user_payload(array $user, array $extra): array
+{
+    $phone  = (string)($extra['phone'] ?? '');
+    $handle = (string)($extra['handle'] ?? '');
+    return [
+        'id'               => (int)$user['id'],
+        'fullName'         => e((string)$user['full_name']),
+        'role'             => (string)$user['role'],
+        'isVerifiedMaster' => (int)($user['is_verified_master'] ?? 0) === 1,
+        'phoneMasked'      => $phone === '' ? null : e(mask_phone_for_owner($phone)),
+        'handle'           => $handle !== '' ? '@' . e($handle) : null,
+        'professionTitle'  => e((string)($extra['profession_title'] ?? '')),
+        'city'             => e((string)($extra['city'] ?? '')),
+    ];
+}
+
+/** +905321234567 -> +90532******67 (owner's own view). */
+function mask_phone_for_owner(string $phone): string
+{
+    $n = strlen($phone);
+    if ($n <= 8) {
+        return str_repeat('*', $n);
+    }
+    return substr($phone, 0, 6) . str_repeat('*', $n - 8) . substr($phone, -2);
+}
+
+if (!function_exists('e')) {
+    /** HTML-escape fallback for CLI tests (the bootstrap defines the real one). */
+    function e(string $value): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+}

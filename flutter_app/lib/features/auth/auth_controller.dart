@@ -123,14 +123,26 @@ class AuthController extends Notifier<AuthState> {
       _store.write(
           _kAuthKey,
           jsonEncode(<String, Object?>{
-            'id': user.id,
-            'fullName': user.displayName,
-            'role': user.role,
-            'handle': user.handle,
-            'isVerifiedMaster': user.isVerifiedMaster,
+            ...user.toJson(),
             'phone': phone,
             'leadId': leadId,
           }));
+
+  /// Saves the profile on the server (or demo) and updates the signed-in user.
+  Future<void> updateProfile(ProfileUpdate update) async {
+    final AuthUser? current = state.user;
+    if (current == null) throw ApiException('Önce giriş yapın.');
+    final AuthUser saved = await _repo.updateProfile(update);
+    // Keep the role/id we trust; take the editable fields from the server.
+    final AuthUser merged = current.copyWith(
+      displayName: saved.displayName,
+      handle: saved.handle ?? current.handle,
+      city: saved.city,
+      professionTitle: saved.professionTitle,
+    );
+    state = state.copyWith(user: merged);
+    await _persist(merged, state.phone, state.leadId);
+  }
 
   Future<void> requestCode(
       {required String rawPhone, required String serviceTitle}) async {

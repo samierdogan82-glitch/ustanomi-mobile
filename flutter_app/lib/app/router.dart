@@ -7,6 +7,7 @@ import '../features/explore/explore_screen.dart';
 import '../features/feed/feed_screen.dart';
 import '../features/jobs/jobs_screen.dart';
 import '../features/legal/legal_screen.dart';
+import '../features/profile/profile_edit_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/requests/leads_repository.dart';
 import '../features/requests/lead_models.dart';
@@ -73,6 +74,8 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
         ),
       ),
       GoRoute(path: '/jobs', builder: (_, __) => const JobsScreen()),
+      GoRoute(
+          path: '/profile/edit', builder: (_, __) => const ProfileEditScreen()),
       GoRoute(
         path: '/legal/:slug',
         builder: (BuildContext context, GoRouterState state) =>

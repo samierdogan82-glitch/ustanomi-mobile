@@ -75,6 +75,38 @@ class ProfileScreen extends ConsumerWidget {
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
           ),
+          if (auth.isLoggedIn && auth.user != null) ...<Widget>[
+            if (<String>[
+              if ((auth.user!.handle ?? '').isNotEmpty) auth.user!.handle!,
+              if (auth.user!.professionTitle.isNotEmpty)
+                auth.user!.professionTitle,
+              if (auth.user!.city.isNotEmpty) auth.user!.city,
+            ].isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Center(
+                  child: Text(
+                    <String>[
+                      if ((auth.user!.handle ?? '').isNotEmpty)
+                        auth.user!.handle!,
+                      if (auth.user!.professionTitle.isNotEmpty)
+                        auth.user!.professionTitle,
+                      if (auth.user!.city.isNotEmpty) auth.user!.city,
+                    ].join(' · '),
+                    style: const TextStyle(
+                        color: UstanomiTokens.textMuted, fontSize: 13),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 10),
+            Center(
+              child: OutlinedButton.icon(
+                onPressed: () => context.push('/profile/edit'),
+                icon: const Icon(Icons.edit_outlined, size: 16),
+                label: const Text('Profili düzenle'),
+              ),
+            ),
+          ],
           if (auth.isLoggedIn)
             const _LeadStats()
           else ...<Widget>[

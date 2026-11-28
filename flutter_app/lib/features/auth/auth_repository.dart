@@ -21,12 +21,16 @@ class AuthUser {
     required this.role,
     this.handle,
     this.isVerifiedMaster = false,
+    this.city = '',
+    this.professionTitle = '',
   });
   final int id;
   final String displayName;
   final String role; // CUSTOMER | MASTER | ADMIN
   final String? handle; // with '@'
   final bool isVerifiedMaster;
+  final String city;
+  final String professionTitle;
 
   bool get isPro => role == 'MASTER';
 
@@ -36,7 +40,73 @@ class AuthUser {
         role: '${j['role'] ?? 'CUSTOMER'}',
         handle: j['handle'] as String?,
         isVerifiedMaster: j['isVerifiedMaster'] == true,
+        city: '${j['city'] ?? ''}',
+        professionTitle: '${j['professionTitle'] ?? ''}',
       );
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'id': id,
+        'fullName': displayName,
+        'role': role,
+        'handle': handle,
+        'isVerifiedMaster': isVerifiedMaster,
+        'city': city,
+        'professionTitle': professionTitle,
+      };
+
+  AuthUser copyWith(
+          {String? displayName,
+          String? handle,
+          String? city,
+          String? professionTitle}) =>
+      AuthUser(
+        id: id,
+        displayName: displayName ?? this.displayName,
+        role: role,
+        handle: handle ?? this.handle,
+        isVerifiedMaster: isVerifiedMaster,
+        city: city ?? this.city,
+        professionTitle: professionTitle ?? this.professionTitle,
+      );
+}
+
+/// What the profile form sends (`me.php` action update_profile).
+class ProfileUpdate {
+  const ProfileUpdate(
+      {required this.fullName, this.city, this.handle, this.professionTitle});
+  final String fullName;
+  final String? city;
+  final String? handle; // without '@'
+  final String? professionTitle;
+
+  static final RegExp _handleRe = RegExp(r'^[a-z0-9_]{2,64}$');
+
+  String get normalizedHandle =>
+      (handle ?? '').trim().replaceFirst('@', '').toLowerCase();
+
+  /// Field -> message; mirrors includes/profile.php.
+  Map<String, String> validate({required bool isPro}) {
+    final String name = fullName.trim();
+    return <String, String>{
+      if (name.length < 2 || name.length > 150)
+        'fullName': 'Ad soyad 2-150 karakter olmalı.',
+      if (isPro &&
+          normalizedHandle.isNotEmpty &&
+          !_handleRe.hasMatch(normalizedHandle))
+        'handle': 'Kullanıcı adı 2-64 karakter; harf, rakam ve alt çizgi.',
+      if (isPro && (professionTitle ?? '').trim().length > 140)
+        'professionTitle': 'Meslek başlığı en fazla 140 karakter olabilir.',
+    };
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'action': 'update_profile',
+        'fullName': fullName.trim(),
+        if ((city ?? '').isNotEmpty) 'city': city,
+        if (normalizedHandle.isNotEmpty) 'handle': normalizedHandle,
+        if ((professionTitle ?? '').trim().isNotEmpty)
+          'professionTitle': professionTitle!.trim(),
+      };
 }
 
 class OtpVerification {
@@ -55,6 +125,9 @@ abstract interface class AuthRepository {
 
   /// Who the persisted session belongs to; null when it is gone or expired.
   Future<AuthUser?> currentUser();
+
+  /// Saves name/city (and handle/title for pros); returns the stored account.
+  Future<AuthUser> updateProfile(ProfileUpdate update);
 
   Future<void> signOut();
 }
@@ -116,6 +189,14 @@ class ApiAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<AuthUser> updateProfile(ProfileUpdate update) async {
+    final Object? r = await _api.post(kMePath, update.toJson());
+    final Object? u = r is Map ? r['user'] : null;
+    if (u is! Map) throw ApiException('Profil güncellenemedi.');
+    return AuthUser.fromJson(u.cast<String, Object?>());
+  }
+
+  @override
   Future<void> signOut() async {
     try {
       await _api.post(kMePath, <String, Object?>{'action': 'logout'});
@@ -173,6 +254,23 @@ class DemoAuthRepository implements AuthRepository {
 
   @override
   Future<AuthUser?> currentUser() async => null; // demo persists via the store
+
+  @override
+  Future<AuthUser> updateProfile(ProfileUpdate update) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final bool pro = update.handle != null;
+    return AuthUser(
+      id: pro ? 2 : 1,
+      displayName: update.fullName.trim(),
+      role: pro ? 'MASTER' : 'CUSTOMER',
+      handle: pro && update.normalizedHandle.isNotEmpty
+          ? '@${update.normalizedHandle}'
+          : (pro ? '@demo.usta' : null),
+      isVerifiedMaster: pro,
+      city: update.city ?? '',
+      professionTitle: update.professionTitle?.trim() ?? '',
+    );
+  }
 
   @override
   Future<void> signOut() async {}
