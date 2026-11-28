@@ -12,6 +12,12 @@ const String kCheckoutPath = String.fromEnvironment('USTANOMI_CHECKOUT_PATH',
 abstract interface class OffersRepository {
   Future<List<Offer>> offersFor(int leadId);
 
+  /// The signed-in pro's offers on [leadId] (the server filters by pro).
+  Future<List<Offer>> myOffersFor(int leadId);
+
+  /// Pro side: POST a new offer; returns it as stored.
+  Future<Offer> submit(OfferDraft draft);
+
   /// Moves the payment into escrow for [offer]. Idempotent per lead+offer.
   Future<CheckoutResult> accept(Offer offer);
 }
@@ -34,6 +40,17 @@ class ApiOffersRepository implements OffersRepository {
   }
 
   @override
+  Future<List<Offer>> myOffersFor(int leadId) => offersFor(leadId);
+
+  @override
+  Future<Offer> submit(OfferDraft draft) async {
+    final Object? r = await _api.post(kOffersPath, draft.toJson());
+    final Object? o = r is Map ? r['offer'] : null;
+    if (o is! Map) throw ApiException('Teklif gönderilemedi.');
+    return Offer.fromJson(o.cast<String, Object?>());
+  }
+
+  @override
   Future<CheckoutResult> accept(Offer offer) async {
     final Object? r = await _api.post(kCheckoutPath, <String, Object?>{
       'leadId': offer.leadId,
@@ -48,6 +65,40 @@ class ApiOffersRepository implements OffersRepository {
 
 class DemoOffersRepository implements OffersRepository {
   final Set<int> _accepted = <int>{};
+  final List<Offer> _submitted = <Offer>[];
+  static const int demoProUserId = 2;
+
+  @override
+  Future<List<Offer>> myOffersFor(int leadId) async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    return _submitted
+        .where((Offer o) => o.leadId == leadId)
+        .toList(growable: false)
+        .reversed
+        .toList(growable: false);
+  }
+
+  @override
+  Future<Offer> submit(OfferDraft draft) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final Map<String, String> errors = draft.validate();
+    if (errors.isNotEmpty) throw ApiException(errors.values.first);
+    final Offer offer = Offer(
+      offerId: 1000 + _submitted.length + 1,
+      leadId: draft.leadId,
+      proUserId: demoProUserId,
+      subMerchantId: 'demo_sm_me',
+      proDisplayName: 'Usta Demo',
+      category: 'Elektrik',
+      priceKurus: draft.priceKurus,
+      estimatedDuration: draft.estimatedDuration,
+      warrantyLabel: draft.warrantyLabel,
+      proposalNote: draft.proposalNote.trim(),
+      state: 'PENDING',
+    );
+    _submitted.add(offer);
+    return offer;
+  }
 
   @override
   Future<List<Offer>> offersFor(int leadId) async {
@@ -73,6 +124,7 @@ class DemoOffersRepository implements OffersRepository {
           'Malzeme müşteriden.'),
       o(3, 'Usta Ayşe', 1890, 'Bugün', '24 Ay Ustanomi İşçilik Garantisi',
           'Acil müdahale, faturalı.'),
+      ..._submitted.where((Offer s) => s.leadId == leadId),
     ];
   }
 
@@ -97,6 +149,11 @@ final Provider<OffersRepository> offersRepositoryProvider =
   final ApiClient api = ref.watch(apiClientProvider);
   return api.isConfigured ? ApiOffersRepository(api) : DemoOffersRepository();
 });
+
+/// The pro's own offers on a lead; invalidated after a submit.
+final myOffersProvider = FutureProvider.family<List<Offer>, int>(
+    (Ref ref, int leadId) =>
+        ref.watch(offersRepositoryProvider).myOffersFor(leadId));
 
 final offersProvider = FutureProvider.family<List<Offer>, int>(
     (Ref ref, int leadId) =>

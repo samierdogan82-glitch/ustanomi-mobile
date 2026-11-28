@@ -9,6 +9,10 @@ const String kLeadsPath = String.fromEnvironment('USTANOMI_LEADS_PATH',
 abstract interface class LeadsRepository {
   Future<List<Lead>> myLeads();
   Future<Lead> create(LeadDraft draft);
+
+  /// Pro side: open leads plus the ones assigned to this pro
+  /// (`leads.php` decides by the session's role).
+  Future<List<Lead>> proLeads();
 }
 
 class ApiLeadsRepository implements LeadsRepository {
@@ -26,6 +30,9 @@ class ApiLeadsRepository implements LeadsRepository {
             Lead.fromJson(m.cast<String, Object?>()))
         .toList(growable: false);
   }
+
+  @override
+  Future<List<Lead>> proLeads() => myLeads();
 
   @override
   Future<Lead> create(LeadDraft draft) async {
@@ -53,6 +60,48 @@ class DemoLeadsRepository implements LeadsRepository {
   @override
   Future<List<Lead>> myLeads() async =>
       List<Lead>.unmodifiable(_leads.reversed);
+
+  @override
+  Future<List<Lead>> proLeads() async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    return const <Lead>[
+      Lead(
+        leadId: 101,
+        serviceTitle: 'Banyo bataryası değişimi',
+        category: 'Tesisat',
+        city: 'İstanbul',
+        details: 'İki banyo, bataryalar hazır; sadece montaj.',
+        urgency: 'Acil (Bugün)',
+        state: 'OPEN_FOR_OFFERS',
+        ownerCustomerId: 7,
+        contactPhone: '***4567',
+      ),
+      Lead(
+        leadId: 102,
+        serviceTitle: 'Salon avize montajı',
+        category: 'Elektrik',
+        city: 'İstanbul',
+        details: '3 metre tavan, iki avize.',
+        urgency: 'Bu Hafta İçinde',
+        state: 'OPEN_FOR_OFFERS',
+        ownerCustomerId: 8,
+        contactPhone: '***8821',
+      ),
+      Lead(
+        leadId: 103,
+        serviceTitle: 'Kombi bakımı',
+        category: 'Klima & Kombi',
+        city: 'Ankara',
+        details: 'Yıllık bakım, petek temizliği dahil.',
+        urgency: 'Esnek',
+        state: 'OFFER_ACCEPTED',
+        ownerCustomerId: 9,
+        assignedProUserId: 2,
+        assignedJobId: 'JOB-103',
+        contactPhone: '+90 312 000 00 00',
+      ),
+    ];
+  }
 
   @override
   Future<Lead> create(LeadDraft draft) async {
@@ -123,3 +172,19 @@ class LeadsController extends AsyncNotifier<List<Lead>> {
 
 final AsyncNotifierProvider<LeadsController, List<Lead>> leadsProvider =
     AsyncNotifierProvider<LeadsController, List<Lead>>(LeadsController.new);
+
+/// Pro mode: open leads and the pro's assigned jobs.
+class ProLeadsController extends AsyncNotifier<List<Lead>> {
+  @override
+  Future<List<Lead>> build() => ref.watch(leadsRepositoryProvider).proLeads();
+
+  Future<void> refresh() async {
+    state = const AsyncLoading<List<Lead>>();
+    state = await AsyncValue.guard(
+        () => ref.read(leadsRepositoryProvider).proLeads());
+  }
+}
+
+final AsyncNotifierProvider<ProLeadsController, List<Lead>> proLeadsProvider =
+    AsyncNotifierProvider<ProLeadsController, List<Lead>>(
+        ProLeadsController.new);

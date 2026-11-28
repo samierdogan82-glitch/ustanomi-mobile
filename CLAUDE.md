@@ -29,7 +29,7 @@ iOS yalnızca CI'da (macos-latest): `.github/workflows/flutter-app.yml`. Her pus
 - `lib/features/messages/` — gelen kutusu, sohbet (`dm_chat_escrow.php`), bildirimler (`notifications.php`)
 - `lib/features/stories/` — 24 saatlik hikâyeler (`stories.php`): çubuk Keşfet'te, izleyici kök Navigator'da, `/stories/new`
 - Tam ekran deneyimler ve alt pencereler **kök Navigator**'a açılır (`rootNavigator: true` / `useRootNavigator: true`), yoksa yüzen menü üstte kalır.
-- Her repository'nin Api + Demo sürümü var; `USTANOMI_API_BASE` boşsa demo (OTP `123456`).
+- Her repository'nin Api + Demo sürümü var; `USTANOMI_API_BASE` boşsa demo (OTP `123456`). Demo'da 555 ile başlayan numara doğrulanmış usta (MASTER) olarak girer; Talepler sekmesi usta paneline döner (`/requests/:leadId/offer`).
 - `package:material_ui/material_ui.dart` kullan (`flutter/material.dart` deprecated). Riverpod 3. Türkçe büyük harf için `toUpperCase()` kullanma.
 
 ## Açık konu

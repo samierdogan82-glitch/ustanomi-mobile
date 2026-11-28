@@ -8,7 +8,8 @@ import '../auth/auth_controller.dart';
 import 'lead_models.dart';
 import 'leads_repository.dart';
 
-/// The customer's requests. Signed-out users see a prompt to verify by SMS.
+/// The customer's requests, or in pro mode the open leads and assigned jobs.
+/// Signed-out users see a prompt to verify by SMS.
 class RequestsScreen extends ConsumerWidget {
   const RequestsScreen({super.key});
 
@@ -16,6 +17,9 @@ class RequestsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bool loggedIn =
         ref.watch(authControllerProvider.select((AuthState s) => s.isLoggedIn));
+    final bool pro =
+        ref.watch(authControllerProvider.select((AuthState s) => s.isPro));
+    if (loggedIn && pro) return const _ProHome();
     return Scaffold(
       appBar: AppBar(
           title: const Text('Taleplerim'),
@@ -76,8 +80,11 @@ class _LeadList extends ConsumerWidget {
 }
 
 class _LeadCard extends StatelessWidget {
-  const _LeadCard({required this.lead});
+  const _LeadCard({required this.lead, this.route});
   final Lead lead;
+
+  /// Pro mode pushes the offer screen; customers open the offers list.
+  final String? route;
 
   @override
   Widget build(BuildContext context) {
@@ -85,8 +92,10 @@ class _LeadCard extends StatelessWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => context.push('/requests/${lead.leadId}/offers',
-            extra: lead.serviceTitle),
+        onTap: () => route != null
+            ? context.push(route!, extra: lead)
+            : context.push('/requests/${lead.leadId}/offers',
+                extra: lead.serviceTitle),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(
@@ -131,6 +140,88 @@ class _LeadCard extends StatelessWidget {
               ]),
         ),
       ),
+    );
+  }
+}
+
+/// Pro mode: "Açık talepler" to bid on and "İşlerim" assigned to this pro.
+class _ProHome extends ConsumerWidget {
+  const _ProHome();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final int me =
+        ref.watch(authControllerProvider.select((AuthState s) => s.user?.id)) ??
+            0;
+    final AsyncValue<List<Lead>> leads = ref.watch(proLeadsProvider);
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Usta paneli'),
+          backgroundColor: UstanomiTokens.bgPrimary,
+          bottom: const TabBar(tabs: <Widget>[
+            Tab(text: 'Açık talepler'),
+            Tab(text: 'İşlerim'),
+          ]),
+        ),
+        body: leads.when(
+          loading: () => const SkeletonList(),
+          error: (Object e, _) => Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+              Text('$e',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: UstanomiTokens.textMuted)),
+              TextButton(
+                  onPressed: ref.read(proLeadsProvider.notifier).refresh,
+                  child: const Text('Tekrar dene')),
+            ]),
+          ),
+          data: (List<Lead> list) => TabBarView(children: <Widget>[
+            _ProLeadList(
+              leads: list.where((Lead l) => l.isOpen).toList(growable: false),
+              empty: 'Şu an açık talep yok.',
+            ),
+            _ProLeadList(
+              leads: list
+                  .where((Lead l) => !l.isOpen || l.isAssignedTo(me))
+                  .toList(growable: false),
+              empty: 'Henüz atanmış işiniz yok.',
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProLeadList extends ConsumerWidget {
+  const _ProLeadList({required this.leads, required this.empty});
+  final List<Lead> leads;
+  final String empty;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return RefreshIndicator(
+      onRefresh: ref.read(proLeadsProvider.notifier).refresh,
+      child: leads.isEmpty
+          ? ListView(children: <Widget>[
+              const SizedBox(height: 120),
+              Center(
+                  child: Text(empty,
+                      style: const TextStyle(color: UstanomiTokens.textMuted))),
+            ])
+          : ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+              itemCount: leads.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              itemBuilder: (BuildContext context, int i) => EntranceAnimation(
+                  index: i,
+                  child: Pressable(
+                      child: _LeadCard(
+                          lead: leads[i],
+                          route: '/requests/${leads[i].leadId}/offer'))),
+            ),
     );
   }
 }

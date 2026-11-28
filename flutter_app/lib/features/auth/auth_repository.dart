@@ -146,10 +146,29 @@ class DemoAuthRepository implements AuthRepository {
     if (code != kDemoOtp) {
       throw ApiException('Girilen SMS doğrulama kodu hatalı.', statusCode: 401);
     }
+    if (isDemoProPhone(phone)) {
+      return const OtpVerification(
+          leadId: 0,
+          message: 'Doğrulandı (usta).',
+          user: AuthUser(
+              id: 2,
+              displayName: 'Usta Demo',
+              role: 'MASTER',
+              handle: '@demo.usta',
+              isVerifiedMaster: true));
+    }
     return const OtpVerification(
         leadId: 1,
         message: 'Doğrulandı.',
         user: AuthUser(id: 1, displayName: 'Siz', role: 'CUSTOMER'));
+  }
+
+  /// Demo convention: a 555 number signs in as a verified pro.
+  static bool isDemoProPhone(String phone) {
+    String d = phone.replaceAll(RegExp(r'\D'), '');
+    if (d.startsWith('90')) d = d.substring(2);
+    if (d.startsWith('0')) d = d.substring(1);
+    return d.startsWith('555');
   }
 
   @override

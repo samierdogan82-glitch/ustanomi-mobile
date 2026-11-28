@@ -8,6 +8,10 @@ class Lead {
     required this.details,
     required this.urgency,
     required this.state,
+    this.ownerCustomerId = 0,
+    this.assignedProUserId,
+    this.assignedJobId,
+    this.contactPhone = '',
   });
 
   final int leadId;
@@ -17,6 +21,16 @@ class Lead {
   final String details;
   final String urgency;
   final String state; // DRAFT, OPEN_FOR_OFFERS, ...
+  final int ownerCustomerId;
+  final int? assignedProUserId;
+  final String? assignedJobId;
+
+  /// Masked for pros until the job is assigned (`contactPhoneMaskedOrFull`).
+  final String contactPhone;
+
+  bool get isOpen => state == 'OPEN_FOR_OFFERS';
+  bool isAssignedTo(int proUserId) =>
+      assignedProUserId != null && assignedProUserId == proUserId;
 
   factory Lead.fromJson(Map<String, Object?> j) => Lead(
         leadId: int.tryParse('${j['leadId'] ?? j['lead_id'] ?? 0}') ?? 0,
@@ -26,6 +40,10 @@ class Lead {
         details: '${j['details'] ?? ''}',
         urgency: '${j['urgency'] ?? ''}',
         state: '${j['state'] ?? 'OPEN_FOR_OFFERS'}',
+        ownerCustomerId: int.tryParse('${j['ownerCustomerId'] ?? 0}') ?? 0,
+        assignedProUserId: int.tryParse('${j['assignedProUserId'] ?? ''}'),
+        assignedJobId: j['assignedJobId']?.toString(),
+        contactPhone: '${j['contactPhoneMaskedOrFull'] ?? ''}',
       );
 
   String get stateLabel => switch (state) {
