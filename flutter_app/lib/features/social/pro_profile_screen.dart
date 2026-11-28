@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/nav.dart';
 import '../../app/router.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
 import '../feed/feed_models.dart';
+import '../messages/messages_models.dart';
 import '../moderation/report_sheet.dart';
 import 'social_models.dart';
 import 'social_repository.dart';
@@ -63,14 +65,7 @@ class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
       appBar: AppBar(
         backgroundColor: UstanomiTokens.bgPrimary,
         title: Text('@${widget.handle}'),
-        // Opened from a shared link there is nothing to pop back to.
-        leading: Navigator.of(context).canPop()
-            ? null
-            : IconButton(
-                tooltip: 'Ana sayfa',
-                icon: const Icon(Icons.home_outlined),
-                onPressed: () => context.go('/feed'),
-              ),
+        leading: backOrHome(context),
         actions: <Widget>[
           if (profile.value case final ProProfile p when !p.isMe)
             IconButton(
@@ -179,6 +174,18 @@ class _ProfileBody extends ConsumerWidget {
                       onPressed: busy ? null : onFollow,
                       child: const Text('Takip et'),
                     ),
+            ),
+            const SizedBox(width: 8),
+            IconButton.outlined(
+              tooltip: 'Mesaj gönder',
+              onPressed: () => context.push('/messages/new/${p.userId}',
+                  extra: ChatPerson(
+                      userId: p.userId,
+                      name: p.displayName,
+                      handle: '@${p.handle}',
+                      isPro: true,
+                      isVerified: p.isVerifiedPro)),
+              icon: const Icon(Icons.chat_bubble_outline, size: 20),
             ),
             const SizedBox(width: 8),
             Expanded(

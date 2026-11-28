@@ -10,6 +10,10 @@ import '../features/requests/leads_repository.dart';
 import '../features/requests/offers_screen.dart';
 import '../features/requests/request_form_screen.dart';
 import '../features/requests/requests_screen.dart';
+import '../features/messages/chat_screen.dart';
+import '../features/messages/inbox_screen.dart';
+import '../features/messages/messages_models.dart';
+import '../features/messages/notifications_screen.dart';
 import '../features/social/pro_profile_screen.dart';
 import '../features/upload/upload_screen.dart';
 import 'theme.dart';
@@ -56,6 +60,24 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
           onPublished: (_) => context.go('/feed'),
         ),
       ),
+      GoRoute(path: '/messages', builder: (_, __) => const InboxScreen()),
+      GoRoute(
+        path: '/messages/new/:userId',
+        builder: (BuildContext context, GoRouterState state) => ChatScreen(
+          recipientUserId: int.tryParse(state.pathParameters['userId'] ?? ''),
+          other: state.extra is ChatPerson ? state.extra! as ChatPerson : null,
+        ),
+      ),
+      GoRoute(
+        path: '/messages/:code',
+        builder: (BuildContext context, GoRouterState state) => ChatScreen(
+          threadCode: state.pathParameters['code'],
+          other: state.extra is ChatPerson ? state.extra! as ChatPerson : null,
+        ),
+      ),
+      GoRoute(
+          path: '/notifications',
+          builder: (_, __) => const NotificationsScreen()),
       GoRoute(
         path: '/pro/:handle',
         builder: (BuildContext context, GoRouterState state) =>

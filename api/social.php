@@ -16,6 +16,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/video-upload.php';
 require_once __DIR__ . '/../includes/social.php';
+require_once __DIR__ . '/../includes/notifications.php';
 init_secure_session();
 
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -200,12 +201,16 @@ if (isset(USTANOMI_SOCIAL_TOGGLES[$action])) {
             $c = $pdo->prepare("UPDATE $counterTable SET " . counter_delta_sql($cfg['counter'], $on) . "$extra WHERE $key = :t");
             $c->execute([':t' => $targetId]);
         }
+        $changed = $w->rowCount() === 1;
         $pdo->commit();
     } catch (Throwable $ex) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
         throw $ex;
+    }
+    if ($action === 'follow' && $on && $changed) {
+        notify_user($pdo, $targetId, 'NEW_FOLLOWER', ($user['full_name'] ?? 'Bir kullanıcı') . ' seni takip etmeye başladı');
     }
     json_response(['status' => 'ok', 'action' => $action, 'targetId' => $targetId, 'on' => $on]);
 }
@@ -221,9 +226,10 @@ if ($action === 'comment') {
     if ($postId === null) {
         json_response(['status' => 'error', 'message' => 'Geçersiz video.'], 400);
     }
-    $chk = $pdo->prepare('SELECT 1 FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE"');
+    $chk = $pdo->prepare('SELECT pro_user_id, pro_handle FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE"');
     $chk->execute([':id' => $postId]);
-    if (!$chk->fetchColumn()) {
+    $post = $chk->fetch();
+    if (!$post) {
         json_response(['status' => 'error', 'message' => 'Video bulunamadı.'], 404);
     }
     $pdo->beginTransaction();
@@ -239,6 +245,11 @@ if ($action === 'comment') {
             $pdo->rollBack();
         }
         throw $ex;
+    }
+    if ((int)$post['pro_user_id'] !== $uid) {
+        notify_user($pdo, (int)$post['pro_user_id'], 'NEW_COMMENT',
+            ($user['full_name'] ?? 'Bir kullanıcı') . ' videona yorum yaptı',
+            mb_substr($body, 0, 120), '/pro/' . ltrim((string)$post['pro_handle'], '@'));
     }
     json_response(['status' => 'ok', 'comment' => [
         'id' => $id, 'authorName' => e((string)($user['full_name'] ?? '')), 'authorHandle' => null,

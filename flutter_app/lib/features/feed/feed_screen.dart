@@ -8,6 +8,7 @@ import '../../app/router.dart';
 import '../../app/theme.dart';
 import '../moderation/report_sheet.dart';
 import '../auth/auth_controller.dart';
+import '../messages/inbox_badges.dart';
 import '../social/comments_sheet.dart';
 import '../social/social_controller.dart';
 import '../social/social_repository.dart';
@@ -27,16 +28,25 @@ class FeedScreen extends ConsumerWidget {
       value: SystemUiOverlayStyle.light,
       child: ColoredBox(
         color: Colors.black,
-        child: feed.when(
-          data: (List<FeedVideo> videos) => videos.isEmpty
-              ? const _FeedMessage(text: 'Henüz video yok.')
-              : FeedPager(videos: videos),
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (Object e, _) => _FeedMessage(
-            text: 'Akış yüklenemedi.',
-            onRetry: () => ref.invalidate(remoteFeedProvider),
+        child: Stack(children: <Widget>[
+          Positioned.fill(
+            child: feed.when(
+              data: (List<FeedVideo> videos) => videos.isEmpty
+                  ? const _FeedMessage(text: 'Henüz video yok.')
+                  : FeedPager(videos: videos),
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (Object e, _) => _FeedMessage(
+                text: 'Akış yüklenemedi.',
+                onRetry: () => ref.invalidate(remoteFeedProvider),
+              ),
+            ),
           ),
-        ),
+          const Positioned(
+            top: 0,
+            right: 4,
+            child: SafeArea(child: InboxBadges()),
+          ),
+        ]),
       ),
     );
   }
