@@ -24,17 +24,28 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   late String _city;
   Map<String, String> _errors = const <String, String>{};
   bool _saving = false;
+  bool _seeded = false;
 
   @override
   void initState() {
     super.initState();
-    final AuthUser? u = ref.read(authControllerProvider).user;
-    _name = TextEditingController(
-        text: u == null || u.displayName == 'Kullanıcı' ? '' : u.displayName);
-    _handle =
-        TextEditingController(text: (u?.handle ?? '').replaceFirst('@', ''));
-    _title = TextEditingController(text: u?.professionTitle ?? '');
-    _city = (u?.city ?? '').isNotEmpty ? u!.city : '';
+    _name = TextEditingController();
+    _handle = TextEditingController();
+    _title = TextEditingController();
+    _city = '';
+    _seed(ref.read(authControllerProvider).user);
+  }
+
+  /// Fills the form from the account once it is known. On a cold start the
+  /// session is still being restored when this screen opens (deep link), so
+  /// [build] seeds again as soon as the user arrives.
+  void _seed(AuthUser? u) {
+    if (u == null || _seeded) return;
+    _seeded = true;
+    _name.text = u.displayName == 'Kullanıcı' ? '' : u.displayName;
+    _handle.text = (u.handle ?? '').replaceFirst('@', '');
+    _title.text = u.professionTitle;
+    _city = u.city;
   }
 
   @override
@@ -78,8 +89,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bool pro =
-        ref.watch(authControllerProvider.select((AuthState s) => s.isPro));
+    final AuthState auth = ref.watch(authControllerProvider);
+    final bool pro = auth.isPro;
+    _seed(auth.user);
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
