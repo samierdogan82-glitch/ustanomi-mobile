@@ -22,6 +22,7 @@ import {
 	validateKycDecision,
 	validateSettingChange,
 } from "./admin-domain.js";
+import { EMPTY_LIVE_DATA, loadLiveData } from "./admin-live-data.js";
 
 const POLICY = await fetch("../includes/admin-rbac-policy.json").then((r) =>
 	r.json(),
@@ -640,9 +641,19 @@ function renderUsers() {
 				if (e.target.dataset.act === "suspend") {
 					if (!hasPerm("users.suspend"))
 						return toast("Bu işlem için yetkiniz yok (403).");
-					row.isSuspended = !row.isSuspended;
-					renderUsers();
-					toast(`${row.fullName} durumu güncellendi.`);
+					performAdminAction({
+						module: "users",
+						body: {
+							action: row.isSuspended ? "unsuspend" : "suspend",
+							user_id: row.id,
+						},
+						reasonTitle: `${row.fullName}: ${row.isSuspended ? "askıyı kaldır" : "askıya al"}`,
+						preview: () => {
+							const u = state.data.users.find((x) => x.id === row.id);
+							u.isSuspended = !u.isSuspended;
+						},
+						success: `${row.fullName} durumu güncellendi.`,
+					});
 				} else if (e.target.dataset.act === "detail") {
 					openModal(
 						row.fullName,
@@ -654,8 +665,14 @@ function renderUsers() {
 					`,
 						(b) => {
 							b.querySelector("#m-save-note").addEventListener("click", () => {
-								toast("Not kaydedildi (KVKK maskeli).");
+								const note = b.querySelector("#m-user-note").value.trim();
+								if (note.length < 3) return toast("Not boş olamaz.");
 								closeModal();
+								performAdminAction({
+									module: "users",
+									body: { action: "note", user_id: row.id, note },
+									success: "Not kaydedildi (KVKK maskeli).",
+								});
 							});
 						},
 					);
@@ -695,9 +712,15 @@ function renderUsers() {
 					return toast("Havuzda parası olan hesap silinemez (409).");
 				if (!hasPerm("users.delete"))
 					return toast("Yalnızca SUPER_ADMIN hesap silebilir (403).");
-				state.data.users = state.data.users.filter((u) => u.id !== row.id);
-				renderUsers();
-				toast("Hesap KVKK uyumlu anonimleştirildi.");
+				performAdminAction({
+					module: "users",
+					body: { action: "process_deletion", user_id: row.id },
+					reasonTitle: `${row.fullName}: KVKK anonimleştirme`,
+					preview: () => {
+						state.data.users = state.data.users.filter((u) => u.id !== row.id);
+					},
+					success: "Hesap KVKK uyumlu anonimleştirildi.",
+				});
 			},
 		},
 	]);
@@ -728,23 +751,22 @@ function renderKyc() {
 				const decision = e.target.dataset.k;
 				if (!decision) return;
 				const target = state.data.kyc.find((x) => x.id === row.id);
-				if (decision === "reject") {
-					const check = validateKycDecision({
-						currentStatus: target.status,
-						decision,
-						reason: "Belge okunaksız",
-					});
-					if (check.valid) target.status = check.nextStatus;
-				} else {
-					const check = validateKycDecision({
-						currentStatus: target.status,
-						decision,
-					});
-					if (check.valid) target.status = check.nextStatus;
-				}
-				renderKyc();
-				renderDashboard();
-				toast(`KYC #${row.id}: ${target.status}`);
+				performAdminAction({
+					module: "kyc",
+					body: { action: "decide", kyc_id: row.id, decision },
+					// The server requires a reason only for rejections.
+					reasonTitle:
+						decision === "reject" ? `KYC #${row.id}: reddetme gerekçesi` : "",
+					preview: (reason) => {
+						const check = validateKycDecision({
+							currentStatus: target.status,
+							decision,
+							reason,
+						});
+						if (check.valid) target.status = check.nextStatus;
+					},
+					success: `KYC #${row.id}: ${decision === "reject" ? "reddedildi" : "onaylandı"}`,
+				});
 			},
 		},
 	]);
@@ -780,20 +802,25 @@ function renderEscrow() {
 				const row = cell.getRow().getData();
 				const type = e.target.dataset.e;
 				if (!type) return;
-				const calc = buildEscrowApprovalRequest(type, row.totalKurus, 1200);
-				state.data.dualApprovals.push({
-					id: Date.now(),
-					actionType: type,
-					requestId: row.id,
-					...calc,
-					reason: "Yönetici manuel havuz işlemi talebi",
-					status: "PENDING",
-					requestedByAdminId: state.admin.id,
-					requestedBy: state.admin.full_name,
+				performAdminAction({
+					module: "escrow",
+					body: { action: "request", type, service_request_id: row.id },
+					reasonTitle: `${row.requestCode}: ${type === "ESCROW_RELEASE" ? "havuzu çöz" : "iade et"}`,
+					preview: (reason) => {
+						const calc = buildEscrowApprovalRequest(type, row.totalKurus, 1200);
+						state.data.dualApprovals.push({
+							id: Date.now(),
+							actionType: type,
+							requestId: row.id,
+							...calc,
+							reason,
+							status: "PENDING",
+							requestedByAdminId: state.admin.id,
+							requestedBy: state.admin.full_name,
+						});
+					},
+					success: "Çift imza onay kuyruğuna eklendi.",
 				});
-				renderEscrow();
-				renderDashboard();
-				toast("Çift imza onay kuyruğuna eklendi.");
 			},
 		},
 	]);
@@ -824,10 +851,20 @@ function renderEscrow() {
 						approver: state.admin,
 					});
 					if (!gate.allowed) return toast(`Engellendi: ${gate.error} (403)`);
-					const target = state.data.dualApprovals.find((d) => d.id === row.id);
-					target.status = "EXECUTED";
-					renderEscrow();
-					toast("Çift imza tamamlandı ve havuz güncellendi.");
+					performAdminAction({
+						module: "escrow",
+						body: {
+							action: "approve",
+							approval_id: row.id,
+							decision: "execute",
+						},
+						reasonTitle: `Çift imza #${row.id}: ikinci onay`,
+						preview: () => {
+							const t = state.data.dualApprovals.find((d) => d.id === row.id);
+							t.status = "EXECUTED";
+						},
+						success: "Çift imza tamamlandı ve havuz güncellendi.",
+					});
 				},
 			},
 		],
@@ -882,9 +919,17 @@ function renderDisputes() {
 					row.completionPct || 50,
 					1200,
 				);
-				toast(
-					`Karar kaydedildi: ${settlement.decision} (Usta: ${formatTl(settlement.proPayoutKurus)}, İade: ${formatTl(settlement.customerRefundKurus)})`,
-				);
+				performAdminAction({
+					module: "disputes",
+					body: {
+						action: "decide",
+						service_request_id: row.id,
+						final_decision: settlement.decision,
+						completion_pct: row.completionPct || 50,
+					},
+					reasonTitle: `${row.requestCode}: ${settlement.decision}`,
+					success: `Karar kaydedildi: ${settlement.decision} (Usta: ${formatTl(settlement.proPayoutKurus)}, İade: ${formatTl(settlement.customerRefundKurus)})`,
+				});
 			},
 		},
 	]);
@@ -948,11 +993,16 @@ function renderLive() {
 					if (!hasPerm("live.suspend"))
 						return toast("Yayın durdurma yetkiniz yok (403).");
 					const row = cell.getRow().getData();
-					const target = state.data.streams.find((s) => s.id === row.id);
-					target.status = "SUSPENDED";
-					renderLive();
-					renderDashboard();
-					toast(`${row.streamCode} durduruldu (SUSPENDED).`);
+					performAdminAction({
+						module: "live",
+						body: { action: "suspend", stream_id: row.id },
+						reasonTitle: `${row.streamCode}: yayını durdur`,
+						preview: () => {
+							const t = state.data.streams.find((x) => x.id === row.id);
+							t.status = "SUSPENDED";
+						},
+						success: `${row.streamCode} durduruldu (SUSPENDED).`,
+					});
 				},
 			},
 		],
@@ -998,28 +1048,99 @@ async function adminApi(module, { method = "GET", query = {}, body } = {}) {
 	return data;
 }
 
-/** Live data for the Moderasyon queue (preview mode keeps the sample rows). */
-async function loadModeration() {
+/** Loads every module from api/admin/*.php (preview mode keeps sample data). */
+async function loadAll() {
 	if (isPreview) return;
+	const { data, errors } = await loadLiveData(
+		adminApi,
+		hasPerm,
+		EMPTY_LIVE_DATA,
+	);
+	state.data = data;
+	if (errors.length) toast(`Bazı modüller yüklenemedi: ${errors.join(" · ")}`);
+}
+
+function renderAll() {
+	renderDashboard();
+	renderUsers();
+	renderKyc();
+	renderEscrow();
+	renderDisputes();
+	renderTenders();
+	renderLive();
+	renderModeration();
+	renderFinance();
+	renderSettings();
+	renderAudit();
+	renderAdmins();
+}
+
+/** Modal asking for the audit-log reason; resolves null when cancelled. */
+function askReason(title, minLength = 10) {
+	return new Promise((resolve) => {
+		let done = false;
+		openModal(
+			title,
+			`<div class="field"><label>Gerekçe (en az ${minLength} karakter, denetim kaydına yazılır)</label>
+			<textarea id="m-reason" class="input" rows="3" style="width:100%"></textarea></div>
+			<button type="button" class="btn btn-primary" id="m-reason-ok">Onayla</button>`,
+			(body) => {
+				const input = body.querySelector("#m-reason");
+				input.focus();
+				body.querySelector("#m-reason-ok").addEventListener("click", () => {
+					const v = input.value.trim();
+					if (v.length < minLength)
+						return toast(`En az ${minLength} karakterlik gerekçe yazın.`);
+					done = true;
+					closeModal();
+					resolve(v);
+				});
+				// Closing the modal without confirming cancels the action.
+				document.getElementById("modal-close-btn").addEventListener(
+					"click",
+					() => {
+						if (!done) resolve(null);
+					},
+					{ once: true },
+				);
+			},
+		);
+	});
+}
+
+/**
+ * Runs an admin action: asks for a reason when needed, POSTs it to the API
+ * (or applies `preview` locally in preview mode), reloads and re-renders.
+ */
+async function performAdminAction({
+	module,
+	body,
+	reasonTitle,
+	reasonMin = 10,
+	preview,
+	success,
+}) {
+	let reason = "";
+	if (reasonTitle) {
+		reason = await askReason(reasonTitle, reasonMin);
+		if (reason === null) return false;
+	}
 	try {
-		const data = await adminApi("moderation", {
-			query: { action: "list", status: "OPEN" },
-		});
-		state.data.moderation = (data.rows || []).map((r) => ({
-			id: Number(r.id),
-			targetType: r.target_type,
-			targetId: Number(r.target_id),
-			targetTitle: r.target_title || "",
-			targetState: r.target_state || "",
-			videoUrl: r.target_video_url || "",
-			reasonCode: r.reason_code,
-			details: r.details,
-			reporterName: r.reporter_name,
-			status: r.status,
-			createdAt: r.created_at,
-		}));
+		if (isPreview) {
+			preview?.(reason);
+		} else {
+			await adminApi(module, {
+				method: "POST",
+				body: reason ? { ...body, reason } : body,
+			});
+			await loadAll();
+		}
+		renderAll();
+		if (success) toast(success);
+		return true;
 	} catch (err) {
-		toast(`Moderasyon kuyruğu yüklenemedi: ${err.message}`);
+		toast(`İşlem başarısız: ${err.message}`);
+		return false;
 	}
 }
 
@@ -1104,7 +1225,7 @@ async function decideModeration(target, decision, body) {
 				method: "POST",
 				body: { action: "act", report_id: target.id, decision, reason },
 			});
-			await loadModeration();
+			await loadAll();
 		}
 		closeModal();
 		renderModeration();
@@ -1220,9 +1341,20 @@ document.getElementById("save-rates-btn").addEventListener("click", () => {
 		Date.now(),
 	);
 	if (!check.valid) return toast(`Hata: ${check.error}`);
-	toast(
-		"Yeni oran sürümü kaydedildi (yalnızca gelecek işlemler için geçerli).",
-	);
+	if (isPreview)
+		return toast(
+			"Yeni oran sürümü kaydedildi (yalnızca gelecek işlemler için geçerli).",
+		);
+	adminApi("settings", {
+		method: "POST",
+		body: { action: "set", key: "escrow_platform_fee_bps", value: bps, reason },
+	})
+		.then(() =>
+			toast(
+				"Yeni oran sürümü kaydedildi (yalnızca gelecek işlemler için geçerli).",
+			),
+		)
+		.catch((err) => toast(`Kaydedilemedi: ${err.message}`));
 });
 
 function renderAudit() {
@@ -1237,7 +1369,16 @@ function renderAudit() {
 }
 
 document.getElementById("verify-chain-btn").addEventListener("click", () => {
-	toast("Hash zinciri doğrulandı: bütünlük tam (0 kırık).");
+	if (isPreview) return toast("Önizleme: hash zinciri sunucuda doğrulanır.");
+	adminApi("audit", { query: { action: "verify_chain" } })
+		.then((r) =>
+			toast(
+				r.intact
+					? `Hash zinciri doğrulandı: ${r.checked} kayıt, bütünlük tam.`
+					: `UYARI: zincir #${r.broken_at_id} kaydında kırık (${r.checked} kayıt kontrol edildi).`,
+			),
+		)
+		.catch((err) => toast(`Doğrulama yapılamadı: ${err.message}`));
 });
 
 function renderAdmins() {
@@ -1275,7 +1416,7 @@ document.getElementById("logout-btn").addEventListener("click", () => {
 
 if (await bootstrapAuth()) {
 	applyRbacToNav();
-	await loadModeration();
+	await loadAll();
 	renderDashboard();
 	renderUsers();
 	renderKyc();
