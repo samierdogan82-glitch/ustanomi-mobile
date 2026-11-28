@@ -33,6 +33,58 @@ function normalize_comment_body(string $raw): string
     return $s;
 }
 
+const USTANOMI_POST_TITLE_MIN_CHARS       = 4;
+const USTANOMI_POST_TITLE_MAX_CHARS       = 180;
+const USTANOMI_POST_DESCRIPTION_MAX_CHARS = 1500;
+const USTANOMI_POST_PRICE_MAX_TL          = 10_000_000;
+
+/**
+ * Validates the editable fields of a talent post (action=update_post).
+ * Returns ['skill_title' => string, 'description' => string, 'starting_price_kurus' => int].
+ * @throws InvalidArgumentException with a user-facing Turkish message
+ */
+function validate_post_update(array $payload): array
+{
+    $strip = static fn (string $s): string => trim(preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', '', $s) ?? '');
+    $title = $strip((string)($payload['skillTitle'] ?? ''));
+    $desc  = $strip((string)($payload['description'] ?? ''));
+    if (mb_strlen($title) < USTANOMI_POST_TITLE_MIN_CHARS) {
+        throw new InvalidArgumentException('Başlık en az ' . USTANOMI_POST_TITLE_MIN_CHARS . ' karakter olmalıdır.');
+    }
+    if (mb_strlen($title) > USTANOMI_POST_TITLE_MAX_CHARS) {
+        throw new InvalidArgumentException('Başlık en fazla ' . USTANOMI_POST_TITLE_MAX_CHARS . ' karakter olabilir.');
+    }
+    if (mb_strlen($desc) > USTANOMI_POST_DESCRIPTION_MAX_CHARS) {
+        throw new InvalidArgumentException('Açıklama en fazla ' . USTANOMI_POST_DESCRIPTION_MAX_CHARS . ' karakter olabilir.');
+    }
+    $rawPrice = $payload['startingPriceTl'] ?? 0;
+    if (!is_numeric($rawPrice)) {
+        throw new InvalidArgumentException('Geçersiz başlangıç fiyatı.');
+    }
+    $priceTl = (float)$rawPrice;
+    if (!is_finite($priceTl) || $priceTl < 0 || $priceTl > USTANOMI_POST_PRICE_MAX_TL) {
+        throw new InvalidArgumentException('Geçersiz başlangıç fiyatı.');
+    }
+    return [
+        'skill_title'          => $title,
+        'description'          => $desc,
+        'starting_price_kurus' => (int)round($priceTl * 100),
+    ];
+}
+
+/**
+ * Only the author of a still-visible post may edit or delete it. Hidden or
+ * deleted posts are treated as missing so moderation cannot be undone by the owner.
+ * @param array{pro_user_id: int|string, moderation_state: string}|false|null $row
+ */
+function post_owner_can_modify(array|false|null $row, int $uid): bool
+{
+    return is_array($row)
+        && $uid > 0
+        && (int)$row['pro_user_id'] === $uid
+        && (string)$row['moderation_state'] === 'VISIBLE';
+}
+
 /** Positive int id from payload/query, or null. */
 function social_id(mixed $value): ?int
 {

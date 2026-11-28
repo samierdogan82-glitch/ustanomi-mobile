@@ -13,6 +13,9 @@ declare(strict_types=1);
  * POST {action: comment, talentPostId, body}             (auth)
  * POST {action: delete_comment, commentId}               own comments only (auth)
  * POST {action: block|unblock, targetId}                 (auth); block drops follows both ways
+ * POST {action: delete_post, postId}                      own posts only: soft delete (moderation_state
+ *                                                         DELETED, file kept for a 30-day retention window)
+ * POST {action: update_post, postId, skillTitle, description, startingPriceTl}   own posts only
  *
  * Content by users who blocked the viewer, or whom the viewer blocked, is
  * hidden everywhere (blocked_filter_sql in includes/social.php).
@@ -37,6 +40,7 @@ function social_post_row(array $r): array
         'clusterCode'   => e((string)$r['cluster_code']),
         'skillTitle'    => e((string)$r['skill_title']),
         'description'   => e((string)$r['description']),
+        'startingPriceKurus' => (int)($r['starting_price_kurus'] ?? 0),
         'likesCount'    => (int)$r['likes_count'],
         'commentsCount' => (int)($r['comments_count'] ?? 0),
         'videoUrl'      => showcase_video_url($r['video_filename'] !== null ? (string)$r['video_filename'] : null),
@@ -46,7 +50,7 @@ function social_post_row(array $r): array
 }
 
 const SOCIAL_POST_COLUMNS = 'p.id, p.pro_user_id, p.pro_handle, p.cluster_code, p.skill_title, p.description,
-    p.likes_count, p.comments_count, p.video_filename, p.poster_filename, p.created_at';
+    p.starting_price_kurus, p.likes_count, p.comments_count, p.video_filename, p.poster_filename, p.created_at';
 
 if ($method === 'GET') {
     $action = (string)($_GET['action'] ?? '');
@@ -371,6 +375,50 @@ if ($action === 'block' || $action === 'unblock') {
         log_security_audit($action === 'block' ? 'USER_BLOCKED' : 'USER_UNBLOCKED', 'USER', (string)$targetId);
     }
     json_response(['status' => 'ok', 'action' => $action, 'targetId' => $targetId, 'on' => $action === 'block']);
+}
+
+if ($action === 'delete_post' || $action === 'update_post') {
+    enforce_waf_rate_limit('social_own_post', 60, 60);
+    $postId = social_id($payload['postId'] ?? null);
+    $row    = null;
+    if ($postId !== null) {
+        $q = $pdo->prepare('SELECT pro_user_id, moderation_state FROM talent_posts WHERE id = :id');
+        $q->execute([':id' => $postId]);
+        $row = $q->fetch();
+    }
+    // Same answer for "missing", "not yours" and "already moderated".
+    if (!post_owner_can_modify($row, $uid)) {
+        json_response(['status' => 'error', 'message' => 'Paylaşım bulunamadı.'], 404);
+    }
+    if ($action === 'delete_post') {
+        // Soft delete: the row and the file stay for the retention window
+        // (deleted_at drives the purge job); every reader filters on VISIBLE.
+        $pdo->prepare('UPDATE talent_posts SET moderation_state = "DELETED", deleted_at = UTC_TIMESTAMP()
+             WHERE id = :id AND pro_user_id = :u AND moderation_state = "VISIBLE"')
+            ->execute([':id' => $postId, ':u' => $uid]);
+        log_security_audit('TALENT_POST_DELETED', 'TALENT_POST', (string)$postId);
+        json_response(['status' => 'ok', 'postId' => $postId]);
+    }
+    try {
+        $fields = validate_post_update($payload);
+    } catch (InvalidArgumentException $ex) {
+        json_response(['status' => 'error', 'message' => $ex->getMessage()], 400);
+    }
+    $pdo->prepare('UPDATE talent_posts
+         SET skill_title = :t, description = :d, starting_price_kurus = :p
+         WHERE id = :id AND pro_user_id = :u AND moderation_state = "VISIBLE"')
+        ->execute([
+            ':t'  => $fields['skill_title'],
+            ':d'  => $fields['description'],
+            ':p'  => $fields['starting_price_kurus'],
+            ':id' => $postId,
+            ':u'  => $uid,
+        ]);
+    log_security_audit('TALENT_POST_UPDATED', 'TALENT_POST', (string)$postId);
+    $sel = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . ' FROM talent_posts p WHERE p.id = :id');
+    $sel->execute([':id' => $postId]);
+    $updated = $sel->fetch();
+    json_response(['status' => 'ok', 'post' => $updated ? social_post_row($updated) : null]);
 }
 
 json_response(['status' => 'error', 'message' => 'Bilinmeyen işlem.'], 400);

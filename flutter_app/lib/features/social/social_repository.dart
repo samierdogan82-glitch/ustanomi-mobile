@@ -25,7 +25,29 @@ abstract interface class SocialRepository {
   Future<void> block(int userId);
   Future<void> unblock(int userId);
   Future<List<BlockedUser>> blocked();
+
+  /// Own posts only. Delete is a soft delete on the server (file kept 30 days).
+  Future<void> deletePost(String postId);
+  Future<void> updatePost(String postId,
+      {required String title,
+      required String description,
+      required int priceKurus});
 }
+
+/// Client-side copy of the server rules for action=update_post
+/// (includes/social.php validate_post_update). Field -> Turkish message.
+Map<String, String> validatePostEdit(
+        {required String title,
+        required String description,
+        required int priceKurus}) =>
+    <String, String>{
+      if (title.trim().length < 4) 'title': 'Başlık en az 4 karakter olmalı.',
+      if (title.trim().length > 180)
+        'title': 'Başlık en fazla 180 karakter olabilir.',
+      if (description.trim().length > 1500)
+        'description': 'Açıklama en fazla 1500 karakter olabilir.',
+      if (priceKurus < 0) 'price': 'Fiyat negatif olamaz.',
+    };
 
 List<FeedVideo> _posts(Object? list) => list is List
     ? list
@@ -138,6 +160,23 @@ class ApiSocialRepository implements SocialRepository {
       kSocialPath, <String, Object?>{'action': 'unblock', 'targetId': userId});
 
   @override
+  Future<void> deletePost(String postId) => _api.post(kSocialPath,
+      <String, Object?>{'action': 'delete_post', 'postId': _id(postId)});
+
+  @override
+  Future<void> updatePost(String postId,
+          {required String title,
+          required String description,
+          required int priceKurus}) =>
+      _api.post(kSocialPath, <String, Object?>{
+        'action': 'update_post',
+        'postId': _id(postId),
+        'skillTitle': title.trim(),
+        'description': description.trim(),
+        'startingPriceTl': (priceKurus / 100).toStringAsFixed(2),
+      });
+
+  @override
   Future<List<BlockedUser>> blocked() async {
     final Object? r = await _api
         .get(kSocialPath, query: <String, Object?>{'action': 'blocked'});
@@ -168,6 +207,25 @@ class DemoSocialRepository implements SocialRepository {
   final Set<int> _following = <int>{};
   final Set<int> _blocked = <int>{};
   int _nextId = 100;
+
+  /// Own-post edits (title, description, price) and deletions, by post id.
+  final Map<String, ({String title, String description, int priceKurus})>
+      _edits = <String, ({String title, String description, int priceKurus})>{};
+  final Set<String> _deleted = <String>{};
+
+  /// Demo feed rows with this session's deletions and edits applied.
+  List<FeedVideo> _visible(Iterable<FeedVideo> rows) => <FeedVideo>[
+        for (final FeedVideo v in rows)
+          if (!_deleted.contains(v.id))
+            switch (_edits[v.id]) {
+              null => v,
+              final ({String title, String description, int priceKurus}) e =>
+                v.copyWith(
+                    title: e.title,
+                    description: e.description,
+                    startingPriceKurus: e.priceKurus),
+            },
+      ];
 
   /// Demo pros are numbered by their first video's position in [demoFeed].
   static int _demoUserId(FeedVideo first) => demoFeed.indexOf(first) + 1;
@@ -209,7 +267,7 @@ class DemoSocialRepository implements SocialRepository {
   @override
   Future<ProProfile> profile(String handle) async {
     final List<FeedVideo> posts =
-        demoFeed.where((FeedVideo v) => v.handle == handle).toList();
+        _visible(demoFeed.where((FeedVideo v) => v.handle == handle));
     if (posts.isEmpty) throw ApiException('Usta bulunamadı.');
     final FeedVideo first = posts.first;
     final int userId = _demoUserId(first);
@@ -251,7 +309,31 @@ class DemoSocialRepository implements SocialRepository {
 
   @override
   Future<List<FeedVideo>> saved() async =>
-      demoFeed.where((FeedVideo v) => _saved.contains(v.id)).toList();
+      _visible(demoFeed.where((FeedVideo v) => _saved.contains(v.id)));
+
+  @override
+  Future<void> deletePost(String postId) async {
+    if (_deleted.contains(postId)) throw ApiException('Paylaşım bulunamadı.');
+    _deleted.add(postId);
+    _edits.remove(postId);
+    _saved.remove(postId);
+  }
+
+  @override
+  Future<void> updatePost(String postId,
+      {required String title,
+      required String description,
+      required int priceKurus}) async {
+    if (_deleted.contains(postId)) throw ApiException('Paylaşım bulunamadı.');
+    final Map<String, String> errors = validatePostEdit(
+        title: title, description: description, priceKurus: priceKurus);
+    if (errors.isNotEmpty) throw ApiException(errors.values.first);
+    _edits[postId] = (
+      title: title.trim(),
+      description: description.trim(),
+      priceKurus: priceKurus
+    );
+  }
 
   @override
   Future<({Set<String> liked, Set<String> saved})> state(

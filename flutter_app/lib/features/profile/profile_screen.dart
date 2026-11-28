@@ -10,6 +10,8 @@ import '../auth/phone.dart';
 import '../requests/lead_models.dart';
 import '../requests/leads_repository.dart';
 import '../feed/feed_models.dart';
+import '../feed/feed_repository.dart';
+import '../social/own_posts.dart';
 import '../social/social_controller.dart';
 import '../social/social_repository.dart';
 import '../social/video_grid.dart';
@@ -17,10 +19,36 @@ import 'account_repository.dart';
 
 /// The signed-in user's saved videos; refetches when the saved set changes.
 final FutureProvider<List<FeedVideo>> savedVideosProvider =
-    FutureProvider<List<FeedVideo>>((Ref ref) {
+    FutureProvider<List<FeedVideo>>((Ref ref) async {
   ref.watch(savedPostsProvider);
-  return ref.watch(socialRepositoryProvider).saved();
+  final Map<String, FeedVideo?> overrides = ref.watch(postOverridesProvider);
+  return PostOverrides.apply(
+      overrides, await ref.watch(socialRepositoryProvider).saved());
 });
+
+/// "Paylaşımlarım": the user's own videos with edit / delete on each tile.
+class _MyPosts extends ConsumerWidget {
+  const _MyPosts();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref.watch(myPostsProvider).when(
+          loading: () => const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator())),
+          error: (Object e, _) => const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Paylaşımlar yüklenemedi.',
+                  style: TextStyle(color: UstanomiTokens.textMuted))),
+          data: (List<FeedVideo> v) => VideoGrid(
+            videos: v,
+            emptyText: 'Paylaştığın videolar burada görünür.',
+            onOptions: (FeedVideo video) =>
+                showOwnPostSheet(context, ref, video),
+          ),
+        );
+  }
+}
 
 class _SavedVideos extends ConsumerWidget {
   const _SavedVideos();
@@ -119,6 +147,8 @@ class ProfileScreen extends ConsumerWidget {
           ],
           const SizedBox(height: 24),
           if (auth.isLoggedIn) ...<Widget>[
+            const _SectionTitle('PAYLAŞIMLARIM'),
+            const _MyPosts(),
             const _SectionTitle('KAYDEDİLENLER'),
             const _SavedVideos(),
           ],

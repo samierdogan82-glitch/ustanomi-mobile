@@ -32,7 +32,7 @@ $sql = 'SELECT t.id, t.pro_user_id, t.pro_handle, t.cluster_code, t.skill_title,
         FROM talent_posts t
         LEFT JOIN pro_social_profiles p ON p.user_id = t.pro_user_id
         LEFT JOIN user_kyc_identities k ON k.user_id = t.pro_user_id
-        WHERE 1=1';
+        WHERE t.moderation_state = "VISIBLE"';
 
 $params = [];
 

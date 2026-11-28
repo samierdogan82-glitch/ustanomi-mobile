@@ -10,6 +10,7 @@ import '../moderation/report_sheet.dart';
 import '../auth/auth_controller.dart';
 import '../messages/inbox_badges.dart';
 import '../social/comments_sheet.dart';
+import '../social/own_posts.dart';
 import '../social/social_controller.dart';
 import '../social/social_repository.dart';
 import '../../core/network/api_client.dart';
@@ -210,6 +211,8 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
         ref.watch(
             commentDeltasProvider.select((Map<String, int> m) => m[v.id] ?? 0));
     final bool isLocal = v.id.startsWith('local_');
+    final bool own = isOwnPost(
+        v, ref.watch(authControllerProvider.select((AuthState a) => a.user)));
     final VideoPlayerController? c = widget.controller;
     final bool ready = c != null && c.value.isInitialized;
 
@@ -307,11 +310,12 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                             '${v.proName} (@${v.handle}) • ${v.caption}\nUstanomi'),
                   ),
                   onMute: widget.onToggleMute,
-                  // Own uploads (not yet on the server) cannot be reported.
-                  onReport: isLocal
+                  // Own posts get edit / delete instead of report.
+                  onReport: own
                       ? null
                       : () => showReportSheet(context,
                           targetType: 'TALENT_POST', targetId: v.id),
+                  onMore: own ? () => showOwnPostSheet(context, ref, v) : null,
                 ),
               ],
             ),
@@ -427,6 +431,7 @@ class _ActionRail extends StatelessWidget {
     this.onComment,
     this.onSave,
     this.onReport,
+    this.onMore,
   });
 
   final bool liked;
@@ -440,6 +445,9 @@ class _ActionRail extends StatelessWidget {
   final VoidCallback onShare;
   final VoidCallback onMute;
   final VoidCallback? onReport;
+
+  /// Own posts: opens the edit / delete sheet.
+  final VoidCallback? onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -488,6 +496,13 @@ class _ActionRail extends StatelessWidget {
             label: 'Şikâyet',
             semantic: 'Bu videoyu şikâyet et',
             onTap: onReport!,
+          ),
+        if (onMore != null)
+          _RailButton(
+            icon: Icons.more_horiz,
+            label: 'Seçenekler',
+            semantic: 'Paylaşım seçenekleri',
+            onTap: onMore!,
           ),
       ],
     );

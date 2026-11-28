@@ -9,10 +9,17 @@ import '../feed/poster_image.dart';
 /// 3-column grid of video tiles (Instagram/TikTok profile style).
 class VideoGrid extends StatelessWidget {
   const VideoGrid(
-      {super.key, required this.videos, this.emptyText = 'Henüz video yok.'});
+      {super.key,
+      required this.videos,
+      this.emptyText = 'Henüz video yok.',
+      this.onOptions});
 
   final List<FeedVideo> videos;
   final String emptyText;
+
+  /// When set (own posts), each tile gets a "⋯" button and a long-press
+  /// that call this with the video.
+  final void Function(FeedVideo video)? onOptions;
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +48,7 @@ class VideoGrid extends StatelessWidget {
               child: _Tile(
             video: videos[i],
             onTap: () => openVideoList(context, videos, i),
+            onOptions: onOptions == null ? null : () => onOptions!(videos[i]),
           ))),
     );
   }
@@ -60,9 +68,10 @@ void openVideoList(BuildContext context, List<FeedVideo> videos, int index) {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile({required this.video, required this.onTap});
+  const _Tile({required this.video, required this.onTap, this.onOptions});
   final FeedVideo video;
   final VoidCallback onTap;
+  final VoidCallback? onOptions;
 
   @override
   Widget build(BuildContext context) {
@@ -72,6 +81,7 @@ class _Tile extends StatelessWidget {
       label: '${video.caption}, ${video.likesCount} beğeni',
       child: InkWell(
         onTap: onTap,
+        onLongPress: onOptions,
         child: DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -100,6 +110,19 @@ class _Tile extends StatelessWidget {
             const Center(
                 child: Icon(Icons.play_arrow_rounded,
                     size: 36, color: Colors.white70)),
+            if (onOptions != null)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: IconButton(
+                  tooltip: 'Seçenekler',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.more_horiz,
+                      color: Colors.white,
+                      shadows: <Shadow>[Shadow(blurRadius: 6)]),
+                  onPressed: onOptions,
+                ),
+              ),
             Positioned(
               left: 6,
               right: 6,

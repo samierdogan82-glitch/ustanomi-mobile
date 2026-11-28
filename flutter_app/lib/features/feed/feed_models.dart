@@ -14,6 +14,8 @@ class FeedVideo {
     this.commentsCount = 0,
     this.proUserId,
     this.posterUrl,
+    this.title = '',
+    this.startingPriceKurus = 0,
   });
 
   final String id;
@@ -34,6 +36,36 @@ class FeedVideo {
   /// Cover image (server `posterUrl`, or a local file for a fresh upload).
   final String? posterUrl;
 
+  /// Editable fields (`skillTitle`, `startingPriceKurus`); the feed card shows
+  /// [caption], which is the description or, when empty, the title.
+  final String title;
+  final int startingPriceKurus;
+
+  /// Same video with new text / price (own-post edit).
+  FeedVideo copyWith(
+          {String? title, String? description, int? startingPriceKurus}) =>
+      FeedVideo(
+        id: id,
+        videoUrl: videoUrl,
+        proName: proName,
+        handle: handle,
+        category: category,
+        caption: description == null
+            ? caption
+            : (description.trim().isEmpty
+                ? (title ?? this.title).trim()
+                : description.trim()),
+        city: city,
+        rating: rating,
+        likesCount: likesCount,
+        verifiedKyc: verifiedKyc,
+        commentsCount: commentsCount,
+        proUserId: proUserId,
+        posterUrl: posterUrl,
+        title: title ?? this.title,
+        startingPriceKurus: startingPriceKurus ?? this.startingPriceKurus,
+      );
+
   /// Tolerant parser: accepts snake_case or camelCase keys from the backend.
   factory FeedVideo.fromJson(Map<String, Object?> j) {
     String s(List<String> keys, [String fallback = '']) {
@@ -48,6 +80,14 @@ class FeedVideo {
     final String handle =
         s(<String>['handle', 'proHandle', 'pro_handle', 'username']);
     final String title = s(<String>['skillTitle', 'skill_title', 'title']);
+    // social.php sends kuruş; talent_feed.php sends TL with two decimals.
+    final int priceKurus = int.tryParse(
+            s(<String>['startingPriceKurus', 'starting_price_kurus'])) ??
+        (((double.tryParse(
+                        s(<String>['startingPriceTl', 'starting_price_tl'])) ??
+                    0) *
+                100)
+            .round());
     return FeedVideo(
       id: s(<String>['id', 'talent_id']),
       videoUrl: s(<String>['video_url', 'videoUrl', 'media_url']),
@@ -71,6 +111,8 @@ class FeedVideo {
       posterUrl: s(<String>['posterUrl', 'poster_url', 'thumbnail_url']).isEmpty
           ? null
           : s(<String>['posterUrl', 'poster_url', 'thumbnail_url']),
+      title: title,
+      startingPriceKurus: priceKurus,
     );
   }
 }

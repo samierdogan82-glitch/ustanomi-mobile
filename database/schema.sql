@@ -637,6 +637,10 @@ ALTER TABLE live_work_streams
 ALTER TABLE talent_posts
   ADD COLUMN moderation_state ENUM('VISIBLE', 'HIDDEN', 'DELETED') NOT NULL DEFAULT 'VISIBLE';
 
+-- Owner-side soft delete (api/social.php action=delete_post): file kept 30 days, then purged.
+ALTER TABLE talent_posts
+  ADD COLUMN deleted_at DATETIME NULL AFTER moderation_state;
+
 ALTER TABLE dm_messages
   ADD COLUMN moderation_state ENUM('VISIBLE', 'HIDDEN', 'DELETED') NOT NULL DEFAULT 'VISIBLE';
 

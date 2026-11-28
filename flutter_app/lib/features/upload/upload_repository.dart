@@ -138,6 +138,8 @@ FeedVideo _fromDraft(VideoUploadDraft d,
       likesCount: 0,
       verifiedKyc: false,
       posterUrl: d.posterPath,
+      title: d.title.trim(),
+      startingPriceKurus: d.startingPriceKurus,
     );
 
 final Provider<UploadRepository> uploadRepositoryProvider =
