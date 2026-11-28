@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/motion.dart';
+import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import 'auth_controller.dart';
@@ -27,69 +29,145 @@ class OtpLoginScreen extends ConsumerWidget {
     });
     final AuthState s = ref.watch(authControllerProvider);
 
+    final bool codeStep = s.step == OtpStep.enterCode;
+    final TextTheme t = Theme.of(context).textTheme;
+
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: UstanomiTokens.bgPrimary,
-        leading: s.step == OtpStep.enterCode
+        backgroundColor: Colors.transparent,
+        leading: codeStep
             ? IconButton(
                 icon: const Icon(Icons.arrow_back),
                 tooltip: 'Numarayı değiştir',
                 onPressed: ref.read(authControllerProvider.notifier).editPhone,
               )
-            : null,
+            : backOrHome(context),
       ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-              children: <Widget>[
-                Text(
-                  s.step == OtpStep.enterCode
-                      ? 'Kodu girin'
-                      : 'Ustalardan teklif alın',
-                  style: Theme.of(context)
-                      .textTheme
-                      .headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  s.step == OtpStep.enterCode
-                      ? '${maskTrMobile(s.phone ?? '')} numarasına 6 haneli kod gönderdik.'
-                      : 'Telefonunuzu doğrulayın, dakikalar içinde teklifler gelsin.',
-                  style: const TextStyle(color: UstanomiTokens.textMuted),
-                ),
-                const SizedBox(height: 24),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  child: s.step == OtpStep.enterCode
-                      ? _CodeStep(key: const ValueKey<String>('code'), state: s)
-                      : _PhoneStep(
-                          key: const ValueKey<String>('phone'),
-                          state: s,
-                          initialServiceTitle: initialServiceTitle,
-                        ),
-                ),
-                if (s.error != null) ...<Widget>[
-                  const SizedBox(height: 16),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(s.error!,
-                        style:
-                            const TextStyle(color: UstanomiTokens.accentCoral)),
+      body: DecoratedBox(
+        decoration: const BoxDecoration(gradient: UstanomiTokens.nightGradient),
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                children: <Widget>[
+                  const SizedBox(height: 8),
+                  EntranceAnimation(
+                    child: Center(child: _BrandBadge(codeStep: codeStep)),
                   ),
-                ],
-                if (!ref.read(apiClientProvider).isConfigured) ...<Widget>[
                   const SizedBox(height: 24),
-                  const Text('Demo modu: kod $kDemoOtp',
+                  EntranceAnimation(
+                    index: 1,
+                    child: Text(
+                      codeStep ? 'Kodu girin' : 'Ustalardan teklif alın',
                       textAlign: TextAlign.center,
-                      style: TextStyle(
-                          color: UstanomiTokens.textMuted, fontSize: 12)),
+                      style: t.headlineMedium,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  EntranceAnimation(
+                    index: 2,
+                    child: Text(
+                      codeStep
+                          ? '${maskTrMobile(s.phone ?? '')} numarasına 6 haneli kod gönderdik.'
+                          : 'Telefonunuzu doğrulayın, dakikalar içinde teklifler gelsin.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          color: UstanomiTokens.textMuted, height: 1.4),
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  EntranceAnimation(
+                    index: 3,
+                    child: AnimatedSwitcher(
+                      duration: Motion.of(context, Motion.base),
+                      switchInCurve: Motion.enter,
+                      transitionBuilder: (Widget child, Animation<double> a) =>
+                          FadeTransition(
+                        opacity: a,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                                  begin: const Offset(0.08, 0),
+                                  end: Offset.zero)
+                              .animate(a),
+                          child: child,
+                        ),
+                      ),
+                      child: codeStep
+                          ? _CodeStep(
+                              key: const ValueKey<String>('code'), state: s)
+                          : _PhoneStep(
+                              key: const ValueKey<String>('phone'),
+                              state: s,
+                              initialServiceTitle: initialServiceTitle,
+                            ),
+                    ),
+                  ),
+                  if (s.error != null) ...<Widget>[
+                    const SizedBox(height: 16),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(s.error!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                              color: UstanomiTokens.accentCoral)),
+                    ),
+                  ],
+                  if (!ref.read(apiClientProvider).isConfigured) ...<Widget>[
+                    const SizedBox(height: 24),
+                    const Text('Demo modu: kod $kDemoOtp',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            color: UstanomiTokens.textMuted, fontSize: 12)),
+                  ],
                 ],
-              ],
+              ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Glowing brand badge that springs in once; icon changes with the step.
+class _BrandBadge extends StatelessWidget {
+  const _BrandBadge({required this.codeStep});
+  final bool codeStep;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: Motion.reduced(context) ? 1 : 0.5, end: 1),
+      duration: Motion.of(context, const Duration(milliseconds: 900)),
+      curve: Curves.elasticOut,
+      builder: (BuildContext context, double scale, Widget? child) =>
+          Transform.scale(scale: scale, child: child),
+      child: Container(
+        width: 96,
+        height: 96,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: UstanomiTokens.brandGradient,
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: UstanomiTokens.accentCoral.withValues(alpha: 0.45),
+              blurRadius: 40,
+              spreadRadius: 4,
+            ),
+          ],
+        ),
+        child: AnimatedSwitcher(
+          duration: Motion.of(context, Motion.base),
+          transitionBuilder: (Widget child, Animation<double> a) =>
+              ScaleTransition(scale: a, child: child),
+          child: Icon(
+            codeStep ? Icons.sms_rounded : Icons.handshake_rounded,
+            key: ValueKey<bool>(codeStep),
+            size: 44,
+            color: Colors.white,
           ),
         ),
       ),
