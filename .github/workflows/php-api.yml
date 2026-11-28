@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
-    paths: ['api/**', 'includes/**', 'tests/php/**', '.github/workflows/php-api.yml']
+    paths: ['api/**', 'includes/**', 'scripts/**', 'tests/php/**', '.github/workflows/php-api.yml']
   pull_request:
-    paths: ['api/**', 'includes/**', 'tests/php/**', '.github/workflows/php-api.yml']
+    paths: ['api/**', 'includes/**', 'scripts/**', 'tests/php/**', '.github/workflows/php-api.yml']
 
 jobs:
   check:
@@ -20,7 +20,7 @@ jobs:
           extensions: fileinfo, pdo_mysql
           coverage: none
       - name: Syntax check
-        run: find api includes tests/php -name '*.php' -print0 | xargs -0 -n1 php -l
+        run: find api includes scripts tests/php -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: No BOM in PHP files
         run: |
           if grep -rlI $'^\xEF\xBB\xBF' --include='*.php' api includes tests/php; then
