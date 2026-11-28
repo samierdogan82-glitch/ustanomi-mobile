@@ -16,7 +16,7 @@ import '../features/messages/messages_models.dart';
 import '../features/messages/notifications_screen.dart';
 import '../features/social/pro_profile_screen.dart';
 import '../features/upload/upload_screen.dart';
-import 'theme.dart';
+import 'floating_nav.dart';
 
 final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
   return GoRouter(
@@ -109,68 +109,42 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
   );
 });
 
-/// Icon-only bottom navigation: four tabs plus a centre "+" that opens the
-/// uploader instead of switching tab.
+/// Floating bottom bar: four tabs plus a centre "+" that opens the uploader.
 class UstanomiShell extends StatelessWidget {
   const UstanomiShell({super.key, required this.shell});
 
   final StatefulNavigationShell shell;
 
-  static const int _plusSlot = 2;
+  static const List<FloatingNavItem> _tabs = <FloatingNavItem>[
+    FloatingNavItem(
+        icon: Icons.play_circle_outline,
+        selectedIcon: Icons.play_circle,
+        label: 'Akış'),
+    FloatingNavItem(
+        icon: Icons.search, selectedIcon: Icons.manage_search, label: 'Keşfet'),
+    FloatingNavItem(
+        icon: Icons.assignment_outlined,
+        selectedIcon: Icons.assignment,
+        label: 'Taleplerim'),
+    FloatingNavItem(
+        icon: Icons.person_outline,
+        selectedIcon: Icons.person,
+        label: 'Profil'),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final int branch = shell.currentIndex;
     return Scaffold(
       body: shell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: branch < _plusSlot ? branch : branch + 1,
-        onDestinationSelected: (int i) {
-          if (i == _plusSlot) {
-            context.push('/upload');
-            return;
-          }
-          final int b = i < _plusSlot ? i : i - 1;
-          shell.goBranch(b, initialLocation: b == branch);
-        },
-        destinations: const <NavigationDestination>[
-          NavigationDestination(
-              icon: Icon(Icons.play_circle_outline),
-              selectedIcon: Icon(Icons.play_circle),
-              label: 'Akış'),
-          NavigationDestination(
-              icon: Icon(Icons.search),
-              selectedIcon: Icon(Icons.manage_search),
-              label: 'Keşfet'),
-          NavigationDestination(
-              icon: _PlusIcon(), label: 'Paylaş', tooltip: 'Video paylaş'),
-          NavigationDestination(
-              icon: Icon(Icons.assignment_outlined),
-              selectedIcon: Icon(Icons.assignment),
-              label: 'Taleplerim'),
-          NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: 'Profil'),
-        ],
+      bottomNavigationBar: FloatingNavBar(
+        items: _tabs,
+        selectedIndex: branch,
+        onSelect: (int b) => shell.goBranch(b, initialLocation: b == branch),
+        onAction: () => context.push('/upload'),
       ),
     );
   }
-}
-
-class _PlusIcon extends StatelessWidget {
-  const _PlusIcon();
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: 44,
-        height: 30,
-        decoration: BoxDecoration(
-          color: UstanomiTokens.accentAmber,
-          borderRadius: BorderRadius.circular(9),
-        ),
-        child: const Icon(Icons.add, color: UstanomiTokens.bgPrimary),
-      );
 }
 
 /// "Teklif al": signed-in users open the request form, others verify by SMS first
