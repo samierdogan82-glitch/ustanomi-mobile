@@ -42,6 +42,13 @@ ThemeData buildUstanomiTheme() {
       labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
       height: 56,
     ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: UstanomiTokens.accentAmber,
+        foregroundColor: UstanomiTokens.bgPrimary,
+        textStyle: const TextStyle(fontWeight: FontWeight.w800),
+      ),
+    ),
     cardTheme: const CardThemeData(
       color: UstanomiTokens.bgSurface,
       margin: EdgeInsets.zero,

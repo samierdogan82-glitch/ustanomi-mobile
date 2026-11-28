@@ -53,13 +53,14 @@ final Provider<AsyncValue<List<FeedVideo>>> feedProvider =
       .whenData((List<FeedVideo> remote) => <FeedVideo>[...mine, ...remote]);
 });
 
-const String _gtv =
-    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample';
+// Demo clips (H.264 MP4, byte-range capable). Big Buck Bunny and Sintel are
+// (c) Blender Foundation, CC-BY 3.0. The old gtv-videos-bucket returns 403.
+const String _tv = 'https://test-videos.co.uk/vids';
 
 const List<FeedVideo> demoFeed = <FeedVideo>[
   FeedVideo(
       id: 'd1',
-      videoUrl: '$_gtv/ForBiggerBlazes.mp4',
+      videoUrl: '$_tv/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4',
       proName: 'Usta Mehmet',
       handle: 'mehmet.elektrik',
       category: 'Elektrik',
@@ -70,7 +71,7 @@ const List<FeedVideo> demoFeed = <FeedVideo>[
       verifiedKyc: true),
   FeedVideo(
       id: 'd2',
-      videoUrl: '$_gtv/ForBiggerEscapes.mp4',
+      videoUrl: '$_tv/sintel/mp4/h264/360/Sintel_360_10s_1MB.mp4',
       proName: 'Usta Ayşe',
       handle: 'ayse.boya',
       category: 'Boya & Badana',
@@ -81,7 +82,7 @@ const List<FeedVideo> demoFeed = <FeedVideo>[
       verifiedKyc: true),
   FeedVideo(
       id: 'd3',
-      videoUrl: '$_gtv/ForBiggerFun.mp4',
+      videoUrl: '$_tv/jellyfish/mp4/h264/360/Jellyfish_360_10s_1MB.mp4',
       proName: 'Usta Ali',
       handle: 'ali.tesisat',
       category: 'Tesisat',
@@ -92,7 +93,7 @@ const List<FeedVideo> demoFeed = <FeedVideo>[
       verifiedKyc: false),
   FeedVideo(
       id: 'd4',
-      videoUrl: '$_gtv/ForBiggerJoyrides.mp4',
+      videoUrl: 'https://download.samplelib.com/mp4/sample-5s.mp4',
       proName: 'Usta Zeynep',
       handle: 'zeynep.montaj',
       category: 'Mobilya Montaj',

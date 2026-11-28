@@ -91,6 +91,29 @@ class LeadsController extends AsyncNotifier<List<Lead>> {
     return lead;
   }
 
+  /// After an offer is accepted: show the new state at once, then (when a
+  /// server is configured) reload so the list matches the backend.
+  Future<void> markOfferAccepted(int leadId) async {
+    final List<Lead> current = state.value ?? const <Lead>[];
+    state = AsyncData<List<Lead>>(<Lead>[
+      for (final Lead l in current)
+        l.leadId == leadId
+            ? Lead(
+                leadId: l.leadId,
+                serviceTitle: l.serviceTitle,
+                category: l.category,
+                city: l.city,
+                details: l.details,
+                urgency: l.urgency,
+                state: 'OFFER_ACCEPTED',
+              )
+            : l,
+    ]);
+    if (ref.read(leadsRepositoryProvider) is! DemoLeadsRepository) {
+      await refresh();
+    }
+  }
+
   Future<void> refresh() async {
     state = const AsyncLoading<List<Lead>>();
     state = await AsyncValue.guard(

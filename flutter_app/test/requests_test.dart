@@ -92,4 +92,23 @@ void main() {
     expect(created?.category, 'Tesisat');
     expect(created?.serviceTitle, 'Banyo');
   });
+
+  test('markOfferAccepted updates the lead state immediately', () async {
+    final ProviderContainer c = ProviderContainer(overrides: [
+      leadsRepositoryProvider.overrideWithValue(DemoLeadsRepository()),
+    ]);
+    addTearDown(c.dispose);
+    final List<Lead> before = await c.read(leadsProvider.future);
+    await c.read(leadsProvider.notifier).markOfferAccepted(before.first.leadId);
+    final Lead after = c.read(leadsProvider).value!.first;
+    expect(after.state, 'OFFER_ACCEPTED');
+    expect(after.stateLabel, 'Usta atandı');
+  });
+
+  test('every urgency has a short label', () {
+    for (final String u in kLeadUrgencies) {
+      expect(kUrgencyShortLabels[u], isNotNull, reason: u);
+      expect(kUrgencyShortLabels[u]!.length, lessThanOrEqualTo(10));
+    }
+  });
 }

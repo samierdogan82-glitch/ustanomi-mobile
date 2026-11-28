@@ -97,6 +97,14 @@ const List<String> kLeadUrgencies = <String>[
   'Esnek'
 ];
 
+/// Short labels so the segmented control fits on narrow phones;
+/// the long values above are what the backend stores.
+const Map<String, String> kUrgencyShortLabels = <String, String>{
+  'Acil (Bugün)': 'Bugün',
+  'Bu Hafta İçinde': 'Bu hafta',
+  'Esnek': 'Esnek',
+};
+
 const List<String> kLeadCities = <String>[
   'İstanbul',
   'Ankara',

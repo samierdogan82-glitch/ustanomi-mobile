@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../../core/ustanomi_domain.dart';
+import 'leads_repository.dart';
 import 'offer_models.dart';
 import 'offers_repository.dart';
 
@@ -39,6 +40,7 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
           await ref.read(offersRepositoryProvider).accept(offer);
       HapticFeedback.mediumImpact();
       ref.invalidate(offersProvider(widget.leadId));
+      ref.read(leadsProvider.notifier).markOfferAccepted(widget.leadId);
       messenger.showSnackBar(SnackBar(
         content: Text(
             '${_tl(r.totalKurus)} güvenli havuza alındı. Usta işi bitirince onaylayın.'),

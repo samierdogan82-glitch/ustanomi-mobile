@@ -137,7 +137,8 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
             SegmentedButton<String>(
               segments: <ButtonSegment<String>>[
                 for (final String u in kLeadUrgencies)
-                  ButtonSegment<String>(value: u, label: Text(u)),
+                  ButtonSegment<String>(
+                      value: u, label: Text(kUrgencyShortLabels[u] ?? u)),
               ],
               selected: <String>{_urgency},
               showSelectedIcon: false,
