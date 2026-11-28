@@ -15,6 +15,8 @@ Legend: ✅ in use · 🟢 recommended, add when the feature lands · ⚪ not ne
 | ★ | Repo | Verdict |
 |---:|---|---|
 | 12 842 | cfug/dio | ✅ HTTP client (`lib/core/network`) |
+| 1 400 | fluttercommunity/flutter_launcher_icons | ✅ dev-only; launcher icons from `assets/brand` (test: `brand_assets_test.dart`) |
+| 1 200 | jonbhanson/flutter_native_splash | ✅ dev-only; native splash from `assets/brand` (same test) |
 | 7 432 | rrousselGit/riverpod | ✅ state management |
 | 12 490 | felangel/bloc | ⚪ alternative to Riverpod — mixing state libraries adds confusion |
 | 11 192 | jonataslaw/getx | ⚪ alternative to Riverpod + go_router; global singletons, hard to test |
