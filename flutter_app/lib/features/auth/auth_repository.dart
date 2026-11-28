@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../legal/legal_texts.dart';
 
 const String kSendOtpPath = String.fromEnvironment('USTANOMI_SEND_OTP_PATH',
     defaultValue: '/api/send_otp.php');
@@ -23,6 +24,7 @@ class AuthUser {
     this.isVerifiedMaster = false,
     this.city = '',
     this.professionTitle = '',
+    this.needsConsent = false,
   });
   final int id;
   final String displayName;
@@ -31,6 +33,10 @@ class AuthUser {
   final bool isVerifiedMaster;
   final String city;
   final String professionTitle;
+
+  /// True when the account has not accepted the current [kLegalVersion];
+  /// the app shows the re-consent sheet until [AuthRepository.acceptTerms].
+  final bool needsConsent;
 
   bool get isPro => role == 'MASTER';
 
@@ -42,6 +48,7 @@ class AuthUser {
         isVerifiedMaster: j['isVerifiedMaster'] == true,
         city: '${j['city'] ?? ''}',
         professionTitle: '${j['professionTitle'] ?? ''}',
+        needsConsent: j['needsConsent'] == true,
       );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -52,13 +59,15 @@ class AuthUser {
         'isVerifiedMaster': isVerifiedMaster,
         'city': city,
         'professionTitle': professionTitle,
+        'needsConsent': needsConsent,
       };
 
   AuthUser copyWith(
           {String? displayName,
           String? handle,
           String? city,
-          String? professionTitle}) =>
+          String? professionTitle,
+          bool? needsConsent}) =>
       AuthUser(
         id: id,
         displayName: displayName ?? this.displayName,
@@ -67,6 +76,7 @@ class AuthUser {
         isVerifiedMaster: isVerifiedMaster,
         city: city ?? this.city,
         professionTitle: professionTitle ?? this.professionTitle,
+        needsConsent: needsConsent ?? this.needsConsent,
       );
 }
 
@@ -117,11 +127,35 @@ class OtpVerification {
   final AuthUser? user;
 }
 
+/// Error code of the 400 envelope includes/consent.php returns.
+const String kErrorConsentRequired = 'CONSENT_REQUIRED';
+const String kConsentAgeMessage =
+    '18 yaşından büyük olduğunuzu onaylamanız gerekir.';
+const String kConsentVersionMessage =
+    'Kullanım Koşulları güncellendi; lütfen güncel metni kabul edin.';
+const String kConsentUnderageMessage =
+    'Ustanomi 18 yaş ve üzeri kullanıcılar içindir.';
+
 abstract interface class AuthRepository {
   Future<String> sendOtp(
       {required String phone, required String serviceTitle, String? category});
-  Future<OtpVerification> verifyOtp(
-      {required String phone, required String code, String? serviceTitle});
+
+  /// Verifies the code and signs in. [ageConfirmed] is the 18+ checkbox and
+  /// [termsVersion] the legal texts version the user accepted; the server
+  /// refuses the sign-in (400) without them. [birthDate] is optional
+  /// ("YYYY-MM-DD"); a minor is refused.
+  Future<OtpVerification> verifyOtp({
+    required String phone,
+    required String code,
+    String? serviceTitle,
+    required bool ageConfirmed,
+    String termsVersion = kLegalVersion,
+    String? birthDate,
+  });
+
+  /// Re-accepts the current legal texts (me.php action=accept_terms) after a
+  /// version bump; returns the account with `needsConsent` cleared.
+  Future<AuthUser> acceptTerms({String termsVersion = kLegalVersion});
 
   /// Who the persisted session belongs to; null when it is gone or expired.
   Future<AuthUser?> currentUser();
@@ -152,14 +186,21 @@ class ApiAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<OtpVerification> verifyOtp(
-      {required String phone,
-      required String code,
-      String? serviceTitle}) async {
+  Future<OtpVerification> verifyOtp({
+    required String phone,
+    required String code,
+    String? serviceTitle,
+    required bool ageConfirmed,
+    String termsVersion = kLegalVersion,
+    String? birthDate,
+  }) async {
     final Object? r = await _api.post(kVerifyOtpPath, <String, Object?>{
       'phone': phone,
       'otp': code,
       if (serviceTitle != null) 'serviceTitle': serviceTitle,
+      'ageConfirmed': ageConfirmed,
+      'termsVersion': termsVersion,
+      if (birthDate != null) 'birthDate': birthDate,
     });
     if (r is! Map || r['verified'] == false) {
       throw ApiException(r is Map && r['message'] is String
@@ -197,6 +238,17 @@ class ApiAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<AuthUser> acceptTerms({String termsVersion = kLegalVersion}) async {
+    final Object? r = await _api.post(kMePath, <String, Object?>{
+      'action': 'accept_terms',
+      'termsVersion': termsVersion,
+    });
+    final Object? u = r is Map ? r['user'] : null;
+    if (u is! Map) throw ApiException('Onay kaydedilemedi.');
+    return AuthUser.fromJson(u.cast<String, Object?>());
+  }
+
+  @override
   Future<void> signOut() async {
     try {
       await _api.post(kMePath, <String, Object?>{'action': 'logout'});
@@ -219,11 +271,28 @@ class DemoAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<OtpVerification> verifyOtp(
-      {required String phone,
-      required String code,
-      String? serviceTitle}) async {
+  Future<OtpVerification> verifyOtp({
+    required String phone,
+    required String code,
+    String? serviceTitle,
+    required bool ageConfirmed,
+    String termsVersion = kLegalVersion,
+    String? birthDate,
+  }) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));
+    // Same gate as includes/consent.php so the demo behaves like the server.
+    if (!ageConfirmed) {
+      throw ApiException(kConsentAgeMessage,
+          statusCode: 400, errorCode: kErrorConsentRequired);
+    }
+    if (termsVersion != kLegalVersion) {
+      throw ApiException(kConsentVersionMessage,
+          statusCode: 400, errorCode: kErrorConsentRequired);
+    }
+    if (birthDate != null && !isAdultBirthDate(birthDate)) {
+      throw ApiException(kConsentUnderageMessage,
+          statusCode: 400, errorCode: kErrorConsentRequired);
+    }
     if (code != kDemoOtp) {
       throw ApiException('Girilen SMS doğrulama kodu hatalı.', statusCode: 401);
     }
@@ -242,6 +311,15 @@ class DemoAuthRepository implements AuthRepository {
         leadId: 1,
         message: 'Doğrulandı.',
         user: AuthUser(id: 1, displayName: 'Siz', role: 'CUSTOMER'));
+  }
+
+  /// True when a "YYYY-MM-DD" birth date is at least 18 years before [today].
+  static bool isAdultBirthDate(String birthDate, {DateTime? today}) {
+    final DateTime? b = DateTime.tryParse(birthDate);
+    if (b == null) return false;
+    final DateTime now = today ?? DateTime.now();
+    final DateTime eighteenth = DateTime(b.year + 18, b.month, b.day);
+    return !eighteenth.isAfter(DateTime(now.year, now.month, now.day));
   }
 
   /// Demo convention: a 555 number signs in as a verified pro.
@@ -270,6 +348,16 @@ class DemoAuthRepository implements AuthRepository {
       city: update.city ?? '',
       professionTitle: update.professionTitle?.trim() ?? '',
     );
+  }
+
+  @override
+  Future<AuthUser> acceptTerms({String termsVersion = kLegalVersion}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (termsVersion != kLegalVersion) {
+      throw ApiException(kConsentVersionMessage,
+          statusCode: 400, errorCode: kErrorConsentRequired);
+    }
+    return const AuthUser(id: 1, displayName: 'Siz', role: 'CUSTOMER');
   }
 
   @override

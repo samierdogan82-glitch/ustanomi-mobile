@@ -115,7 +115,7 @@ void main() {
       ]);
       final AuthController ctl = c.read(authControllerProvider.notifier);
       await ctl.requestCode(rawPhone: '5321234567', serviceTitle: 'Boya');
-      await ctl.verify(kDemoOtp);
+      await ctl.verify(kDemoOtp, ageConfirmed: true);
       expect(c.read(authControllerProvider).isLoggedIn, isTrue);
       expect(await store.read('auth.user'), isNotNull);
 
@@ -146,7 +146,7 @@ void main() {
       await ctl.requestCode(rawPhone: '5321234567', serviceTitle: 'Boya');
       expect(c.read(authControllerProvider).step, OtpStep.enterCode);
 
-      await ctl.verify('123456');
+      await ctl.verify('123456', ageConfirmed: true);
       final AuthState s = c.read(authControllerProvider);
       expect(s.isLoggedIn, isFalse);
       expect(s.isSuspended, isTrue);

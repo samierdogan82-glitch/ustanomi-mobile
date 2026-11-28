@@ -10,6 +10,11 @@ const String kLegalAddress = '[Şirket Adresi]';
 const String kLegalEmail = '[kvkk@ustanomi.com]';
 const String kLegalUpdated = '28 Kasım 2026';
 
+/// Version of the legal texts the user accepts at sign-in. Must equal
+/// USTANOMI_TERMS_VERSION in includes/consent.php; bump both when a text
+/// changes so me.php answers needsConsent=true and the app asks again.
+const String kLegalVersion = '2026-11-29';
+
 class LegalSection {
   const LegalSection(this.heading, this.body);
   final String heading;

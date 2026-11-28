@@ -31,6 +31,9 @@ void main() {
     expect(find.text('Kodu girin'), findsOneWidget);
     expect(find.textContaining('+90 532 *** ** 67'), findsOneWidget);
 
+    // 18+ / legal texts consent is required before the code is accepted.
+    await tester.tap(find.byKey(const Key('consent-checkbox')));
+    await tester.pump();
     await tester.enterText(find.byType(TextField), kDemoOtp);
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(); // verification result

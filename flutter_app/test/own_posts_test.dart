@@ -107,7 +107,9 @@ void main() {
     await c
         .read(authControllerProvider.notifier)
         .requestCode(rawPhone: '5551234567', serviceTitle: 'Boya');
-    await c.read(authControllerProvider.notifier).verify(kDemoOtp);
+    await c
+        .read(authControllerProvider.notifier)
+        .verify(kDemoOtp, ageConfirmed: true);
     expect(c.read(authControllerProvider).user?.handle, '@demo.usta');
     c.read(myUploadsProvider.notifier).add(_local);
 
@@ -201,7 +203,9 @@ void main() {
         await c
             .read(authControllerProvider.notifier)
             .requestCode(rawPhone: '5321234567', serviceTitle: 'Boya');
-        await c.read(authControllerProvider.notifier).verify(kDemoOtp);
+        await c
+            .read(authControllerProvider.notifier)
+            .verify(kDemoOtp, ageConfirmed: true);
       });
       c.read(myUploadsProvider.notifier).add(_local);
       await tester.pumpWidget(UncontrolledProviderScope(

@@ -16,7 +16,7 @@ Future<ProviderContainer> _signedIn(String phone) async {
   ]);
   final AuthController a = c.read(authControllerProvider.notifier);
   await a.requestCode(rawPhone: phone, serviceTitle: 'Pano');
-  await a.verify(kDemoOtp);
+  await a.verify(kDemoOtp, ageConfirmed: true);
   return c;
 }
 

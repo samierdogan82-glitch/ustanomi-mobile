@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import '../../core/network/api_client.dart';
 import '../../core/session/session_store.dart';
+import '../legal/legal_texts.dart';
 import 'auth_repository.dart';
 import 'phone.dart';
 
@@ -46,6 +47,10 @@ class AuthState {
   bool get isSuspended => suspendedReason != null;
 
   bool get isLoggedIn => step == OtpStep.verified;
+
+  /// Signed in but the legal texts changed since the last acceptance: the app
+  /// shows the re-consent sheet until [AuthController.acceptTerms] succeeds.
+  bool get needsConsent => isLoggedIn && (user?.needsConsent ?? false);
   bool get isPro => user?.isPro ?? false;
   String get displayName => user?.displayName ?? 'Misafir';
 
@@ -196,16 +201,26 @@ class AuthController extends Notifier<AuthState> {
     await requestCode(rawPhone: state.phone!, serviceTitle: state.serviceTitle);
   }
 
-  Future<void> verify(String code) async {
+  /// [ageConfirmed] is the "18 yaşından büyüğüm, koşulları kabul ediyorum"
+  /// checkbox of the code step; without it nothing is sent.
+  Future<void> verify(String code, {bool ageConfirmed = false}) async {
     if (state.busy || state.phone == null) return;
     if (!isValidOtp(code)) {
       state = state.copyWith(error: 'Kod 6 haneli olmalı.');
       return;
     }
+    if (!ageConfirmed) {
+      state = state.copyWith(error: kConsentAgeMessage);
+      return;
+    }
     state = state.copyWith(busy: true, clearMessages: true);
     try {
       final OtpVerification v = await _repo.verifyOtp(
-          phone: state.phone!, code: code, serviceTitle: state.serviceTitle);
+          phone: state.phone!,
+          code: code,
+          serviceTitle: state.serviceTitle,
+          ageConfirmed: true,
+          termsVersion: kLegalVersion);
       final AuthUser user = v.user ??
           const AuthUser(id: 0, displayName: 'Kullanıcı', role: 'CUSTOMER');
       await _persist(user, state.phone, v.leadId);
@@ -221,6 +236,17 @@ class AuthController extends Notifier<AuthState> {
   }
 
   void editPhone() => state = AuthState(serviceTitle: state.serviceTitle);
+
+  /// Re-consent sheet: records the acceptance of the current legal texts and
+  /// clears `needsConsent` on the signed-in user (also in the saved session).
+  Future<void> acceptTerms() async {
+    final AuthUser? current = state.user;
+    if (current == null) throw ApiException('Önce giriş yapın.');
+    await _repo.acceptTerms(); // throws when the server refuses
+    final AuthUser merged = current.copyWith(needsConsent: false);
+    state = state.copyWith(user: merged);
+    await _persist(merged, state.phone, state.leadId);
+  }
 
   /// Server said the account is suspended: drop everything local (the server
   /// already destroyed its session, so no logout call) and keep the reason for

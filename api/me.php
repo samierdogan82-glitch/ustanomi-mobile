@@ -7,6 +7,8 @@ declare(strict_types=1);
  *   POST /api/me.php {action:logout}         -> ends the session
  *   POST /api/me.php {action:update_profile, fullName, city, handle?, professionTitle?}
  *                                            -> 200 {user} (handle/title only for MASTER)
+ *   POST /api/me.php {action:accept_terms, termsVersion}
+ *                                            -> 200 {user} with needsConsent=false
  */
 
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
@@ -17,7 +19,7 @@ init_secure_session();
 function me_load_user(PDO $pdo, array $user): array
 {
     $q = $pdo->prepare(
-        'SELECT u.phone, sp.handle, sp.profession_title, sp.city
+        'SELECT u.phone, u.terms_version, sp.handle, sp.profession_title, sp.city
          FROM users u LEFT JOIN pro_social_profiles sp ON sp.user_id = u.id WHERE u.id = :id'
     );
     $q->execute([':id' => $user['id']]);
@@ -37,6 +39,19 @@ if ($method === 'POST') {
         }
         session_destroy();
         json_response(['status' => 'ok']);
+    }
+    if ((string)($payload['action'] ?? '') === 'accept_terms') {
+        // Re-consent after a legal texts update (me.php GET said needsConsent).
+        enforce_waf_rate_limit('accept_terms', 20, 3600);
+        $user = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
+        $v = validate_signup_consent(['ageConfirmed' => true, 'termsVersion' => $payload['termsVersion'] ?? null]);
+        if ($v['errors'] !== []) {
+            json_response(consent_error_payload($v['errors']), 400);
+        }
+        $pdo = db();
+        record_user_consent($pdo, (int)$user['id'], consent_client_ip($_SERVER));
+        log_security_audit('CONSENT_RECORDED', 'USER', (string)$user['id'], ['version' => USTANOMI_TERMS_VERSION, 'via' => 'accept_terms']);
+        json_response(['status' => 'ok', 'user' => me_load_user($pdo, $user)]);
     }
     if ((string)($payload['action'] ?? '') === 'update_profile') {
         enforce_waf_rate_limit('update_profile', 20, 3600);

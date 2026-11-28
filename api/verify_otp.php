@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/otp-login.php';
+require_once __DIR__ . '/../includes/consent.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -24,6 +25,19 @@ if (!is_array($pending) || time() > (int)($pending['expires_at'] ?? 0)) {
         'verified' => false,
         'message'  => 'Doğrulama kodunun süresi doldu. Lütfen yeni kod isteyin.',
     ], 400);
+}
+
+// 18+ gate and terms/KVKK acceptance: a verified phone is also the sign-up,
+// so the consent must arrive with the code. Checked before the code so a
+// stale app never burns a valid OTP on a request we refuse anyway.
+$consent = validate_signup_consent($payload);
+if ($consent['errors'] !== []) {
+    if ($consent['underage']) {
+        log_security_audit('UNDERAGE_SIGNUP_BLOCKED', 'LEAD_PHONE', substr($phone, -4));
+    } else {
+        log_security_audit('CONSENT_MISSING', 'LEAD_PHONE', substr($phone, -4), ['fields' => array_keys($consent['errors'])]);
+    }
+    json_response(consent_error_payload($consent['errors'], ['leadId' => 0, 'verified' => false]), 400);
 }
 
 $phoneHash = hash('sha256', $phone);
@@ -81,6 +95,8 @@ if (empty($_SESSION['user_id'])) {
     log_security_audit('OTP_LOGIN', 'USER', (string)$ownerId);
 }
 $user = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
+record_user_consent($pdo, (int)$user['id'], consent_client_ip($_SERVER), $consent['values']['birthDate']);
+log_security_audit('CONSENT_RECORDED', 'USER', (string)$user['id'], ['version' => USTANOMI_TERMS_VERSION]);
 $category = (string)($pending['category'] ?? 'Genel Tadilat');
 $title    = $serviceTitle !== '' ? $serviceTitle : (string)($pending['service_title'] ?? 'Tadilat Talebi');
 
@@ -108,6 +124,7 @@ json_response([
     'userId'   => (int)$user['id'],
     'role'     => (string)$user['role'],
     'fullName' => e((string)$user['full_name']),
+    'needsConsent' => false,
     'lead'     => [
         'id'           => $leadId,
         'phone'        => '***' . e(substr($phone, -4)),

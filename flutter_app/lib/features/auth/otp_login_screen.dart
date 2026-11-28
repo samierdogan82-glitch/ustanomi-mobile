@@ -10,6 +10,7 @@ import '../../app/brand_mark.dart';
 import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
+import '../legal/consent_widgets.dart';
 import 'auth_controller.dart';
 import 'auth_repository.dart';
 import 'phone.dart';
@@ -263,6 +264,9 @@ class _CodeStepState extends ConsumerState<_CodeStep> {
   final TextEditingController _code = TextEditingController();
   Timer? _ticker;
 
+  /// 18+ and legal texts checkbox; "Doğrula" stays disabled until it is set.
+  bool _accepted = false;
+
   @override
   void initState() {
     super.initState();
@@ -278,8 +282,9 @@ class _CodeStepState extends ConsumerState<_CodeStep> {
     super.dispose();
   }
 
-  void _verify() =>
-      ref.read(authControllerProvider.notifier).verify(_code.text);
+  void _verify() => ref
+      .read(authControllerProvider.notifier)
+      .verify(_code.text, ageConfirmed: _accepted);
 
   @override
   Widget build(BuildContext context) {
@@ -303,16 +308,25 @@ class _CodeStepState extends ConsumerState<_CodeStep> {
               LengthLimitingTextInputFormatter(6),
             ],
             onChanged: (String v) {
-              if (v.length == 6) _verify();
+              // Auto-submit only once the consent box is ticked; otherwise
+              // the user taps "Doğrula" after ticking it.
+              if (v.length == 6 && _accepted) _verify();
             },
             decoration: const InputDecoration(
                 counterText: '',
                 hintText: '••••••',
                 border: OutlineInputBorder()),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
+          ConsentCheckbox(
+            value: _accepted,
+            onChanged: (bool v) => setState(() => _accepted = v),
+          ),
+          const SizedBox(height: 12),
           _PrimaryButton(
-              label: 'Doğrula', busy: widget.state.busy, onPressed: _verify),
+              label: 'Doğrula',
+              busy: widget.state.busy,
+              onPressed: _accepted ? _verify : null),
           const SizedBox(height: 8),
           TextButton(
             onPressed: wait > 0 || widget.state.busy
@@ -329,7 +343,7 @@ class _PrimaryButton extends StatelessWidget {
       {required this.label, required this.busy, required this.onPressed});
   final String label;
   final bool busy;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed; // null = disabled
 
   @override
   Widget build(BuildContext context) {

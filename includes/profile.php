@@ -6,6 +6,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/social.php';
+require_once __DIR__ . '/consent.php';
 
 const PROFILE_CITIES = ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Kocaeli', 'Konya', 'Adana', 'Gaziantep', 'Kayseri'];
 
@@ -66,7 +67,7 @@ function validate_profile_update(array $payload, string $role): array
  * The `user` object me.php returns (GET and after an update).
  *
  * @param array<string,mixed> $user  users row (id, full_name, role, is_verified_master)
- * @param array<string,mixed> $extra phone + pro_social_profiles columns (may be empty)
+ * @param array<string,mixed> $extra phone, terms_version + pro_social_profiles columns (may be empty)
  * @return array<string,mixed>
  */
 function me_user_payload(array $user, array $extra): array
@@ -82,6 +83,10 @@ function me_user_payload(array $user, array $extra): array
         'handle'           => $handle !== '' ? '@' . e($handle) : null,
         'professionTitle'  => e((string)($extra['profession_title'] ?? '')),
         'city'             => e((string)($extra['city'] ?? '')),
+        // True until the account accepted the current legal texts version;
+        // the app then shows the re-consent sheet (POST action=accept_terms).
+        'needsConsent'     => user_needs_consent($extra),
+        'termsVersion'     => USTANOMI_TERMS_VERSION,
     ];
 }
 

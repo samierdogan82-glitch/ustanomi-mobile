@@ -58,11 +58,11 @@ void main() {
       expect(st().step, OtpStep.enterCode);
       expect(st().phone, '+905321234567');
 
-      await ctl().verify('000000');
+      await ctl().verify('000000', ageConfirmed: true);
       expect(st().step, OtpStep.enterCode);
       expect(st().error, contains('hatalı'));
 
-      await ctl().verify(kDemoOtp);
+      await ctl().verify(kDemoOtp, ageConfirmed: true);
       expect(st().isLoggedIn, isTrue);
       expect(st().leadId, 1);
       expect(st().error, isNull);

@@ -27,7 +27,7 @@ Future<ProviderContainer> _proContainer() async {
   ]);
   final AuthController a = c.read(authControllerProvider.notifier);
   await a.requestCode(rawPhone: '5551234567', serviceTitle: 'Pano');
-  await a.verify(kDemoOtp);
+  await a.verify(kDemoOtp, ageConfirmed: true);
   return c;
 }
 

@@ -33,7 +33,9 @@ Future<ProviderContainer> _signedIn(
     await c
         .read(authControllerProvider.notifier)
         .requestCode(rawPhone: '5321234567', serviceTitle: 'Boya');
-    await c.read(authControllerProvider.notifier).verify(kDemoOtp);
+    await c
+        .read(authControllerProvider.notifier)
+        .verify(kDemoOtp, ageConfirmed: true);
   });
   await tester.pumpWidget(UncontrolledProviderScope(
     container: c,

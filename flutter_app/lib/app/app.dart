@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/auth_controller.dart';
+import '../features/legal/consent_widgets.dart';
 import 'router.dart';
 import 'theme.dart';
 
@@ -13,6 +14,8 @@ class UstanomiApp extends ConsumerStatefulWidget {
 }
 
 class _UstanomiAppState extends ConsumerState<UstanomiApp> {
+  bool _consentSheetOpen = false;
+
   @override
   void initState() {
     super.initState();
@@ -21,8 +24,33 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
         () => ref.read(authControllerProvider.notifier).restore());
   }
 
+  /// The legal texts changed since this account accepted them: ask again on
+  /// the root navigator so the sheet covers the floating menu too. Waits for
+  /// the first frame when restore() finishes before the router has built.
+  void _askConsent() {
+    if (_consentSheetOpen) return;
+    final BuildContext? root =
+        ref.read(routerProvider).configuration.navigatorKey.currentContext;
+    if (root == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ref.read(authControllerProvider).needsConsent) {
+          _askConsent();
+        }
+      });
+      return;
+    }
+    _consentSheetOpen = true;
+    showReconsentSheet(root).whenComplete(() => _consentSheetOpen = false);
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen<bool>(
+      authControllerProvider.select((AuthState s) => s.needsConsent),
+      (bool? _, bool needs) {
+        if (needs) _askConsent();
+      },
+    );
     return MaterialApp.router(
       title: 'Ustanomi',
       debugShowCheckedModeBanner: false,

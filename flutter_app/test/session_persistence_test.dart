@@ -6,6 +6,7 @@ import 'package:ustanomi_flutter/core/network/session_interceptor.dart';
 import 'package:ustanomi_flutter/core/session/session_store.dart';
 import 'package:ustanomi_flutter/features/auth/auth_controller.dart';
 import 'package:ustanomi_flutter/features/auth/auth_repository.dart';
+import 'package:ustanomi_flutter/features/legal/legal_texts.dart';
 
 /// Server double: remembers whether the cookie it issued is still valid.
 class _FakeServer implements AuthRepository {
@@ -24,7 +25,10 @@ class _FakeServer implements AuthRepository {
   Future<OtpVerification> verifyOtp(
           {required String phone,
           required String code,
-          String? serviceTitle}) async =>
+          String? serviceTitle,
+          required bool ageConfirmed,
+          String termsVersion = kLegalVersion,
+          String? birthDate}) async =>
       const OtpVerification(
           leadId: 5,
           message: 'ok',
@@ -43,6 +47,10 @@ class _FakeServer implements AuthRepository {
   @override
   Future<AuthUser> updateProfile(ProfileUpdate update) async =>
       AuthUser(id: 9, displayName: update.fullName, role: 'MASTER');
+
+  @override
+  Future<AuthUser> acceptTerms({String termsVersion = kLegalVersion}) async =>
+      const AuthUser(id: 9, displayName: 'Ali Usta', role: 'MASTER');
 
   @override
   Future<void> signOut() async => signOuts++;
@@ -70,7 +78,7 @@ void main() {
     addTearDown(first.dispose);
     final AuthController c1 = first.read(authControllerProvider.notifier);
     await c1.requestCode(rawPhone: '5321234567', serviceTitle: 'Pano');
-    await c1.verify('123456');
+    await c1.verify('123456', ageConfirmed: true);
     expect(first.read(authControllerProvider).isPro, isTrue);
 
     // "App restart": fresh container, same storage.
@@ -94,7 +102,7 @@ void main() {
     addTearDown(a.dispose);
     final AuthController ca = a.read(authControllerProvider.notifier);
     await ca.requestCode(rawPhone: '5321234567', serviceTitle: 'Pano');
-    await ca.verify('123456');
+    await ca.verify('123456', ageConfirmed: true);
 
     server.sessionValid = false;
     final ProviderContainer b = _container(store, server, configured: true);
@@ -113,7 +121,7 @@ void main() {
     addTearDown(c.dispose);
     final AuthController ctl = c.read(authControllerProvider.notifier);
     await ctl.requestCode(rawPhone: '5321234567', serviceTitle: 'Pano');
-    await ctl.verify('123456');
+    await ctl.verify('123456', ageConfirmed: true);
     await ctl.logout();
     expect(c.read(authControllerProvider).isLoggedIn, isFalse);
     expect(await store.read('auth.user'), isNull);
