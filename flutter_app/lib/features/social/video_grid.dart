@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/motion.dart';
 import '../../app/theme.dart';
 import '../feed/feed_models.dart';
 import '../feed/feed_screen.dart';
@@ -33,10 +34,13 @@ class VideoGrid extends StatelessWidget {
         childAspectRatio: 9 / 14,
       ),
       itemCount: videos.length,
-      itemBuilder: (BuildContext context, int i) => _Tile(
-        video: videos[i],
-        onTap: () => openVideoList(context, videos, i),
-      ),
+      itemBuilder: (BuildContext context, int i) => EntranceAnimation(
+          index: i,
+          child: Pressable(
+              child: _Tile(
+            video: videos[i],
+            onTap: () => openVideoList(context, videos, i),
+          ))),
     );
   }
 }

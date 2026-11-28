@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/motion.dart';
 import '../../app/theme.dart';
 import '../auth/auth_controller.dart';
 import 'lead_models.dart';
@@ -41,7 +42,7 @@ class _LeadList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AsyncValue<List<Lead>> leads = ref.watch(leadsProvider);
     return leads.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const SkeletonList(),
       error: (Object e, _) => Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
           Text('$e',
@@ -65,8 +66,9 @@ class _LeadList extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
                 itemCount: list.length,
                 separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (BuildContext context, int i) =>
-                    _LeadCard(lead: list[i]),
+                itemBuilder: (BuildContext context, int i) => EntranceAnimation(
+                    index: i,
+                    child: Pressable(child: _LeadCard(lead: list[i]))),
               ),
       ),
     );

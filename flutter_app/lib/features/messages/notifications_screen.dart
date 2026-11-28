@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/motion.dart';
 import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
@@ -61,7 +62,7 @@ class NotificationsScreen extends ConsumerWidget {
         ],
       ),
       body: data.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const SkeletonList(),
         error: (Object e, _) => Center(
             child: Text(e is ApiException ? e.message : 'Yüklenemedi.',
                 style: const TextStyle(color: UstanomiTokens.textMuted))),
@@ -79,29 +80,33 @@ class NotificationsScreen extends ConsumerWidget {
                   itemCount: d.items.length,
                   itemBuilder: (BuildContext context, int i) {
                     final AppNotification n = d.items[i];
-                    return ListTile(
-                      tileColor: n.isRead
-                          ? null
-                          : UstanomiTokens.accentAmber.withValues(alpha: 0.06),
-                      leading: CircleAvatar(
-                        backgroundColor: UstanomiTokens.bgElevated,
-                        child: Icon(_iconFor(n.type),
-                            size: 20, color: UstanomiTokens.accentAmber),
-                      ),
-                      title: Text(n.title,
-                          style: TextStyle(
-                              fontWeight: n.isRead
-                                  ? FontWeight.w500
-                                  : FontWeight.w800)),
-                      subtitle: n.body.isEmpty
-                          ? null
-                          : Text(n.body,
-                              maxLines: 2, overflow: TextOverflow.ellipsis),
-                      trailing: Text(relativeTimeTr(n.createdAt),
-                          style: const TextStyle(
-                              fontSize: 12, color: UstanomiTokens.textMuted)),
-                      onTap: () => _open(context, ref, n),
-                    );
+                    return EntranceAnimation(
+                        index: i,
+                        child: ListTile(
+                          tileColor: n.isRead
+                              ? null
+                              : UstanomiTokens.accentAmber
+                                  .withValues(alpha: 0.06),
+                          leading: CircleAvatar(
+                            backgroundColor: UstanomiTokens.bgElevated,
+                            child: Icon(_iconFor(n.type),
+                                size: 20, color: UstanomiTokens.accentAmber),
+                          ),
+                          title: Text(n.title,
+                              style: TextStyle(
+                                  fontWeight: n.isRead
+                                      ? FontWeight.w500
+                                      : FontWeight.w800)),
+                          subtitle: n.body.isEmpty
+                              ? null
+                              : Text(n.body,
+                                  maxLines: 2, overflow: TextOverflow.ellipsis),
+                          trailing: Text(relativeTimeTr(n.createdAt),
+                              style: const TextStyle(
+                                  fontSize: 12,
+                                  color: UstanomiTokens.textMuted)),
+                          onTap: () => _open(context, ref, n),
+                        ));
                   },
                 ),
         ),

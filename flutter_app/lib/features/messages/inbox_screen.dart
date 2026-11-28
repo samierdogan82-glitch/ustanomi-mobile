@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/motion.dart';
 import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
@@ -21,7 +22,7 @@ class InboxScreen extends ConsumerWidget {
           leading: backOrHome(context),
           backgroundColor: UstanomiTokens.bgPrimary),
       body: inbox.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const SkeletonList(),
         error: (Object e, _) => Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
             Text(e is ApiException ? e.message : 'Mesajlar yüklenemedi.',
@@ -49,45 +50,49 @@ class InboxScreen extends ConsumerWidget {
                   itemBuilder: (BuildContext context, int i) {
                     final ChatThread t = d.threads[i];
                     final bool unread = t.unread > 0;
-                    return ListTile(
-                      onTap: () => context.push('/messages/${t.threadCode}',
-                          extra: t.other),
-                      leading: CircleAvatar(
-                        backgroundColor: UstanomiTokens.bgElevated,
-                        child: Text(t.other.name.isEmpty
-                            ? '?'
-                            : t.other.name.characters.first),
-                      ),
-                      title: Text(t.other.name,
-                          style: TextStyle(
-                              fontWeight:
-                                  unread ? FontWeight.w800 : FontWeight.w500)),
-                      subtitle: Text(
-                        '${t.lastMine ? 'Sen: ' : ''}${t.lastMessage}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: unread
-                                ? UstanomiTokens.textPrimary
-                                : UstanomiTokens.textMuted),
-                      ),
-                      trailing: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: <Widget>[
-                          Text(chatTimeLabel(t.lastAt),
-                              style: const TextStyle(
-                                  fontSize: 12,
-                                  color: UstanomiTokens.textMuted)),
-                          if (unread) ...<Widget>[
-                            const SizedBox(height: 4),
-                            Badge(
-                                label: Text('${t.unread}'),
-                                backgroundColor: UstanomiTokens.accentCoral),
-                          ],
-                        ],
-                      ),
-                    );
+                    return EntranceAnimation(
+                        index: i,
+                        child: ListTile(
+                          onTap: () => context.push('/messages/${t.threadCode}',
+                              extra: t.other),
+                          leading: CircleAvatar(
+                            backgroundColor: UstanomiTokens.bgElevated,
+                            child: Text(t.other.name.isEmpty
+                                ? '?'
+                                : t.other.name.characters.first),
+                          ),
+                          title: Text(t.other.name,
+                              style: TextStyle(
+                                  fontWeight: unread
+                                      ? FontWeight.w800
+                                      : FontWeight.w500)),
+                          subtitle: Text(
+                            '${t.lastMine ? 'Sen: ' : ''}${t.lastMessage}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                color: unread
+                                    ? UstanomiTokens.textPrimary
+                                    : UstanomiTokens.textMuted),
+                          ),
+                          trailing: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: <Widget>[
+                              Text(chatTimeLabel(t.lastAt),
+                                  style: const TextStyle(
+                                      fontSize: 12,
+                                      color: UstanomiTokens.textMuted)),
+                              if (unread) ...<Widget>[
+                                const SizedBox(height: 4),
+                                Badge(
+                                    label: Text('${t.unread}'),
+                                    backgroundColor:
+                                        UstanomiTokens.accentCoral),
+                              ],
+                            ],
+                          ),
+                        ));
                   },
                 ),
         ),

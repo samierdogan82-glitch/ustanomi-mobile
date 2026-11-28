@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/nav.dart';
+import '../../app/motion.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../../core/ustanomi_domain.dart';
@@ -58,12 +60,13 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
         ref.watch(offersProvider(widget.leadId));
     return Scaffold(
       appBar: AppBar(
+        leading: backOrHome(context),
         backgroundColor: UstanomiTokens.bgPrimary,
         title: Text(widget.leadTitle ?? 'Teklifler',
             overflow: TextOverflow.ellipsis),
       ),
       body: offers.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const SkeletonList(),
         error: (Object e, _) => Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
             Text('$e',
@@ -116,12 +119,14 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
                 ]),
                 const SizedBox(height: 12),
                 for (final Offer o in sorted) ...<Widget>[
-                  _OfferCard(
-                    offer: o,
-                    isCheapest: o.priceKurus == cheapest && list.length > 1,
-                    canAccept: !anyAccepted,
-                    onAccept: () => _confirmAndAccept(o),
-                  ),
+                  EntranceAnimation(
+                      index: sorted.indexOf(o),
+                      child: _OfferCard(
+                        offer: o,
+                        isCheapest: o.priceKurus == cheapest && list.length > 1,
+                        canAccept: !anyAccepted,
+                        onAccept: () => _confirmAndAccept(o),
+                      )),
                   const SizedBox(height: 10),
                 ],
               ],

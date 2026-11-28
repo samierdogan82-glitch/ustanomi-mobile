@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/motion.dart';
 import '../../app/theme.dart';
 import '../../core/ustanomi_domain.dart';
 
@@ -62,8 +63,9 @@ class ExploreScreen extends ConsumerWidget {
                 childAspectRatio: 9 / 14,
               ),
               itemCount: items.length,
-              itemBuilder: (BuildContext context, int i) =>
-                  _ExploreTile(item: items[i]),
+              itemBuilder: (BuildContext context, int i) => EntranceAnimation(
+                  index: i,
+                  child: Pressable(child: _ExploreTile(item: items[i]))),
             ),
           ),
       ]),

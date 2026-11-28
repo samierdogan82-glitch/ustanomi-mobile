@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../feed/feed_models.dart';
@@ -102,6 +103,7 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
     final PickedVideo? v = _video;
     return Scaffold(
       appBar: AppBar(
+        leading: backOrHome(context),
         backgroundColor: UstanomiTokens.bgPrimary,
         title: const Text('İşini paylaş'),
         actions: <Widget>[

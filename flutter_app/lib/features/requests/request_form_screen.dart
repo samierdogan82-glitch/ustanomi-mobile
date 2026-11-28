@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import 'lead_models.dart';
@@ -72,6 +73,7 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
     final TextTheme t = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(
+          leading: backOrHome(context),
           title: const Text('Yeni talep'),
           backgroundColor: UstanomiTokens.bgPrimary),
       body: SafeArea(
