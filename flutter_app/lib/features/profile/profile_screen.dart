@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
+import '../legal/legal_texts.dart';
 import '../auth/phone.dart';
 import '../requests/lead_models.dart';
 import '../requests/leads_repository.dart';
@@ -95,6 +96,14 @@ class ProfileScreen extends ConsumerWidget {
             title: const Text('Sunucu'),
             subtitle: Text(demo ? 'Demo modu (çevrimdışı içerik)' : kApiBase),
           ),
+          const _SectionTitle('YASAL'),
+          for (final LegalDoc d in kLegalDocs)
+            ListTile(
+              leading: const Icon(Icons.description_outlined),
+              title: Text(d.title),
+              trailing: const Icon(Icons.chevron_right, size: 18),
+              onTap: () => context.push('/legal/${d.slug}'),
+            ),
           if (auth.isLoggedIn) ...<Widget>[
             const _SectionTitle('HESAP'),
             ListTile(

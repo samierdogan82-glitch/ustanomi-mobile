@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/motion.dart';
@@ -114,6 +115,10 @@ class OtpLoginScreen extends ConsumerWidget {
                           style: const TextStyle(
                               color: UstanomiTokens.accentCoral)),
                     ),
+                  ],
+                  if (!codeStep) ...<Widget>[
+                    const SizedBox(height: 16),
+                    const _ConsentLine(),
                   ],
                   if (!ref.read(apiClientProvider).isConfigured) ...<Widget>[
                     const SizedBox(height: 24),
@@ -343,6 +348,39 @@ class _PrimaryButton extends StatelessWidget {
               child: CircularProgressIndicator(
                   strokeWidth: 2.5, color: UstanomiTokens.bgPrimary))
           : Text(label),
+    );
+  }
+}
+
+/// "Devam ederek kabul edersiniz" line with links to the legal documents.
+class _ConsentLine extends StatelessWidget {
+  const _ConsentLine();
+
+  @override
+  Widget build(BuildContext context) {
+    const TextStyle base =
+        TextStyle(color: UstanomiTokens.textMuted, fontSize: 12, height: 1.4);
+    const TextStyle link = TextStyle(
+        color: UstanomiTokens.accentAmber,
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        decoration: TextDecoration.underline,
+        decorationColor: UstanomiTokens.accentAmber);
+    Widget doc(String slug, String label) => GestureDetector(
+          onTap: () => context.push('/legal/$slug'),
+          child: Text(label, style: link),
+        );
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 4,
+      children: <Widget>[
+        const Text('Devam ederek', style: base),
+        doc('kullanim-kosullari', 'Kullanım Koşulları'),
+        const Text('kabul etmiş,', style: base),
+        doc('kvkk', 'KVKK Aydınlatma Metni'),
+        const Text('okumuş sayılırsınız.', style: base),
+      ],
     );
   }
 }
