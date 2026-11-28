@@ -10,6 +10,8 @@ import '../features/requests/leads_repository.dart';
 import '../features/requests/offers_screen.dart';
 import '../features/requests/request_form_screen.dart';
 import '../features/requests/requests_screen.dart';
+import '../features/upload/upload_screen.dart';
+import 'theme.dart';
 
 final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
   return GoRouter(
@@ -47,6 +49,12 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
           leadTitle: state.extra is String ? state.extra! as String : null,
         ),
       ),
+      GoRoute(
+        path: '/upload',
+        builder: (BuildContext context, GoRouterState state) => UploadScreen(
+          onPublished: (_) => context.go('/feed'),
+        ),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (BuildContext context, GoRouterState state,
                 StatefulNavigationShell shell) =>
@@ -73,20 +81,30 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
   );
 });
 
-/// Icon-only bottom navigation shared by the four main tabs.
+/// Icon-only bottom navigation: four tabs plus a centre "+" that opens the
+/// uploader instead of switching tab.
 class UstanomiShell extends StatelessWidget {
   const UstanomiShell({super.key, required this.shell});
 
   final StatefulNavigationShell shell;
 
+  static const int _plusSlot = 2;
+
   @override
   Widget build(BuildContext context) {
+    final int branch = shell.currentIndex;
     return Scaffold(
       body: shell,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: shell.currentIndex,
-        onDestinationSelected: (int i) =>
-            shell.goBranch(i, initialLocation: i == shell.currentIndex),
+        selectedIndex: branch < _plusSlot ? branch : branch + 1,
+        onDestinationSelected: (int i) {
+          if (i == _plusSlot) {
+            context.push('/upload');
+            return;
+          }
+          final int b = i < _plusSlot ? i : i - 1;
+          shell.goBranch(b, initialLocation: b == branch);
+        },
         destinations: const <NavigationDestination>[
           NavigationDestination(
               icon: Icon(Icons.play_circle_outline),
@@ -96,6 +114,8 @@ class UstanomiShell extends StatelessWidget {
               icon: Icon(Icons.search),
               selectedIcon: Icon(Icons.manage_search),
               label: 'Keşfet'),
+          NavigationDestination(
+              icon: _PlusIcon(), label: 'Paylaş', tooltip: 'Video paylaş'),
           NavigationDestination(
               icon: Icon(Icons.assignment_outlined),
               selectedIcon: Icon(Icons.assignment),
@@ -108,6 +128,21 @@ class UstanomiShell extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PlusIcon extends StatelessWidget {
+  const _PlusIcon();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 44,
+        height: 30,
+        decoration: BoxDecoration(
+          color: UstanomiTokens.accentAmber,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: const Icon(Icons.add, color: UstanomiTokens.bgPrimary),
+      );
 }
 
 /// "Teklif al": signed-in users open the request form, others verify by SMS first

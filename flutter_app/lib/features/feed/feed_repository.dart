@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../upload/upload_repository.dart';
 import 'feed_models.dart';
 
 /// Backend path for the video feed. Override with `--dart-define=USTANOMI_FEED_PATH=...`
@@ -37,9 +38,20 @@ final Provider<FeedRepository> feedRepositoryProvider =
     Provider<FeedRepository>(
         (Ref ref) => FeedRepository(ref.watch(apiClientProvider)));
 
-final FutureProvider<List<FeedVideo>> feedProvider =
+/// Server (or demo) feed; invalidate this to retry.
+final FutureProvider<List<FeedVideo>> remoteFeedProvider =
     FutureProvider<List<FeedVideo>>(
         (Ref ref) => ref.watch(feedRepositoryProvider).fetchFeed());
+
+/// What the feed shows: the user's own uploads first, then the remote feed.
+/// Kept separate so a new upload does not refetch the network feed.
+final Provider<AsyncValue<List<FeedVideo>>> feedProvider =
+    Provider<AsyncValue<List<FeedVideo>>>((Ref ref) {
+  final List<FeedVideo> mine = ref.watch(myUploadsProvider);
+  return ref
+      .watch(remoteFeedProvider)
+      .whenData((List<FeedVideo> remote) => <FeedVideo>[...mine, ...remote]);
+});
 
 const String _gtv =
     'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample';

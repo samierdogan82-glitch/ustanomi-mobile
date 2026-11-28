@@ -45,7 +45,7 @@ class FeedScreen extends ConsumerWidget {
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (Object e, _) => _FeedMessage(
             text: 'Akış yüklenemedi.',
-            onRetry: () => ref.invalidate(feedProvider),
+            onRetry: () => ref.invalidate(remoteFeedProvider),
           ),
         ),
       ),
@@ -75,7 +75,11 @@ class _FeedPagerState extends State<_FeedPager> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant _FeedPager old) {
     super.didUpdateWidget(old);
-    _pool.updateVideos(widget.videos);
+    // A fresh upload lands on top: show it right away.
+    final bool newTop = widget.videos.isNotEmpty &&
+        (old.videos.isEmpty || widget.videos.first.id != old.videos.first.id);
+    _pool.updateVideos(widget.videos, focusIndex: newTop ? 0 : null);
+    if (newTop && _page.hasClients) _page.jumpToPage(0);
   }
 
   @override

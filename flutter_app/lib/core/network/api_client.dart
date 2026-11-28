@@ -38,6 +38,33 @@ class ApiClient {
     return _send(() => _dio.post<Object?>(path, data: body));
   }
 
+  /// Multipart upload with progress (0..1). Long send timeout for large videos.
+  Future<Object?> upload(
+    String path, {
+    required String fileField,
+    required String filePath,
+    required Map<String, Object?> fields,
+    void Function(double progress)? onProgress,
+    CancelToken? cancelToken,
+  }) async {
+    if (_session.csrfToken == null) {
+      await get(_session.csrfPath);
+    }
+    final FormData form = FormData.fromMap(<String, Object?>{
+      ...fields,
+      fileField: await MultipartFile.fromFile(filePath),
+    });
+    return _send(() => _dio.post<Object?>(
+          path,
+          data: form,
+          cancelToken: cancelToken,
+          options: Options(sendTimeout: const Duration(minutes: 10)),
+          onSendProgress: (int sent, int total) {
+            if (total > 0) onProgress?.call(sent / total);
+          },
+        ));
+  }
+
   void resetSession() => _session.clear();
 
   Future<Object?> _send(Future<Response<Object?>> Function() call) async {

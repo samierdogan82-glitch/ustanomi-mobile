@@ -66,5 +66,11 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Yaptığınız işi videoya çekip vitrininizde paylaşmak için kamera erişimi gerekir.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Çektiğiniz videoya ses kaydetmek için mikrofon erişimi gerekir.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Galerinizdeki iş videolarını seçip paylaşmak için fotoğraf arşivi erişimi gerekir.</string>
 </dict>
 </plist>

@@ -1,3 +1,5 @@
+import 'dart:io' show File;
+
 import 'package:flutter/foundation.dart';
 import 'package:video_player/video_player.dart';
 
@@ -18,16 +20,21 @@ class VideoPool extends ChangeNotifier {
   bool get muted => _muted;
   VideoPlayerController? controllerFor(int index) => _controllers[index];
 
-  void updateVideos(List<FeedVideo> videos) {
+  void updateVideos(List<FeedVideo> videos, {int? focusIndex}) {
     if (identical(videos, _videos)) return;
     _videos = videos;
     for (final VideoPlayerController c in _controllers.values) {
       c.dispose();
     }
     _controllers.clear();
-    final int target = _current < 0 ? 0 : _current.clamp(0, videos.length - 1);
+    if (videos.isEmpty) {
+      _current = -1;
+      return;
+    }
+    final int target =
+        focusIndex ?? (_current < 0 ? 0 : _current.clamp(0, videos.length - 1));
     _current = -1;
-    if (videos.isNotEmpty) focus(target);
+    focus(target);
   }
 
   /// Called when the visible page changes.
@@ -60,10 +67,13 @@ class VideoPool extends ChangeNotifier {
 
   void _ensure(int i) {
     if (_controllers.containsKey(i)) return;
-    final VideoPlayerController c = VideoPlayerController.networkUrl(
-      Uri.parse(_videos[i].videoUrl),
-      videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
-    );
+    final String url = _videos[i].videoUrl;
+    final VideoPlayerOptions opts = VideoPlayerOptions(mixWithOthers: true);
+    // Own uploads play from the device until the server returns a URL.
+    final VideoPlayerController c = isRemoteVideo(url)
+        ? VideoPlayerController.networkUrl(Uri.parse(url),
+            videoPlayerOptions: opts)
+        : VideoPlayerController.file(File(url), videoPlayerOptions: opts);
     _controllers[i] = c;
     c.setLooping(true);
     c.initialize().then((_) {
@@ -105,3 +115,6 @@ class VideoPool extends ChangeNotifier {
     super.dispose();
   }
 }
+
+bool isRemoteVideo(String url) =>
+    url.startsWith('http://') || url.startsWith('https://');
