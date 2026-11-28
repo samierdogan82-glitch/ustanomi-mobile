@@ -24,6 +24,9 @@ Yayılma 5 dk – 24 sa. Kontrol: `nslookup ustanomi.com 1.1.1.1`.
    DB_USER=usta_user
    DB_PASS=panelin-urettigi-sifre
    PUBLIC_BASE_URL=https://ustanomi.com
+   # Mağaza incelemesi (isteğe bağlı, bkz. docs/STORE_REVIEW_NOTES.md)
+   USTANOMI_REVIEW_PHONES=+905550000001,+905550000002
+   USTANOMI_REVIEW_OTP=degistir-6-hane
    ```
 5. **Security → Secure SSH:** "Add Keys" ile dağıtım açık anahtarını (`ssh-ed25519 …`) ekleyin.
    SSH portu değiştirildiyse (varsayılan 22) notunu alın. **Security → Firewall**'da port açık olsun.

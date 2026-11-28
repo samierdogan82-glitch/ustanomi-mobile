@@ -13,24 +13,24 @@ class FeedRepository {
   FeedRepository(this._api);
   final ApiClient _api;
 
-  /// Live feed when an API base is configured; demo content otherwise or on failure.
+  /// Live feed when an API base is configured, demo content otherwise.
+  /// A configured client never falls back to demo: failures propagate as
+  /// [ApiException] so the screen shows "Akış yüklenemedi" with a retry, and an
+  /// empty server list stays empty.
   Future<List<FeedVideo>> fetchFeed() async {
     if (!_api.isConfigured) return demoFeed;
-    try {
-      final Object? data = await _api.get(kFeedPath);
-      final Object? list =
-          data is Map ? (data['talents'] ?? data['items']) : data;
-      if (list is! List) return demoFeed;
-      final List<FeedVideo> videos = list
-          .whereType<Map<Object?, Object?>>()
-          .map((Map<Object?, Object?> m) =>
-              FeedVideo.fromJson(m.cast<String, Object?>()))
-          .where((FeedVideo v) => v.videoUrl.isNotEmpty)
-          .toList(growable: false);
-      return videos.isEmpty ? demoFeed : videos;
-    } on ApiException {
-      return demoFeed;
+    final Object? data = await _api.get(kFeedPath);
+    final Object? list =
+        data is Map ? (data['talents'] ?? data['items']) : data;
+    if (list is! List) {
+      throw ApiException('Akış beklenmeyen biçimde geldi.');
     }
+    return list
+        .whereType<Map<Object?, Object?>>()
+        .map((Map<Object?, Object?> m) =>
+            FeedVideo.fromJson(m.cast<String, Object?>()))
+        .where((FeedVideo v) => v.videoUrl.isNotEmpty)
+        .toList(growable: false);
   }
 }
 

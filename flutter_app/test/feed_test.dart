@@ -1,6 +1,54 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ustanomi_flutter/core/network/api_client.dart';
 import 'package:ustanomi_flutter/features/feed/feed_models.dart';
+import 'package:ustanomi_flutter/features/feed/feed_repository.dart';
+import 'package:ustanomi_flutter/features/feed/feed_screen.dart';
+
+/// Server double for talent_feed.php: one canned status + body per instance.
+class _FeedServer implements HttpClientAdapter {
+  _FeedServer(this.status, this.body);
+  final int status;
+  final Object? body;
+  int calls = 0;
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options,
+      Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    calls++;
+    return ResponseBody.fromString(jsonEncode(body), status,
+        headers: <String, List<String>>{
+          Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+        });
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+FeedRepository _configured(_FeedServer server) => FeedRepository(ApiClient(
+    Dio(BaseOptions(baseUrl: 'https://example.invalid'))
+      ..httpClientAdapter = server));
+
+Future<void> _pumpFeed(
+    WidgetTester tester, Future<List<FeedVideo>> Function() remote) {
+  tester.view.physicalSize = const Size(1080, 2400);
+  tester.view.devicePixelRatio = 2.5;
+  addTearDown(tester.view.reset);
+  return tester.pumpWidget(ProviderScope(
+    // No automatic retry: the test wants the error state, not a pending timer.
+    retry: (int retryCount, Object error) => null,
+    overrides: [
+      remoteFeedProvider.overrideWith((Ref ref) => remote()),
+    ],
+    child: const MaterialApp(home: FeedScreen()),
+  ));
+}
 
 void main() {
   group('formatCompactCount', () {
@@ -87,5 +135,74 @@ void main() {
     expect(v.category, 'Teknik Servis');
     expect(v.caption, 'Kombi bakımı');
     expect(v.likesCount, 12);
+  });
+
+  group('FeedRepository.fetchFeed', () {
+    test('unconfigured client serves the demo feed', () async {
+      final FeedRepository repo = FeedRepository(ApiClient(Dio()));
+      expect(await repo.fetchFeed(), demoFeed);
+    });
+
+    test('configured client surfaces a server error, no demo fallback',
+        () async {
+      final _FeedServer server = _FeedServer(500, <String, Object?>{
+        'status': 'error',
+        'message': 'Veritabanı hatası',
+      });
+      await expectLater(
+          _configured(server).fetchFeed(), throwsA(isA<ApiException>()));
+      expect(server.calls, 1);
+    });
+
+    test('configured client keeps an empty server list empty', () async {
+      final _FeedServer server = _FeedServer(200, <String, Object?>{
+        'status': 'ok',
+        'talents': <Object?>[],
+      });
+      expect(await _configured(server).fetchFeed(), isEmpty);
+    });
+
+    test('configured client rejects an unexpected shape', () async {
+      final _FeedServer server =
+          _FeedServer(200, <String, Object?>{'status': 'ok', 'talents': 'x'});
+      await expectLater(
+          _configured(server).fetchFeed(), throwsA(isA<ApiException>()));
+    });
+
+    test('configured client parses items and drops ones without video',
+        () async {
+      final _FeedServer server = _FeedServer(200, <String, Object?>{
+        'status': 'ok',
+        'data': <String, Object?>{
+          'items': <Object?>[
+            <String, Object?>{'id': 1, 'videoUrl': 'https://cdn/a.mp4'},
+            <String, Object?>{'id': 2, 'videoUrl': ''},
+          ],
+        },
+      });
+      final List<FeedVideo> videos = await _configured(server).fetchFeed();
+      expect(videos.map((FeedVideo v) => v.id), <String>['1']);
+    });
+  });
+
+  group('FeedScreen states', () {
+    testWidgets('error shows "Akış yüklenemedi" with retry',
+        (WidgetTester tester) async {
+      await _pumpFeed(tester, () async => throw ApiException('Sunucu hatası'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Akış yüklenemedi.'), findsOneWidget);
+      expect(find.text('Tekrar dene'), findsOneWidget);
+      expect(find.text('@${demoFeed.first.handle}'), findsNothing,
+          reason: 'a failed live feed must not show demo pros');
+    });
+
+    testWidgets('empty server list shows the empty state',
+        (WidgetTester tester) async {
+      await _pumpFeed(tester, () async => <FeedVideo>[]);
+      await tester.pump();
+      expect(find.text('Henüz video yok.'), findsOneWidget);
+      expect(find.text('Tekrar dene'), findsNothing);
+    });
   });
 }

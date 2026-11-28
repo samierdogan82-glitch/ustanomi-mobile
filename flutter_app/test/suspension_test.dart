@@ -30,6 +30,9 @@ class _SuspendedServer implements HttpClientAdapter {
       body = <String, Object?>{'status': 'ok', 'csrf_token': 'tok'};
     } else if (options.path.contains('send_otp')) {
       body = <String, Object?>{'status': 'ok', 'message': 'Kod gönderildi.'};
+    } else if (options.path.contains('talent_feed')) {
+      // The public feed is not a session call; it must not re-suspend.
+      body = <String, Object?>{'status': 'ok', 'talents': <Object?>[]};
     } else {
       status = 403;
       body = <String, Object?>{

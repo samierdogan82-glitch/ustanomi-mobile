@@ -43,10 +43,14 @@ if ($consent['errors'] !== []) {
 $phoneHash = hash('sha256', $phone);
 $otpHash   = hash('sha256', $otp);
 
-if (
-    !hash_equals((string)($pending['phone_hash'] ?? ''), $phoneHash)
-    || !hash_equals((string)($pending['code_hash'] ?? ''), $otpHash)
-) {
+// A pending review OTP is accepted only while the phone is still allow-listed
+// and the typed code is the configured one; the fixed code never works for
+// any other phone.
+$codeOk = !empty($pending['review'])
+    ? review_login_allowed($phone, $otp)
+    : hash_equals((string)($pending['code_hash'] ?? ''), $otpHash);
+
+if (!hash_equals((string)($pending['phone_hash'] ?? ''), $phoneHash) || !$codeOk) {
     log_security_audit('OTP_VERIFY_FAILED', 'LEAD_PHONE', substr($phone, -4));
     json_response([
         'leadId'   => 0,

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/auth/auth_controller.dart';
 import '../features/legal/consent_widgets.dart';
 import 'router.dart';
+import 'server_gate.dart';
 import 'theme.dart';
 
 class UstanomiApp extends ConsumerStatefulWidget {
@@ -19,6 +20,7 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
   @override
   void initState() {
     super.initState();
+    if (ref.read(serverGateBlocksProvider)) return;
     // Bring back the saved session so nobody signs in twice.
     Future<void>.microtask(
         () => ref.read(authControllerProvider.notifier).restore());
@@ -45,6 +47,14 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
 
   @override
   Widget build(BuildContext context) {
+    if (ref.watch(serverGateBlocksProvider)) {
+      return MaterialApp(
+        title: 'Ustanomi',
+        debugShowCheckedModeBanner: false,
+        theme: buildUstanomiTheme(),
+        home: const ServerNotConfiguredPage(),
+      );
+    }
     ref.listen<bool>(
       authControllerProvider.select((AuthState s) => s.needsConsent),
       (bool? _, bool needs) {
