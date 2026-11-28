@@ -1,4 +1,5 @@
 import '../feed/feed_models.dart';
+import '../messages/messages_models.dart' show parseServerTime;
 
 class VideoComment {
   const VideoComment({
@@ -22,9 +23,7 @@ class VideoComment {
         authorName: '${j['authorName'] ?? 'Kullanıcı'}',
         authorHandle: j['authorHandle'] as String?,
         body: '${j['body'] ?? ''}',
-        createdAt: DateTime.tryParse(
-                '${j['createdAt'] ?? ''}'.replaceFirst(' ', 'T')) ??
-            DateTime.now(),
+        createdAt: parseServerTime(j['createdAt']),
         mine: j['mine'] == true,
       );
 }

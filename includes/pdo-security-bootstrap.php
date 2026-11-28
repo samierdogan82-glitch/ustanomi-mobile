@@ -12,6 +12,11 @@ ini_set('session.cookie_httponly', '1');
 ini_set('session.use_strict_mode', '1');
 ini_set('session.cookie_samesite', 'Strict');
 
+// One clock everywhere: PHP and MySQL both run in UTC, clients convert to
+// local time for display. Mixed zones shift timestamps (e.g. +3 h in Turkey)
+// and make versioned settings (fee rates) start at the wrong moment.
+date_default_timezone_set('UTC');
+
 function init_secure_session(): void {
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
@@ -54,6 +59,8 @@ function db(): PDO {
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES   => false,
     ]);
+    // NOW(), CURRENT_TIMESTAMP and DATE() in SQL must use the same UTC clock as PHP.
+    $pdo->exec("SET time_zone = '+00:00'");
     return $pdo;
 }
 

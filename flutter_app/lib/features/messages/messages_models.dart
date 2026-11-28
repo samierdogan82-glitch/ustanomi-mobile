@@ -124,9 +124,18 @@ class AppNotification {
       );
 }
 
-/// Server sends "YYYY-MM-DD HH:MM:SS" (UTC on the backend).
-DateTime parseServerTime(Object? v) =>
-    DateTime.tryParse('${v ?? ''}'.replaceFirst(' ', 'T')) ?? DateTime.now();
+/// Server sends "YYYY-MM-DD HH:MM:SS" in UTC without a zone suffix (PHP and
+/// MySQL both run in UTC). Read it as UTC and convert to the phone's local
+/// time; strings that already carry Z or an offset are respected.
+DateTime parseServerTime(Object? v) {
+  final String raw = '${v ?? ''}'.trim().replaceFirst(' ', 'T');
+  if (raw.isEmpty) return DateTime.now();
+  final bool hasZone = raw.endsWith('Z') ||
+      RegExp(r'[+-]\d{2}:?\d{2}$')
+          .hasMatch(raw.substring(10.clamp(0, raw.length)));
+  final DateTime? t = DateTime.tryParse(hasZone ? raw : '${raw}Z');
+  return t?.toLocal() ?? DateTime.now();
+}
 
 /// Same rules as includes/messaging.php: warns the user before sending that
 /// contact details will be hidden until payment is held in escrow.
