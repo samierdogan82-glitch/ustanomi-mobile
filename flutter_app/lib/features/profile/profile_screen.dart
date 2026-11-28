@@ -1,13 +1,23 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
+import '../auth/auth_controller.dart';
+import '../auth/phone.dart';
+import '../requests/lead_models.dart';
+import '../requests/leads_repository.dart';
+import 'account_repository.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AuthState auth = ref.watch(authControllerProvider);
+    final bool demo = !ref.read(apiClientProvider).isConfigured;
+
     return Scaffold(
       appBar: AppBar(
           title: const Text('Profil'),
@@ -24,18 +34,167 @@ class ProfileScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          const Center(
-              child: Text('Misafir',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+          Center(
+            child: Text(
+              auth.isLoggedIn ? maskTrMobile(auth.phone ?? '') : 'Misafir',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+          ),
+          if (auth.isLoggedIn)
+            const _LeadStats()
+          else ...<Widget>[
+            const SizedBox(height: 16),
+            Center(
+              child: FilledButton(
+                  onPressed: () => context.push('/login'),
+                  child: const Text('Giriş yap')),
+            ),
+          ],
           const SizedBox(height: 24),
+          const _SectionTitle('UYGULAMA'),
           ListTile(
             leading: const Icon(Icons.cloud_outlined),
             title: const Text('Sunucu'),
-            subtitle: Text(
-                kApiBase.isEmpty ? 'Demo modu (çevrimdışı içerik)' : kApiBase),
+            subtitle: Text(demo ? 'Demo modu (çevrimdışı içerik)' : kApiBase),
           ),
+          if (auth.isLoggedIn) ...<Widget>[
+            const _SectionTitle('HESAP'),
+            ListTile(
+              leading: const Icon(Icons.logout),
+              title: const Text('Çıkış yap'),
+              onTap: () {
+                ref.read(authControllerProvider.notifier).logout();
+                ref.invalidate(leadsProvider);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_forever_outlined,
+                  color: UstanomiTokens.accentCoral),
+              title: const Text('Hesabımı sil',
+                  style: TextStyle(color: UstanomiTokens.accentCoral)),
+              subtitle: const Text('Kalıcıdır, geri alınamaz.'),
+              onTap: () => _deleteAccount(context, ref),
+            ),
+          ],
         ],
       ),
+    );
+  }
+
+  Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => const _DeleteAccountDialog(),
+    );
+    if (ok != true || !context.mounted) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      final String msg =
+          await ref.read(accountRepositoryProvider).deleteAccount();
+      ref.read(authControllerProvider.notifier).logout();
+      ref.invalidate(leadsProvider);
+      messenger.showSnackBar(SnackBar(content: Text(msg)));
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(e.message),
+          backgroundColor: UstanomiTokens.accentCoral));
+    }
+  }
+}
+
+class _LeadStats extends ConsumerWidget {
+  const _LeadStats();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final List<Lead> leads = ref.watch(leadsProvider).value ?? const <Lead>[];
+    final int open =
+        leads.where((Lead l) => l.state == 'OPEN_FOR_OFFERS').length;
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child:
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: <Widget>[
+        _Stat(value: leads.length, label: 'Talep'),
+        const SizedBox(width: 40),
+        _Stat(value: open, label: 'Teklif bekleyen'),
+      ]),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.value, required this.label});
+  final int value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Column(children: <Widget>[
+        Text('$value',
+            style: UstanomiTokens.tabularMono.copyWith(fontSize: 22)),
+        Text(label,
+            style:
+                const TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
+      ]);
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+        child: Text(text,
+            style: const TextStyle(
+                color: UstanomiTokens.textMuted,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.8)),
+      );
+}
+
+/// Explicit confirmation: the user must tick the checkbox before deleting.
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  bool _understood = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Hesabınız silinsin mi?'),
+      content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text(
+                'Profiliniz, talepleriniz ve kimlik verileriniz kalıcı olarak silinir. '
+                'Güvenli havuzda bekleyen ödemeniz varsa önce iş tamamlanmalıdır.'),
+            const SizedBox(height: 12),
+            CheckboxListTile(
+              value: _understood,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text('Bu işlemin geri alınamayacağını anladım.'),
+              onChanged: (bool? v) => setState(() => _understood = v ?? false),
+            ),
+          ]),
+      actions: <Widget>[
+        TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Vazgeç')),
+        FilledButton(
+          onPressed: _understood ? () => Navigator.of(context).pop(true) : null,
+          style: FilledButton.styleFrom(
+              backgroundColor: UstanomiTokens.accentCoral),
+          child: const Text('Kalıcı olarak sil'),
+        ),
+      ],
     );
   }
 }
