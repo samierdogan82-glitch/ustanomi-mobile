@@ -1,0 +1,103 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/network/api_client.dart';
+import '../../core/ustanomi_domain.dart';
+import 'offer_models.dart';
+
+const String kOffersPath = String.fromEnvironment('USTANOMI_OFFERS_PATH',
+    defaultValue: '/api/pro_offers.php');
+const String kCheckoutPath = String.fromEnvironment('USTANOMI_CHECKOUT_PATH',
+    defaultValue: '/api/checkout.php');
+
+abstract interface class OffersRepository {
+  Future<List<Offer>> offersFor(int leadId);
+
+  /// Moves the payment into escrow for [offer]. Idempotent per lead+offer.
+  Future<CheckoutResult> accept(Offer offer);
+}
+
+class ApiOffersRepository implements OffersRepository {
+  ApiOffersRepository(this._api);
+  final ApiClient _api;
+
+  @override
+  Future<List<Offer>> offersFor(int leadId) async {
+    final Object? r =
+        await _api.get(kOffersPath, query: <String, Object?>{'leadId': leadId});
+    final Object? list = r is Map ? r['offers'] : r;
+    if (list is! List) return const <Offer>[];
+    return list
+        .whereType<Map<Object?, Object?>>()
+        .map((Map<Object?, Object?> m) =>
+            Offer.fromJson(m.cast<String, Object?>()))
+        .toList(growable: false);
+  }
+
+  @override
+  Future<CheckoutResult> accept(Offer offer) async {
+    final Object? r = await _api.post(kCheckoutPath, <String, Object?>{
+      'leadId': offer.leadId,
+      'offerId': offer.offerId,
+      'subMerchantId': offer.subMerchantId,
+      'idempotencyKey': 'chk_${offer.leadId}_${offer.offerId}',
+    });
+    if (r is! Map) throw ApiException('Ödeme başlatılamadı.');
+    return CheckoutResult.fromJson(r.cast<String, Object?>());
+  }
+}
+
+class DemoOffersRepository implements OffersRepository {
+  final Set<int> _accepted = <int>{};
+
+  @override
+  Future<List<Offer>> offersFor(int leadId) async {
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    Offer o(int id, String name, int tl, String dur, String warranty,
+            String note) =>
+        Offer(
+          offerId: leadId * 10 + id,
+          leadId: leadId,
+          subMerchantId: 'demo_sm_$id',
+          proDisplayName: name,
+          category: 'Elektrik',
+          priceKurus: tl * 100,
+          estimatedDuration: dur,
+          warrantyLabel: warranty,
+          proposalNote: note,
+          state: _accepted.contains(leadId * 10 + id) ? 'ACCEPTED' : 'PENDING',
+        );
+    return <Offer>[
+      o(1, 'Usta Mehmet', 1650, '1 İş Günü', '12 Ay Ustanomi İşçilik Garantisi',
+          'Malzeme dahil, aynı gün keşif.'),
+      o(2, 'Usta Kemal', 1400, '2-3 İş Günü', '6 Ay İşçilik Garantisi',
+          'Malzeme müşteriden.'),
+      o(3, 'Usta Ayşe', 1890, 'Bugün', '24 Ay Ustanomi İşçilik Garantisi',
+          'Acil müdahale, faturalı.'),
+    ];
+  }
+
+  @override
+  Future<CheckoutResult> accept(Offer offer) async {
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    _accepted.add(offer.offerId);
+    final EscrowSplitResult s =
+        UstanomiDomain.calculateEscrowSplitKurus(offer.priceKurus);
+    return CheckoutResult(
+      transactionId: 'demo_tx_${offer.offerId}',
+      totalKurus: s.totalKurus,
+      proShareKurus: s.proPayoutKurus,
+      platformFeeKurus: s.platformFeeKurus,
+      escrowStatus: 'HAVUZ_HESAPTA',
+    );
+  }
+}
+
+final Provider<OffersRepository> offersRepositoryProvider =
+    Provider<OffersRepository>((Ref ref) {
+  final ApiClient api = ref.watch(apiClientProvider);
+  return api.isConfigured ? ApiOffersRepository(api) : DemoOffersRepository();
+});
+
+final offersProvider = FutureProvider.family<List<Offer>, int>(
+    (Ref ref, int leadId) =>
+        ref.watch(offersRepositoryProvider).offersFor(leadId));

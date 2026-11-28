@@ -81,48 +81,53 @@ class _LeadCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool open = lead.state == 'OPEN_FOR_OFFERS';
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(children: <Widget>[
-                Expanded(
-                  child: Text(lead.serviceTitle,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w700, fontSize: 16)),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: (open
-                            ? UstanomiTokens.accentSecondary
-                            : UstanomiTokens.textMuted)
-                        .withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => context.push('/requests/${lead.leadId}/offers',
+            extra: lead.serviceTitle),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(children: <Widget>[
+                  Expanded(
+                    child: Text(lead.serviceTitle,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 16)),
                   ),
-                  child: Text(lead.stateLabel,
-                      style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: open
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: (open
                               ? UstanomiTokens.accentSecondary
-                              : UstanomiTokens.textMuted)),
-                ),
+                              : UstanomiTokens.textMuted)
+                          .withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(lead.stateLabel,
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: open
+                                ? UstanomiTokens.accentSecondary
+                                : UstanomiTokens.textMuted)),
+                  ),
+                ]),
+                const SizedBox(height: 4),
+                Text('${lead.category} · ${lead.city} · ${lead.urgency}',
+                    style: const TextStyle(
+                        color: UstanomiTokens.accentAmber, fontSize: 12)),
+                if (lead.details.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 6),
+                  Text(lead.details,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: UstanomiTokens.textMuted)),
+                ],
               ]),
-              const SizedBox(height: 4),
-              Text('${lead.category} · ${lead.city} · ${lead.urgency}',
-                  style: const TextStyle(
-                      color: UstanomiTokens.accentAmber, fontSize: 12)),
-              if (lead.details.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 6),
-                Text(lead.details,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: UstanomiTokens.textMuted)),
-              ],
-            ]),
+        ),
       ),
     );
   }

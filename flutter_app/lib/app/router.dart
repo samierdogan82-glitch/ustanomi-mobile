@@ -7,6 +7,7 @@ import '../features/explore/explore_screen.dart';
 import '../features/feed/feed_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/requests/leads_repository.dart';
+import '../features/requests/offers_screen.dart';
 import '../features/requests/request_form_screen.dart';
 import '../features/requests/requests_screen.dart';
 
@@ -38,6 +39,13 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
             onCreated: (_) => context.go('/requests'),
           );
         },
+      ),
+      GoRoute(
+        path: '/requests/:leadId/offers',
+        builder: (BuildContext context, GoRouterState state) => OffersScreen(
+          leadId: int.tryParse(state.pathParameters['leadId'] ?? '') ?? 0,
+          leadTitle: state.extra is String ? state.extra! as String : null,
+        ),
       ),
       StatefulShellRoute.indexedStack(
         builder: (BuildContext context, GoRouterState state,
