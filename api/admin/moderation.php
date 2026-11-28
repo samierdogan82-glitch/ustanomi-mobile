@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../../includes/admin-security.php';
+require_once __DIR__ . '/../../includes/video-upload.php';
 
 admin_endpoint_headers();
 $method  = admin_method();
@@ -16,12 +17,22 @@ if ($method === 'GET' && $action === 'list') {
     }
     $stmt = $pdo->prepare(
         'SELECT r.id, r.target_type, r.target_id, r.target_owner_user_id, r.reason_code, r.details, r.status, r.created_at,
-                u.full_name AS reporter_name
-         FROM moderation_reports r JOIN users u ON u.id = r.reporter_user_id
+                u.full_name AS reporter_name,
+                tp.skill_title AS target_title, tp.video_filename AS target_video, tp.moderation_state AS target_state
+         FROM moderation_reports r
+         JOIN users u ON u.id = r.reporter_user_id
+         LEFT JOIN talent_posts tp ON r.target_type = "TALENT_POST" AND tp.id = r.target_id
          WHERE r.status = :s ORDER BY r.id ASC LIMIT 200'
     );
     $stmt->execute([':s' => $status]);
-    json_response(['success' => true, 'rows' => $stmt->fetchAll()]);
+    $rows = [];
+    foreach ($stmt->fetchAll() as $row) {
+        // Hand the reviewer a playable URL instead of the stored file name.
+        $row['target_video_url'] = showcase_video_url($row['target_video'] !== null ? (string)$row['target_video'] : null);
+        unset($row['target_video']);
+        $rows[] = $row;
+    }
+    json_response(['success' => true, 'rows' => $rows]);
 }
 
 if ($method !== 'POST' || $action !== 'act') {

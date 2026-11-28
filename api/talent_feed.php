@@ -12,7 +12,7 @@ if ($method === 'GET') {
     $sql    = 'SELECT id, pro_user_id, pro_handle, cluster_code, skill_title, description,
                       starting_price_kurus, video_filename, likes_count, work_requests_count, trending_score, created_at
                FROM talent_posts
-               WHERE 1=1';
+               WHERE moderation_state = "VISIBLE"';
     $params = [];
 
     if ($cluster !== '') {

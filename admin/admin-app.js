@@ -16,6 +16,7 @@ import {
 	maskTckn,
 	milestonesKurus,
 	presentSealedBids,
+	resolveModerationDecision,
 	splitKurus,
 	suggestDisputeDecision,
 	validateKycDecision,
@@ -976,34 +977,143 @@ function renderLive() {
 	);
 }
 
+/**
+ * Calls an admin API module. Sends the admin CSRF header on POST and throws
+ * with the server message so callers can toast it.
+ */
+async function adminApi(module, { method = "GET", query = {}, body } = {}) {
+	const qs = new URLSearchParams(query).toString();
+	const res = await fetch(`../api/admin/${module}.php${qs ? `?${qs}` : ""}`, {
+		method,
+		headers:
+			method === "GET"
+				? {}
+				: { "Content-Type": "application/json", "X-Admin-CSRF": state.csrf },
+		body: body ? JSON.stringify(body) : undefined,
+	});
+	const data = await res.json().catch(() => ({}));
+	if (!res.ok || data.success === false) {
+		throw new Error(data.message || data.error || `HTTP ${res.status}`);
+	}
+	return data;
+}
+
+/** Live data for the Moderasyon queue (preview mode keeps the sample rows). */
+async function loadModeration() {
+	if (isPreview) return;
+	try {
+		const data = await adminApi("moderation", {
+			query: { action: "list", status: "OPEN" },
+		});
+		state.data.moderation = (data.rows || []).map((r) => ({
+			id: Number(r.id),
+			targetType: r.target_type,
+			targetId: Number(r.target_id),
+			targetTitle: r.target_title || "",
+			targetState: r.target_state || "",
+			videoUrl: r.target_video_url || "",
+			reasonCode: r.reason_code,
+			details: r.details,
+			reporterName: r.reporter_name,
+			status: r.status,
+			createdAt: r.created_at,
+		}));
+	} catch (err) {
+		toast(`Moderasyon kuyruğu yüklenemedi: ${err.message}`);
+	}
+}
+
 function renderModeration() {
 	makeTable("table-moderation", state.data.moderation, [
 		{ title: "ID", field: "id", width: 64 },
 		{ title: "Tür", field: "targetType", width: 120 },
+		{
+			title: "İçerik",
+			field: "targetTitle",
+			minWidth: 160,
+			formatter: (cell) => {
+				const d = cell.getRow().getData();
+				return `${d.videoUrl ? "▶ " : ""}${esc(d.targetTitle || `#${d.targetId}`)}`;
+			},
+		},
 		{ title: "Sebep", field: "reasonCode", width: 165 },
 		{ title: "Detay", field: "details", minWidth: 180 },
 		{ title: "Durum", field: "status", width: 95 },
 		{
 			title: "Karar",
 			headerSort: false,
-			width: 170,
+			width: 110,
 			formatter: () =>
-				'<button class="btn btn-sm" data-m="hide">Gizle</button> <button class="btn btn-sm btn-danger" data-m="delete">Sil</button>',
+				'<button class="btn btn-sm" data-m="review">İncele</button>',
 			cellClick: (e, cell) => {
-				if (!hasPerm("moderation.act"))
-					return toast("Moderasyon yetkiniz yok (403).");
-				const dec = e.target.dataset.m;
-				if (!dec) return;
-				const row = cell.getRow().getData();
-				const target = state.data.moderation.find((m) => m.id === row.id);
-				const r = resolveModerationDecision(dec, target.status);
-				if (r.valid) target.status = r.nextStatus;
-				renderModeration();
-				renderDashboard();
-				toast(`Şikâyet #${row.id}: ${target.status}`);
+				if (e.target.dataset.m !== "review") return;
+				openModerationReview(cell.getRow().getData().id);
 			},
 		},
 	]);
+}
+
+/** Review modal: watch the reported video, write a reason, decide. */
+function openModerationReview(reportId) {
+	const target = state.data.moderation.find((m) => m.id === reportId);
+	if (!target) return;
+	const canAct = hasPerm("moderation.act");
+	const media = target.videoUrl
+		? `<video src="${esc(target.videoUrl)}" controls muted playsinline preload="metadata" style="width:100%;max-height:360px;background:#000;border-radius:8px"></video>`
+		: '<p class="muted">Bu şikâyet için önizlenecek video yok.</p>';
+	openModal(
+		`Şikâyet #${target.id} · ${esc(target.targetType)}`,
+		`${media}
+		<p><strong>${esc(target.targetTitle || `#${target.targetId}`)}</strong></p>
+		<p>Sebep: ${esc(target.reasonCode)} · Bildiren: ${esc(target.reporterName || "-")}</p>
+		<p>${esc(target.details || "")}</p>
+		${
+			canAct
+				? `<label>Gerekçe (denetim kaydına yazılır)
+			<textarea id="mod-reason" rows="3" style="width:100%"></textarea></label>
+		<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+			<button class="btn btn-sm" data-m="hide">Gizle</button>
+			<button class="btn btn-sm btn-danger" data-m="delete">Sil</button>
+			<button class="btn btn-sm" data-m="warn">Uyar</button>
+			<button class="btn btn-sm" data-m="dismiss">Reddet</button>
+		</div>`
+				: '<p class="muted">Karar vermek için moderasyon yetkisi gerekir.</p>'
+		}`,
+		(body) => {
+			body.querySelectorAll("button[data-m]").forEach((btn) => {
+				btn.addEventListener("click", () =>
+					decideModeration(target, btn.dataset.m, body),
+				);
+			});
+		},
+	);
+}
+
+async function decideModeration(target, decision, body) {
+	const reason = body.querySelector("#mod-reason")?.value.trim() || "";
+	if (reason.length < 5) return toast("En az 5 karakterlik gerekçe yazın.");
+	const local = resolveModerationDecision(decision, target.status);
+	if (!local.valid) return toast(`Geçersiz karar: ${local.error}`);
+	const buttons = body.querySelectorAll("button[data-m]");
+	for (const b of buttons) b.disabled = true;
+	try {
+		if (isPreview) {
+			target.status = local.nextStatus;
+		} else {
+			await adminApi("moderation", {
+				method: "POST",
+				body: { action: "act", report_id: target.id, decision, reason },
+			});
+			await loadModeration();
+		}
+		closeModal();
+		renderModeration();
+		renderDashboard();
+		toast(`Şikâyet #${target.id}: ${local.nextStatus}`);
+	} catch (err) {
+		toast(`Karar kaydedilemedi: ${err.message}`);
+		for (const b of buttons) b.disabled = false;
+	}
 }
 
 function downloadCsv(filename, rows) {
@@ -1165,6 +1275,7 @@ document.getElementById("logout-btn").addEventListener("click", () => {
 
 if (await bootstrapAuth()) {
 	applyRbacToNav();
+	await loadModeration();
 	renderDashboard();
 	renderUsers();
 	renderKyc();

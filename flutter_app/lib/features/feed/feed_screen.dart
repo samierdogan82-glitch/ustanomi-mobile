@@ -6,6 +6,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../app/router.dart';
 import '../../app/theme.dart';
+import '../moderation/report_sheet.dart';
 import '../auth/auth_controller.dart';
 import 'feed_models.dart';
 import 'feed_repository.dart';
@@ -261,6 +262,11 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                             '${v.proName} (@${v.handle}) • ${v.caption}\nUstanomi'),
                   ),
                   onMute: widget.onToggleMute,
+                  // Own uploads (not yet on the server) cannot be reported.
+                  onReport: v.id.startsWith('local_')
+                      ? null
+                      : () => showReportSheet(context,
+                          targetType: 'TALENT_POST', targetId: v.id),
                 ),
               ],
             ),
@@ -337,6 +343,7 @@ class _ActionRail extends StatelessWidget {
     required this.onLike,
     required this.onShare,
     required this.onMute,
+    this.onReport,
   });
 
   final bool liked;
@@ -345,6 +352,7 @@ class _ActionRail extends StatelessWidget {
   final VoidCallback onLike;
   final VoidCallback onShare;
   final VoidCallback onMute;
+  final VoidCallback? onReport;
 
   @override
   Widget build(BuildContext context) {
@@ -370,6 +378,13 @@ class _ActionRail extends StatelessWidget {
           semantic: 'Sesi aç veya kapat',
           onTap: onMute,
         ),
+        if (onReport != null)
+          _RailButton(
+            icon: Icons.flag_outlined,
+            label: 'Şikâyet',
+            semantic: 'Bu videoyu şikâyet et',
+            onTap: onReport!,
+          ),
       ],
     );
   }

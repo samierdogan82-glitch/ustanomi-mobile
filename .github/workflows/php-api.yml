@@ -26,5 +26,5 @@ jobs:
           if grep -rlI $'^\xEF\xBB\xBF' --include='*.php' api includes tests/php; then
             echo "PHP files must be UTF-8 without BOM"; exit 1
           fi
-      - name: Video upload tests
-        run: php tests/php/video_upload_test.php
+      - name: Unit tests
+        run: for t in tests/php/*_test.php; do echo "== $t"; php "$t" || exit 1; done
