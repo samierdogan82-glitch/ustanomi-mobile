@@ -30,3 +30,9 @@ iOS yalnızca CI'da (macos-latest): `.github/workflows/flutter-app.yml`. Her pus
 
 ## Açık konu
 Canlı sunucu (`https://ustanomi-web-production.up.railway.app`, `/api/health` çalışıyor) bu depodaki `api/*.php` yollarını sunmuyor; gerçek uç noktalar bilinmiyor.
+
+## Kütüphane ve skill kuralları
+- Yeni bağımlılık eklemeden önce `docs/OPEN_SOURCE_RADAR.md`'ye bak: sadece 🟢 olanlar, ilgili özellik yapılırken, testle eklenir.
+- Proje skill'leri `.claude/skills/` altında: riverpod, flutter-errors, testing, accessibility (MIT, okunarak eklendi). Yeni skill eklemeden önce tamamını oku.
+- Saatler: PHP + MySQL UTC; istemci `parseServerTime()` ile yerel saate çevirir.
+

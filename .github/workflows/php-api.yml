@@ -28,3 +28,19 @@ jobs:
           fi
       - name: Unit tests
         run: for t in tests/php/*_test.php; do echo "== $t"; php "$t" || exit 1; done
+
+  phpstan:
+    name: PHPStan (report only)
+    runs-on: ubuntu-latest
+    # Report-only until the existing findings are fixed; then remove this line.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: fileinfo, pdo_mysql
+          tools: phpstan
+          coverage: none
+      - name: Analyse
+        run: phpstan analyse api includes --level=1 --no-progress --error-format=github
