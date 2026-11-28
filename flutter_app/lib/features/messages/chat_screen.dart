@@ -15,6 +15,9 @@ import 'messages_repository.dart';
 /// How often an open chat asks for new messages (until push is configured).
 const Duration kChatPollInterval = Duration(seconds: 4);
 
+/// Shown in place of a message whose body the server blanked (account deleted).
+const String kDeletedMessageLabel = 'Mesaj silindi';
+
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({
     super.key,
@@ -237,14 +240,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     final ChatPerson? o = _other;
-    final bool warn = !_revealed && containsContactInfo(_input.text);
+    final bool gone = o?.isDeleted ?? false;
+    final bool warn = !gone && !_revealed && containsContactInfo(_input.text);
     return Scaffold(
       appBar: AppBar(
         backgroundColor: UstanomiTokens.bgPrimary,
         titleSpacing: 0,
         leading: backOrHome(context),
         title: InkWell(
-          onTap: o?.handle == null
+          // A deleted account has no profile to open.
+          onTap: o?.handle == null || gone
               ? null
               : () => context.push('/pro/${o!.handle!.replaceFirst('@', '')}'),
           child: Row(children: <Widget>[
@@ -268,7 +273,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ]),
         ),
         actions: <Widget>[
-          if (o != null)
+          if (o != null && !gone)
             PopupMenuButton<String>(
               tooltip: 'Daha fazla',
               icon: const Icon(Icons.more_vert),
@@ -282,7 +287,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ],
       ),
       body: Column(children: <Widget>[
-        if (!_revealed)
+        if (!_revealed && !gone)
           Container(
             width: double.infinity,
             color: UstanomiTokens.bgElevated,
@@ -320,9 +325,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           itemBuilder: (BuildContext context, int i) {
                             final ChatMessage m = _messages[i];
                             // Only the other party's saved messages can be reported.
+                            // A deleted account's messages are blank; nothing left to report.
                             return _Bubble(
                               message: m,
-                              onLongPress: m.mine || m.id <= 0
+                              onLongPress: m.mine || m.id <= 0 || gone
                                   ? null
                                   : () => _messageActions(m),
                             );
@@ -337,36 +343,58 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               style: TextStyle(fontSize: 12, color: UstanomiTokens.accentAmber),
             ),
           ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 4, 8),
-            child: Row(children: <Widget>[
-              Expanded(
-                child: TextField(
-                  controller: _input,
-                  minLines: 1,
-                  maxLines: 5,
-                  maxLength: 2000,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    hintText: 'Mesaj yaz…',
-                    counterText: '',
-                    isDense: true,
-                    border: OutlineInputBorder(),
+        if (gone)
+          SafeArea(
+            top: false,
+            child: Container(
+              width: double.infinity,
+              color: UstanomiTokens.bgElevated,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: const Row(children: <Widget>[
+                Icon(Icons.person_off_outlined,
+                    size: 16, color: UstanomiTokens.textMuted),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Bu kullanıcı hesabını sildi. Mesaj gönderilemez.',
+                    style: TextStyle(
+                        fontSize: 12, color: UstanomiTokens.textMuted),
                   ),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Gönder',
-                onPressed: _input.text.trim().isEmpty ? null : _send,
-                icon: const Icon(Icons.send_rounded,
-                    color: UstanomiTokens.accentAmber),
-              ),
-            ]),
+              ]),
+            ),
+          )
+        else
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 4, 8),
+              child: Row(children: <Widget>[
+                Expanded(
+                  child: TextField(
+                    controller: _input,
+                    minLines: 1,
+                    maxLines: 5,
+                    maxLength: 2000,
+                    textCapitalization: TextCapitalization.sentences,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      hintText: 'Mesaj yaz…',
+                      counterText: '',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Gönder',
+                  onPressed: _input.text.trim().isEmpty ? null : _send,
+                  icon: const Icon(Icons.send_rounded,
+                      color: UstanomiTokens.accentAmber),
+                ),
+              ]),
+            ),
           ),
-        ),
       ]),
     );
   }
@@ -382,6 +410,8 @@ class _Bubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool mine = message.mine;
+    // The server blanks a deleted account's messages; keep the slot readable.
+    final bool blank = message.body.isEmpty;
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
@@ -405,11 +435,14 @@ class _Bubble extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: <Widget>[
-                Text(message.body,
+                Text(blank ? kDeletedMessageLabel : message.body,
                     style: TextStyle(
-                        color: mine
-                            ? UstanomiTokens.bgPrimary
-                            : UstanomiTokens.textPrimary)),
+                        fontStyle: blank ? FontStyle.italic : null,
+                        color: blank
+                            ? UstanomiTokens.textMuted
+                            : mine
+                                ? UstanomiTokens.bgPrimary
+                                : UstanomiTokens.textPrimary)),
                 const SizedBox(height: 2),
                 Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
                   Text(chatTimeLabel(message.createdAt),

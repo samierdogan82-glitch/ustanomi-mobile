@@ -6,6 +6,16 @@ declare(strict_types=1);
  * tests/php/messaging_test.php.
  */
 
+require_once __DIR__ . '/account-deletion.php';
+
+// Tests load this file without the bootstrap; same escaping as there.
+if (!function_exists('e')) {
+    function e(string|int|float|null $value): string
+    {
+        return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+}
+
 const USTANOMI_DM_MAX_CHARS = 2000;
 
 /** Masked placeholder shown until money is held in escrow between the two users. */
@@ -67,6 +77,40 @@ function normalize_dm_body(string $raw): string
         throw new InvalidArgumentException('Mesaj en fazla ' . USTANOMI_DM_MAX_CHARS . ' karakter olabilir.');
     }
     return $s;
+}
+
+/**
+ * Display info for one chat participant from a users row (joined with
+ * pro_social_profiles.handle). A deleted account (row missing, is_active = 0
+ * or deleted_at set) renders as "Silinmiş Kullanıcı" with no handle, so the
+ * client draws no profile link and no composer.
+ *
+ * @return array{userId: int, name: string, handle: ?string, isPro: bool, isVerified: bool, isDeleted: bool}
+ */
+function dm_person_from_row(?array $row, int $userId): array
+{
+    $deleted = $row === null
+        || (int)($row['is_active'] ?? 1) !== 1
+        || ($row['deleted_at'] ?? null) !== null;
+    if ($deleted) {
+        return [
+            'userId'     => $userId,
+            'name'       => USTANOMI_DELETED_USER_NAME,
+            'handle'     => null,
+            'isPro'      => false,
+            'isVerified' => false,
+            'isDeleted'  => true,
+        ];
+    }
+    $handle = $row['handle'] ?? null;
+    return [
+        'userId'     => $userId,
+        'name'       => e((string)($row['full_name'] ?? 'Kullanıcı')),
+        'handle'     => $handle !== null && $handle !== '' ? '@' . e((string)$handle) : null,
+        'isPro'      => (string)($row['role'] ?? '') === 'MASTER',
+        'isVerified' => (int)($row['is_verified_master'] ?? 0) === 1,
+        'isDeleted'  => false,
+    ];
 }
 
 /** One-line preview for inbox rows and notifications. */

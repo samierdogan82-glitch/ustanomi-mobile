@@ -6,6 +6,7 @@ class ChatPerson {
     this.handle,
     this.isPro = false,
     this.isVerified = false,
+    this.isDeleted = false,
   });
 
   final int userId;
@@ -14,14 +15,25 @@ class ChatPerson {
   final bool isPro;
   final bool isVerified;
 
-  factory ChatPerson.fromJson(Map<String, Object?> j) => ChatPerson(
-        userId: int.tryParse('${j['userId'] ?? 0}') ?? 0,
-        name: '${j['name'] ?? 'Kullanıcı'}',
-        handle: j['handle'] as String?,
-        isPro: j['isPro'] == true,
-        isVerified: j['isVerified'] == true,
-      );
+  /// Account deleted: the server renders it as [kDeletedUserName] with no
+  /// handle; the chat shows the history read-only.
+  final bool isDeleted;
+
+  factory ChatPerson.fromJson(Map<String, Object?> j) {
+    final bool deleted = j['isDeleted'] == true;
+    return ChatPerson(
+      userId: int.tryParse('${j['userId'] ?? 0}') ?? 0,
+      name: deleted ? kDeletedUserName : '${j['name'] ?? 'Kullanıcı'}',
+      handle: deleted ? null : j['handle'] as String?,
+      isPro: !deleted && j['isPro'] == true,
+      isVerified: !deleted && j['isVerified'] == true,
+      isDeleted: deleted,
+    );
+  }
 }
+
+/// Same as USTANOMI_DELETED_USER_NAME in includes/account-deletion.php.
+const String kDeletedUserName = 'Silinmiş Kullanıcı';
 
 class ChatThread {
   const ChatThread({

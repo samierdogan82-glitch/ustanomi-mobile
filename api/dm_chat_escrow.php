@@ -38,7 +38,11 @@ function dm_contact_revealed(PDO $pdo, int $a, int $b): bool
     return (bool)$q->fetchColumn();
 }
 
-/** Display info for a set of users (name + public handle when they have one). */
+/**
+ * Display info for a set of users (name + public handle when they have one).
+ * A deleted account, or an id with no row at all, comes back as
+ * "Silinmiş Kullanıcı" (includes/messaging.php dm_person_from_row).
+ */
 function dm_people(PDO $pdo, array $ids): array
 {
     $ids = array_values(array_unique(array_map('intval', $ids)));
@@ -47,19 +51,17 @@ function dm_people(PDO $pdo, array $ids): array
     }
     $in = implode(',', array_fill(0, count($ids), '?'));
     $q = $pdo->prepare(
-        "SELECT u.id, u.full_name, u.role, u.is_verified_master, sp.handle
+        "SELECT u.id, u.full_name, u.role, u.is_verified_master, u.is_active, u.deleted_at, sp.handle
          FROM users u LEFT JOIN pro_social_profiles sp ON sp.user_id = u.id WHERE u.id IN ($in)"
     );
     $q->execute($ids);
-    $out = [];
+    $rows = [];
     foreach ($q->fetchAll() as $r) {
-        $out[(int)$r['id']] = [
-            'userId'     => (int)$r['id'],
-            'name'       => e((string)$r['full_name']),
-            'handle'     => $r['handle'] !== null ? '@' . e((string)$r['handle']) : null,
-            'isPro'      => (string)$r['role'] === 'MASTER',
-            'isVerified' => (int)$r['is_verified_master'] === 1,
-        ];
+        $rows[(int)$r['id']] = $r;
+    }
+    $out = [];
+    foreach ($ids as $id) {
+        $out[$id] = dm_person_from_row($rows[$id] ?? null, $id);
     }
     return $out;
 }
@@ -118,7 +120,7 @@ if ($method === 'GET') {
             $code = (string)$r['thread_code'];
             $threads[] = [
                 'threadCode'  => e($code),
-                'other'       => $people[$others[$i]] ?? ['userId' => $others[$i], 'name' => 'Kullanıcı', 'handle' => null, 'isPro' => false, 'isVerified' => false],
+                'other'       => $people[$others[$i]] ?? dm_person_from_row(null, $others[$i]),
                 'lastMessage' => e(dm_preview((string)$r['message_body'])),
                 'lastAt'      => e((string)$r['created_at']),
                 'lastMine'    => (int)$r['sender_user_id'] === $uid,
@@ -146,7 +148,7 @@ if ($method === 'GET') {
     json_response([
         'status'          => 'ok',
         'messages'        => $messages,
-        'other'           => dm_people($pdo, [$otherId])[$otherId] ?? null,
+        'other'           => dm_people($pdo, [$otherId])[$otherId] ?? dm_person_from_row(null, $otherId),
         'contactRevealed' => dm_contact_revealed($pdo, $uid, $otherId),
     ]);
 }
@@ -195,7 +197,9 @@ $rcpt = $pdo->prepare('SELECT id, is_active FROM users WHERE id = :id LIMIT 1');
 $rcpt->execute([':id' => $recipientId]);
 $recipient = $rcpt->fetch();
 if (!$recipient || (int)$recipient['is_active'] !== 1) {
-    json_response(['status' => 'error', 'message' => 'Alıcı bulunamadı.'], 404);
+    // Deleted accounts keep their row with is_active = 0: the thread stays
+    // readable, but nothing new can be sent into it.
+    json_response(['status' => 'error', 'message' => 'Bu kullanıcı hesabını sildi; mesaj gönderilemez.'], 404);
 }
 if (is_blocked_between($pdo, $uid, $recipientId)) {
     json_response(['status' => 'error', 'message' => 'Bu kullanıcıya mesaj gönderemezsiniz.'], 403);
