@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
+import '../moderation/report_sheet.dart';
 import '../social/social_repository.dart';
 import 'messages_models.dart';
 import 'messages_repository.dart';
@@ -203,6 +204,36 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
+  /// Long-press on the other party's message: offers to report it
+  /// (spam / harassment) through the shared moderation sheet.
+  Future<void> _messageActions(ChatMessage m) async {
+    final String? action = await showModalBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      backgroundColor: UstanomiTokens.bgSurface,
+      builder: (BuildContext sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          ListTile(
+            leading: const Icon(Icons.flag_outlined,
+                color: UstanomiTokens.accentCoral),
+            title: const Text('Şikâyet et'),
+            subtitle: const Text('Spam, taciz veya uygunsuz içerik'),
+            onTap: () => Navigator.of(sheet).pop('report'),
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (action != 'report' || !mounted) return;
+    await showReportSheet(
+      context,
+      targetType: 'DM_MESSAGE',
+      targetId: '${m.id}',
+      successMessage: 'Şikâyetiniz alındı.',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ChatPerson? o = _other;
@@ -286,8 +317,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           controller: _scroll,
                           padding: const EdgeInsets.all(12),
                           itemCount: _messages.length,
-                          itemBuilder: (BuildContext context, int i) =>
-                              _Bubble(message: _messages[i]),
+                          itemBuilder: (BuildContext context, int i) {
+                            final ChatMessage m = _messages[i];
+                            // Only the other party's saved messages can be reported.
+                            return _Bubble(
+                              message: m,
+                              onLongPress: m.mine || m.id <= 0
+                                  ? null
+                                  : () => _messageActions(m),
+                            );
+                          },
                         ),
         ),
         if (warn)
@@ -334,8 +373,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message});
+  const _Bubble({required this.message, this.onLongPress});
   final ChatMessage message;
+
+  /// Set only for the other party's messages; opens the message actions.
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -345,43 +387,46 @@ class _Bubble extends StatelessWidget {
       child: ConstrainedBox(
         constraints:
             BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.75),
-        child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 3),
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-          decoration: BoxDecoration(
-            color:
-                mine ? UstanomiTokens.accentAmber : UstanomiTokens.bgElevated,
-            borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(16),
-              topRight: const Radius.circular(16),
-              bottomLeft: Radius.circular(mine ? 16 : 4),
-              bottomRight: Radius.circular(mine ? 4 : 16),
+        child: GestureDetector(
+          onLongPress: onLongPress,
+          child: Container(
+            margin: const EdgeInsets.symmetric(vertical: 3),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+            decoration: BoxDecoration(
+              color:
+                  mine ? UstanomiTokens.accentAmber : UstanomiTokens.bgElevated,
+              borderRadius: BorderRadius.only(
+                topLeft: const Radius.circular(16),
+                topRight: const Radius.circular(16),
+                bottomLeft: Radius.circular(mine ? 16 : 4),
+                bottomRight: Radius.circular(mine ? 4 : 16),
+              ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              Text(message.body,
-                  style: TextStyle(
-                      color: mine
-                          ? UstanomiTokens.bgPrimary
-                          : UstanomiTokens.textPrimary)),
-              const SizedBox(height: 2),
-              Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
-                Text(chatTimeLabel(message.createdAt),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: <Widget>[
+                Text(message.body,
                     style: TextStyle(
-                        fontSize: 10,
                         color: mine
-                            ? UstanomiTokens.bgPrimary.withValues(alpha: 0.6)
-                            : UstanomiTokens.textMuted)),
-                if (message.pending) ...<Widget>[
-                  const SizedBox(width: 4),
-                  Icon(Icons.schedule,
-                      size: 11,
-                      color: UstanomiTokens.bgPrimary.withValues(alpha: 0.6)),
-                ],
-              ]),
-            ],
+                            ? UstanomiTokens.bgPrimary
+                            : UstanomiTokens.textPrimary)),
+                const SizedBox(height: 2),
+                Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                  Text(chatTimeLabel(message.createdAt),
+                      style: TextStyle(
+                          fontSize: 10,
+                          color: mine
+                              ? UstanomiTokens.bgPrimary.withValues(alpha: 0.6)
+                              : UstanomiTokens.textMuted)),
+                  if (message.pending) ...<Widget>[
+                    const SizedBox(width: 4),
+                    Icon(Icons.schedule,
+                        size: 11,
+                        color: UstanomiTokens.bgPrimary.withValues(alpha: 0.6)),
+                  ],
+                ]),
+              ],
+            ),
           ),
         ),
       ),

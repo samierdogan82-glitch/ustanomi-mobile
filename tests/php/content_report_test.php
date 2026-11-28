@@ -30,7 +30,8 @@ check('normalises type, reason and id', $ok['target_type'] === 'TALENT_POST' && 
 check('collapses whitespace in details', $ok['details'] === 'çok fazla reklam');
 
 check('rejects unknown type', rejects(['targetType' => 'ADMIN', 'targetId' => 1]) !== null);
-check('rejects DM for now', rejects(['targetType' => 'DM_MESSAGE', 'targetId' => 1]) !== null);
+check('accepts DM_MESSAGE', rejects(['targetType' => 'dm_message', 'targetId' => 1, 'reasonCode' => 'SPAM']) === null);
+check('rejects LIVE_STREAM (not in app yet)', rejects(['targetType' => 'LIVE_STREAM', 'targetId' => 1]) !== null);
 check('rejects zero id', rejects(['targetType' => 'TALENT_POST', 'targetId' => 0]) !== null);
 check('rejects non-numeric id', rejects(['targetType' => 'TALENT_POST', 'targetId' => '1 OR 1=1']) !== null);
 check('rejects unknown reason', rejects(['targetType' => 'TALENT_POST', 'targetId' => 1, 'reasonCode' => 'DROP']) !== null);
@@ -39,6 +40,13 @@ check('OTHER with details passes', rejects(['targetType' => 'TALENT_POST', 'targ
 
 $long = parse_content_report(['targetType' => 'PROFILE', 'targetId' => 7, 'reasonCode' => 'FRAUD', 'details' => str_repeat('a', 900)]);
 check('details capped at 500', mb_strlen($long['details']) === 500);
+
+$dm = ['id' => 412, 'sender_user_id' => '7', 'recipient_user_id' => '3'];
+check('DM: recipient reports, sender is the owner', dm_report_owner_id($dm, 3) === 7);
+check('DM: sender gets own id (caller rejects self-report)', dm_report_owner_id($dm, 7) === 7);
+check('DM: third party is treated as not found', dm_report_owner_id($dm, 99) === null);
+check('DM: missing row is not found', dm_report_owner_id(false, 3) === null && dm_report_owner_id(null, 3) === null);
+check('DM: anonymous reporter is not found', dm_report_owner_id($dm, 0) === null);
 
 echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);
