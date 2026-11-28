@@ -275,12 +275,17 @@ describe("Ustanomi Pre-Launch Full System Security, PHP AST/CSRF, PWA & Store Co
 		assert.equal(domainDart.includes("evaluateCargoWaybillRelease"), true);
 		assert.equal(domainDart.includes("parseExternalCommerceListing"), true);
 
-		const mainDart = fs.readFileSync(
-			path.join(projectRoot, "flutter_app/lib/main.dart"),
+		// Feature-first layout: the vertical feed and design tokens live in their own files.
+		const feedDart = fs.readFileSync(
+			path.join(projectRoot, "flutter_app/lib/features/feed/feed_screen.dart"),
 			"utf8",
 		);
-		assert.equal(mainDart.includes("PageView.builder"), true);
-		assert.equal(mainDart.includes("FontFeature.tabularFigures()"), true);
+		assert.equal(feedDart.includes("PageView.builder"), true);
+		const themeDart = fs.readFileSync(
+			path.join(projectRoot, "flutter_app/lib/app/theme.dart"),
+			"utf8",
+		);
+		assert.equal(themeDart.includes("FontFeature.tabularFigures()"), true);
 
 		const workflowYml = fs.readFileSync(
 			path.join(projectRoot, "flutter_app/cloud-build-flutter.yml"),

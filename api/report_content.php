@@ -1,0 +1,83 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * POST JSON — report a showcase video or profile to moderation.
+ * Body: { targetType: "TALENT_POST" | "PROFILE", targetId, reasonCode, details }
+ * Reports land in moderation_reports and appear in the admin Moderasyon queue.
+ */
+
+require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/content-report.php';
+init_secure_session();
+
+if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
+    json_response(['status' => 'error', 'message' => 'Yalnızca POST desteklenir.'], 405);
+}
+
+$payload = read_json_body();
+require_valid_csrf($payload);
+enforce_honeypot_trap($payload);
+enforce_waf_rate_limit('report_content', 20, 3600);
+$user = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
+
+try {
+    $report = parse_content_report($payload);
+} catch (InvalidArgumentException $ex) {
+    json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
+}
+
+$pdo = db();
+
+// Resolve the owner so admins can see whose content it is, and so nobody reports themselves.
+if ($report['target_type'] === 'TALENT_POST') {
+    $q = $pdo->prepare('SELECT pro_user_id AS owner_id FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE" LIMIT 1');
+} elseif ($report['target_type'] === 'COMMENT') {
+    $q = $pdo->prepare('SELECT user_id AS owner_id FROM talent_comments WHERE id = :id AND moderation_state = "VISIBLE" LIMIT 1');
+} elseif ($report['target_type'] === 'STORY') {
+    $q = $pdo->prepare('SELECT pro_user_id AS owner_id FROM pro_stories WHERE id = :id AND moderation_state = "VISIBLE" LIMIT 1');
+} else {
+    $q = $pdo->prepare('SELECT id AS owner_id FROM users WHERE id = :id LIMIT 1');
+}
+$q->execute([':id' => $report['target_id']]);
+$target = $q->fetch();
+if (!$target) {
+    json_response(['status' => 'error', 'message' => 'İçerik bulunamadı veya zaten kaldırıldı.'], 404);
+}
+$ownerId = (int)$target['owner_id'];
+if ($ownerId === (int)$user['id']) {
+    json_response(['status' => 'error', 'message' => 'Kendi içeriğinizi şikâyet edemezsiniz.'], 400);
+}
+
+// One open report per reporter and target: repeated taps do not flood the queue.
+$dup = $pdo->prepare(
+    'SELECT id FROM moderation_reports
+     WHERE reporter_user_id = :uid AND target_type = :t AND target_id = :tid AND status = "OPEN" LIMIT 1'
+);
+$dup->execute([':uid' => $user['id'], ':t' => $report['target_type'], ':tid' => $report['target_id']]);
+if ($existing = $dup->fetch()) {
+    json_response(['status' => 'ok', 'reportId' => (int)$existing['id'], 'duplicate' => true,
+        'message' => 'Şikâyetiniz zaten inceleniyor.']);
+}
+
+$ins = $pdo->prepare(
+    'INSERT INTO moderation_reports (reporter_user_id, target_type, target_id, target_owner_user_id, reason_code, details, status, created_at)
+     VALUES (:uid, :t, :tid, :owner, :reason, :details, "OPEN", NOW())'
+);
+$ins->execute([
+    ':uid'     => $user['id'],
+    ':t'       => $report['target_type'],
+    ':tid'     => $report['target_id'],
+    ':owner'   => $ownerId,
+    ':reason'  => $report['reason_code'],
+    ':details' => $report['details'],
+]);
+$reportId = (int)$pdo->lastInsertId();
+log_security_audit('CONTENT_REPORTED', $report['target_type'], (string)$report['target_id'],
+    ['report_id' => $reportId, 'reason' => $report['reason_code']]);
+
+json_response([
+    'status'   => 'ok',
+    'reportId' => $reportId,
+    'message'  => 'Teşekkürler, şikâyetiniz moderasyon ekibine iletildi.',
+], 201);

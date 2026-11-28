@@ -1,0 +1,102 @@
+import '../feed/feed_models.dart';
+import '../messages/messages_models.dart' show parseServerTime;
+
+class VideoComment {
+  const VideoComment({
+    required this.id,
+    required this.authorName,
+    required this.body,
+    required this.createdAt,
+    this.authorHandle,
+    this.mine = false,
+  });
+
+  final int id;
+  final String authorName;
+  final String? authorHandle;
+  final String body;
+  final DateTime createdAt;
+  final bool mine;
+
+  factory VideoComment.fromJson(Map<String, Object?> j) => VideoComment(
+        id: int.tryParse('${j['id'] ?? 0}') ?? 0,
+        authorName: '${j['authorName'] ?? 'Kullanıcı'}',
+        authorHandle: j['authorHandle'] as String?,
+        body: '${j['body'] ?? ''}',
+        createdAt: parseServerTime(j['createdAt']),
+        mine: j['mine'] == true,
+      );
+}
+
+class ProProfile {
+  const ProProfile({
+    required this.userId,
+    required this.handle,
+    required this.displayName,
+    required this.professionTitle,
+    required this.city,
+    required this.isVerifiedPro,
+    required this.followersCount,
+    required this.postsCount,
+    required this.likesTotal,
+    required this.isFollowing,
+    required this.isMe,
+    required this.posts,
+  });
+
+  final int userId;
+  final String handle; // without '@'
+  final String displayName;
+  final String professionTitle;
+  final String city;
+  final bool isVerifiedPro;
+  final int followersCount;
+  final int postsCount;
+  final int likesTotal;
+  final bool isFollowing;
+  final bool isMe;
+  final List<FeedVideo> posts;
+
+  ProProfile copyWith({bool? isFollowing, int? followersCount}) => ProProfile(
+        userId: userId,
+        handle: handle,
+        displayName: displayName,
+        professionTitle: professionTitle,
+        city: city,
+        isVerifiedPro: isVerifiedPro,
+        followersCount: followersCount ?? this.followersCount,
+        postsCount: postsCount,
+        likesTotal: likesTotal,
+        isFollowing: isFollowing ?? this.isFollowing,
+        isMe: isMe,
+        posts: posts,
+      );
+
+  factory ProProfile.fromJson(Map<String, Object?> p, List<FeedVideo> posts) {
+    int n(String k) => int.tryParse('${p[k] ?? 0}') ?? 0;
+    return ProProfile(
+      userId: n('userId'),
+      handle: '${p['handle'] ?? ''}'.replaceFirst('@', ''),
+      displayName: '${p['displayName'] ?? ''}',
+      professionTitle: '${p['professionTitle'] ?? ''}',
+      city: '${p['city'] ?? ''}',
+      isVerifiedPro: p['isVerifiedPro'] == true,
+      followersCount: n('followersCount'),
+      postsCount: n('postsCount'),
+      likesTotal: n('likesTotal'),
+      isFollowing: p['isFollowing'] == true,
+      isMe: p['isMe'] == true,
+      posts: posts,
+    );
+  }
+}
+
+/// "2 dk", "3 sa", "5 g" — compact relative time for comments.
+String relativeTimeTr(DateTime t, {DateTime? now}) {
+  final Duration d = (now ?? DateTime.now()).difference(t);
+  if (d.inMinutes < 1) return 'şimdi';
+  if (d.inHours < 1) return '${d.inMinutes} dk';
+  if (d.inDays < 1) return '${d.inHours} sa';
+  if (d.inDays < 7) return '${d.inDays} g';
+  return '${(d.inDays / 7).floor()} hf';
+}

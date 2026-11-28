@@ -1,50 +1,149 @@
 <?php
 declare(strict_types=1);
+
+/**
+ * Direct messages between customers and pros.
+ *
+ * GET  ?action=inbox                      -> threads with last message and unread counts
+ * GET  ?threadCode=DM-1-2[&afterId=N]     -> messages (participants only), oldest first
+ * POST {recipientUserId, messageBody[, messageType, proformaTotalTl]}  -> send
+ * POST {action: "read", threadCode, lastMessageId}                    -> mark read
+ *
+ * Contact details (phone, IBAN, e-mail) are masked until money for a job
+ * between the two users is held in escrow. That is decided here from
+ * service_requests, never from the client.
+ */
+
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/messaging.php';
+require_once __DIR__ . '/../includes/notifications.php';
 
 init_secure_session();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $user   = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
+$uid    = (int)$user['id'];
+$pdo    = db();
 
-if ($method === 'GET') {
-    $threadCode = trim((string)($_GET['threadCode'] ?? ''));
-    if ($threadCode === '') {
-        json_response(['status' => 'error', 'message' => 'Geçerli bir sohbet kodu (threadCode) gerekli.'], 400);
-    }
-
-    // Anti-IDOR: User must be sender or recipient in the DM thread
-    $stmt = db()->prepare(
-        'SELECT id, thread_code, sender_user_id, recipient_user_id, message_type,
-                message_body, proforma_total_kurus, pro_net_share_kurus, is_escrow_locked, created_at
-         FROM dm_messages
-         WHERE thread_code = :tcode
-           AND (sender_user_id = :uid OR recipient_user_id = :uid2)
-         ORDER BY created_at ASC
-         LIMIT 100'
+/** True when a job between the two users has money held in escrow. */
+function dm_contact_revealed(PDO $pdo, int $a, int $b): bool
+{
+    $in = implode(',', array_fill(0, count(USTANOMI_CONTACT_REVEAL_STATES), '?'));
+    $q = $pdo->prepare(
+        "SELECT 1 FROM service_requests
+         WHERE ((customer_id = ? AND master_id = ?) OR (customer_id = ? AND master_id = ?))
+           AND escrow_status IN ($in) LIMIT 1"
     );
-    $stmt->execute([
-        ':tcode' => $threadCode,
-        ':uid'   => $user['id'],
-        ':uid2'  => $user['id'],
-    ]);
+    $q->execute([$a, $b, $b, $a, ...USTANOMI_CONTACT_REVEAL_STATES]);
+    return (bool)$q->fetchColumn();
+}
 
-    $messages = [];
-    foreach ($stmt->fetchAll() as $row) {
-        $messages[] = [
-            'id'              => (int)$row['id'],
-            'threadCode'      => e((string)$row['thread_code']),
-            'senderUserId'    => (int)$row['sender_user_id'],
-            'recipientUserId' => (int)$row['recipient_user_id'],
-            'messageType'     => e((string)$row['message_type']),
-            'messageBody'     => e((string)$row['message_body']),
-            'proformaTotalTl' => round(((int)$row['proforma_total_kurus']) / 100, 2),
-            'proNetShareTl'   => round(((int)$row['pro_net_share_kurus']) / 100, 2),
-            'isEscrowLocked'  => (int)$row['is_escrow_locked'] === 1,
-            'createdAt'       => e((string)$row['created_at']),
+/** Display info for a set of users (name + public handle when they have one). */
+function dm_people(PDO $pdo, array $ids): array
+{
+    $ids = array_values(array_unique(array_map('intval', $ids)));
+    if ($ids === []) {
+        return [];
+    }
+    $in = implode(',', array_fill(0, count($ids), '?'));
+    $q = $pdo->prepare(
+        "SELECT u.id, u.full_name, u.role, u.is_verified_master, sp.handle
+         FROM users u LEFT JOIN pro_social_profiles sp ON sp.user_id = u.id WHERE u.id IN ($in)"
+    );
+    $q->execute($ids);
+    $out = [];
+    foreach ($q->fetchAll() as $r) {
+        $out[(int)$r['id']] = [
+            'userId'     => (int)$r['id'],
+            'name'       => e((string)$r['full_name']),
+            'handle'     => $r['handle'] !== null ? '@' . e((string)$r['handle']) : null,
+            'isPro'      => (string)$r['role'] === 'MASTER',
+            'isVerified' => (int)$r['is_verified_master'] === 1,
         ];
     }
+    return $out;
+}
 
-    json_response(['status' => 'ok', 'messages' => $messages]);
+function dm_message_row(array $r, int $me): array
+{
+    return [
+        'id'              => (int)$r['id'],
+        'threadCode'      => e((string)$r['thread_code']),
+        'senderUserId'    => (int)$r['sender_user_id'],
+        'recipientUserId' => (int)$r['recipient_user_id'],
+        'messageType'     => e((string)$r['message_type']),
+        'messageBody'     => e((string)$r['message_body']),
+        'proformaTotalTl' => round(((int)$r['proforma_total_kurus']) / 100, 2),
+        'proNetShareTl'   => round(((int)$r['pro_net_share_kurus']) / 100, 2),
+        'isEscrowLocked'  => (int)$r['is_escrow_locked'] === 1,
+        'mine'            => (int)$r['sender_user_id'] === $me,
+        'createdAt'       => e((string)$r['created_at']),
+    ];
+}
+
+if ($method === 'GET') {
+    $action = (string)($_GET['action'] ?? '');
+
+    if ($action === 'inbox') {
+        $last = $pdo->prepare(
+            'SELECT m.* FROM dm_messages m
+             JOIN (SELECT thread_code, MAX(id) AS last_id FROM dm_messages
+                   WHERE (sender_user_id = :u OR recipient_user_id = :u2) AND moderation_state = "VISIBLE"
+                   GROUP BY thread_code) t ON t.last_id = m.id
+             ORDER BY m.id DESC LIMIT 50'
+        );
+        $last->execute([':u' => $uid, ':u2' => $uid]);
+        $rows = $last->fetchAll();
+
+        $unread = $pdo->prepare(
+            'SELECT m.thread_code, COUNT(*) AS c FROM dm_messages m
+             LEFT JOIN dm_thread_reads r ON r.user_id = :u AND r.thread_code = m.thread_code
+             WHERE m.recipient_user_id = :u2 AND m.moderation_state = "VISIBLE"
+               AND m.id > COALESCE(r.last_read_message_id, 0)
+             GROUP BY m.thread_code'
+        );
+        $unread->execute([':u' => $uid, ':u2' => $uid]);
+        $unreadBy = array_column($unread->fetchAll(), 'c', 'thread_code');
+
+        $others = array_map(static fn(array $r): int => (int)$r['sender_user_id'] === $uid
+            ? (int)$r['recipient_user_id'] : (int)$r['sender_user_id'], $rows);
+        $people = dm_people($pdo, $others);
+
+        $threads = [];
+        foreach ($rows as $i => $r) {
+            $code = (string)$r['thread_code'];
+            $threads[] = [
+                'threadCode'  => e($code),
+                'other'       => $people[$others[$i]] ?? ['userId' => $others[$i], 'name' => 'Kullanıcı', 'handle' => null, 'isPro' => false, 'isVerified' => false],
+                'lastMessage' => e(dm_preview((string)$r['message_body'])),
+                'lastAt'      => e((string)$r['created_at']),
+                'lastMine'    => (int)$r['sender_user_id'] === $uid,
+                'unread'      => (int)($unreadBy[$code] ?? 0),
+            ];
+        }
+        json_response(['status' => 'ok', 'threads' => $threads, 'totalUnread' => array_sum(array_column($threads, 'unread'))]);
+    }
+
+    $threadCode = trim((string)($_GET['threadCode'] ?? ''));
+    $parts      = dm_thread_participants($threadCode);
+    // Anti-IDOR: only the two participants may read a thread.
+    if ($parts === null || !in_array($uid, $parts, true)) {
+        json_response(['status' => 'error', 'message' => 'Sohbet bulunamadı.'], 404);
+    }
+    $afterId = max(0, (int)($_GET['afterId'] ?? 0));
+    $stmt = $pdo->prepare(
+        'SELECT * FROM dm_messages
+         WHERE thread_code = :t AND id > :after AND moderation_state = "VISIBLE"
+         ORDER BY id DESC LIMIT 100'
+    );
+    $stmt->execute([':t' => $threadCode, ':after' => $afterId]);
+    $messages = array_reverse(array_map(static fn(array $r): array => dm_message_row($r, $uid), $stmt->fetchAll()));
+    $otherId = $parts[0] === $uid ? $parts[1] : $parts[0];
+    json_response([
+        'status'          => 'ok',
+        'messages'        => $messages,
+        'other'           => dm_people($pdo, [$otherId])[$otherId] ?? null,
+        'contactRevealed' => dm_contact_revealed($pdo, $uid, $otherId),
+    ]);
 }
 
 if ($method !== 'POST') {
@@ -53,63 +152,101 @@ if ($method !== 'POST') {
 
 $payload = read_json_body();
 require_valid_csrf($payload);
+$action = (string)($payload['action'] ?? 'send');
 
-$recipientId    = (int)($payload['recipientUserId'] ?? 0);
-$messageType    = strtoupper(trim((string)($payload['messageType'] ?? 'TEXT')));
-$rawBody        = trim((string)($payload['messageBody'] ?? ''));
-$totalTl        = max(0.0, (float)($payload['proformaTotalTl'] ?? 0));
-$isEscrowLocked = (bool)($payload['isEscrowLocked'] ?? false);
+if ($action === 'read') {
+    $threadCode = trim((string)($payload['threadCode'] ?? ''));
+    $parts      = dm_thread_participants($threadCode);
+    $lastId     = max(0, (int)($payload['lastMessageId'] ?? 0));
+    if ($parts === null || !in_array($uid, $parts, true)) {
+        json_response(['status' => 'error', 'message' => 'Sohbet bulunamadı.'], 404);
+    }
+    // GREATEST: an older client cannot move the read marker backwards.
+    $pdo->prepare(
+        'INSERT INTO dm_thread_reads (user_id, thread_code, last_read_message_id) VALUES (:u, :t, :id)
+         ON DUPLICATE KEY UPDATE last_read_message_id = GREATEST(last_read_message_id, VALUES(last_read_message_id))'
+    )->execute([':u' => $uid, ':t' => $threadCode, ':id' => $lastId]);
+    json_response(['status' => 'ok']);
+}
 
-if ($recipientId <= 0 || $rawBody === '') {
-    json_response(['status' => 'error', 'message' => 'Alıcı ve mesaj içeriği zorunludur.'], 400);
+if ($action !== 'send') {
+    json_response(['status' => 'error', 'message' => 'Bilinmeyen işlem.'], 400);
+}
+
+enforce_waf_rate_limit('dm_send', 30, 60);
+$recipientId = (int)($payload['recipientUserId'] ?? 0);
+$messageType = strtoupper(trim((string)($payload['messageType'] ?? 'TEXT')));
+$totalTl     = max(0.0, (float)($payload['proformaTotalTl'] ?? 0));
+
+try {
+    $body = normalize_dm_body((string)($payload['messageBody'] ?? ''));
+} catch (InvalidArgumentException $ex) {
+    json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
+}
+if ($recipientId <= 0 || $recipientId === $uid) {
+    json_response(['status' => 'error', 'message' => 'Geçersiz alıcı.'], 400);
+}
+$rcpt = $pdo->prepare('SELECT id, is_active FROM users WHERE id = :id LIMIT 1');
+$rcpt->execute([':id' => $recipientId]);
+$recipient = $rcpt->fetch();
+if (!$recipient || (int)$recipient['is_active'] !== 1) {
+    json_response(['status' => 'error', 'message' => 'Alıcı bulunamadı.'], 404);
 }
 if (!in_array($messageType, ['TEXT', 'PROFORMA_ESCROW_CARD', 'LOCATION_PIN'], true)) {
     $messageType = 'TEXT';
 }
-
-// Anti-Leak Guard: mask phone numbers and IBANs if escrow is not locked yet
-$safeBody = $rawBody;
-if (!$isEscrowLocked) {
-    $safeBody = preg_replace('/\bTR\d{2}\s?(\d{4}\s?){5}\d{2}\b/i', 'TR**[HAVUZ-ONAYINDA-AÇILIR]**', $safeBody) ?? $safeBody;
-    $safeBody = preg_replace('/\b(?:\+?90|0)?5\d{2}[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}\b/', '+905**[HAVUZ-ONAYINDA-AÇILIR]**', $safeBody) ?? $safeBody;
+// Price cards are offers: only pros send them.
+if ($messageType === 'PROFORMA_ESCROW_CARD' && $user['role'] !== 'MASTER') {
+    json_response(['status' => 'error', 'message' => 'Teklif kartını yalnızca ustalar gönderebilir.'], 403);
 }
 
-$minId      = min((int)$user['id'], $recipientId);
-$maxId      = max((int)$user['id'], $recipientId);
-$threadCode = 'DM-' . $minId . '-' . $maxId;
+// The client's isEscrowLocked is ignored: it used to let anyone skip masking.
+$revealed = dm_contact_revealed($pdo, $uid, $recipientId);
+$safeBody = $revealed ? $body : dm_mask_contact_info($body);
+$threadCode = dm_thread_code($uid, $recipientId);
 
-$totalKurus = (int)round($totalTl * 100);
+$totalKurus = $messageType === 'PROFORMA_ESCROW_CARD' ? (int)round($totalTl * 100) : 0;
 $feeKurus   = (int)round(($totalKurus * 1200) / 10000);
 $netKurus   = $totalKurus - $feeKurus;
 
-$stmt = db()->prepare(
+$stmt = $pdo->prepare(
     'INSERT INTO dm_messages (
         thread_code, sender_user_id, recipient_user_id, message_type,
         message_body, proforma_total_kurus, pro_net_share_kurus, is_escrow_locked, created_at
-     ) VALUES (
-        :tcode, :sid, :rid, :mtype,
-        :body, :total, :net, :locked, NOW()
-     )'
+     ) VALUES (:t, :s, :r, :type, :body, :total, :net, :locked, NOW())'
 );
 $stmt->execute([
-    ':tcode'  => $threadCode,
-    ':sid'    => $user['id'],
-    ':rid'    => $recipientId,
-    ':mtype'  => $messageType,
-    ':body'   => mb_substr($safeBody, 0, 2000),
+    ':t'      => $threadCode,
+    ':s'      => $uid,
+    ':r'      => $recipientId,
+    ':type'   => $messageType,
+    ':body'   => $safeBody,
     ':total'  => $totalKurus,
     ':net'    => $netKurus,
-    ':locked' => $isEscrowLocked ? 1 : 0,
+    ':locked' => $revealed ? 1 : 0,
 ]);
+$msgId = (int)$pdo->lastInsertId();
+log_security_audit('DM_MESSAGE_SENT', 'DM_THREAD', $threadCode, ['type' => $messageType, 'masked' => $safeBody !== $body]);
 
-$msgId = (int)db()->lastInsertId();
-log_security_audit('DM_MESSAGE_SENT', 'DM_THREAD', $threadCode, ['type' => $messageType]);
+// Sending a message also marks the thread read for the sender.
+$pdo->prepare(
+    'INSERT INTO dm_thread_reads (user_id, thread_code, last_read_message_id) VALUES (:u, :t, :id)
+     ON DUPLICATE KEY UPDATE last_read_message_id = GREATEST(last_read_message_id, VALUES(last_read_message_id))'
+)->execute([':u' => $uid, ':t' => $threadCode, ':id' => $msgId]);
+
+notify_user($pdo, $recipientId, 'NEW_MESSAGE', ($user['full_name'] ?? 'Bir kullanıcı') . ' sana mesaj gönderdi',
+    dm_preview($safeBody), '/messages/' . $threadCode);
+
+$row = $pdo->prepare('SELECT * FROM dm_messages WHERE id = :id');
+$row->execute([':id' => $msgId]);
 
 json_response([
     'status'          => 'ok',
     'messageId'       => $msgId,
     'threadCode'      => $threadCode,
     'sanitizedBody'   => e($safeBody),
+    'masked'          => $safeBody !== $body,
+    'message'         => dm_message_row((array)$row->fetch(), $uid),
     'proformaTotalTl' => round($totalKurus / 100, 2),
     'proNetShareTl'   => round($netKurus / 100, 2),
 ], 201);

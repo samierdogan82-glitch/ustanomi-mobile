@@ -236,10 +236,16 @@ CREATE TABLE IF NOT EXISTS talent_posts (
   skill_title VARCHAR(180) NOT NULL,
   description TEXT NOT NULL,
   starting_price_kurus BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  video_filename VARCHAR(80) NULL,
+  video_mime VARCHAR(40) NULL,
+  video_size_bytes BIGINT UNSIGNED NULL,
+  video_sha256 CHAR(64) NULL,
+  video_duration_ms INT UNSIGNED NULL,
   likes_count INT UNSIGNED NOT NULL DEFAULT 0,
   work_requests_count INT UNSIGNED NOT NULL DEFAULT 0,
   trending_score INT UNSIGNED NOT NULL DEFAULT 100,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_talent_video_sha (pro_user_id, video_sha256),
   CONSTRAINT fk_talent_pro FOREIGN KEY (pro_user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
   INDEX idx_talent_trending (trending_score DESC, likes_count DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -632,3 +638,117 @@ ALTER TABLE talent_posts
 
 ALTER TABLE dm_messages
   ADD COLUMN moderation_state ENUM('VISIBLE', 'HIDDEN', 'DELETED') NOT NULL DEFAULT 'VISIBLE';
+
+CREATE TABLE IF NOT EXISTS talent_likes (
+  user_id INT UNSIGNED NOT NULL,
+  talent_post_id INT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, talent_post_id),
+  INDEX idx_like_post (talent_post_id),
+  CONSTRAINT fk_like_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_like_post FOREIGN KEY (talent_post_id) REFERENCES talent_posts(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS talent_saves (
+  user_id INT UNSIGNED NOT NULL,
+  talent_post_id INT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, talent_post_id),
+  INDEX idx_save_user_time (user_id, created_at),
+  CONSTRAINT fk_save_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_save_post FOREIGN KEY (talent_post_id) REFERENCES talent_posts(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS pro_follows (
+  follower_user_id INT UNSIGNED NOT NULL,
+  pro_user_id INT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (follower_user_id, pro_user_id),
+  INDEX idx_follow_pro (pro_user_id),
+  CONSTRAINT fk_follow_follower FOREIGN KEY (follower_user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_follow_pro FOREIGN KEY (pro_user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS talent_comments (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  talent_post_id INT UNSIGNED NOT NULL,
+  user_id INT UNSIGNED NOT NULL,
+  body VARCHAR(500) NOT NULL,
+  moderation_state ENUM('VISIBLE', 'HIDDEN', 'DELETED') NOT NULL DEFAULT 'VISIBLE',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_comment_post (talent_post_id, moderation_state, id),
+  CONSTRAINT fk_comment_post FOREIGN KEY (talent_post_id) REFERENCES talent_posts(id) ON DELETE CASCADE,
+  CONSTRAINT fk_comment_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE talent_posts
+  ADD COLUMN comments_count INT UNSIGNED NOT NULL DEFAULT 0 AFTER likes_count;
+
+CREATE TABLE IF NOT EXISTS dm_thread_reads (
+  user_id INT UNSIGNED NOT NULL,
+  thread_code VARCHAR(48) NOT NULL,
+  last_read_message_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, thread_code),
+  CONSTRAINT fk_dmread_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_notifications (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  notif_type ENUM('NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_OFFER', 'JOB_STATUS', 'SYSTEM') NOT NULL,
+  title VARCHAR(120) NOT NULL,
+  body VARCHAR(255) NOT NULL DEFAULT '',
+  deep_link VARCHAR(160) NOT NULL DEFAULT '',
+  is_read TINYINT(1) NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_notif_user (user_id, is_read, id),
+  CONSTRAINT fk_notif_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS device_push_tokens (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  platform ENUM('ANDROID', 'IOS', 'WEB') NOT NULL,
+  token VARCHAR(255) NOT NULL,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_push_token (token),
+  INDEX idx_push_user (user_id),
+  CONSTRAINT fk_push_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Inbox query: latest message per thread for a user.
+ALTER TABLE dm_messages
+  ADD INDEX idx_dm_recipient (recipient_user_id, id),
+  ADD INDEX idx_dm_sender (sender_user_id, id);
+
+CREATE TABLE IF NOT EXISTS pro_stories (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  pro_user_id INT UNSIGNED NOT NULL,
+  media_type ENUM('IMAGE', 'VIDEO') NOT NULL,
+  media_filename VARCHAR(80) NOT NULL,
+  media_mime VARCHAR(40) NOT NULL,
+  media_size_bytes BIGINT UNSIGNED NOT NULL,
+  duration_ms INT UNSIGNED NOT NULL DEFAULT 5000,
+  caption VARCHAR(200) NOT NULL DEFAULT '',
+  moderation_state ENUM('VISIBLE', 'HIDDEN', 'DELETED') NOT NULL DEFAULT 'VISIBLE',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at DATETIME NOT NULL,
+  INDEX idx_story_active (moderation_state, expires_at, pro_user_id),
+  INDEX idx_story_pro (pro_user_id, expires_at),
+  CONSTRAINT fk_story_pro FOREIGN KEY (pro_user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS story_views (
+  story_id BIGINT UNSIGNED NOT NULL,
+  viewer_user_id INT UNSIGNED NOT NULL,
+  viewed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (story_id, viewer_user_id),
+  INDEX idx_story_view_viewer (viewer_user_id),
+  CONSTRAINT fk_sv_story FOREIGN KEY (story_id) REFERENCES pro_stories(id) ON DELETE CASCADE,
+  CONSTRAINT fk_sv_viewer FOREIGN KEY (viewer_user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Stories can be reported like posts and comments.
+ALTER TABLE moderation_reports
+  MODIFY COLUMN target_type ENUM('TALENT_POST', 'COMMENT', 'DM_MESSAGE', 'LIVE_STREAM', 'PROFILE', 'STORY') NOT NULL;

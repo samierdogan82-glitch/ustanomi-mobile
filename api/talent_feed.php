@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/video-upload.php';
 
 init_secure_session();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -9,9 +10,9 @@ if ($method === 'GET') {
     $cluster = trim((string)($_GET['cluster'] ?? ''));
 
     $sql    = 'SELECT id, pro_user_id, pro_handle, cluster_code, skill_title, description,
-                      starting_price_kurus, likes_count, work_requests_count, trending_score, created_at
+                      starting_price_kurus, video_filename, likes_count, work_requests_count, trending_score, created_at
                FROM talent_posts
-               WHERE 1=1';
+               WHERE moderation_state = "VISIBLE"';
     $params = [];
 
     if ($cluster !== '') {
@@ -34,6 +35,7 @@ if ($method === 'GET') {
             'skillTitle'        => e((string)$row['skill_title']),
             'description'       => e((string)$row['description']),
             'startingPriceTl'   => round(((int)$row['starting_price_kurus']) / 100, 2),
+            'videoUrl'          => showcase_video_url($row['video_filename'] !== null ? (string)$row['video_filename'] : null),
             'likesCount'        => (int)$row['likes_count'],
             'workRequestsCount' => (int)$row['work_requests_count'],
             'trendingScore'     => (int)$row['trending_score'],
@@ -104,13 +106,25 @@ if ($action === 'like_talent') {
         json_response(['status' => 'error', 'message' => 'Geçersiz yetenek paylaşımı.'], 400);
     }
 
-    $stmt = db()->prepare(
-        'UPDATE talent_posts
-         SET likes_count = likes_count + 1,
-             trending_score = trending_score + 2
-         WHERE id = :id'
+    // One like per user: previously every request added a like, so a single
+    // account could push any post up the trending list. Counter moves only
+    // when talent_likes actually gained a row (see api/social.php).
+    $pdo = db();
+    $pdo->beginTransaction();
+    $ins = $pdo->prepare(
+        'INSERT IGNORE INTO talent_likes (user_id, talent_post_id)
+         SELECT :u, id FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE"'
     );
-    $stmt->execute([':id' => $talentPostId]);
+    $ins->execute([':u' => $user['id'], ':id' => $talentPostId]);
+    if ($ins->rowCount() === 1) {
+        $pdo->prepare(
+            'UPDATE talent_posts
+             SET likes_count = likes_count + 1,
+                 trending_score = trending_score + 2
+             WHERE id = :id'
+        )->execute([':id' => $talentPostId]);
+    }
+    $pdo->commit();
 
     json_response([
         'status'       => 'ok',

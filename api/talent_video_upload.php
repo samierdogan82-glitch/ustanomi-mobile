@@ -1,0 +1,139 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * POST multipart/form-data — publish a showcase video to the talent feed.
+ *
+ * Fields: video (file, MP4/MOV/3GP, <= 100 MB), skillTitle (>= 4 chars),
+ *         description, clusterCode, startingPriceTl, durationMs, category.
+ * Auth:   session cookie + X-CSRF-Token header (GET /api/csrf.php first).
+ *
+ * Server config: upload_max_filesize and post_max_size must be >= 100M.
+ */
+
+require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/video-upload.php';
+init_secure_session();
+
+if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
+    json_response(['status' => 'error', 'message' => 'Yalnızca POST desteklenir.'], 405);
+}
+
+// A body over post_max_size arrives with empty $_POST/$_FILES: report it clearly.
+if (empty($_POST) && empty($_FILES) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+    json_response(['status' => 'error', 'message' => 'Video en fazla 100 MB olabilir.'], 413);
+}
+
+require_valid_csrf($_POST);
+enforce_honeypot_trap($_POST);
+enforce_waf_rate_limit('talent_video_upload', 10, 3600);
+$user = require_authenticated_user(['MASTER', 'CUSTOMER', 'ADMIN']);
+
+$skillTitle  = trim((string)($_POST['skillTitle'] ?? ''));
+$description = trim((string)($_POST['description'] ?? ''));
+$clusterCode = strtoupper(trim((string)($_POST['clusterCode'] ?? 'HOME_TECH')));
+$priceTl     = (float)($_POST['startingPriceTl'] ?? 0);
+$durationMs  = filter_var($_POST['durationMs'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+
+if (mb_strlen($skillTitle) < 4) {
+    json_response(['status' => 'error', 'message' => 'Başlık en az 4 karakter olmalıdır.'], 400);
+}
+if (preg_match('/^[A-Z_]{3,40}$/', $clusterCode) !== 1) {
+    json_response(['status' => 'error', 'message' => 'Geçersiz kategori.'], 400);
+}
+if (!is_finite($priceTl) || $priceTl < 0 || $priceTl > 10_000_000) {
+    json_response(['status' => 'error', 'message' => 'Geçersiz başlangıç fiyatı.'], 400);
+}
+// Duration is reported by the device; reject what it says is too long.
+if (is_int($durationMs) && $durationMs > USTANOMI_VIDEO_MAX_DURATION_MS) {
+    json_response(['status' => 'error', 'message' => 'Video en fazla 60 saniye olabilir.'], 400);
+}
+if (empty($_FILES['video']) || !is_array($_FILES['video']) || is_array($_FILES['video']['name'] ?? null)) {
+    json_response(['status' => 'error', 'message' => 'Lütfen tek bir video seçin.'], 400);
+}
+
+try {
+    $video = validate_uploaded_video($_FILES['video']);
+} catch (RuntimeException $ex) {
+    log_security_audit('VIDEO_UPLOAD_REJECTED', 'TALENT_POST', null, ['reason' => $ex->getMessage()]);
+    json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
+}
+
+$pdo = db();
+
+// Same user, same bytes: return the existing post instead of storing a duplicate.
+$dup = $pdo->prepare('SELECT id, video_filename FROM talent_posts WHERE pro_user_id = :uid AND video_sha256 = :sha LIMIT 1');
+$dup->execute([':uid' => $user['id'], ':sha' => $video['sha256']]);
+if ($existing = $dup->fetch()) {
+    json_response([
+        'status'    => 'ok',
+        'id'        => (int)$existing['id'],
+        'video_url' => showcase_video_url((string)$existing['video_filename']),
+        'duplicate' => true,
+        'message'   => 'Bu videoyu daha önce paylaşmıştınız.',
+    ]);
+}
+
+$uploadDir = dirname(__DIR__) . '/uploads/videos';
+if (!is_dir($uploadDir) && !mkdir($uploadDir, 0750, true) && !is_dir($uploadDir)) {
+    json_response(['status' => 'error', 'message' => 'Video depolama alanı hazırlanamadı.'], 500);
+}
+$destPath = $uploadDir . '/' . $video['stored_filename'];
+if (!move_uploaded_file((string)$_FILES['video']['tmp_name'], $destPath)) {
+    json_response(['status' => 'error', 'message' => 'Video kaydedilemedi.'], 500);
+}
+@chmod($destPath, 0640);
+
+$handle = preg_replace('/[^a-z0-9_]/', '', strtolower((string)($user['pro_handle'] ?? ('uzman_' . $user['id']))));
+$handle = mb_substr($handle !== '' ? $handle : ('uzman_' . $user['id']), 0, 64);
+
+try {
+    $ins = $pdo->prepare(
+        'INSERT INTO talent_posts (
+            pro_user_id, pro_handle, cluster_code, skill_title, description, starting_price_kurus,
+            video_filename, video_mime, video_size_bytes, video_sha256, video_duration_ms,
+            likes_count, work_requests_count, trending_score, created_at
+         ) VALUES (
+            :uid, :handle, :cluster, :title, :desc, :price,
+            :file, :mime, :size, :sha, :duration,
+            0, 0, 150, NOW()
+         )'
+    );
+    $ins->execute([
+        ':uid'      => $user['id'],
+        ':handle'   => $handle,
+        ':cluster'  => $clusterCode,
+        ':title'    => mb_substr($skillTitle, 0, 180),
+        ':desc'     => mb_substr($description, 0, 1500),
+        ':price'    => (int)round($priceTl * 100),
+        ':file'     => $video['stored_filename'],
+        ':mime'     => $video['mime'],
+        ':size'     => $video['size'],
+        ':sha'      => $video['sha256'],
+        ':duration' => is_int($durationMs) ? $durationMs : null,
+    ]);
+} catch (Throwable $ex) {
+    @unlink($destPath); // keep disk and DB consistent
+    log_security_audit('VIDEO_UPLOAD_DB_FAILED', 'TALENT_POST', null, ['reason' => $ex->getMessage()]);
+    json_response(['status' => 'error', 'message' => 'Video kaydedilemedi, lütfen tekrar deneyin.'], 500);
+}
+
+$newId = (int)$pdo->lastInsertId();
+log_security_audit('TALENT_VIDEO_SHARED', 'TALENT_POST', (string)$newId, ['size' => $video['size'], 'mime' => $video['mime']]);
+$url = showcase_video_url($video['stored_filename']);
+
+json_response([
+    'status'    => 'ok',
+    'id'        => $newId,
+    'video_url' => $url,
+    'talent'    => [
+        'id'          => $newId,
+        'videoUrl'    => $url,
+        'proHandle'   => '@' . e($handle),
+        'skillTitle'  => e(mb_substr($skillTitle, 0, 180)),
+        'description' => e(mb_substr($description, 0, 1500)),
+        'clusterCode' => e($clusterCode),
+        'likesCount'  => 0,
+    ],
+    'message'   => 'Videonuz vitrine eklendi.',
+], 201);

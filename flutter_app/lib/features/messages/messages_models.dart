@@ -1,0 +1,170 @@
+/// Someone the user chats with.
+class ChatPerson {
+  const ChatPerson({
+    required this.userId,
+    required this.name,
+    this.handle,
+    this.isPro = false,
+    this.isVerified = false,
+  });
+
+  final int userId;
+  final String name;
+  final String? handle; // with '@'
+  final bool isPro;
+  final bool isVerified;
+
+  factory ChatPerson.fromJson(Map<String, Object?> j) => ChatPerson(
+        userId: int.tryParse('${j['userId'] ?? 0}') ?? 0,
+        name: '${j['name'] ?? 'Kullanıcı'}',
+        handle: j['handle'] as String?,
+        isPro: j['isPro'] == true,
+        isVerified: j['isVerified'] == true,
+      );
+}
+
+class ChatThread {
+  const ChatThread({
+    required this.threadCode,
+    required this.other,
+    required this.lastMessage,
+    required this.lastAt,
+    required this.lastMine,
+    required this.unread,
+  });
+
+  final String threadCode;
+  final ChatPerson other;
+  final String lastMessage;
+  final DateTime lastAt;
+  final bool lastMine;
+  final int unread;
+
+  factory ChatThread.fromJson(Map<String, Object?> j) => ChatThread(
+        threadCode: '${j['threadCode'] ?? ''}',
+        other: ChatPerson.fromJson(
+            (j['other'] as Map<Object?, Object?>? ?? const <Object?, Object?>{})
+                .cast<String, Object?>()),
+        lastMessage: '${j['lastMessage'] ?? ''}',
+        lastAt: parseServerTime(j['lastAt']),
+        lastMine: j['lastMine'] == true,
+        unread: int.tryParse('${j['unread'] ?? 0}') ?? 0,
+      );
+}
+
+class ChatMessage {
+  const ChatMessage({
+    required this.id,
+    required this.body,
+    required this.mine,
+    required this.createdAt,
+    this.type = 'TEXT',
+    this.proformaTotalKurus = 0,
+    this.pending = false,
+  });
+
+  final int id;
+  final String body;
+  final bool mine;
+  final DateTime createdAt;
+  final String type; // TEXT | PROFORMA_ESCROW_CARD | LOCATION_PIN
+  final int proformaTotalKurus;
+
+  /// Shown immediately while the send request is in flight.
+  final bool pending;
+
+  factory ChatMessage.fromJson(Map<String, Object?> j) => ChatMessage(
+        id: int.tryParse('${j['id'] ?? 0}') ?? 0,
+        body: '${j['messageBody'] ?? ''}',
+        mine: j['mine'] == true,
+        createdAt: parseServerTime(j['createdAt']),
+        type: '${j['messageType'] ?? 'TEXT'}',
+        proformaTotalKurus:
+            ((double.tryParse('${j['proformaTotalTl'] ?? 0}') ?? 0) * 100)
+                .round(),
+      );
+}
+
+class AppNotification {
+  const AppNotification({
+    required this.id,
+    required this.type,
+    required this.title,
+    required this.body,
+    required this.deepLink,
+    required this.isRead,
+    required this.createdAt,
+  });
+
+  final int id;
+  final String type;
+  final String title;
+  final String body;
+  final String deepLink;
+  final bool isRead;
+  final DateTime createdAt;
+
+  AppNotification read() => AppNotification(
+      id: id,
+      type: type,
+      title: title,
+      body: body,
+      deepLink: deepLink,
+      isRead: true,
+      createdAt: createdAt);
+
+  factory AppNotification.fromJson(Map<String, Object?> j) => AppNotification(
+        id: int.tryParse('${j['id'] ?? 0}') ?? 0,
+        type: '${j['type'] ?? 'SYSTEM'}',
+        title: '${j['title'] ?? ''}',
+        body: '${j['body'] ?? ''}',
+        deepLink: '${j['deepLink'] ?? ''}',
+        isRead: j['isRead'] == true,
+        createdAt: parseServerTime(j['createdAt']),
+      );
+}
+
+/// Server sends "YYYY-MM-DD HH:MM:SS" in UTC without a zone suffix (PHP and
+/// MySQL both run in UTC). Read it as UTC and convert to the phone's local
+/// time; strings that already carry Z or an offset are respected.
+DateTime parseServerTime(Object? v) {
+  final String raw = '${v ?? ''}'.trim().replaceFirst(' ', 'T');
+  if (raw.isEmpty) return DateTime.now();
+  final bool hasZone = raw.endsWith('Z') ||
+      RegExp(r'[+-]\d{2}:?\d{2}$')
+          .hasMatch(raw.substring(10.clamp(0, raw.length)));
+  final DateTime? t = DateTime.tryParse(hasZone ? raw : '${raw}Z');
+  return t?.toLocal() ?? DateTime.now();
+}
+
+/// Same rules as includes/messaging.php: warns the user before sending that
+/// contact details will be hidden until payment is held in escrow.
+const String kContactHidden = '[HAVUZ ONAYINDA AÇILIR]';
+
+final List<RegExp> _contactPatterns = <RegExp>[
+  RegExp(r'\bTR\s?\d{2}(?:\s?\d){22}\b', caseSensitive: false),
+  RegExp(r'[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}', caseSensitive: false),
+  RegExp(r'(?:\+?\s?9\s?0[\s.\-()]*|0[\s.\-()]*)?5(?:[\s.\-()]*\d){9}'),
+  RegExp(r'\d(?:[\s.\-()]*\d){9,}'),
+];
+
+String maskContactInfo(String s) {
+  String out = s;
+  for (final RegExp r in _contactPatterns) {
+    out = out.replaceAll(r, kContactHidden);
+  }
+  return out;
+}
+
+bool containsContactInfo(String s) => maskContactInfo(s) != s;
+
+/// "14:05" today, "Dün", or "12.01".
+String chatTimeLabel(DateTime t, {DateTime? now}) {
+  final DateTime n = now ?? DateTime.now();
+  final DateTime today = DateTime(n.year, n.month, n.day);
+  final DateTime day = DateTime(t.year, t.month, t.day);
+  String two(int v) => v.toString().padLeft(2, '0');
+  if (day == today) return '${two(t.hour)}:${two(t.minute)}';
+  if (today.difference(day).inDays == 1) return 'Dün';
+  return '${two(t.day)}.${two(t.month)}';
+}

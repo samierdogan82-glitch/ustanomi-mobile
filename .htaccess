@@ -1,0 +1,46 @@
+# Ustanomi — web root is the repository root (api/, admin/, uploads/ and the
+# static app in www/). Everything that is not meant to be served is denied.
+
+Options -Indexes -ExecCGI
+ServerSignature Off
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "camera=(self), microphone=(self), geolocation=(self)"
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Force HTTPS once the certificate is issued (AutoSSL in cPanel).
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+    RewriteCond %{REQUEST_URI} !^/\.well-known/
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+    # Private folders: never served.
+    RewriteRule ^(includes|database|tests|flutter_app|scripts|android|ios|store-assets|node_modules|docs|\.git|\.github|\.claude|\.agents)(/|$) - [F,L]
+    # Private files: dotfiles, env, lock files and the repo's markdown/json at the root.
+    RewriteRule (^|/)\.[^/]+$ - [F,L]
+    RewriteRule ^[^/]+\.(md|json|lock|yml|yaml|sql|sh|ini)$ - [F,L]
+
+    # Static web app lives in /www: serve it at the root for every path that
+    # is not an API / admin / uploads request.
+    RewriteCond %{REQUEST_URI} !^/(api|admin|uploads|www)(/|$)
+    RewriteCond %{DOCUMENT_ROOT}/www%{REQUEST_URI} -f
+    RewriteRule ^(.*)$ /www/$1 [L]
+
+    RewriteCond %{REQUEST_URI} !^/(api|admin|uploads|www)(/|$)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ /www/index.html [L]
+</IfModule>
+
+# Uploaded files are data, never code (uploads/.htaccess repeats this).
+<FilesMatch "\.(?i:php|phtml|phar|pl|py|cgi|sh)$">
+    <If "%{REQUEST_URI} =~ m#^/uploads/#">
+        Require all denied
+    </If>
+</FilesMatch>

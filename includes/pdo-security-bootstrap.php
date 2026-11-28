@@ -12,6 +12,11 @@ ini_set('session.cookie_httponly', '1');
 ini_set('session.use_strict_mode', '1');
 ini_set('session.cookie_samesite', 'Strict');
 
+// One clock everywhere: PHP and MySQL both run in UTC, clients convert to
+// local time for display. Mixed zones shift timestamps (e.g. +3 h in Turkey)
+// and make versioned settings (fee rates) start at the wrong moment.
+date_default_timezone_set('UTC');
+
 function init_secure_session(): void {
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
@@ -35,12 +40,47 @@ function init_secure_session(): void {
     }
 }
 
+/**
+ * Loads KEY=VALUE lines from a file that lives OUTSIDE the web root into the
+ * environment (once). On shared hosting there is no place to set real env
+ * vars, so the owner creates ~/ustanomi.env (one level above public_html).
+ * Existing environment variables win; the file never overrides them.
+ */
+function load_env_file(?string $path = null): void {
+    static $loaded = false;
+    if ($loaded) {
+        return;
+    }
+    $loaded = true;
+    $path ??= getenv('USTANOMI_ENV_FILE') ?: dirname(__DIR__, 2) . '/ustanomi.env';
+    if (!is_readable($path)) {
+        return;
+    }
+    foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        $line = trim($line);
+        if ($line === '' || $line[0] === '#' || !str_contains($line, '=')) {
+            continue;
+        }
+        [$key, $value] = explode('=', $line, 2);
+        $key   = trim($key);
+        $value = trim($value);
+        if ((str_starts_with($value, '"') && str_ends_with($value, '"'))
+            || (str_starts_with($value, "'") && str_ends_with($value, "'"))) {
+            $value = substr($value, 1, -1);
+        }
+        if (preg_match('/^[A-Z_][A-Z0-9_]*$/', $key) === 1 && getenv($key) === false) {
+            putenv($key . '=' . $value);
+        }
+    }
+}
+
 /** Singleton PDO Connection with ATTR_EMULATE_PREPARES => false */
 function db(): PDO {
     static $pdo = null;
     if ($pdo instanceof PDO) {
         return $pdo;
     }
+    load_env_file();
 
     $host = getenv('DB_HOST') ?: '127.0.0.1';
     $port = getenv('DB_PORT') ?: '3306';
@@ -54,6 +94,8 @@ function db(): PDO {
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES   => false,
     ]);
+    // NOW(), CURRENT_TIMESTAMP and DATE() in SQL must use the same UTC clock as PHP.
+    $pdo->exec("SET time_zone = '+00:00'");
     return $pdo;
 }
 

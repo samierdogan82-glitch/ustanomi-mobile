@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../../includes/admin-security.php';
+require_once __DIR__ . '/../../includes/video-upload.php';
 
 admin_endpoint_headers();
 $method  = admin_method();
@@ -16,12 +17,24 @@ if ($method === 'GET' && $action === 'list') {
     }
     $stmt = $pdo->prepare(
         'SELECT r.id, r.target_type, r.target_id, r.target_owner_user_id, r.reason_code, r.details, r.status, r.created_at,
-                u.full_name AS reporter_name
-         FROM moderation_reports r JOIN users u ON u.id = r.reporter_user_id
+                u.full_name AS reporter_name,
+                COALESCE(tp.skill_title, tc.body, ps.caption) AS target_title, COALESCE(tp.video_filename, ps.media_filename) AS target_video, tp.moderation_state AS target_state
+         FROM moderation_reports r
+         JOIN users u ON u.id = r.reporter_user_id
+         LEFT JOIN talent_posts tp ON r.target_type = "TALENT_POST" AND tp.id = r.target_id
+         LEFT JOIN talent_comments tc ON r.target_type = "COMMENT" AND tc.id = r.target_id
+         LEFT JOIN pro_stories ps ON r.target_type = "STORY" AND ps.id = r.target_id
          WHERE r.status = :s ORDER BY r.id ASC LIMIT 200'
     );
     $stmt->execute([':s' => $status]);
-    json_response(['success' => true, 'rows' => $stmt->fetchAll()]);
+    $rows = [];
+    foreach ($stmt->fetchAll() as $row) {
+        // Hand the reviewer a playable URL instead of the stored file name.
+        $row['target_video_url'] = showcase_video_url($row['target_video'] !== null ? (string)$row['target_video'] : null);
+        unset($row['target_video']);
+        $rows[] = $row;
+    }
+    json_response(['success' => true, 'rows' => $rows]);
 }
 
 if ($method !== 'POST' || $action !== 'act') {
@@ -53,6 +66,18 @@ try {
         // Soft delete only: content stays for legal retention, but is no longer shown.
         if ($rep['target_type'] === 'TALENT_POST') {
             $u = $pdo->prepare('UPDATE talent_posts SET moderation_state = :s WHERE id = :id');
+            $u->execute([':s' => $state, ':id' => $targetId]);
+        } elseif ($rep['target_type'] === 'COMMENT') {
+            // Drop the comment from the post's count only on its first removal.
+            $u = $pdo->prepare('UPDATE talent_comments SET moderation_state = :s WHERE id = :id AND moderation_state = "VISIBLE"');
+            $u->execute([':s' => $state, ':id' => $targetId]);
+            if ($u->rowCount() === 1) {
+                $pdo->prepare('UPDATE talent_posts p JOIN talent_comments c ON c.talent_post_id = p.id
+                               SET p.comments_count = GREATEST(p.comments_count, 1) - 1 WHERE c.id = :id')
+                    ->execute([':id' => $targetId]);
+            }
+        } elseif ($rep['target_type'] === 'STORY') {
+            $u = $pdo->prepare('UPDATE pro_stories SET moderation_state = :s WHERE id = :id');
             $u->execute([':s' => $state, ':id' => $targetId]);
         } elseif ($rep['target_type'] === 'DM_MESSAGE') {
             $u = $pdo->prepare('UPDATE dm_messages SET moderation_state = :s WHERE id = :id');

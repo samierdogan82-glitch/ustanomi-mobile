@@ -1,0 +1,303 @@
+import 'dart:io' show File;
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:video_player/video_player.dart';
+
+import '../../app/motion.dart';
+import '../../app/nav.dart';
+import '../../app/theme.dart';
+import '../../core/network/api_client.dart';
+import 'stories_models.dart';
+import 'stories_repository.dart';
+
+class PickedStoryMedia {
+  const PickedStoryMedia({required this.path, required this.isVideo});
+  final String path;
+  final bool isVideo;
+}
+
+/// (source, wantVideo) -> picked media; overridable in tests.
+typedef StoryMediaPicker = Future<PickedStoryMedia?> Function(
+    ImageSource source, bool video);
+
+final Provider<StoryMediaPicker> storyMediaPickerProvider =
+    Provider<StoryMediaPicker>((Ref ref) {
+  return (ImageSource source, bool video) async {
+    final ImagePicker picker = ImagePicker();
+    final XFile? f = video
+        ? await picker.pickVideo(source: source, maxDuration: kStoryVideoMax)
+        : await picker.pickImage(
+            source: source, maxWidth: 1440, imageQuality: 88);
+    return f == null ? null : PickedStoryMedia(path: f.path, isVideo: video);
+  };
+});
+
+class StoryUploadScreen extends ConsumerStatefulWidget {
+  const StoryUploadScreen(
+      {super.key, this.onPublished, this.showPreview = true});
+  final void Function(StoryItem story)? onPublished;
+
+  /// Off in widget tests (no native video player / file decoding there).
+  final bool showPreview;
+
+  @override
+  ConsumerState<StoryUploadScreen> createState() => _StoryUploadScreenState();
+}
+
+class _StoryUploadScreenState extends ConsumerState<StoryUploadScreen> {
+  PickedStoryMedia? _media;
+  VideoPlayerController? _preview;
+  Duration? _videoDuration;
+  final TextEditingController _caption = TextEditingController();
+  double? _progress;
+  String? _error;
+
+  @override
+  void dispose() {
+    _preview?.dispose();
+    _caption.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pick(ImageSource source, bool video) async {
+    setState(() => _error = null);
+    PickedStoryMedia? m;
+    try {
+      m = await ref.read(storyMediaPickerProvider)(source, video);
+    } on PlatformException {
+      setState(() =>
+          _error = 'Erişim izni verilmedi. Ayarlar’dan izin verebilirsiniz.');
+      return;
+    }
+    if (m == null || !mounted) return;
+    _preview?.dispose();
+    _preview = null;
+    _videoDuration = null;
+    if (m.isVideo && widget.showPreview) {
+      final VideoPlayerController c = VideoPlayerController.file(File(m.path));
+      try {
+        await c.initialize();
+        await c.setLooping(true);
+        await c.setVolume(0);
+        await c.play();
+        _preview = c;
+        _videoDuration = c.value.duration;
+      } on Object {
+        await c.dispose();
+      }
+    }
+    if (mounted) setState(() => _media = m);
+  }
+
+  Future<void> _publish() async {
+    final PickedStoryMedia? m = _media;
+    if (m == null || _progress != null) return;
+    if (m.isVideo && (_videoDuration ?? Duration.zero) > kStoryVideoMax) {
+      setState(() => _error =
+          'Hikâye videosu en fazla ${kStoryVideoMax.inSeconds} saniye olabilir.');
+      return;
+    }
+    setState(() {
+      _progress = 0;
+      _error = null;
+    });
+    try {
+      final StoryItem s = await ref.read(storiesRepositoryProvider).publish(
+        StoryDraft(
+            filePath: m.path,
+            isVideo: m.isVideo,
+            caption: _caption.text,
+            duration: _videoDuration),
+        onProgress: (double p) {
+          if (mounted) setState(() => _progress = p);
+        },
+      );
+      ref.invalidate(storiesFeedProvider);
+      HapticFeedback.mediumImpact();
+      if (mounted) widget.onPublished?.call(s);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _progress = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final PickedStoryMedia? m = _media;
+    return Scaffold(
+      appBar: AppBar(
+        leading: backOrHome(context),
+        title: const Text('Hikâye ekle'),
+        actions: <Widget>[
+          if (m != null)
+            TextButton(
+                onPressed: () => setState(() {
+                      _preview?.dispose();
+                      _preview = null;
+                      _media = null;
+                    }),
+                child: const Text('Değiştir')),
+        ],
+      ),
+      body: SafeArea(
+        child: m == null ? _Picker(onPick: _pick, error: _error) : _details(m),
+      ),
+    );
+  }
+
+  Widget _details(PickedStoryMedia m) {
+    final bool busy = _progress != null;
+    return Column(children: <Widget>[
+      Expanded(
+        child: Stack(fit: StackFit.expand, children: <Widget>[
+          if (!widget.showPreview)
+            const DecoratedBox(
+                decoration:
+                    BoxDecoration(gradient: UstanomiTokens.nightGradient))
+          else if (m.isVideo)
+            (_preview != null && _preview!.value.isInitialized)
+                ? FittedBox(
+                    fit: BoxFit.cover,
+                    clipBehavior: Clip.hardEdge,
+                    child: SizedBox(
+                        width: _preview!.value.size.width,
+                        height: _preview!.value.size.height,
+                        child: VideoPlayer(_preview!)))
+                : const Center(child: CircularProgressIndicator(strokeWidth: 2))
+          else
+            Image.file(File(m.path), fit: BoxFit.cover),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 16,
+            child: TextField(
+              controller: _caption,
+              enabled: !busy,
+              maxLength: 200,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                  color: Colors.white, fontWeight: FontWeight.w600),
+              decoration: InputDecoration(
+                hintText: 'Bir şeyler yaz…',
+                counterText: '',
+                fillColor: Colors.black.withValues(alpha: 0.45),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(999),
+                    borderSide: BorderSide.none),
+              ),
+            ),
+          ),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Column(children: <Widget>[
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(_error!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: UstanomiTokens.accentCoral)),
+            ),
+          if (busy) ...<Widget>[
+            LinearProgressIndicator(
+                value: _progress,
+                minHeight: 6,
+                borderRadius: BorderRadius.circular(3)),
+            const SizedBox(height: 8),
+            Text('Paylaşılıyor… %${((_progress ?? 0) * 100).round()}',
+                style: const TextStyle(color: UstanomiTokens.textMuted)),
+          ] else
+            GradientPill(
+              onTap: _publish,
+              child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Icon(Icons.auto_awesome),
+                    SizedBox(width: 8),
+                    Text('Hikâyeni paylaş'),
+                  ]),
+            ),
+          const SizedBox(height: 6),
+          const Text('24 saat sonra kendiliğinden kaybolur.',
+              style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
+        ]),
+      ),
+    ]);
+  }
+}
+
+class _Picker extends StatelessWidget {
+  const _Picker({required this.onPick, this.error});
+  final void Function(ImageSource, bool) onPick;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget tile(IconData icon, String label, VoidCallback onTap,
+            {int index = 0}) =>
+        EntranceAnimation(
+          index: index,
+          child: Pressable(
+            child: OutlinedButton.icon(
+              onPressed: onTap,
+              icon: Icon(icon, size: 22),
+              label: Text(label),
+              style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(56),
+                  alignment: Alignment.centerLeft),
+            ),
+          ),
+        );
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                const Icon(Icons.auto_awesome,
+                    size: 56, color: UstanomiTokens.accentAmber),
+                const SizedBox(height: 12),
+                Text('Bugün ne yaptın?',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineSmall),
+                const SizedBox(height: 6),
+                const Text(
+                    'Fotoğraf ya da 15 saniyelik video; 24 saat görünür.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: UstanomiTokens.textMuted)),
+                const SizedBox(height: 24),
+                tile(Icons.photo_camera_outlined, 'Fotoğraf çek',
+                    () => onPick(ImageSource.camera, false)),
+                const SizedBox(height: 10),
+                tile(Icons.videocam_outlined, 'Video çek',
+                    () => onPick(ImageSource.camera, true),
+                    index: 1),
+                const SizedBox(height: 10),
+                tile(Icons.photo_library_outlined, 'Galeriden fotoğraf',
+                    () => onPick(ImageSource.gallery, false),
+                    index: 2),
+                const SizedBox(height: 10),
+                tile(Icons.video_library_outlined, 'Galeriden video',
+                    () => onPick(ImageSource.gallery, true),
+                    index: 3),
+                if (error != null) ...<Widget>[
+                  const SizedBox(height: 16),
+                  Text(error!,
+                      textAlign: TextAlign.center,
+                      style:
+                          const TextStyle(color: UstanomiTokens.accentCoral)),
+                ],
+              ]),
+        ),
+      ),
+    );
+  }
+}

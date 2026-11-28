@@ -1,0 +1,324 @@
+/**
+ * Live data for the admin console: maps api/admin/*.php rows (snake_case)
+ * to the camelCase shapes the render functions use. Pure functions, so they
+ * can be unit-tested in Node without a browser or server.
+ */
+
+const num = (v) => (v === null || v === undefined || v === "" ? 0 : Number(v));
+const bool = (v) => v === true || v === 1 || v === "1" || v === "true";
+
+export const mapUser = (r) => ({
+	id: num(r.id),
+	fullName: r.full_name ?? "",
+	email: r.email ?? "",
+	phone: r.phone ?? "",
+	role: r.role ?? "",
+	verified: bool(r.verified_badge),
+	efatura: bool(r.efatura_badge),
+	isActive: bool(r.is_active),
+	isSuspended: bool(r.is_suspended),
+	suspendedReason: r.suspended_reason ?? null,
+	// The list endpoint does not return escrow states; the server refuses
+	// deletion with 409 when money is still held, and the UI shows that.
+	escrowStates: Array.isArray(r.escrow_states) ? r.escrow_states : [],
+	deletionRequestedAt: r.deletion_requested_at ?? null,
+	createdAt: r.created_at ?? null,
+});
+
+export const mapKyc = (r) => ({
+	id: num(r.id),
+	userId: num(r.user_id),
+	fullName: r.full_name ?? "",
+	role: r.role ?? "",
+	tckn: r.tckn ?? "",
+	vkn: r.vkn ?? null,
+	iban: r.iban ?? "",
+	checks: r.checks ?? {},
+	status: r.status ?? "",
+	documentId: r.document_id ?? null,
+	createdAt: r.created_at ?? null,
+});
+
+export const mapEscrow = (r) => ({
+	id: num(r.id),
+	requestCode: r.request_code ?? "",
+	title: r.title ?? "",
+	customerId: num(r.customer_id),
+	masterId: r.master_id === null ? null : num(r.master_id),
+	totalKurus: num(r.total_kurus),
+	releasedMilestones: num(r.released_milestones),
+	escrowStatus: r.escrow_status ?? "",
+	createdAt: r.created_at ?? null,
+});
+
+export const mapApproval = (r) => ({
+	id: num(r.id),
+	actionType: r.action_type ?? "",
+	requestId: num(r.service_request_id),
+	amountKurus: num(r.amount_kurus),
+	proNetKurus: num(r.pro_net_kurus),
+	platformFeeKurus: num(r.platform_fee_kurus),
+	customerRefundKurus: num(r.customer_refund_kurus),
+	reason: r.reason ?? "",
+	status: r.status ?? "",
+	requestedBy: r.requested_by ?? "",
+	// Not in the list response; the server enforces "no self-approval".
+	requestedByAdminId: r.requested_by_admin_id ?? null,
+});
+
+export const mapDispute = (r) => {
+	const e = r.evidence ?? {};
+	return {
+		id: num(r.id),
+		requestCode: r.request_code ?? "",
+		title: r.title ?? "",
+		totalKurus: num(r.total_kurus),
+		evidence: {
+			wetSignature: bool(e.wet_signature),
+			cargoWaybill: bool(e.cargo_waybill),
+			beforePhoto: bool(e.before_photo),
+			afterPhoto: bool(e.after_photo),
+		},
+		completionPct: r.completion_pct ?? null,
+	};
+};
+
+export const mapTender = (r) => ({
+	id: num(r.id),
+	tenderCode: r.tender_code ?? "",
+	category: r.tender_category ?? "",
+	title: r.title ?? "",
+	city: r.city ?? "",
+	status: r.status ?? "",
+	bids: [], // sealed bids are fetched per tender (tenders.view_sealed)
+	bidsCount: num(r.bids_count),
+});
+
+export const mapStream = (r) => ({
+	id: num(r.id),
+	streamCode: r.stream_code ?? "",
+	streamerId: num(r.streamer_user_id),
+	streamerName: r.streamer_name ?? "",
+	clusterCode: r.cluster_code ?? "",
+	workTitle: r.work_title ?? "",
+	city: r.city ?? "",
+	viewerCount: num(r.viewer_count),
+	totalCoins: num(r.total_gift_coins),
+	creatorNetKurus: num(r.creator_net_earned_kurus),
+	status: r.stream_status ?? "",
+});
+
+export const mapGift = (r) => ({
+	receipt: r.receipt_code ?? "",
+	sender: num(r.sender_user_id),
+	streamer: num(r.streamer_user_id),
+	clusterCode: r.cluster_code ?? "",
+	giftCode: r.gift_code ?? "",
+	qty: num(r.quantity),
+	coins: num(r.total_coins),
+	grossKurus: num(r.gross_amount_kurus),
+	creatorNetKurus: num(r.creator_net_kurus),
+	platformFeeKurus: num(r.platform_fee_kurus),
+});
+
+export const mapPayable = (r) => ({
+	txId: num(r.tx_id),
+	requestCode: r.request_code ?? "",
+	masterId: r.master_id === null ? null : num(r.master_id),
+	masterName: r.master_name ?? "",
+	grossKurus: num(r.gross_kurus),
+	proNetKurus: num(r.pro_net_kurus),
+	platformFeeKurus: num(r.platform_fee_kurus),
+});
+
+export const mapEfatura = (r) => ({
+	requestCode: r.request_code ?? "",
+	amountKurus: num(r.amount_cents),
+	status: r.efatura_status ?? "",
+	uuid: r.efatura_uuid ?? "",
+});
+
+export const mapAudit = (r) => ({
+	id: num(r.id),
+	createdAt: r.created_at ?? "",
+	role: r.admin_role ?? "",
+	adminName: r.admin_name ?? "",
+	action: r.action ?? "",
+	targetType: r.target_type ?? "",
+	targetId: r.target_id ?? "",
+	reason: r.reason ?? "",
+	ip: r.ip_address ?? "",
+});
+
+export const mapAdmin = (r) => ({
+	id: num(r.id),
+	fullName: r.full_name ?? "",
+	email: r.email ?? "",
+	role: r.role ?? "",
+	isActive: bool(r.is_active),
+	totpEnabled: bool(r.totp_enabled),
+});
+
+export const mapModeration = (r) => ({
+	id: num(r.id),
+	targetType: r.target_type ?? "",
+	targetId: num(r.target_id),
+	targetTitle: r.target_title ?? "",
+	targetState: r.target_state ?? "",
+	videoUrl: r.target_video_url ?? "",
+	reasonCode: r.reason_code ?? "",
+	details: r.details ?? "",
+	reporterName: r.reporter_name ?? "",
+	status: r.status ?? "",
+	createdAt: r.created_at ?? null,
+});
+
+/**
+ * Which state.data keys each module fills, the permission it needs and how
+ * to fetch + map it. `api(module, {query})` is the console's fetch helper.
+ */
+export const LIVE_SOURCES = [
+	{
+		perm: "dashboard.view",
+		load: async (api) => {
+			const d = await api("dashboard");
+			return { kpis: d.kpis ?? {}, series: d.series ?? [] };
+		},
+	},
+	{
+		perm: "users.view",
+		load: async (api) => ({
+			users: (
+				(await api("users", { query: { action: "list" } })).rows ?? []
+			).map(mapUser),
+		}),
+	},
+	{
+		perm: "kyc.view",
+		load: async (api) => ({
+			kyc: ((await api("kyc", { query: { action: "list" } })).rows ?? []).map(
+				mapKyc,
+			),
+		}),
+	},
+	{
+		perm: "escrow.view",
+		load: async (api) => {
+			const [list, approvals] = await Promise.all([
+				api("escrow", { query: { action: "list" } }),
+				api("escrow", { query: { action: "approvals" } }),
+			]);
+			return {
+				escrow: (list.rows ?? []).map(mapEscrow),
+				dualApprovals: (approvals.rows ?? []).map(mapApproval),
+			};
+		},
+	},
+	{
+		perm: "disputes.view",
+		load: async (api) => ({
+			disputes: (
+				(await api("disputes", { query: { action: "list" } })).rows ?? []
+			).map(mapDispute),
+		}),
+	},
+	{
+		perm: "tenders.view",
+		load: async (api) => ({
+			tenders: (
+				(await api("tenders", { query: { action: "list" } })).rows ?? []
+			).map(mapTender),
+		}),
+	},
+	{
+		perm: "live.view",
+		load: async (api) => {
+			const [streams, gifts] = await Promise.all([
+				api("live", { query: { action: "streams" } }),
+				api("live", { query: { action: "gifts" } }),
+			]);
+			return {
+				streams: (streams.rows ?? []).map(mapStream),
+				gifts: (gifts.rows ?? []).map(mapGift),
+			};
+		},
+	},
+	{
+		perm: "moderation.view",
+		load: async (api) => ({
+			moderation: (
+				(await api("moderation", { query: { action: "list", status: "OPEN" } }))
+					.rows ?? []
+			).map(mapModeration),
+		}),
+	},
+	{
+		perm: "finance.view",
+		load: async (api) => {
+			const [payouts, efatura] = await Promise.all([
+				api("finance", { query: { action: "payouts" } }),
+				api("finance", { query: { action: "efatura" } }),
+			]);
+			return {
+				payable: (payouts.payable ?? []).map(mapPayable),
+				efatura: (efatura.attention ?? []).map(mapEfatura),
+			};
+		},
+	},
+	{
+		perm: "audit.view",
+		load: async (api) => ({
+			audit: (
+				(await api("audit", { query: { action: "list" } })).rows ?? []
+			).map(mapAudit),
+		}),
+	},
+	{
+		perm: "admins.manage",
+		load: async (api) => ({
+			admins: (
+				(await api("admins", { query: { action: "list" } })).rows ?? []
+			).map(mapAdmin),
+		}),
+	},
+];
+
+/**
+ * Loads every module the admin may see, in parallel. A failing module keeps
+ * its previous data and is reported in `errors`, so one broken endpoint does
+ * not blank the whole console. Modules without permission become empty.
+ */
+export async function loadLiveData(api, canView, emptyData) {
+	const data = {};
+	const errors = [];
+	await Promise.all(
+		LIVE_SOURCES.map(async (src) => {
+			if (!canView(src.perm)) return;
+			try {
+				Object.assign(data, await src.load(api));
+			} catch (err) {
+				errors.push(`${src.perm}: ${err.message}`);
+			}
+		}),
+	);
+	return { data: { ...emptyData, ...data }, errors };
+}
+
+/** Same keys as the preview data, all empty: nothing fake leaks into live mode. */
+export const EMPTY_LIVE_DATA = Object.freeze({
+	kpis: {},
+	series: [],
+	users: [],
+	kyc: [],
+	escrow: [],
+	dualApprovals: [],
+	disputes: [],
+	tenders: [],
+	streams: [],
+	gifts: [],
+	moderation: [],
+	payable: [],
+	efatura: [],
+	audit: [],
+	admins: [],
+});

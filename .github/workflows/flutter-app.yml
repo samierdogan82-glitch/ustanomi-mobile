@@ -1,0 +1,60 @@
+name: Flutter App (Android & iOS)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths: ['flutter_app/**', '.github/workflows/flutter-app.yml']
+  pull_request:
+    paths: ['flutter_app/**', '.github/workflows/flutter-app.yml']
+
+concurrency:
+  group: flutter-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: flutter_app
+
+jobs:
+  verify:
+    name: Analyze & test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: flutter analyze
+      - run: flutter test
+
+  android:
+    name: Android APK
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter build apk --release --dart-define=USTANOMI_API_BASE=${{ vars.USTANOMI_API_BASE }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ustanomi-flutter-android-apk
+          path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
+
+  ios:
+    name: iOS (unsigned)
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter build ios --release --no-codesign --dart-define=USTANOMI_API_BASE=${{ vars.USTANOMI_API_BASE }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ustanomi-flutter-ios-unsigned
+          path: flutter_app/build/ios/iphoneos/Runner.app
