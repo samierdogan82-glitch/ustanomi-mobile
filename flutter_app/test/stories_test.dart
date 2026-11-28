@@ -1,0 +1,227 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:ustanomi_flutter/features/stories/stories_bar.dart';
+import 'package:ustanomi_flutter/features/stories/stories_models.dart';
+import 'package:ustanomi_flutter/features/stories/stories_repository.dart';
+import 'package:ustanomi_flutter/features/stories/story_playback.dart';
+import 'package:ustanomi_flutter/features/stories/story_upload_screen.dart';
+import 'package:ustanomi_flutter/features/stories/story_viewer_screen.dart';
+
+StoryItem _item(int id, {bool seen = false, String url = ''}) => StoryItem(
+      id: id,
+      isVideo: false,
+      mediaUrl: url,
+      duration: const Duration(seconds: 5),
+      caption: 'c$id',
+      createdAt: DateTime(2026, 1, 10),
+      seen: seen,
+    );
+
+StoryGroup _group(int pro, List<StoryItem> items, {bool isMe = false}) =>
+    StoryGroup(
+        proUserId: pro,
+        handle: '@pro$pro',
+        displayName: 'Pro $pro',
+        isVerified: true,
+        isMe: isMe,
+        stories: items);
+
+/// Offline repo: no network URLs, so the viewer draws placeholders in tests.
+class _OfflineStories implements StoriesRepository {
+  List<StoryGroup> groups = <StoryGroup>[
+    _group(2, <StoryItem>[_item(1, seen: true), _item(2), _item(3)]),
+    _group(4, <StoryItem>[_item(4)]),
+  ];
+  final List<int> viewed = <int>[];
+  final List<StoryDraft> published = <StoryDraft>[];
+
+  @override
+  Future<List<StoryGroup>> feed() async => groups;
+  @override
+  Future<void> markViewed(int storyId) async {
+    viewed.add(storyId);
+    groups = groups.map((StoryGroup g) => g.markSeen(storyId)).toList();
+  }
+
+  @override
+  Future<StoryItem> publish(StoryDraft d,
+      {void Function(double)? onProgress}) async {
+    published.add(d);
+    onProgress?.call(1);
+    return _item(99, seen: true);
+  }
+
+  @override
+  Future<void> delete(int storyId) async {}
+}
+
+void main() {
+  group('StoryGroup', () {
+    test('fromJson and firstUnseenIndex', () {
+      final StoryGroup g = StoryGroup.fromJson(<String, Object?>{
+        'proUserId': 7,
+        'handle': '@ali',
+        'displayName': 'Ali',
+        'isVerified': true,
+        'isMe': false,
+        'stories': <Object?>[
+          <String, Object?>{
+            'id': 1,
+            'mediaType': 'IMAGE',
+            'durationMs': 5000,
+            'seen': true,
+            'createdAt': '2026-01-10 12:00:00'
+          },
+          <String, Object?>{
+            'id': 2,
+            'mediaType': 'VIDEO',
+            'durationMs': 9000,
+            'seen': false,
+            'mediaUrl': 'https://x/v.mp4'
+          },
+        ],
+      });
+      expect(g.stories.length, 2);
+      expect(g.stories[1].isVideo, isTrue);
+      expect(g.stories[1].duration, const Duration(seconds: 9));
+      expect(g.hasUnseen, isTrue);
+      expect(g.firstUnseenIndex, 1);
+      expect(g.markSeen(2).hasUnseen, isFalse);
+    });
+  });
+
+  group('StoryPlayback', () {
+    test('starts at first unseen, walks stories then groups, ends', () {
+      final StoryPlayback pb = StoryPlayback(<StoryGroup>[
+        _group(2, <StoryItem>[_item(1, seen: true), _item(2), _item(3)]),
+        _group(4, <StoryItem>[_item(4)]),
+      ]);
+      expect(pb.story.id, 2);
+      expect(pb.next(), isTrue);
+      expect(pb.story.id, 3);
+      expect(pb.next(), isTrue); // crosses into group 4
+      expect((pb.groupIndex, pb.story.id), (1, 4));
+      expect(pb.next(), isFalse); // session over
+    });
+
+    test('previous crosses back to the previous group last story', () {
+      final StoryPlayback pb = StoryPlayback(<StoryGroup>[
+        _group(2, <StoryItem>[_item(1), _item(2)]),
+        _group(4, <StoryItem>[_item(4)]),
+      ], groupIndex: 1);
+      expect(pb.previous(), isTrue);
+      expect((pb.groupIndex, pb.story.id), (0, 2));
+      pb.previous();
+      expect(pb.story.id, 1);
+      expect(pb.previous(), isTrue, reason: 'restarts at the very beginning');
+      expect(pb.story.id, 1);
+    });
+
+    test('tap zones', () {
+      expect(StoryPlayback.isBackTap(50, 400), isTrue);
+      expect(StoryPlayback.isBackTap(200, 400), isFalse);
+    });
+  });
+
+  testWidgets('stories bar: add tile first, unseen ring, opens viewer',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final _OfflineStories repo = _OfflineStories();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [storiesRepositoryProvider.overrideWithValue(repo)],
+      child: const MaterialApp(home: Scaffold(body: StoriesBar())),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hikâye ekle'), findsOneWidget);
+    expect(find.text('pro2'), findsOneWidget);
+    expect(find.text('pro4'), findsOneWidget);
+
+    await tester.tap(find.text('pro2'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400)); // route transition
+    expect(find.byType(StoryViewerScreen), findsOneWidget);
+    // Opened at the first unseen story of pro 2 and marked it viewed.
+    expect(find.text('c2'), findsOneWidget);
+    expect(repo.viewed, <int>[2]);
+  });
+
+  testWidgets('viewer: tap right advances, tap left goes back, last tap closes',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final _OfflineStories repo = _OfflineStories();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [storiesRepositoryProvider.overrideWithValue(repo)],
+      child: MaterialApp(
+        home: Builder(
+          builder: (BuildContext context) => Scaffold(
+            body: TextButton(
+              onPressed: () =>
+                  openStoryViewer(context, repo.groups, 0, autoPlay: false),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('c2'), findsOneWidget);
+
+    final Size size = tester.getSize(find.byType(StoryViewerScreen));
+    await tester.tapAt(Offset(size.width * 0.8, size.height / 2));
+    await tester.pump();
+    expect(find.text('c3'), findsOneWidget);
+
+    await tester.tapAt(Offset(size.width * 0.1, size.height / 2));
+    await tester.pump();
+    expect(find.text('c2'), findsOneWidget);
+
+    await tester.tapAt(Offset(size.width * 0.8, size.height / 2)); // c3
+    await tester.pump();
+    await tester
+        .tapAt(Offset(size.width * 0.8, size.height / 2)); // group 4: c4
+    await tester.pump();
+    expect(find.text('c4'), findsOneWidget);
+    await tester
+        .tapAt(Offset(size.width * 0.8, size.height / 2)); // end -> close
+    await tester.pumpAndSettle();
+    expect(find.byType(StoryViewerScreen), findsNothing);
+    expect(repo.viewed, <int>[2, 3, 4]);
+  });
+
+  testWidgets('upload: pick a photo, caption, publish',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final _OfflineStories repo = _OfflineStories();
+    StoryItem? done;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        storiesRepositoryProvider.overrideWithValue(repo),
+        storyMediaPickerProvider.overrideWithValue(
+            (ImageSource s, bool v) async =>
+                PickedStoryMedia(path: '/tmp/p.jpg', isVideo: v)),
+      ],
+      child: MaterialApp(
+        home: StoryUploadScreen(
+            showPreview: false, onPublished: (StoryItem s) => done = s),
+      ),
+    ));
+    await tester.tap(find.text('Galeriden fotoğraf'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Bugünkü iş');
+    await tester.tap(find.text('Hikâyeni paylaş'));
+    await tester.pumpAndSettle();
+    expect(repo.published.single.caption, 'Bugünkü iş');
+    expect(repo.published.single.isVideo, isFalse);
+    expect(done?.id, 99);
+  });
+}

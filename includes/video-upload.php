@@ -128,12 +128,18 @@ function showcase_video_url(?string $storedFilename): ?string
     if (preg_match('/^[a-f0-9]{32}\.(mp4|mov|3gp)$/', $storedFilename) !== 1) {
         return null; // never echo unexpected values into URLs
     }
+    return uploads_public_base() . '/uploads/videos/' . $storedFilename;
+}
+
+/** Origin that serves /uploads: PUBLIC_BASE_URL (CDN) or the current request's host. */
+function uploads_public_base(): string
+{
     $base = rtrim((string)(getenv('PUBLIC_BASE_URL') ?: ''), '/');
-    if ($base === '') {
-        $host   = preg_replace('/[^A-Za-z0-9.\-:]/', '', (string)($_SERVER['HTTP_HOST'] ?? 'localhost'));
-        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') ? 'https' : 'http';
-        $base = $scheme . '://' . $host;
+    if ($base !== '') {
+        return $base;
     }
-    return $base . '/uploads/videos/' . $storedFilename;
+    $host   = preg_replace('/[^A-Za-z0-9.\-:]/', '', (string)($_SERVER['HTTP_HOST'] ?? 'localhost'));
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') ? 'https' : 'http';
+    return $scheme . '://' . $host;
 }

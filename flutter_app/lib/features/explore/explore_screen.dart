@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/motion.dart';
 import '../../app/theme.dart';
 import '../../core/ustanomi_domain.dart';
+import '../stories/stories_bar.dart';
 
 /// Search query for the marketplace grid.
 final NotifierProvider<ExploreQuery, String> exploreQueryProvider =
@@ -32,6 +33,7 @@ class ExploreScreen extends ConsumerWidget {
     final List<MarketplaceItem> items = ref.watch(exploreResultsProvider);
     return SafeArea(
       child: CustomScrollView(slivers: <Widget>[
+        const SliverToBoxAdapter(child: StoriesBar()),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           sliver: SliverToBoxAdapter(

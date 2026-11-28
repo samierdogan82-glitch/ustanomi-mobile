@@ -7,7 +7,7 @@ declare(strict_types=1);
  */
 
 /** Types the app can report today; the table also allows DM_MESSAGE / LIVE_STREAM. */
-const USTANOMI_REPORTABLE_TYPES = ['TALENT_POST', 'PROFILE', 'COMMENT'];
+const USTANOMI_REPORTABLE_TYPES = ['TALENT_POST', 'PROFILE', 'COMMENT', 'STORY'];
 
 /** Must match moderation_reports.reason_code. */
 const USTANOMI_REPORT_REASONS = ['SPAM', 'FRAUD', 'ABUSE', 'OFF_PLATFORM_PAYMENT', 'INAPPROPRIATE', 'OTHER'];

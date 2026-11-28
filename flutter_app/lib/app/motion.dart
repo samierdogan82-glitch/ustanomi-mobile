@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
@@ -79,11 +77,19 @@ class EntranceAnimation extends StatefulWidget {
 
 class _EntranceAnimationState extends State<EntranceAnimation>
     with SingleTickerProviderStateMixin {
+  // The stagger delay is part of the curve (Interval), not a Timer: a frame
+  // is always scheduled, so tests settle deterministically and late items
+  // never get stuck before their delay fires.
+  late final int _slot = widget.index.clamp(0, Motion.staggerCap);
+  late final Duration _total = Motion.slow + Motion.stagger * _slot;
   late final AnimationController _c =
-      AnimationController(vsync: this, duration: Motion.slow);
-  late final Animation<double> _t =
-      CurvedAnimation(parent: _c, curve: Motion.enter);
-  Timer? _delay;
+      AnimationController(vsync: this, duration: _total);
+  late final Animation<double> _t = CurvedAnimation(
+    parent: _c,
+    curve: Interval(
+        (Motion.stagger * _slot).inMilliseconds / _total.inMilliseconds, 1,
+        curve: Motion.enter),
+  );
   bool _started = false;
 
   @override
@@ -93,21 +99,13 @@ class _EntranceAnimationState extends State<EntranceAnimation>
     _started = true;
     if (Motion.reduced(context)) {
       _c.value = 1;
-      return;
-    }
-    final int slot = widget.index.clamp(0, Motion.staggerCap);
-    if (slot == 0) {
-      _c.forward();
     } else {
-      _delay = Timer(Motion.stagger * slot, () {
-        if (mounted) _c.forward();
-      });
+      _c.forward();
     }
   }
 
   @override
   void dispose() {
-    _delay?.cancel();
     _c.dispose();
     super.dispose();
   }

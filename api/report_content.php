@@ -34,6 +34,8 @@ if ($report['target_type'] === 'TALENT_POST') {
     $q = $pdo->prepare('SELECT pro_user_id AS owner_id FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE" LIMIT 1');
 } elseif ($report['target_type'] === 'COMMENT') {
     $q = $pdo->prepare('SELECT user_id AS owner_id FROM talent_comments WHERE id = :id AND moderation_state = "VISIBLE" LIMIT 1');
+} elseif ($report['target_type'] === 'STORY') {
+    $q = $pdo->prepare('SELECT pro_user_id AS owner_id FROM pro_stories WHERE id = :id AND moderation_state = "VISIBLE" LIMIT 1');
 } else {
     $q = $pdo->prepare('SELECT id AS owner_id FROM users WHERE id = :id LIMIT 1');
 }

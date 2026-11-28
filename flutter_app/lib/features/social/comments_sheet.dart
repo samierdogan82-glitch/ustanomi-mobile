@@ -11,6 +11,7 @@ import 'social_repository.dart';
 Future<void> showCommentsSheet(BuildContext context, String postId) {
   return showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
     backgroundColor: UstanomiTokens.bgSurface,

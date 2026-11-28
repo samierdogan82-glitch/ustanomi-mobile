@@ -15,6 +15,7 @@ import '../features/messages/inbox_screen.dart';
 import '../features/messages/messages_models.dart';
 import '../features/messages/notifications_screen.dart';
 import '../features/social/pro_profile_screen.dart';
+import '../features/stories/story_upload_screen.dart';
 import '../features/upload/upload_screen.dart';
 import 'floating_nav.dart';
 
@@ -78,6 +79,11 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
       GoRoute(
           path: '/notifications',
           builder: (_, __) => const NotificationsScreen()),
+      GoRoute(
+        path: '/stories/new',
+        builder: (BuildContext context, GoRouterState state) =>
+            StoryUploadScreen(onPublished: (_) => context.pop()),
+      ),
       GoRoute(
         path: '/pro/:handle',
         builder: (BuildContext context, GoRouterState state) =>

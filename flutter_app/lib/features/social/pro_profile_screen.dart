@@ -13,6 +13,10 @@ import '../feed/feed_models.dart';
 import '../messages/messages_models.dart';
 import '../moderation/report_sheet.dart';
 import 'social_models.dart';
+import '../stories/stories_models.dart';
+import '../stories/stories_repository.dart';
+import '../stories/story_ring.dart';
+import '../stories/story_viewer_screen.dart';
 import 'social_repository.dart';
 import 'video_grid.dart';
 
@@ -129,19 +133,22 @@ class _ProfileBody extends ConsumerWidget {
     return ListView(children: <Widget>[
       const SizedBox(height: 20),
       Center(
-        child: Hero(
-            tag: heroTag,
-            child: CircleAvatar(
-              radius: 42,
-              backgroundColor: UstanomiTokens.accentAmber,
-              child: Text(
-                p.displayName.isEmpty ? '?' : p.displayName.characters.first,
-                style: const TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.w900,
-                    color: UstanomiTokens.bgPrimary),
-              ),
-            )),
+        child: _StoryAwareAvatar(
+          proUserId: p.userId,
+          child: Hero(
+              tag: heroTag,
+              child: CircleAvatar(
+                radius: 42,
+                backgroundColor: UstanomiTokens.accentAmber,
+                child: Text(
+                  p.displayName.isEmpty ? '?' : p.displayName.characters.first,
+                  style: const TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w900,
+                      color: UstanomiTokens.bgPrimary),
+                ),
+              )),
+        ),
       ),
       const SizedBox(height: 10),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: <Widget>[
@@ -240,4 +247,33 @@ class _Stat extends StatelessWidget {
             style:
                 const TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
       ]);
+}
+
+/// Shows the stories ring when this pro has active stories; tap plays them.
+class _StoryAwareAvatar extends ConsumerWidget {
+  const _StoryAwareAvatar({required this.proUserId, required this.child});
+  final int proUserId;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final List<StoryGroup> groups =
+        ref.watch(storiesFeedProvider).value ?? const <StoryGroup>[];
+    final int gi =
+        groups.indexWhere((StoryGroup g) => g.proUserId == proUserId);
+    if (gi < 0) return child;
+    final StoryGroup g = groups[gi];
+    return Semantics(
+      button: true,
+      label: g.hasUnseen ? 'Yeni hikâye' : 'Hikâyeler',
+      child: GestureDetector(
+        onTap: () => openStoryViewer(context, groups, gi),
+        child: StoryRing(
+          size: 96,
+          state: g.hasUnseen ? StoryRingState.unseen : StoryRingState.seen,
+          child: child,
+        ),
+      ),
+    );
+  }
 }

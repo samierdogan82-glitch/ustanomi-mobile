@@ -18,11 +18,12 @@ if ($method === 'GET' && $action === 'list') {
     $stmt = $pdo->prepare(
         'SELECT r.id, r.target_type, r.target_id, r.target_owner_user_id, r.reason_code, r.details, r.status, r.created_at,
                 u.full_name AS reporter_name,
-                COALESCE(tp.skill_title, tc.body) AS target_title, tp.video_filename AS target_video, tp.moderation_state AS target_state
+                COALESCE(tp.skill_title, tc.body, ps.caption) AS target_title, COALESCE(tp.video_filename, ps.media_filename) AS target_video, tp.moderation_state AS target_state
          FROM moderation_reports r
          JOIN users u ON u.id = r.reporter_user_id
          LEFT JOIN talent_posts tp ON r.target_type = "TALENT_POST" AND tp.id = r.target_id
          LEFT JOIN talent_comments tc ON r.target_type = "COMMENT" AND tc.id = r.target_id
+         LEFT JOIN pro_stories ps ON r.target_type = "STORY" AND ps.id = r.target_id
          WHERE r.status = :s ORDER BY r.id ASC LIMIT 200'
     );
     $stmt->execute([':s' => $status]);
@@ -75,6 +76,9 @@ try {
                                SET p.comments_count = GREATEST(p.comments_count, 1) - 1 WHERE c.id = :id')
                     ->execute([':id' => $targetId]);
             }
+        } elseif ($rep['target_type'] === 'STORY') {
+            $u = $pdo->prepare('UPDATE pro_stories SET moderation_state = :s WHERE id = :id');
+            $u->execute([':s' => $state, ':id' => $targetId]);
         } elseif ($rep['target_type'] === 'DM_MESSAGE') {
             $u = $pdo->prepare('UPDATE dm_messages SET moderation_state = :s WHERE id = :id');
             $u->execute([':s' => $state, ':id' => $targetId]);

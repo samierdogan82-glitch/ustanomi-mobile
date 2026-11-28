@@ -47,7 +47,7 @@ class VideoGrid extends StatelessWidget {
 
 /// Full-screen vertical player over [videos], starting at [index].
 void openVideoList(BuildContext context, List<FeedVideo> videos, int index) {
-  Navigator.of(context).push(MaterialPageRoute<void>(
+  Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(
     builder: (BuildContext context) => Scaffold(
       backgroundColor: Colors.black,
       extendBodyBehindAppBar: true,
