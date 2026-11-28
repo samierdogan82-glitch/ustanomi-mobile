@@ -4,6 +4,7 @@ import '../../app/motion.dart';
 import '../../app/theme.dart';
 import '../feed/feed_models.dart';
 import '../feed/feed_screen.dart';
+import '../feed/poster_image.dart';
 
 /// 3-column grid of video tiles (Instagram/TikTok profile style).
 class VideoGrid extends StatelessWidget {
@@ -82,7 +83,20 @@ class _Tile extends StatelessWidget {
               ],
             ),
           ),
-          child: Stack(children: <Widget>[
+          child: Stack(fit: StackFit.expand, children: <Widget>[
+            if (video.posterUrl != null) ...<Widget>[
+              PosterImage(
+                  url: video.posterUrl, fallback: const SizedBox.shrink()),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.center,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[Colors.transparent, Colors.black87],
+                  ),
+                ),
+              ),
+            ],
             const Center(
                 child: Icon(Icons.play_arrow_rounded,
                     size: 36, color: Colors.white70)),

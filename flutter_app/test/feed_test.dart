@@ -34,6 +34,15 @@ void main() {
       expect(v.proName, 'Usta');
       expect(v.likesCount, 0);
       expect(v.verifiedKyc, isFalse);
+      expect(v.posterUrl, isNull, reason: 'empty poster is null, not ""');
+    });
+
+    test('reads the poster url', () {
+      final FeedVideo v = FeedVideo.fromJson(<String, Object?>{
+        'videoUrl': 'https://x/y.mp4',
+        'posterUrl': 'https://x/p.jpg',
+      });
+      expect(v.posterUrl, 'https://x/p.jpg');
     });
   });
 

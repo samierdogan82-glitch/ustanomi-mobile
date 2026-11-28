@@ -1,8 +1,10 @@
 import 'dart:io' show File;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
@@ -10,6 +12,7 @@ import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../feed/feed_models.dart';
+import '../feed/poster_image.dart';
 import 'upload_repository.dart';
 
 /// A video chosen from camera or gallery, with what we know about it.
@@ -17,11 +20,37 @@ class PickedVideo {
   const PickedVideo(
       {required this.path,
       required this.sizeBytes,
-      this.duration = Duration.zero});
+      this.duration = Duration.zero,
+      this.posterPath});
   final String path;
   final int sizeBytes;
   final Duration duration;
+
+  /// JPEG frame made on the device; shown in grids and sent with the upload.
+  final String? posterPath;
 }
+
+/// Makes a cover frame for a picked video; null when the platform cannot
+/// (web) or the file is unreadable. Overridable in tests.
+final Provider<Future<String?> Function(String videoPath)>
+    posterGeneratorProvider =
+    Provider<Future<String?> Function(String videoPath)>((Ref ref) {
+  return (String videoPath) async {
+    if (kIsWeb) return null;
+    try {
+      return await VideoThumbnail.thumbnailFile(
+        video: videoPath,
+        imageFormat: ImageFormat.JPEG,
+        maxWidth: 720,
+        quality: 80,
+        timeMs: 500,
+      ).timeout(const Duration(seconds: 8), onTimeout: () => null);
+    } on Object catch (e) {
+      debugPrint('poster generation failed: $e');
+      return null;
+    }
+  };
+});
 
 /// Opens the system camera / gallery. Overridable in tests.
 final Provider<Future<PickedVideo?> Function(ImageSource)> videoPickerProvider =
@@ -71,6 +100,14 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
     }
     if (v == null || !mounted) return;
 
+    final String? poster = await ref.read(posterGeneratorProvider)(v.path);
+    if (!mounted) return;
+    v = PickedVideo(
+        path: v.path,
+        sizeBytes: v.sizeBytes,
+        duration: v.duration,
+        posterPath: poster);
+
     _preview?.dispose();
     _preview = null;
     if (widget.showPreview) {
@@ -82,7 +119,10 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
         await c.play();
         _preview = c;
         v = PickedVideo(
-            path: v.path, sizeBytes: v.sizeBytes, duration: c.value.duration);
+            path: v.path,
+            sizeBytes: v.sizeBytes,
+            duration: c.value.duration,
+            posterPath: v.posterPath);
       } on Object {
         await c.dispose();
       }
@@ -224,6 +264,7 @@ class _UploadDetailsFormState extends ConsumerState<UploadDetailsForm> {
         startingPriceKurus: (int.tryParse(_price.text) ?? 0) * 100,
         duration: widget.video.duration,
         sizeBytes: widget.video.sizeBytes,
+        posterPath: widget.video.posterPath,
       );
 
   Future<void> _publish() async {
@@ -277,8 +318,10 @@ class _UploadDetailsFormState extends ConsumerState<UploadDetailsForm> {
                           height: p.value.size.height,
                           child: VideoPlayer(p)),
                     )
-                  : const Icon(Icons.movie_outlined,
-                      size: 48, color: Colors.white38),
+                  : PosterImage(
+                      url: widget.video.posterPath,
+                      fallback: const Icon(Icons.movie_outlined,
+                          size: 48, color: Colors.white38)),
             ),
           ),
         ),

@@ -17,6 +17,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/motion.dart';
 import 'feed_models.dart';
 import 'like_burst.dart';
+import 'poster_image.dart';
 import 'feed_repository.dart';
 import 'video_pool.dart';
 
@@ -228,12 +229,18 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                     child: VideoPlayer(c),
                   ),
                 )
-              : Center(
-                  child: c != null && c.value.hasError
-                      ? const Icon(Icons.wifi_off,
-                          color: Colors.white54, size: 48)
-                      : const CircularProgressIndicator(strokeWidth: 2),
-                ),
+              : Stack(fit: StackFit.expand, children: <Widget>[
+                  if (v.posterUrl != null)
+                    PosterImage(
+                        url: v.posterUrl,
+                        fallback: const ColoredBox(color: Colors.black)),
+                  Center(
+                    child: c != null && c.value.hasError
+                        ? const Icon(Icons.wifi_off,
+                            color: Colors.white54, size: 48)
+                        : const CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ]),
         ),
         if (ready && !c.value.isPlaying)
           const IgnorePointer(

@@ -241,6 +241,7 @@ CREATE TABLE IF NOT EXISTS talent_posts (
   video_size_bytes BIGINT UNSIGNED NULL,
   video_sha256 CHAR(64) NULL,
   video_duration_ms INT UNSIGNED NULL,
+  poster_filename VARCHAR(80) NULL,
   likes_count INT UNSIGNED NOT NULL DEFAULT 0,
   work_requests_count INT UNSIGNED NOT NULL DEFAULT 0,
   trending_score INT UNSIGNED NOT NULL DEFAULT 100,

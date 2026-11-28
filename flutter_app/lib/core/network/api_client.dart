@@ -85,6 +85,7 @@ class ApiClient {
     required String fileField,
     required String filePath,
     required Map<String, Object?> fields,
+    Map<String, String> extraFiles = const <String, String>{},
     void Function(double progress)? onProgress,
     CancelToken? cancelToken,
   }) async {
@@ -94,6 +95,8 @@ class ApiClient {
     final FormData form = FormData.fromMap(<String, Object?>{
       ...fields,
       fileField: await MultipartFile.fromFile(filePath),
+      for (final MapEntry<String, String> e in extraFiles.entries)
+        e.key: await MultipartFile.fromFile(e.value),
     });
     return _send(() => _dio.post<Object?>(
           path,

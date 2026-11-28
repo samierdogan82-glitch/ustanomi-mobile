@@ -143,3 +143,127 @@ function uploads_public_base(): string
         || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') ? 'https' : 'http';
     return $scheme . '://' . $host;
 }
+
+// ---------------------------------------------------------------------------
+// Posters (cover images). Either uploaded by the app next to the video or
+// extracted with ffmpeg on the server when it is installed.
+// ---------------------------------------------------------------------------
+
+const USTANOMI_POSTER_MAX_BYTES = 2_097_152; // 2 MB
+const USTANOMI_POSTER_TYPES     = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+
+/** Image type from the first 12 bytes; null when not JPEG/PNG/WebP. */
+function detect_image_type(string $header): ?array
+{
+    if (strncmp($header, "\xFF\xD8\xFF", 3) === 0) {
+        return ['mime' => 'image/jpeg', 'ext' => 'jpg'];
+    }
+    if (strncmp($header, "\x89PNG\r\n\x1A\n", 8) === 0) {
+        return ['mime' => 'image/png', 'ext' => 'png'];
+    }
+    if (strlen($header) >= 12 && substr($header, 0, 4) === 'RIFF' && substr($header, 8, 4) === 'WEBP') {
+        return ['mime' => 'image/webp', 'ext' => 'webp'];
+    }
+    return null;
+}
+
+/** Validates an optional poster upload the same way videos are validated. */
+function validate_uploaded_poster(array $file, int $maxBytes = USTANOMI_POSTER_MAX_BYTES): array
+{
+    $error = (int)($file['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($error !== UPLOAD_ERR_OK) {
+        throw new RuntimeException(upload_error_message($error));
+    }
+    $tmpName = (string)($file['tmp_name'] ?? '');
+    if ($tmpName === '' || !is_uploaded_file($tmpName)) {
+        throw new RuntimeException('Geçersiz dosya yükleme kaynağı.');
+    }
+    $size = (int)filesize($tmpName);
+    if ($size <= 0 || $size > $maxBytes) {
+        throw new RuntimeException('Kapak görseli en fazla 2 MB olabilir.');
+    }
+    $fh = fopen($tmpName, 'rb');
+    if ($fh === false) {
+        throw new RuntimeException('Kapak görseli okunamadı.');
+    }
+    $header = (string)fread($fh, 12);
+    fclose($fh);
+    $detected = detect_image_type($header);
+    if ($detected === null) {
+        throw new RuntimeException('Kapak görseli JPEG, PNG veya WebP olmalıdır.');
+    }
+    $finfoMime = (string)(new finfo(FILEINFO_MIME_TYPE))->file($tmpName);
+    if ($finfoMime !== $detected['mime']) {
+        throw new RuntimeException('Kapak görseli dosya türüyle uyuşmuyor.');
+    }
+    $dims = @getimagesize($tmpName);
+    if ($dims === false || (int)$dims[0] < 16 || (int)$dims[1] < 16 || (int)$dims[0] > 4096 || (int)$dims[1] > 4096) {
+        throw new RuntimeException('Kapak görseli boyutu geçersiz.');
+    }
+    return [
+        'mime'            => $detected['mime'],
+        'ext'             => $detected['ext'],
+        'size'            => $size,
+        'stored_filename' => bin2hex(random_bytes(16)) . '.' . $detected['ext'],
+    ];
+}
+
+/** Absolute URL for a stored poster; null for missing or unexpected names. */
+function showcase_poster_url(?string $storedFilename): ?string
+{
+    if ($storedFilename === null || $storedFilename === '') {
+        return null;
+    }
+    if (preg_match('/^[a-f0-9]{32}\.(jpg|png|webp)$/', $storedFilename) !== 1) {
+        return null;
+    }
+    return uploads_public_base() . '/uploads/posters/' . $storedFilename;
+}
+
+/** ffmpeg binary: USTANOMI_FFMPEG from the env file, else the first on PATH; null when absent. */
+function ffmpeg_binary(): ?string
+{
+    $env = trim((string)(getenv('USTANOMI_FFMPEG') ?: ''));
+    if ($env !== '') {
+        return is_file($env) && is_executable($env) ? $env : null;
+    }
+    if (!function_exists('exec') || DIRECTORY_SEPARATOR === '\\') {
+        return null;
+    }
+    $out = [];
+    @exec('command -v ffmpeg 2>/dev/null', $out);
+    $bin = trim((string)($out[0] ?? ''));
+    return $bin !== '' && is_executable($bin) ? $bin : null;
+}
+
+/** The exact command used for a poster: one frame at [$atMs], scaled to [$width]px wide. */
+function ffmpeg_poster_command(string $bin, string $videoPath, string $posterPath, int $atMs = 500, int $width = 720): string
+{
+    $seconds = number_format(max(0, $atMs) / 1000, 3, '.', '');
+    $width   = max(64, min(1920, $width));
+    return escapeshellarg($bin)
+        . ' -hide_banner -loglevel error -nostdin -y'
+        . ' -ss ' . $seconds
+        . ' -i ' . escapeshellarg($videoPath)
+        . ' -frames:v 1 -an'
+        . ' -vf ' . escapeshellarg('scale=' . $width . ':-2')
+        . ' -q:v 4 ' . escapeshellarg($posterPath);
+}
+
+/** Extracts a JPEG poster; false when ffmpeg is unavailable or fails. Never throws. */
+function generate_video_poster(string $videoPath, string $posterPath): bool
+{
+    $bin = ffmpeg_binary();
+    if ($bin === null || !is_file($videoPath)) {
+        return false;
+    }
+    $out = [];
+    $code = 1;
+    @exec(ffmpeg_poster_command($bin, $videoPath, $posterPath) . ' 2>&1', $out, $code);
+    if ($code !== 0 || !is_file($posterPath) || (int)filesize($posterPath) <= 0) {
+        @unlink($posterPath);
+        return false;
+    }
+    @chmod($posterPath, 0640);
+    return true;
+}

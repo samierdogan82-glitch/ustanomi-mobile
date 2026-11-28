@@ -13,6 +13,7 @@ class FeedVideo {
     required this.verifiedKyc,
     this.commentsCount = 0,
     this.proUserId,
+    this.posterUrl,
   });
 
   final String id;
@@ -29,6 +30,9 @@ class FeedVideo {
 
   /// Owner's user id (needed to follow them); null for demo/local items.
   final int? proUserId;
+
+  /// Cover image (server `posterUrl`, or a local file for a fresh upload).
+  final String? posterUrl;
 
   /// Tolerant parser: accepts snake_case or camelCase keys from the backend.
   factory FeedVideo.fromJson(Map<String, Object?> j) {
@@ -64,6 +68,9 @@ class FeedVideo {
           int.tryParse(s(<String>['commentsCount', 'comments_count'], '0')) ??
               0,
       proUserId: int.tryParse(s(<String>['proUserId', 'pro_user_id'])),
+      posterUrl: s(<String>['posterUrl', 'poster_url', 'thumbnail_url']).isEmpty
+          ? null
+          : s(<String>['posterUrl', 'poster_url', 'thumbnail_url']),
     );
   }
 }
