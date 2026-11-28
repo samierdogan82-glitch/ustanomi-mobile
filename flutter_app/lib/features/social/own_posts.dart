@@ -32,8 +32,14 @@ final FutureProvider<List<FeedVideo>> myPostsProvider =
   final String handle = (me?.handle ?? '').replaceFirst('@', '');
   List<FeedVideo> posts = mine;
   if (ref.watch(apiClientProvider).isConfigured && handle.isNotEmpty) {
-    final List<FeedVideo> server =
-        (await ref.watch(socialRepositoryProvider).profile(handle)).posts;
+    List<FeedVideo> server = const <FeedVideo>[];
+    try {
+      server =
+          (await ref.watch(socialRepositoryProvider).profile(handle)).posts;
+    } on ApiException {
+      // No social profile yet (customers, or a pro who never set one up):
+      // the endpoint answers "Usta bulunamadı." — show session uploads only.
+    }
     final Set<String> known = server.map((FeedVideo v) => v.id).toSet();
     posts = <FeedVideo>[
       for (final FeedVideo v in mine)
@@ -43,6 +49,34 @@ final FutureProvider<List<FeedVideo>> myPostsProvider =
   }
   return PostOverrides.apply(overrides, posts);
 });
+
+/// Price typed in TL -> kuruş; null when not a number, 0 when empty.
+///
+/// Both "," and "." are accepted as the decimal mark (Android decimal
+/// keyboards give "." even with a Turkish locale): the LAST separator is the
+/// decimal mark, earlier ones are thousands grouping. A separator repeated
+/// with the same character ("1.250.000") is grouping only.
+/// "249,90" / "249.90" -> 24990, "1.250,50" / "1,250.50" -> 125050,
+/// "1.250.000" -> 125000000, "250" -> 25000.
+int? parsePriceKurus(String raw) {
+  final String t = raw.trim().replaceAll('₺', '').replaceAll(' ', '');
+  if (t.isEmpty) return 0;
+  if (!RegExp(r'^\d+([.,]\d+)*$').hasMatch(t)) return null;
+  final int lastSep = t.lastIndexOf(RegExp(r'[.,]'));
+  String normalized;
+  if (lastSep < 0) {
+    normalized = t;
+  } else {
+    final String head = t.substring(0, lastSep);
+    final String tail = t.substring(lastSep + 1);
+    final bool sameSepRepeated = head.contains(t[lastSep]);
+    normalized = sameSepRepeated
+        ? (head + tail).replaceAll(RegExp(r'[.,]'), '')
+        : '${head.replaceAll(RegExp(r'[.,]'), '')}.$tail';
+  }
+  final double? tl = double.tryParse(normalized);
+  return tl == null ? null : (tl * 100).round();
+}
 
 /// Delete / edit own posts: server call first, then every list on screen
 /// drops or replaces the post through [postOverridesProvider].
@@ -194,16 +228,6 @@ class _EditPostFormState extends ConsumerState<EditPostForm> {
     _description.dispose();
     _price.dispose();
     super.dispose();
-  }
-
-  /// "249,90" / "249.90" / "250" -> kuruş; null when not a number.
-  static int? parsePriceKurus(String raw) {
-    final String t = raw.trim().replaceAll('₺', '').replaceAll(' ', '');
-    if (t.isEmpty) return 0;
-    final double? tl =
-        double.tryParse(t.replaceAll('.', '').replaceAll(',', '.')) ??
-            double.tryParse(t);
-    return tl == null ? null : (tl * 100).round();
   }
 
   Future<void> _save() async {

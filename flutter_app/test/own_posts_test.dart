@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,6 +29,13 @@ const FeedVideo _local = FeedVideo(
   title: 'Kombi bakımı',
   startingPriceKurus: 24990,
 );
+
+/// Server without a `pro_social_profiles` row for the signed-in user.
+class _NoProfileRepository extends DemoSocialRepository {
+  @override
+  Future<ProProfile> profile(String handle) async =>
+      throw ApiException('Usta bulunamadı.', statusCode: 404);
+}
 
 void main() {
   group('DemoSocialRepository own posts', () {
@@ -69,6 +77,42 @@ void main() {
           repo.updatePost('d2', title: 'Boya', description: '', priceKurus: -1),
           throwsA(isA<ApiException>()));
     });
+  });
+
+  test('parsePriceKurus: last separator is the decimal mark', () {
+    expect(parsePriceKurus('249,90'), 24990);
+    expect(parsePriceKurus('249.90'), 24990, reason: 'Android decimal key');
+    expect(parsePriceKurus('250'), 25000);
+    expect(parsePriceKurus(' ₺ 250 '), 25000);
+    expect(parsePriceKurus('1.250,50'), 125050);
+    expect(parsePriceKurus('1,250.50'), 125050);
+    expect(parsePriceKurus('1.250.000'), 125000000, reason: 'grouping only');
+    expect(parsePriceKurus('1.5'), 150);
+    expect(parsePriceKurus(''), 0);
+    expect(parsePriceKurus('abc'), isNull);
+    expect(parsePriceKurus('12,'), isNull);
+    expect(parsePriceKurus('-5'), isNull);
+  });
+
+  test('myPostsProvider falls back to session uploads without a profile',
+      () async {
+    final ProviderContainer c = ProviderContainer(overrides: [
+      sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+      authRepositoryProvider.overrideWithValue(DemoAuthRepository()),
+      apiClientProvider.overrideWithValue(
+          ApiClient(Dio(BaseOptions(baseUrl: 'https://example.invalid')))),
+      socialRepositoryProvider.overrideWithValue(_NoProfileRepository()),
+    ]);
+    addTearDown(c.dispose);
+    await c
+        .read(authControllerProvider.notifier)
+        .requestCode(rawPhone: '5551234567', serviceTitle: 'Boya');
+    await c.read(authControllerProvider.notifier).verify(kDemoOtp);
+    expect(c.read(authControllerProvider).user?.handle, '@demo.usta');
+    c.read(myUploadsProvider.notifier).add(_local);
+
+    final List<FeedVideo> posts = await c.read(myPostsProvider.future);
+    expect(posts.map((FeedVideo v) => v.id), <String>[_local.id]);
   });
 
   test('validatePostEdit mirrors the server rules', () {
