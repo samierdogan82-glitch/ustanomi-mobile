@@ -380,6 +380,29 @@ function validate_tckn_checksum(string $tckn): bool {
 function enforce_waf_rate_limit(string $bucket, int $maxAttempts = 10, int $windowSeconds = 60): void {
     init_secure_session();
     $now = time();
+    $bucket = preg_replace('/[^a-zA-Z0-9_]/', '_', $bucket) ?? $bucket;
+
+    // Primary: shared counters in the database (survive new sessions/cookies).
+    require_once __DIR__ . '/rate-limit.php';
+    try {
+        $pdo     = db();
+        $subject = rate_limit_subject(isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null, rate_limit_client_ip($_SERVER));
+        $hits    = rate_limit_hit($pdo, $bucket, $subject, rate_limit_window_start($now, $windowSeconds));
+        rate_limit_gc($pdo);
+        if ($hits > $maxAttempts) {
+            log_security_audit('WAF_RATE_LIMIT_EXCEEDED', 'ENDPOINT_BUCKET', $bucket, ['attempts' => $hits, 'subject' => $subject]);
+            header('Retry-After: ' . $windowSeconds);
+            json_response([
+                'status'    => 'error',
+                'errorCode' => 'RATE_LIMIT_EXCEEDED',
+                'message'   => 'Çok fazla istek gönderildi. Güvenliğiniz için lütfen ' . $windowSeconds . ' saniye bekleyip tekrar deneyin.',
+            ], 429);
+        }
+        return;
+    } catch (PDOException $e) {
+        // Table not migrated yet or DB hiccup: fall back to the per-session limiter below.
+        error_log('rate_limits unavailable, falling back to session limiter: ' . $e->getMessage());
+    }
     $key = '_waf_rl_' . preg_replace('/[^a-zA-Z0-9_]/', '_', $bucket);
     $timestamps = isset($_SESSION[$key]) && is_array($_SESSION[$key]) ? $_SESSION[$key] : [];
 

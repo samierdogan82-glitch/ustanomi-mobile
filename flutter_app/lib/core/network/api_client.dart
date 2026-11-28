@@ -1,6 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dart:convert';
+
+import '../session/session_store.dart';
 import 'session_interceptor.dart';
 
 /// Base URL comes from `--dart-define=USTANOMI_API_BASE=...`; empty means offline demo mode.
@@ -17,15 +20,53 @@ class ApiException implements Exception {
 /// Thin wrapper over Dio that unwraps the backend envelope
 /// `{status, code, message, data, meta}` (also accepts legacy `{status: "ok", ...}`).
 class ApiClient {
-  ApiClient(this._dio, {SessionInterceptor? session})
-      : _session = session ?? SessionInterceptor() {
+  ApiClient(this._dio, {SessionInterceptor? session, SessionStore? store})
+      : _session = session ?? SessionInterceptor(),
+        _store = store {
     _dio.interceptors.add(_session);
+    _session.onChanged = _persist;
   }
+
+  static const String _kCookies = 'session.cookies';
+  static const String _kCsrf = 'session.csrf';
 
   final Dio _dio;
   final SessionInterceptor _session;
+  final SessionStore? _store;
 
   bool get isConfigured => _dio.options.baseUrl.isNotEmpty;
+
+  /// True once a cookie jar exists (restored or received).
+  bool get hasSession => _session.hasSession;
+
+  /// Loads the persisted cookie jar + CSRF token. Call once at startup,
+  /// before the first authenticated request.
+  Future<void> restoreSession() async {
+    final SessionStore? st = _store;
+    if (st == null) return;
+    final String? raw = await st.read(_kCookies);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final Map<String, String> cookies =
+          (jsonDecode(raw) as Map<Object?, Object?>).cast<String, String>();
+      _session.restore(cookies, await st.read(_kCsrf));
+    } on Object {
+      await st.delete(_kCookies);
+    }
+  }
+
+  void _persist() {
+    final SessionStore? st = _store;
+    if (st == null) return;
+    if (_session.cookies.isEmpty) {
+      st.delete(_kCookies);
+      st.delete(_kCsrf);
+      return;
+    }
+    st.write(_kCookies, jsonEncode(_session.cookies));
+    final String? csrf = _session.csrfToken;
+    if (csrf != null) st.write(_kCsrf, csrf);
+  }
 
   Future<Object?> get(String path, {Map<String, Object?>? query}) =>
       _send(() => _dio.get<Object?>(path, queryParameters: query));
@@ -97,10 +138,12 @@ class ApiClient {
 }
 
 final Provider<ApiClient> apiClientProvider = Provider<ApiClient>((Ref ref) {
-  return ApiClient(Dio(BaseOptions(
-    baseUrl: kApiBase,
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 15),
-    headers: <String, String>{'Accept': 'application/json'},
-  )));
+  return ApiClient(
+      store: ref.watch(sessionStoreProvider),
+      Dio(BaseOptions(
+        baseUrl: kApiBase,
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 15),
+        headers: <String, String>{'Accept': 'application/json'},
+      )));
 });

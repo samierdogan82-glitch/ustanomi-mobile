@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ustanomi_flutter/core/session/session_store.dart';
 import 'package:ustanomi_flutter/features/auth/auth_repository.dart';
 import 'package:ustanomi_flutter/features/auth/otp_login_screen.dart';
 
@@ -10,7 +11,8 @@ void main() {
     int? verifiedLead;
     await tester.pumpWidget(ProviderScope(
       overrides: [
-        authRepositoryProvider.overrideWithValue(DemoAuthRepository())
+        authRepositoryProvider.overrideWithValue(DemoAuthRepository()),
+        sessionStoreProvider.overrideWithValue(MemorySessionStore()),
       ],
       child: MaterialApp(
         home: OtpLoginScreen(
@@ -31,7 +33,8 @@ void main() {
 
     await tester.enterText(find.byType(TextField), kDemoOtp);
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.pump();
+    await tester.pump(); // verification result
+    await tester.pump(); // account persisted, state published
 
     expect(verifiedLead, 1);
   });
@@ -40,7 +43,8 @@ void main() {
       (WidgetTester tester) async {
     await tester.pumpWidget(ProviderScope(
       overrides: [
-        authRepositoryProvider.overrideWithValue(DemoAuthRepository())
+        authRepositoryProvider.overrideWithValue(DemoAuthRepository()),
+        sessionStoreProvider.overrideWithValue(MemorySessionStore()),
       ],
       child:
           const MaterialApp(home: OtpLoginScreen(initialServiceTitle: 'Boya')),

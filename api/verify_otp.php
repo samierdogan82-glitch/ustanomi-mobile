@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/otp-login.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -43,7 +44,38 @@ if (
 unset($_SESSION['_pending_otp']);
 $_SESSION['_otp_verified_phone'] = $phone;
 
-$user     = require_authenticated_user(['CUSTOMER', 'ADMIN']);
+// A verified phone IS the sign-in: use the existing session if there is one
+// (e.g. a signed-in pro verifying a number), otherwise find or create the
+// customer that owns this phone and open a session for them.
+$pdo = db();
+if (empty($_SESSION['user_id'])) {
+    $e164 = phone_e164($phone);
+    $find = $pdo->prepare('SELECT id, role FROM users WHERE phone = :p AND is_active = 1 ORDER BY id ASC LIMIT 1');
+    $find->execute([':p' => $e164]);
+    $existing = $find->fetch();
+    if ($existing) {
+        $ownerId   = (int)$existing['id'];
+        $ownerRole = (string)$existing['role'];
+    } else {
+        $pdo->prepare(
+            'INSERT INTO users (email, phone, password_hash, full_name, role, is_verified_master, is_active, created_at)
+             VALUES (:email, :phone, :hash, :name, "CUSTOMER", 0, 1, NOW())'
+        )->execute([
+            ':email' => phone_placeholder_email($phone),
+            ':phone' => $e164,
+            ':hash'  => unusable_password_hash(),
+            ':name'  => phone_display_name($phone),
+        ]);
+        $ownerId   = (int)$pdo->lastInsertId();
+        $ownerRole = 'CUSTOMER';
+        log_security_audit('OTP_USER_CREATED', 'USER', (string)$ownerId);
+    }
+    session_regenerate_id(true);
+    $_SESSION['user_id']   = $ownerId;
+    $_SESSION['user_role'] = $ownerRole;
+    log_security_audit('OTP_LOGIN', 'USER', (string)$ownerId);
+}
+$user = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
 $category = (string)($pending['category'] ?? 'Genel Tadilat');
 $title    = $serviceTitle !== '' ? $serviceTitle : (string)($pending['service_title'] ?? 'Tadilat Talebi');
 
@@ -68,6 +100,9 @@ log_security_audit('OTP_VERIFIED_LEAD_CREATED', 'LEAD', (string)$leadId);
 json_response([
     'leadId'   => $leadId,
     'verified' => true,
+    'userId'   => (int)$user['id'],
+    'role'     => (string)$user['role'],
+    'fullName' => e((string)$user['full_name']),
     'lead'     => [
         'id'           => $leadId,
         'phone'        => '***' . e(substr($phone, -4)),

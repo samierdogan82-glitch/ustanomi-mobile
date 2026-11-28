@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ustanomi_flutter/core/network/api_client.dart';
+import 'package:ustanomi_flutter/core/session/session_store.dart';
 import 'package:ustanomi_flutter/features/auth/auth_controller.dart';
 import 'package:ustanomi_flutter/features/auth/auth_repository.dart';
 import 'package:ustanomi_flutter/features/profile/account_repository.dart';
@@ -22,6 +23,7 @@ Future<ProviderContainer> _signedIn(
   tester.view.devicePixelRatio = 2.5;
   addTearDown(tester.view.reset);
   final ProviderContainer c = ProviderContainer(overrides: [
+    sessionStoreProvider.overrideWithValue(MemorySessionStore()),
     authRepositoryProvider.overrideWithValue(DemoAuthRepository()),
     leadsRepositoryProvider.overrideWithValue(DemoLeadsRepository()),
     accountRepositoryProvider.overrideWithValue(account),
@@ -56,7 +58,7 @@ void main() {
         await _signedIn(tester, DemoAccountRepository());
     addTearDown(c.dispose);
 
-    expect(find.text('+90 532 *** ** 67'), findsOneWidget);
+    expect(find.text('Siz'), findsOneWidget); // account name, not the phone
     await tester.tap(find.text('Hesabımı sil'));
     await tester.pumpAndSettle();
 

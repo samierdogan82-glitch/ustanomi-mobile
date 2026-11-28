@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dart:convert';
+
 import '../../core/network/api_client.dart';
+import '../../core/session/session_store.dart';
 import 'auth_repository.dart';
 import 'phone.dart';
 
@@ -16,6 +19,8 @@ class AuthState {
     this.info,
     this.leadId,
     this.resendAvailableAt,
+    this.user,
+    this.restoring = false,
   });
 
   final OtpStep step;
@@ -27,7 +32,15 @@ class AuthState {
   final int? leadId;
   final DateTime? resendAvailableAt;
 
+  /// Account details once signed in.
+  final AuthUser? user;
+
+  /// True while the saved session is being checked at startup.
+  final bool restoring;
+
   bool get isLoggedIn => step == OtpStep.verified;
+  bool get isPro => user?.isPro ?? false;
+  String get displayName => user?.displayName ?? 'Misafir';
 
   AuthState copyWith({
     OtpStep? step,
@@ -38,6 +51,8 @@ class AuthState {
     String? info,
     int? leadId,
     DateTime? resendAvailableAt,
+    AuthUser? user,
+    bool? restoring,
     bool clearMessages = false,
   }) =>
       AuthState(
@@ -49,8 +64,12 @@ class AuthState {
         info: clearMessages ? null : (info ?? this.info),
         leadId: leadId ?? this.leadId,
         resendAvailableAt: resendAvailableAt ?? this.resendAvailableAt,
+        user: user ?? this.user,
+        restoring: restoring ?? this.restoring,
       );
 }
+
+const String _kAuthKey = 'auth.user';
 
 /// Seconds a user must wait before asking for another SMS (backend allows 5 per 5 min).
 const Duration kResendCooldown = Duration(seconds: 60);
@@ -60,6 +79,58 @@ class AuthController extends Notifier<AuthState> {
   AuthState build() => const AuthState();
 
   AuthRepository get _repo => ref.read(authRepositoryProvider);
+  SessionStore get _store => ref.read(sessionStoreProvider);
+
+  /// Startup: bring back the saved session so the user is not asked to sign
+  /// in again. With a server, the cookie is validated via /api/me; in demo
+  /// mode the saved account is trusted as is.
+  Future<void> restore() async {
+    if (state.isLoggedIn || state.restoring) return;
+    state = state.copyWith(restoring: true);
+    try {
+      final ApiClient api = ref.read(apiClientProvider);
+      await api.restoreSession();
+      final String? raw = await _store.read(_kAuthKey);
+      if (raw == null) return;
+      final Map<String, Object?> saved =
+          (jsonDecode(raw) as Map<Object?, Object?>).cast<String, Object?>();
+      AuthUser? user = AuthUser.fromJson(saved);
+      if (api.isConfigured) {
+        try {
+          user = await _repo.currentUser(); // null = session expired
+        } on ApiException {
+          // Offline: keep the saved identity until the server says otherwise.
+        }
+      }
+      if (user == null) {
+        await _store.delete(_kAuthKey);
+        return;
+      }
+      state = state.copyWith(
+        step: OtpStep.verified,
+        phone: saved['phone'] as String?,
+        leadId: int.tryParse('${saved['leadId'] ?? ''}'),
+        user: user,
+      );
+    } on Object {
+      await _store.delete(_kAuthKey);
+    } finally {
+      state = state.copyWith(restoring: false);
+    }
+  }
+
+  Future<void> _persist(AuthUser user, String? phone, int? leadId) =>
+      _store.write(
+          _kAuthKey,
+          jsonEncode(<String, Object?>{
+            'id': user.id,
+            'fullName': user.displayName,
+            'role': user.role,
+            'handle': user.handle,
+            'isVerifiedMaster': user.isVerifiedMaster,
+            'phone': phone,
+            'leadId': leadId,
+          }));
 
   Future<void> requestCode(
       {required String rawPhone, required String serviceTitle}) async {
@@ -110,10 +181,14 @@ class AuthController extends Notifier<AuthState> {
     try {
       final OtpVerification v = await _repo.verifyOtp(
           phone: state.phone!, code: code, serviceTitle: state.serviceTitle);
+      final AuthUser user = v.user ??
+          const AuthUser(id: 0, displayName: 'Kullanıcı', role: 'CUSTOMER');
+      await _persist(user, state.phone, v.leadId);
       state = state.copyWith(
           step: OtpStep.verified,
           busy: false,
           leadId: v.leadId,
+          user: user,
           info: v.message);
     } on ApiException catch (e) {
       state = state.copyWith(busy: false, error: e.message);
@@ -122,9 +197,11 @@ class AuthController extends Notifier<AuthState> {
 
   void editPhone() => state = AuthState(serviceTitle: state.serviceTitle);
 
-  void logout() {
-    ref.read(apiClientProvider).resetSession();
+  Future<void> logout() async {
     state = const AuthState();
+    await _store.delete(_kAuthKey);
+    await _repo.signOut();
+    ref.read(apiClientProvider).resetSession();
   }
 }
 

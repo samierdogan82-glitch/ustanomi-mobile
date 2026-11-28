@@ -752,3 +752,15 @@ CREATE TABLE IF NOT EXISTS story_views (
 -- Stories can be reported like posts and comments.
 ALTER TABLE moderation_reports
   MODIFY COLUMN target_type ENUM('TALENT_POST', 'COMMENT', 'DM_MESSAGE', 'LIVE_STREAM', 'PROFILE', 'STORY') NOT NULL;
+
+CREATE TABLE IF NOT EXISTS rate_limits (
+  bucket VARCHAR(64) NOT NULL,
+  subject VARCHAR(80) NOT NULL,
+  window_start DATETIME NOT NULL,
+  hits INT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (bucket, subject, window_start),
+  INDEX idx_rl_window (window_start)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Phone sign-in looks users up by phone.
+ALTER TABLE users ADD INDEX idx_users_phone (phone);

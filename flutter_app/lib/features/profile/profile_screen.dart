@@ -66,7 +66,11 @@ class ProfileScreen extends ConsumerWidget {
           const SizedBox(height: 12),
           Center(
             child: Text(
-              auth.isLoggedIn ? maskTrMobile(auth.phone ?? '') : 'Misafir',
+              auth.isLoggedIn
+                  ? (auth.user != null && auth.user!.displayName.isNotEmpty
+                      ? auth.user!.displayName
+                      : maskTrMobile(auth.phone ?? ''))
+                  : 'Misafir',
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
           ),

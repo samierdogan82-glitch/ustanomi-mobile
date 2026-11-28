@@ -9,12 +9,26 @@ class SessionInterceptor extends Interceptor {
   final Map<String, String> _cookies = <String, String>{};
   String? _csrfToken;
 
+  /// Called whenever the cookie jar or CSRF token changes (for persistence).
+  void Function()? onChanged;
+
+  /// Puts back what was persisted (cookies as name=value map).
+  void restore(Map<String, String> cookies, String? csrfToken) {
+    _cookies
+      ..clear()
+      ..addAll(cookies);
+    _csrfToken = csrfToken;
+  }
+
+  bool get hasSession => _cookies.isNotEmpty;
+
   String? get csrfToken => _csrfToken;
   Map<String, String> get cookies => Map<String, String>.unmodifiable(_cookies);
 
   void clear() {
     _cookies.clear();
     _csrfToken = null;
+    onChanged?.call();
   }
 
   @override
@@ -46,11 +60,13 @@ class SessionInterceptor extends Interceptor {
   }
 
   void _capture(Response<dynamic> r) {
+    final String before = '$_cookies|$_csrfToken';
     storeSetCookies(r.headers['set-cookie'] ?? const <String>[]);
     final Object? body = r.data;
     if (body is Map && body['csrf_token'] is String) {
       _csrfToken = body['csrf_token'] as String;
     }
+    if ('$_cookies|$_csrfToken' != before) onChanged?.call();
   }
 
   /// Parses `name=value; Path=/; HttpOnly` headers; an empty value deletes the cookie.
