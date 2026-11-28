@@ -21,8 +21,11 @@ final proProfileProvider = FutureProvider.autoDispose
         ref.watch(socialRepositoryProvider).profile(handle));
 
 class ProProfileScreen extends ConsumerStatefulWidget {
-  const ProProfileScreen({super.key, required this.handle});
+  const ProProfileScreen({super.key, required this.handle, this.heroTag});
   final String handle;
+
+  /// Matches the avatar the user tapped in the feed, for the hero flight.
+  final String? heroTag;
 
   @override
   ConsumerState<ProProfileScreen> createState() => _ProProfileScreenState();
@@ -92,6 +95,7 @@ class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
         ),
         data: (ProProfile p) => _ProfileBody(
           profile: p,
+          heroTag: widget.heroTag ?? 'pro-avatar-${p.handle}',
           following: _following ?? p.isFollowing,
           followers: p.followersCount + _followerDelta,
           busy: _busy,
@@ -105,6 +109,7 @@ class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
 class _ProfileBody extends ConsumerWidget {
   const _ProfileBody({
     required this.profile,
+    required this.heroTag,
     required this.following,
     required this.followers,
     required this.busy,
@@ -112,6 +117,7 @@ class _ProfileBody extends ConsumerWidget {
   });
 
   final ProProfile profile;
+  final String heroTag;
   final bool following;
   final int followers;
   final bool busy;
@@ -123,14 +129,19 @@ class _ProfileBody extends ConsumerWidget {
     return ListView(children: <Widget>[
       const SizedBox(height: 20),
       Center(
-        child: CircleAvatar(
-          radius: 42,
-          backgroundColor: UstanomiTokens.bgElevated,
-          child: Text(
-            p.displayName.isEmpty ? '?' : p.displayName.characters.first,
-            style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
-          ),
-        ),
+        child: Hero(
+            tag: heroTag,
+            child: CircleAvatar(
+              radius: 42,
+              backgroundColor: UstanomiTokens.accentAmber,
+              child: Text(
+                p.displayName.isEmpty ? '?' : p.displayName.characters.first,
+                style: const TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.w900,
+                    color: UstanomiTokens.bgPrimary),
+              ),
+            )),
       ),
       const SizedBox(height: 10),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: <Widget>[
@@ -221,7 +232,9 @@ class _Stat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(children: <Widget>[
-        Text(formatCompactCount(value),
+        AnimatedCount(
+            value: value,
+            format: formatCompactCount,
             style: UstanomiTokens.tabularMono.copyWith(fontSize: 18)),
         Text(label,
             style:

@@ -121,6 +121,8 @@ void main() {
     await tester.tap(find.text('Takip et'));
     await tester.pump();
     expect(find.text('Takip ediliyor'), findsOneWidget);
+    // Follower count animates to its new value.
+    await tester.pump(const Duration(seconds: 1));
     expect(find.text('158'), findsOneWidget);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Takip ediliyor'));

@@ -14,7 +14,9 @@ import '../social/social_controller.dart';
 import '../social/social_repository.dart';
 import '../../core/network/api_client.dart';
 import 'package:go_router/go_router.dart';
+import '../../app/motion.dart';
 import 'feed_models.dart';
+import 'like_burst.dart';
 import 'feed_repository.dart';
 import 'video_pool.dart';
 
@@ -167,7 +169,7 @@ class FeedVideoPage extends ConsumerStatefulWidget {
 class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
     with SingleTickerProviderStateMixin {
   late final AnimationController _heart = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 700));
+      vsync: this, duration: const Duration(milliseconds: 900));
 
   @override
   void dispose() {
@@ -239,20 +241,7 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                 child: Icon(Icons.play_arrow_rounded,
                     size: 84, color: Colors.white70)),
           ),
-        IgnorePointer(
-          child: Center(
-            child: ScaleTransition(
-              scale: CurvedAnimation(parent: _heart, curve: Curves.elasticOut),
-              child: FadeTransition(
-                opacity: Tween<double>(begin: 1, end: 0).animate(
-                    CurvedAnimation(
-                        parent: _heart, curve: const Interval(0.6, 1))),
-                child: const Icon(Icons.favorite,
-                    size: 110, color: UstanomiTokens.accentCoral),
-              ),
-            ),
-          ),
-        ),
+        Center(child: LikeBurst(animation: _heart)),
         const IgnorePointer(
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -333,16 +322,45 @@ class _VideoInfo extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final TextTheme t = Theme.of(context).textTheme;
+    final bool canOpenProfile =
+        video.handle.isNotEmpty && !video.id.startsWith('local_');
+    // The hero tag is per video: the same pro can appear on adjacent pages.
+    void openProfile() =>
+        context.push('/pro/${video.handle}', extra: 'pro-avatar-${video.id}');
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Row(children: <Widget>[
+          if (canOpenProfile) ...<Widget>[
+            // Known web-preview limitation: over the <video> platform view some
+            // overlay taps are not delivered. iOS/Android render video as a
+            // texture, where this works (see test/app_nav_test.dart).
+            InkWell(
+              onTap: openProfile,
+              customBorder: const CircleBorder(),
+              child: Hero(
+                tag: 'pro-avatar-${video.id}',
+                child: CircleAvatar(
+                  radius: 16,
+                  backgroundColor: UstanomiTokens.accentAmber,
+                  child: Text(
+                    video.proName.isEmpty
+                        ? '?'
+                        : video.proName.characters.first,
+                    style: const TextStyle(
+                        color: UstanomiTokens.bgPrimary,
+                        fontWeight: FontWeight.w900),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
           Flexible(
-            child: GestureDetector(
-              onTap: video.handle.isEmpty || video.id.startsWith('local_')
-                  ? null
-                  : () => context.push('/pro/${video.handle}'),
+            child: InkWell(
+              onTap: canOpenProfile ? openProfile : null,
+              borderRadius: BorderRadius.circular(UstanomiTokens.radiusSm),
               child: Text('@${video.handle}',
                   overflow: TextOverflow.ellipsis,
                   style: t.titleMedium?.copyWith(
@@ -424,14 +442,16 @@ class _ActionRail extends StatelessWidget {
         _RailButton(
           icon: liked ? Icons.favorite : Icons.favorite_border,
           color: liked ? UstanomiTokens.accentCoral : Colors.white,
-          label: formatCompactCount(likes),
+          label: '',
+          count: likes,
           semantic: liked ? 'Beğeniyi kaldır' : 'Beğen',
           onTap: onLike,
         ),
         if (onComment != null)
           _RailButton(
             icon: Icons.mode_comment_outlined,
-            label: formatCompactCount(comments),
+            label: '',
+            count: comments,
             semantic: 'Yorumlar',
             onTap: onComment!,
           ),
@@ -475,6 +495,7 @@ class _RailButton extends StatelessWidget {
     required this.onTap,
     this.color = Colors.white,
     this.mirror = false,
+    this.count,
   });
 
   final IconData icon;
@@ -484,11 +505,18 @@ class _RailButton extends StatelessWidget {
   final Color color;
   final bool mirror;
 
+  /// When set, shown as an animated compact number instead of [label].
+  final int? count;
+
   @override
   Widget build(BuildContext context) {
     Widget i = Icon(icon,
         size: 34, color: color, shadows: const <Shadow>[Shadow(blurRadius: 8)]);
     if (mirror) i = Transform.flip(flipX: true, child: i);
+    // Pops when the icon flips (liked / saved), not on first build.
+    i = PopOnChange(trigger: icon, child: i);
+    const TextStyle labelStyle = TextStyle(
+        color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600);
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Semantics(
@@ -500,11 +528,11 @@ class _RailButton extends StatelessWidget {
           child: Column(children: <Widget>[
             i,
             const SizedBox(height: 2),
-            Text(label,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600)),
+            if (count != null)
+              AnimatedCount(
+                  value: count!, format: formatCompactCount, style: labelStyle)
+            else
+              Text(label, style: labelStyle),
           ]),
         ),
       ),

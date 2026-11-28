@@ -81,7 +81,10 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
       GoRoute(
         path: '/pro/:handle',
         builder: (BuildContext context, GoRouterState state) =>
-            ProProfileScreen(handle: state.pathParameters['handle'] ?? ''),
+            ProProfileScreen(
+          handle: state.pathParameters['handle'] ?? '',
+          heroTag: state.extra is String ? state.extra! as String : null,
+        ),
       ),
       StatefulShellRoute.indexedStack(
         builder: (BuildContext context, GoRouterState state,
