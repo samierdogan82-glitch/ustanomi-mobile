@@ -70,7 +70,7 @@ if ($method === 'GET') {
         $stmt = $pdo->prepare(
             'SELECT c.id, c.user_id, c.body, c.created_at, u.full_name, sp.handle
              FROM talent_comments c
-             JOIN users u ON u.id = c.user_id
+             JOIN users u ON u.id = c.user_id AND u.is_suspended = 0
              LEFT JOIN pro_social_profiles sp ON sp.user_id = c.user_id
              WHERE c.talent_post_id = :p AND c.moderation_state = "VISIBLE"' . $filter . '
              ORDER BY c.id DESC LIMIT 100'
@@ -95,7 +95,7 @@ if ($method === 'GET') {
         $p = $pdo->prepare(
             'SELECT sp.user_id, sp.handle, sp.profession_title, sp.cluster_code, sp.city, sp.district,
                     sp.followers_count, sp.response_time_minutes, u.full_name, u.is_verified_master
-             FROM pro_social_profiles sp JOIN users u ON u.id = sp.user_id
+             FROM pro_social_profiles sp JOIN users u ON u.id = sp.user_id AND u.is_suspended = 0
              WHERE sp.handle = :h LIMIT 1'
         );
         $p->execute([':h' => $handle]);

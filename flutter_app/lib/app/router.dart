@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/auth/auth_controller.dart';
 import '../features/auth/otp_login_screen.dart';
+import '../features/auth/suspended_screen.dart';
 import '../features/explore/explore_screen.dart';
 import '../features/feed/feed_screen.dart';
 import '../features/jobs/jobs_screen.dart';
@@ -25,10 +27,39 @@ import '../features/stories/story_upload_screen.dart';
 import '../features/upload/upload_screen.dart';
 import 'floating_nav.dart';
 
+/// Route of the full-screen "account suspended" notice.
+const String kSuspendedPath = '/suspended';
+
+/// Where a suspended account is sent, or null to stay. Pure so it can be
+/// tested without a router: the notice page wins over everything else, and
+/// once the flag is cleared the notice page bounces back to the feed. Driving
+/// both directions from the redirect keeps navigation to a single pass per
+/// state change (calling `go` next to the state flip rebuilt the shell twice).
+String? suspensionRedirect(AuthState auth, String location) {
+  if (auth.isSuspended) {
+    return location == kSuspendedPath ? null : kSuspendedPath;
+  }
+  return location == kSuspendedPath ? '/feed' : null;
+}
+
 final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
+  // Re-run the redirect whenever the suspension flag flips.
+  final ValueNotifier<int> authTick = ValueNotifier<int>(0);
+  ref.onDispose(authTick.dispose);
+  ref.listen<bool>(
+    authControllerProvider.select((AuthState s) => s.isSuspended),
+    (bool? _, bool __) => authTick.value++,
+  );
   return GoRouter(
     initialLocation: '/feed',
+    refreshListenable: authTick,
+    redirect: (BuildContext context, GoRouterState state) => suspensionRedirect(
+        ref.read(authControllerProvider), state.matchedLocation),
     routes: <RouteBase>[
+      GoRoute(
+        path: kSuspendedPath,
+        builder: (_, __) => const SuspendedScreen(),
+      ),
       GoRoute(
         path: '/login',
         builder: (BuildContext context, GoRouterState state) => OtpLoginScreen(

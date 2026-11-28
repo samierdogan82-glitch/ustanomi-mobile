@@ -50,9 +50,14 @@ $_SESSION['_otp_verified_phone'] = $phone;
 $pdo = db();
 if (empty($_SESSION['user_id'])) {
     $e164 = phone_e164($phone);
-    $find = $pdo->prepare('SELECT id, role FROM users WHERE phone = :p AND is_active = 1 ORDER BY id ASC LIMIT 1');
+    $find = $pdo->prepare('SELECT id, role, is_suspended, suspended_reason FROM users WHERE phone = :p AND is_active = 1 ORDER BY id ASC LIMIT 1');
     $find->execute([':p' => $e164]);
     $existing = $find->fetch();
+    if ($existing && user_is_suspended($existing)) {
+        // A verified phone is not a sign-in for a suspended account.
+        log_security_audit('OTP_LOGIN_SUSPENDED', 'USER', (string)$existing['id']);
+        respond_account_suspended($existing['suspended_reason'] ?? null, null, ['leadId' => 0, 'verified' => false]);
+    }
     if ($existing) {
         $ownerId   = (int)$existing['id'];
         $ownerRole = (string)$existing['role'];

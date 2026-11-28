@@ -14,7 +14,7 @@ if ($method === 'GET') {
     $sql    = 'SELECT id, pro_user_id, pro_handle, cluster_code, skill_title, description,
                       starting_price_kurus, video_filename, poster_filename, likes_count, work_requests_count, trending_score, created_at
                FROM talent_posts
-               WHERE moderation_state = "VISIBLE"';
+               WHERE moderation_state = "VISIBLE" AND ' . suspended_author_filter_sql('pro_user_id');
     $params = [];
 
     if ($cluster !== '') {

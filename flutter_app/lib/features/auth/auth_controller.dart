@@ -21,6 +21,7 @@ class AuthState {
     this.resendAvailableAt,
     this.user,
     this.restoring = false,
+    this.suspendedReason,
   });
 
   final OtpStep step;
@@ -38,6 +39,12 @@ class AuthState {
   /// True while the saved session is being checked at startup.
   final bool restoring;
 
+  /// Set when the server answered `ACCOUNT_SUSPENDED`: the user is signed out
+  /// and the router shows `/suspended` with this text until it is cleared.
+  final String? suspendedReason;
+
+  bool get isSuspended => suspendedReason != null;
+
   bool get isLoggedIn => step == OtpStep.verified;
   bool get isPro => user?.isPro ?? false;
   String get displayName => user?.displayName ?? 'Misafir';
@@ -53,6 +60,7 @@ class AuthState {
     DateTime? resendAvailableAt,
     AuthUser? user,
     bool? restoring,
+    String? suspendedReason,
     bool clearMessages = false,
   }) =>
       AuthState(
@@ -66,6 +74,7 @@ class AuthState {
         resendAvailableAt: resendAvailableAt ?? this.resendAvailableAt,
         user: user ?? this.user,
         restoring: restoring ?? this.restoring,
+        suspendedReason: suspendedReason ?? this.suspendedReason,
       );
 }
 
@@ -76,7 +85,11 @@ const Duration kResendCooldown = Duration(seconds: 60);
 
 class AuthController extends Notifier<AuthState> {
   @override
-  AuthState build() => const AuthState();
+  AuthState build() {
+    // Any call that comes back ACCOUNT_SUSPENDED ends the session app-wide.
+    ref.read(apiClientProvider).onAccountSuspended = handleSuspended;
+    return const AuthState();
+  }
 
   AuthRepository get _repo => ref.read(authRepositoryProvider);
   SessionStore get _store => ref.read(sessionStoreProvider);
@@ -208,6 +221,21 @@ class AuthController extends Notifier<AuthState> {
   }
 
   void editPhone() => state = AuthState(serviceTitle: state.serviceTitle);
+
+  /// Server said the account is suspended: drop everything local (the server
+  /// already destroyed its session, so no logout call) and keep the reason for
+  /// the `/suspended` page. Idempotent: repeated 403s change nothing.
+  Future<void> handleSuspended(ApiException error) async {
+    if (!error.isAccountSuspended || state.isSuspended) return;
+    state = AuthState(suspendedReason: error.message);
+    ref.read(apiClientProvider).resetSession();
+    await _store.delete(_kAuthKey);
+  }
+
+  /// Leaves the suspension page as a signed-out visitor.
+  void clearSuspension() {
+    if (state.isSuspended) state = const AuthState();
+  }
 
   Future<void> logout() async {
     state = const AuthState();

@@ -17,6 +17,8 @@ ini_set('session.cookie_samesite', 'Strict');
 // and make versioned settings (fee rates) start at the wrong moment.
 date_default_timezone_set('UTC');
 
+require_once __DIR__ . '/suspension.php';
+
 function init_secure_session(): void {
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
@@ -183,7 +185,7 @@ function require_authenticated_user(array $allowedRoles = ['CUSTOMER', 'MASTER',
     }
 
     $stmt = db()->prepare(
-        'SELECT id, email, full_name, role, is_verified_master, is_active
+        'SELECT id, email, full_name, role, is_verified_master, is_active, is_suspended, suspended_reason
          FROM users
          WHERE id = :id AND is_active = 1
          LIMIT 1'
@@ -198,6 +200,12 @@ function require_authenticated_user(array $allowedRoles = ['CUSTOMER', 'MASTER',
             'error'   => 'ACCOUNT_INACTIVE',
             'message' => 'Hesabınız bulunamadı veya pasif durumda.',
         ], 401);
+    }
+
+    // Suspended by an admin: the session dies here and the client gets the
+    // reason once (403 ACCOUNT_SUSPENDED), see includes/suspension.php.
+    if (user_is_suspended($user)) {
+        respond_account_suspended($user['suspended_reason'] ?? null, (int)$user['id']);
     }
 
     $role = (string)$user['role'];

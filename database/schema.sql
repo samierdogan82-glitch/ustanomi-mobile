@@ -608,6 +608,7 @@ CREATE TABLE IF NOT EXISTS admin_user_notes (
 ALTER TABLE users
   ADD COLUMN is_suspended TINYINT(1) NOT NULL DEFAULT 0,
   ADD COLUMN suspended_reason VARCHAR(500) NULL,
+  ADD COLUMN suspended_at DATETIME NULL,
   ADD COLUMN efatura_badge TINYINT(1) NOT NULL DEFAULT 0,
   ADD COLUMN deletion_requested_at DATETIME NULL;
 

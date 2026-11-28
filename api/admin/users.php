@@ -137,8 +137,13 @@ if ($action === 'suspend' || $action === 'unsuspend') {
     $reason = require_admin_reason($payload);
     $before = admin_load_user($pdo, $userId);
     $flag = $action === 'suspend' ? 1 : 0;
-    $stmt = $pdo->prepare('UPDATE users SET is_suspended = :f, suspended_reason = :r WHERE id = :id');
-    $stmt->execute([':f' => $flag, ':r' => $flag === 1 ? $reason : null, ':id' => $userId]);
+    $stmt = $pdo->prepare('UPDATE users SET is_suspended = :f, suspended_reason = :r, suspended_at = :t WHERE id = :id');
+    $stmt->execute([
+        ':f'  => $flag,
+        ':r'  => $flag === 1 ? $reason : null,
+        ':t'  => $flag === 1 ? gmdate('Y-m-d H:i:s') : null,
+        ':id' => $userId,
+    ]);
     admin_audit($admin, $action === 'suspend' ? 'USER_SUSPENDED' : 'USER_UNSUSPENDED', 'USER', (string)$userId,
         ['is_suspended' => (int)$before['is_suspended']], ['is_suspended' => $flag], $reason);
     json_response(['success' => true]);

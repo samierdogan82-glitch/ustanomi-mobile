@@ -14,7 +14,7 @@ if ($method === 'GET') {
                       p.followers_count, p.price_menu_json, p.story_highlights_json, p.media_grid_json,
                       u.full_name, u.is_verified_master
                FROM pro_social_profiles p
-               INNER JOIN users u ON u.id = p.user_id AND u.is_active = 1
+               INNER JOIN users u ON u.id = p.user_id AND u.is_active = 1 AND u.is_suspended = 0
                WHERE 1=1';
     $params = [];
 

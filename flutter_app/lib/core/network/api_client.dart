@@ -9,12 +9,21 @@ import 'session_interceptor.dart';
 /// Base URL comes from `--dart-define=USTANOMI_API_BASE=...`; empty means offline demo mode.
 const String kApiBase = String.fromEnvironment('USTANOMI_API_BASE');
 
+/// Backend `errorCode` for an account an admin suspended (403, session gone).
+const String kErrorAccountSuspended = 'ACCOUNT_SUSPENDED';
+
 class ApiException implements Exception {
-  ApiException(this.message, {this.statusCode});
+  ApiException(this.message, {this.statusCode, this.errorCode});
   final String message;
   final int? statusCode;
+
+  /// Machine-readable code from the envelope (`errorCode`, `error` or `code`).
+  final String? errorCode;
+
+  bool get isAccountSuspended => errorCode == kErrorAccountSuspended;
+
   @override
-  String toString() => 'ApiException($statusCode): $message';
+  String toString() => 'ApiException($statusCode, $errorCode): $message';
 }
 
 /// Thin wrapper over Dio that unwraps the backend envelope
@@ -35,6 +44,11 @@ class ApiClient {
   final SessionStore? _store;
 
   bool get isConfigured => _dio.options.baseUrl.isNotEmpty;
+
+  /// Fired once per failed call whose envelope says `ACCOUNT_SUSPENDED`, after
+  /// the local session is dropped and before the error reaches the caller.
+  /// The auth controller signs the user out and shows `/suspended`.
+  void Function(ApiException error)? onAccountSuspended;
 
   /// True once a cookie jar exists (restored or received).
   bool get hasSession => _session.hasSession;
@@ -117,11 +131,24 @@ class ApiClient {
       return unwrapEnvelope(res.data, res.statusCode);
     } on DioException catch (e) {
       final Object? body = e.response?.data;
-      throw ApiException(
+      throw _notify(ApiException(
           _messageOf(body) ??
               'Bağlantı kurulamadı. İnternetinizi kontrol edin.',
-          statusCode: e.response?.statusCode);
+          statusCode: e.response?.statusCode,
+          errorCode: _codeOf(body)));
+    } on ApiException catch (e) {
+      throw _notify(e);
     }
+  }
+
+  /// The server already destroyed the session; forget the cookie here too so
+  /// the next request does not carry a dead one, then tell the listener.
+  ApiException _notify(ApiException e) {
+    if (e.isAccountSuspended) {
+      _session.clear();
+      onAccountSuspended?.call(e);
+    }
+    return e;
   }
 
   static String? _messageOf(Object? body) {
@@ -130,11 +157,17 @@ class ApiClient {
     return m is String && m.isNotEmpty ? m : null;
   }
 
+  static String? _codeOf(Object? body) {
+    if (body is! Map) return null;
+    final Object? c = body['errorCode'] ?? body['error'] ?? body['code'];
+    return c is String && c.isNotEmpty ? c : null;
+  }
+
   static Object? unwrapEnvelope(Object? body, int? statusCode) {
     if (body is! Map) return body;
     if (body['status'] == 'error' || body['success'] == false) {
       throw ApiException(_messageOf(body) ?? 'Sunucu hatası',
-          statusCode: statusCode);
+          statusCode: statusCode, errorCode: _codeOf(body));
     }
     return body.containsKey('data') ? body['data'] : body;
   }
