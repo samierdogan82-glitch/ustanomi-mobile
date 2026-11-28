@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/nav.dart';
@@ -46,6 +47,11 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
       messenger.showSnackBar(SnackBar(
         content: Text(
             '${_tl(r.totalKurus)} güvenli havuza alındı. Usta işi bitirince onaylayın.'),
+        action: SnackBarAction(
+            label: 'İşlerim',
+            onPressed: () {
+              if (mounted) context.push('/jobs');
+            }),
       ));
     } on ApiException catch (e) {
       messenger.showSnackBar(SnackBar(

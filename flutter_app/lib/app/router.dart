@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../features/auth/otp_login_screen.dart';
 import '../features/explore/explore_screen.dart';
 import '../features/feed/feed_screen.dart';
+import '../features/jobs/jobs_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/requests/leads_repository.dart';
 import '../features/requests/lead_models.dart';
@@ -70,6 +71,7 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
           onPublished: (_) => context.go('/feed'),
         ),
       ),
+      GoRoute(path: '/jobs', builder: (_, __) => const JobsScreen()),
       GoRoute(path: '/messages', builder: (_, __) => const InboxScreen()),
       GoRoute(
         path: '/messages/new/:userId',

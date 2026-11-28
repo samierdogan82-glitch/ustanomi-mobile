@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/escrow-jobs.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -48,7 +49,7 @@ try {
 
     // 2. Lock lead and verify ownership & OPEN_FOR_OFFERS state
     $leadStmt = $pdo->prepare(
-        'SELECT id, owner_customer_id, state
+        'SELECT id, owner_customer_id, state, service_title, category, city, details
          FROM leads
          WHERE id = :lead_id
          LIMIT 1
@@ -112,6 +113,26 @@ try {
         ':lead_id'  => $leadId,
     ]);
 
+    // 5b. Create the escrow job the customer and pro will drive through escrow_jobs.php
+    $job = checkout_job_row($lead, $offer, $totalKurus, $assignedJobId);
+    $jobStmt = $pdo->prepare(
+        'INSERT INTO service_requests (request_code, customer_id, master_id, category, city, district, title, description, agreed_amount_cents, escrow_status, created_at)
+         VALUES (:request_code, :customer_id, :master_id, :category, :city, :district, :title, :description, :amount, :status, NOW())'
+    );
+    $jobStmt->execute([
+        ':request_code' => $job['request_code'],
+        ':customer_id'  => $job['customer_id'],
+        ':master_id'    => $job['master_id'],
+        ':category'     => $job['category'],
+        ':city'         => $job['city'],
+        ':district'     => $job['district'],
+        ':title'        => $job['title'],
+        ':description'  => $job['description'],
+        ':amount'       => $job['agreed_amount_cents'],
+        ':status'       => $job['escrow_status'],
+    ]);
+    $jobId = (int)$pdo->lastInsertId();
+
     // 6. Insert ledger transaction
     $txStmt = $pdo->prepare(
         'INSERT INTO ledger_transactions (
@@ -151,6 +172,8 @@ try {
         'subMerchantShare'   => round($masterKurus / 100, 2),
         'platformCommission' => round($commissionKurus / 100, 2),
         'escrowStatus'       => 'HAVUZ_HESAPTA',
+        'jobId'              => $jobId,
+        'jobCode'            => e($assignedJobId),
     ]);
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) {

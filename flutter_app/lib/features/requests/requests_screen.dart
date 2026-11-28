@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/motion.dart';
 import '../../app/theme.dart';
 import '../auth/auth_controller.dart';
+import '../jobs/jobs_screen.dart';
 import 'lead_models.dart';
 import 'leads_repository.dart';
 
@@ -22,8 +23,17 @@ class RequestsScreen extends ConsumerWidget {
     if (loggedIn && pro) return const _ProHome();
     return Scaffold(
       appBar: AppBar(
-          title: const Text('Taleplerim'),
-          backgroundColor: UstanomiTokens.bgPrimary),
+        title: const Text('Taleplerim'),
+        backgroundColor: UstanomiTokens.bgPrimary,
+        actions: <Widget>[
+          if (loggedIn)
+            IconButton(
+              tooltip: 'İşlerim',
+              icon: const Icon(Icons.handshake_outlined),
+              onPressed: () => context.push('/jobs'),
+            ),
+        ],
+      ),
       floatingActionButton: loggedIn
           ? FloatingActionButton.extended(
               onPressed: () => context.push('/requests/new'),
@@ -150,9 +160,6 @@ class _ProHome extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final int me =
-        ref.watch(authControllerProvider.select((AuthState s) => s.user?.id)) ??
-            0;
     final AsyncValue<List<Lead>> leads = ref.watch(proLeadsProvider);
     return DefaultTabController(
       length: 2,
@@ -165,31 +172,26 @@ class _ProHome extends ConsumerWidget {
             Tab(text: 'İşlerim'),
           ]),
         ),
-        body: leads.when(
-          loading: () => const SkeletonList(),
-          error: (Object e, _) => Center(
-            child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-              Text('$e',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: UstanomiTokens.textMuted)),
-              TextButton(
-                  onPressed: ref.read(proLeadsProvider.notifier).refresh,
-                  child: const Text('Tekrar dene')),
-            ]),
-          ),
-          data: (List<Lead> list) => TabBarView(children: <Widget>[
-            _ProLeadList(
+        body: TabBarView(children: <Widget>[
+          leads.when(
+            loading: () => const SkeletonList(),
+            error: (Object e, _) => Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                Text('$e',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: UstanomiTokens.textMuted)),
+                TextButton(
+                    onPressed: ref.read(proLeadsProvider.notifier).refresh,
+                    child: const Text('Tekrar dene')),
+              ]),
+            ),
+            data: (List<Lead> list) => _ProLeadList(
               leads: list.where((Lead l) => l.isOpen).toList(growable: false),
               empty: 'Şu an açık talep yok.',
             ),
-            _ProLeadList(
-              leads: list
-                  .where((Lead l) => !l.isOpen || l.isAssignedTo(me))
-                  .toList(growable: false),
-              empty: 'Henüz atanmış işiniz yok.',
-            ),
-          ]),
-        ),
+          ),
+          const JobsList(),
+        ]),
       ),
     );
   }

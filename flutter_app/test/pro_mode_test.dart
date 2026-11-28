@@ -115,6 +115,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Kombi bakımı'), findsOneWidget);
+    expect(find.text('İşe başla'), findsOneWidget, reason: 'pro may start');
     expect(find.text('Banyo bataryası değişimi'), findsNothing);
   });
 
