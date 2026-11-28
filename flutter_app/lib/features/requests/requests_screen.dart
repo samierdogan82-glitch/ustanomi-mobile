@@ -1,40 +1,153 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
-import '../../core/ustanomi_domain.dart';
+import '../auth/auth_controller.dart';
+import 'lead_models.dart';
+import 'leads_repository.dart';
 
-/// Customer's open requests and the escrow split preview for an accepted offer.
-class RequestsScreen extends StatelessWidget {
+/// The customer's requests. Signed-out users see a prompt to verify by SMS.
+class RequestsScreen extends ConsumerWidget {
   const RequestsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final EscrowSplitResult split =
-        UstanomiDomain.calculateEscrowSplitKurus(150000);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bool loggedIn =
+        ref.watch(authControllerProvider.select((AuthState s) => s.isLoggedIn));
     return Scaffold(
       appBar: AppBar(
           title: const Text('Taleplerim'),
           backgroundColor: UstanomiTokens.bgPrimary),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: <Widget>[
-          Card(
-            child: ListTile(
-              leading:
-                  const Icon(Icons.bolt, color: UstanomiTokens.accentAmber),
-              title: const Text('Sigorta panosu yenileme'),
-              subtitle: Text('3 teklif · Güvenli ödeme: '
-                  '${UstanomiDomain.formatMoneyFromKurus(split.totalKurus)}'),
-              trailing: const Icon(Icons.chevron_right),
-            ),
-          ),
+      floatingActionButton: loggedIn
+          ? FloatingActionButton.extended(
+              onPressed: () => context.push('/requests/new'),
+              backgroundColor: UstanomiTokens.accentAmber,
+              foregroundColor: UstanomiTokens.bgPrimary,
+              icon: const Icon(Icons.add),
+              label: const Text('Yeni talep',
+                  style: TextStyle(fontWeight: FontWeight.w800)),
+            )
+          : null,
+      body: loggedIn ? const _LeadList() : const _SignedOut(),
+    );
+  }
+}
+
+class _LeadList extends ConsumerWidget {
+  const _LeadList();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<List<Lead>> leads = ref.watch(leadsProvider);
+    return leads.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (Object e, _) => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          Text('$e',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: UstanomiTokens.textMuted)),
+          TextButton(
+              onPressed: ref.read(leadsProvider.notifier).refresh,
+              child: const Text('Tekrar dene')),
+        ]),
+      ),
+      data: (List<Lead> list) => RefreshIndicator(
+        onRefresh: ref.read(leadsProvider.notifier).refresh,
+        child: list.isEmpty
+            ? ListView(children: const <Widget>[
+                SizedBox(height: 120),
+                Center(
+                    child: Text('Henüz talebiniz yok.',
+                        style: TextStyle(color: UstanomiTokens.textMuted))),
+              ])
+            : ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                itemCount: list.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (BuildContext context, int i) =>
+                    _LeadCard(lead: list[i]),
+              ),
+      ),
+    );
+  }
+}
+
+class _LeadCard extends StatelessWidget {
+  const _LeadCard({required this.lead});
+  final Lead lead;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool open = lead.state == 'OPEN_FOR_OFFERS';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(children: <Widget>[
+                Expanded(
+                  child: Text(lead.serviceTitle,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 16)),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: (open
+                            ? UstanomiTokens.accentSecondary
+                            : UstanomiTokens.textMuted)
+                        .withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(lead.stateLabel,
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: open
+                              ? UstanomiTokens.accentSecondary
+                              : UstanomiTokens.textMuted)),
+                ),
+              ]),
+              const SizedBox(height: 4),
+              Text('${lead.category} · ${lead.city} · ${lead.urgency}',
+                  style: const TextStyle(
+                      color: UstanomiTokens.accentAmber, fontSize: 12)),
+              if (lead.details.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 6),
+                Text(lead.details,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: UstanomiTokens.textMuted)),
+              ],
+            ]),
+      ),
+    );
+  }
+}
+
+class _SignedOut extends StatelessWidget {
+  const _SignedOut();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          const Icon(Icons.assignment_outlined,
+              size: 56, color: UstanomiTokens.textMuted),
           const SizedBox(height: 12),
-          Text(
-            'Ustaya ödenecek: ${UstanomiDomain.formatMoneyFromKurus(split.proPayoutKurus)} · '
-            'Hizmet bedeli: ${UstanomiDomain.formatMoneyFromKurus(split.platformFeeKurus)}',
-            style: const TextStyle(color: UstanomiTokens.textMuted),
-          ),
-        ],
+          const Text('Taleplerinizi görmek için telefonunuzu doğrulayın.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: UstanomiTokens.textMuted)),
+          const SizedBox(height: 16),
+          FilledButton(
+              onPressed: () => context.push('/login'),
+              child: const Text('Giriş yap')),
+        ]),
       ),
     );
   }

@@ -1,0 +1,95 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:ustanomi_flutter/features/requests/lead_models.dart';
+import 'package:ustanomi_flutter/features/requests/leads_repository.dart';
+import 'package:ustanomi_flutter/features/requests/request_form_screen.dart';
+
+void main() {
+  group('LeadDraft.validate', () {
+    LeadDraft d(
+            {String t = 'Banyo bataryası',
+            String det = 'Mutfak ve banyo, iki adet.',
+            String c = 'Tesisat'}) =>
+        LeadDraft(
+            serviceTitle: t,
+            category: c,
+            city: 'İstanbul',
+            details: det,
+            urgency: 'Esnek');
+
+    test('valid draft has no errors', () => expect(d().validate(), isEmpty));
+    test('mirrors backend minimums', () {
+      final Map<String, String> e = d(t: 'abc', det: 'kısa', c: '').validate();
+      expect(e.keys, containsAll(<String>['title', 'details', 'category']));
+    });
+    test('toJson publishes immediately and trims', () {
+      final Map<String, Object?> j = d(t: '  Boya  ').toJson();
+      expect(j['serviceTitle'], 'Boya');
+      expect(j['publishImmediately'], isTrue);
+    });
+  });
+
+  test('Lead.fromJson reads leads.php shape', () {
+    final Lead l = Lead.fromJson(<String, Object?>{
+      'leadId': 12,
+      'serviceTitle': 'Kombi bakımı',
+      'category': 'Klima & Kombi',
+      'city': 'Ankara',
+      'state': 'OPEN_FOR_OFFERS',
+    });
+    expect(l.leadId, 12);
+    expect(l.stateLabel, 'Teklif bekleniyor');
+  });
+
+  test('LeadsController.create puts new lead first', () async {
+    final ProviderContainer c = ProviderContainer(overrides: [
+      leadsRepositoryProvider.overrideWithValue(DemoLeadsRepository()),
+    ]);
+    addTearDown(c.dispose);
+    final List<Lead> before = await c.read(leadsProvider.future);
+    await c.read(leadsProvider.notifier).create(const LeadDraft(
+          serviceTitle: 'Kombi bakımı',
+          category: 'Klima & Kombi',
+          city: 'Ankara',
+          details: 'Yıllık bakım ve petek temizliği.',
+          urgency: 'Esnek',
+        ));
+    final List<Lead> after = c.read(leadsProvider).value!;
+    expect(after.length, before.length + 1);
+    expect(after.first.serviceTitle, 'Kombi bakımı');
+  });
+
+  testWidgets('form blocks invalid submit, then creates lead',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+
+    Lead? created;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        leadsRepositoryProvider.overrideWithValue(DemoLeadsRepository())
+      ],
+      child: MaterialApp(
+        home: RequestFormScreen(
+            initialTitle: 'Banyo', onCreated: (Lead l) => created = l),
+      ),
+    ));
+
+    await tester.tap(find.text('Talebi yayınla'));
+    await tester.pump();
+    expect(find.text('Bir kategori seçin.'), findsOneWidget);
+    expect(created, isNull);
+
+    await tester.tap(find.text('Tesisat'));
+    await tester.enterText(find.byType(TextField).at(1),
+        'Batarya değişimi, 2 adet, hafta sonu uygun.');
+    await tester.tap(find.text('Talebi yayınla'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+
+    expect(created?.category, 'Tesisat');
+    expect(created?.serviceTitle, 'Banyo');
+  });
+}

@@ -6,6 +6,8 @@ import '../features/auth/otp_login_screen.dart';
 import '../features/explore/explore_screen.dart';
 import '../features/feed/feed_screen.dart';
 import '../features/profile/profile_screen.dart';
+import '../features/requests/leads_repository.dart';
+import '../features/requests/request_form_screen.dart';
 import '../features/requests/requests_screen.dart';
 
 final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
@@ -17,8 +19,25 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
         builder: (BuildContext context, GoRouterState state) => OtpLoginScreen(
           initialServiceTitle:
               state.extra is String ? state.extra! as String : null,
-          onVerified: (_) => context.go('/requests'),
+          onVerified: (_) {
+            // verify_otp.php already created the lead; reload the list and show it.
+            ProviderScope.containerOf(context).invalidate(leadsProvider);
+            context.go('/requests');
+          },
         ),
+      ),
+      GoRoute(
+        path: '/requests/new',
+        builder: (BuildContext context, GoRouterState state) {
+          final Map<String, String> extra = state.extra is Map<String, String>
+              ? state.extra! as Map<String, String>
+              : const <String, String>{};
+          return RequestFormScreen(
+            initialTitle: extra['title'],
+            initialCategory: extra['category'],
+            onCreated: (_) => context.go('/requests'),
+          );
+        },
       ),
       StatefulShellRoute.indexedStack(
         builder: (BuildContext context, GoRouterState state,
@@ -83,11 +102,15 @@ class UstanomiShell extends StatelessWidget {
   }
 }
 
-/// "Teklif al": logged-in users go straight to their requests, others verify by SMS first.
+/// "Teklif al": signed-in users open the request form, others verify by SMS first
+/// (the backend creates the request during OTP verification).
 void startQuoteFlow(BuildContext context,
-    {required bool loggedIn, required String serviceTitle}) {
+    {required bool loggedIn, required String serviceTitle, String? category}) {
   if (loggedIn) {
-    context.go('/requests');
+    context.push('/requests/new', extra: <String, String>{
+      'title': serviceTitle,
+      if (category != null) 'category': category
+    });
   } else {
     context.push('/login', extra: serviceTitle);
   }

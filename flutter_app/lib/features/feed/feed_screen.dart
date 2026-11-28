@@ -310,6 +310,7 @@ class _VideoInfo extends ConsumerWidget {
             context,
             loggedIn: ref.read(authControllerProvider).isLoggedIn,
             serviceTitle: '${video.category} – ${video.proName}',
+            category: video.category,
           ),
           icon: const Icon(Icons.handshake_outlined, size: 18),
           label: const Text('Teklif al'),
