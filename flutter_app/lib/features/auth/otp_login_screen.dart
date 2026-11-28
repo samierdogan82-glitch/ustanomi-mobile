@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/motion.dart';
+import '../../app/brand_mark.dart';
 import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
@@ -168,12 +169,11 @@ class _BrandBadge extends StatelessWidget {
           duration: Motion.of(context, Motion.base),
           transitionBuilder: (Widget child, Animation<double> a) =>
               ScaleTransition(scale: a, child: child),
-          child: Icon(
-            codeStep ? Icons.sms_rounded : Icons.handshake_rounded,
-            key: ValueKey<bool>(codeStep),
-            size: 44,
-            color: Colors.white,
-          ),
+          child: codeStep
+              ? const Icon(Icons.sms_rounded,
+                  key: ValueKey<bool>(true), size: 44, color: Colors.white)
+              : const UstanomiMark(
+                  key: ValueKey<bool>(false), size: 64, color: Colors.white),
         ),
       ),
     );
