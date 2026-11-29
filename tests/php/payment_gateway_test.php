@@ -50,11 +50,19 @@ check('reset clears refunds', FakeGateway::refunds() === []);
 $secret = 'test-secret';
 $body = '{"service_request_id":1}';
 $sig = base64_encode(hash_hmac('sha256', $body, $secret, true));
+putenv("ESCROW_WEBHOOK_SECRET=$secret");
 check('fake webhook signature matches verify_webhook_hmac',
     $gateway->verifyWebhookSignature($body, ['HTTP_X_WEBHOOK_SIGNATURE' => $sig])
         === verify_webhook_hmac($body, $secret, $sig));
 check('fake webhook signature rejects a wrong one',
     !$gateway->verifyWebhookSignature($body, ['HTTP_X_WEBHOOK_SIGNATURE' => 'bogus']));
+putenv('ESCROW_WEBHOOK_SECRET');
+
+// --- payment_webhook.php must verify through the gateway, not call verify_webhook_hmac() itself ---
+$webhook = (string)file_get_contents(__DIR__ . '/../../api/payment_webhook.php');
+check('payment_webhook.php exists', $webhook !== '');
+check('payment_webhook.php verifies through the gateway', str_contains($webhook, '->verifyWebhookSignature('));
+check('payment_webhook.php no longer calls verify_webhook_hmac directly', !str_contains($webhook, 'verify_webhook_hmac('));
 
 echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);
