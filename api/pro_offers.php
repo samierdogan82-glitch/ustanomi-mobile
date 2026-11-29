@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/notifications.php';
 
 init_secure_session();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -100,7 +101,7 @@ if ($leadId <= 0 || $priceKurus <= 0 || mb_strlen($proposalNote) < 5) {
     json_response(['errorCode' => 'VALIDATION_ERROR', 'message' => 'Geçerli bir fiyat ve teklif açıklaması giriniz.'], 400);
 }
 
-$leadStmt = db()->prepare('SELECT id, owner_customer_id, category, state FROM leads WHERE id = :id LIMIT 1');
+$leadStmt = db()->prepare('SELECT id, owner_customer_id, category, service_title, state FROM leads WHERE id = :id LIMIT 1');
 $leadStmt->execute([':id' => $leadId]);
 $lead = $leadStmt->fetch();
 
@@ -137,6 +138,14 @@ $stmt->execute([
 
 $offerId = (int)db()->lastInsertId();
 log_security_audit('PRO_OFFER_SUBMITTED', 'PRO_OFFER', (string)$offerId, ['lead_id' => $leadId, 'price_kurus' => $priceKurus]);
+
+// The lead owner hears about the new offer; the bidding pro never does.
+notify_marketplace(db(), [(int)$lead['owner_customer_id']], (int)$user['id'], 'NEW_OFFER', [
+    'leadId'     => $leadId,
+    'leadTitle'  => (string)($lead['service_title'] ?? ''),
+    'proName'    => (string)$user['full_name'],
+    'priceKurus' => $priceKurus,
+]);
 
 json_response([
     'status' => 'ok',

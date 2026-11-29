@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/escrow-jobs.php';
+require_once __DIR__ . '/../includes/notifications.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -94,6 +95,11 @@ try {
     $accStmt = $pdo->prepare('UPDATE pro_offers SET state = "ACCEPTED" WHERE id = :id');
     $accStmt->execute([':id' => $offerId]);
 
+    // Remember who loses before the UPDATE so they can be told afterwards.
+    $losersStmt = $pdo->prepare('SELECT DISTINCT pro_user_id FROM pro_offers WHERE lead_id = :lead_id AND id != :id AND state = "PENDING"');
+    $losersStmt->execute([':lead_id' => $leadId, ':id' => $offerId]);
+    $rejectedProIds = array_map('intval', array_column($losersStmt->fetchAll(), 'pro_user_id'));
+
     $rejStmt = $pdo->prepare('UPDATE pro_offers SET state = "REJECTED" WHERE lead_id = :lead_id AND id != :id AND state = "PENDING"');
     $rejStmt->execute([':lead_id' => $leadId, ':id' => $offerId]);
 
@@ -156,6 +162,17 @@ try {
     ]);
 
     $pdo->commit();
+
+    // Winner -> /jobs, every other bidder -> their view of the lead. The customer acted, so is never notified.
+    $notifCtx = [
+        'leadId'       => $leadId,
+        'leadTitle'    => (string)($lead['service_title'] ?? ''),
+        'customerName' => (string)($user['full_name'] ?? ''),
+        'priceKurus'   => $totalKurus,
+        'jobCode'      => $assignedJobId,
+    ];
+    notify_marketplace($pdo, [(int)$offer['pro_user_id']], (int)$user['id'], 'OFFER_ACCEPTED', $notifCtx);
+    notify_marketplace($pdo, array_diff($rejectedProIds, [(int)$offer['pro_user_id']]), (int)$user['id'], 'OFFER_REJECTED', $notifCtx);
 
     log_security_audit('SPLIT_PAYMENT_CHECKOUT_LOCKED', 'LEDGER_TX', $transactionId, [
         'lead_id'          => $leadId,

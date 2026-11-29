@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../../includes/admin-security.php';
+require_once __DIR__ . '/../../includes/notifications.php';
 
 admin_endpoint_headers();
 $method  = admin_method();
@@ -112,4 +113,8 @@ try {
     }
     throw $e;
 }
+// The applicant learns the outcome from the profile tab; the deciding admin is never the applicant.
+notify_marketplace($pdo, [(int)$row['user_id']], 0, $decision === 'approve' ? 'KYC_APPROVED' : 'KYC_REJECTED', [
+    'reason' => $decision === 'reject' ? $reason : '',
+]);
 json_response(['success' => true, 'status' => $newStatus]);

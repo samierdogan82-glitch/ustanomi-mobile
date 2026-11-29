@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../../includes/admin-security.php';
+require_once __DIR__ . '/../../includes/notifications.php';
 
 admin_endpoint_headers();
 $method  = admin_method();
@@ -89,7 +90,7 @@ try {
         $pdo->rollBack();
         json_response(['success' => true, 'idempotent_replay' => true]);
     }
-    $lock = $pdo->prepare('SELECT id, customer_id, master_id, agreed_amount_cents, escrow_status, created_at FROM service_requests WHERE id = :id FOR UPDATE');
+    $lock = $pdo->prepare('SELECT id, customer_id, master_id, title, agreed_amount_cents, escrow_status, created_at FROM service_requests WHERE id = :id FOR UPDATE');
     $lock->execute([':id' => $requestId]);
     $req = $lock->fetch();
     if (!$req || $req['escrow_status'] !== 'DISPUTED') {
@@ -150,4 +151,12 @@ try {
     }
     throw $e;
 }
+// Both parties learn the decision; the admin is not a party (asserted above), so there is no actor to skip.
+notify_marketplace($pdo, [(int)$req['customer_id'], $req['master_id'] !== null ? (int)$req['master_id'] : null], 0, 'JOB_RESOLVED', [
+    'jobTitle'    => (string)$req['title'],
+    'jobCode'     => (string)$requestId,
+    'decision'    => $final,
+    'refundKurus' => $refund,
+    'payoutKurus' => $pro,
+]);
 json_response(['success' => true, 'final_decision' => $final, 'customer_refund_kurus' => $refund, 'pro_payout_kurus' => $pro, 'platform_fee_kurus' => $fee]);

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/notifications.php';
 
 init_secure_session();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -123,7 +124,7 @@ if ($action === 'transition_escrow') {
 
     try {
         $stmt = $pdo->prepare(
-            'SELECT id, customer_id, master_id, escrow_status
+            'SELECT id, customer_id, master_id, title, agreed_amount_cents, escrow_status
              FROM service_requests
              WHERE id = :id
              LIMIT 1
@@ -168,6 +169,26 @@ if ($action === 'transition_escrow') {
             'from' => $currentStatus,
             'to'   => $nextState,
         ]);
+
+        // Tell the counter-party (start -> customer, approve/dispute -> pro); the actor is skipped.
+        $event = match ($nextState) {
+            'WORK_IN_PROGRESS'           => 'JOB_STARTED',
+            'CUSTOMER_APPROVED_RELEASED' => 'JOB_APPROVED',
+            'DISPUTED'                   => 'JOB_DISPUTED',
+            default                      => null,
+        };
+        if ($event !== null) {
+            $total      = (int)$req['agreed_amount_cents'];
+            $recipients = $event === 'JOB_STARTED' ? [(int)$req['customer_id']] : [(int)($req['master_id'] ?? 0)];
+            notify_marketplace($pdo, $recipients, (int)$user['id'], $event, [
+                'jobTitle'     => (string)$req['title'],
+                'jobCode'      => (string)$requestId,
+                'proName'      => $user['role'] === 'MASTER' ? (string)($user['full_name'] ?? '') : '',
+                'customerName' => $user['role'] === 'CUSTOMER' ? (string)($user['full_name'] ?? '') : '',
+                // 88% pro share, same rounding as checkout.php.
+                'payoutKurus'  => $total - (int)round(($total * 1200) / 10000),
+            ]);
+        }
 
         json_response([
             'success'       => true,
