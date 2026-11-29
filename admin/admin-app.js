@@ -789,7 +789,7 @@ function renderEscrow() {
 		{ title: "Toplam", field: "totalFmt", width: 110 },
 		{ title: "Usta Net (%88)", field: "proNetFmt", width: 120 },
 		{ title: "Etap (%30/%40/%30)", field: "milestonesFmt", minWidth: 180 },
-		{ title: "Durum", field: "escrowStatus", width: 175 },
+		{ title: "Durum", field: "escrowStatus", width: 230, tooltip: true },
 		{
 			title: "Çift İmza Talebi",
 			headerSort: false,
