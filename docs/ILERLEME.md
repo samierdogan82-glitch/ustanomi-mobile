@@ -1,13 +1,13 @@
 # İlerleme
 
-**Özet: 9 madde açık (G1-G9), 2 kapandı (G7, G8 — yerelde doğrulandı). Kritik açık: G6. Admin panelinin 12 görünümünün 10'u bu turda doğrulandı (view-kyc, view-audit hariç).**
+**Özet: 9 madde açık (G1-G9), 3 kapandı (G7, G8, G9 — yerelde doğrulandı). Kritik açık: G6. Admin panelinin 12 görünümünün 10'u bu turda doğrulandı (view-kyc, view-audit hariç).**
 
 ## Kalan eksikler — tek tablo (özellik | durum | kanıt | öncelik)
 
 | Özellik | Durum | Kanıt | Öncelik |
 |---|---|---|---|
 | **G6 — `database/schema.sql` MySQL 8.0.46'da yüklenmiyor** | Açık | `chk_payout_four_eyes`, `chk_dual_four_eyes` — MySQL hata 3823; production şemasıyla ilişkisi doğrulanmadı | **Kritik** (G2'nin production migration'larını bloke ediyor) |
-| **G9 — Dashboard "Ustaya Aktarılan"/"Platform Geliri" KPI'ları hiç güncellenmeyen bir alana bakıyor** | Açık | `api/admin/dashboard.php:22-23` `ledger_transactions.escrow_status = 'USTAYA_AKTARILDI'` okuyor; repo genelinde (`grep -rn "USTAYA_AKTARILDI"`) bu değeri **hiçbir kod yolu YAZMIYOR** — gerçek ödeme onayı `payout_batches.status='APPROVED'` (`api/admin/finance.php:209`) ile ayrı bir tabloda takip ediliyor, `ledger_transactions` hiç güncellenmiyor (zaten kasıtlı olarak "yalnız INSERT", bkz. `docs/s0-durum.md` madde 6). Sonuç: bu iki KPI gerçek ödeme yapılsa bile **hep 0 kalır** | **Yüksek** (finans raporu yanıltıcı) |
+| **G9 — Dashboard "Ustaya Aktarılan"/"Platform Geliri" KPI'ları hiç güncellenmeyen bir alana bakıyordu** | **Kapandı (yerelde doğrulandı)** | `api/admin/dashboard.php:22-24` artık `payout_batches` (status `APPROVED`/`PAID`) okuyor — gerçekten yazılan tek kaynak (`api/admin/finance.php:209`); eski sorgu `ledger_transactions.escrow_status='USTAYA_AKTARILDI'` okuyordu ama repoda bu değeri yazan kod yoktu. TDD: `tests/php_db/g9_dashboard_payout_test.php` önce KIRMIZI (APPROVED bir payout_batches satırı varken 0 dönüyordu), düzeltme sonrası YEŞİL | Yüksek — kapandı |
 | **G7 — Dashboard "Günlük/Haftalık Ciro" iade edilmiş işleri de sayıyor** | **Kapandı (yerelde doğrulandı)** | `api/admin/dashboard.php:19-20` düzeltildi (`status != 'REFUNDED_TO_CUSTOMER'`); TDD: `tests/php_db/g7_dashboard_revenue_test.php` önce KIRMIZI (465000, beklenen 200000), düzeltme sonrası YEŞİL (200000); `tests/php/*_test.php` (27) + `tests/php_db/t1_checkout_refund_test.php` regresyonsuz | Yüksek — kapandı |
 | **G8 — admin escrow tablosunda "Durum" sütunu metni kırpılıyor** | **Kapandı (yerelde doğrulandı)** | `admin/admin-app.js:792` `width:175`→`width:230, tooltip:true`; önce/sonra ekran görüntüsü: `docs/ekran/11-escrow-durum-before.jpg` (kırpık "FUNDS_"/"REFUND") → `docs/ekran/12-escrow-durum-after.jpg` (tam "FUNDS_HELD_IN_POOL"/"REFUNDED") | Düşük — kapandı |
 | Canlı sunucu `api/*.php` sunmuyor | Doğrulanan açık konu | `CLAUDE.md` "Açık konu" | **Kritik — mağaza engeli** |
@@ -32,7 +32,7 @@
 | G5 — 3DS mekanizması kararı | Açık, karar gerekiyor | `CLAUDE.md`'de kural yok | Senin kararın |
 | G7 — Dashboard ciro iade edilmiş işleri sayıyor | **Kapandı (yerelde doğrulandı)** | `api/admin/dashboard.php:19-20`, `tests/php_db/g7_dashboard_revenue_test.php` | commit `fix(dashboard): iade edilen isler cirodan haric (G7)` |
 | G8 — escrow tablosu "Durum" sütunu kırpılıyor | **Kapandı (yerelde doğrulandı)** | `admin/admin-app.js:792`, `docs/ekran/11-*.jpg` → `12-*.jpg` | commit `fix(admin): escrow durum sutunu genisligi (G8)` |
-| G9 — Dashboard "Ustaya Aktarılan"/"Platform Geliri" hiç güncellenmeyen `ledger_transactions.escrow_status` okuyor | Açık, karar bekliyor | `api/admin/dashboard.php:22-23`, `api/admin/finance.php:209` | Düzeltme kararı sana ait: ya `payout_batches`'tan okumaya geçmek ya da ödeme onayında `ledger_transactions`'ı da güncellemek — bu turda düzeltilmedi, sadece raporlandı |
+| G9 — Dashboard "Ustaya Aktarılan"/"Platform Geliri" hiç güncellenmeyen `ledger_transactions.escrow_status` okuyordu | **Kapandı (yerelde doğrulandı)** | `api/admin/dashboard.php:22-24`, `tests/php_db/g9_dashboard_payout_test.php` | commit `fix(dashboard): usta ciro/platform geliri payout_batches'tan oku (G9)` |
 
 ## Tüm Flutter ekranları (23 adet, `lib/features/*/`)
 
