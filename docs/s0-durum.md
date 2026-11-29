@@ -34,6 +34,14 @@ için admin panelinden iade yapılamaz.** Bu, Paket 3'ün kendi hedefiyle
 (`docs/ROADMAP.md:728`, iade) doğrudan çelişiyor — en yüksek öncelikli
 eksik (plan: `docs/PAKET3_PLAN.md` Aşama G2).
 
+**Durum: Kod yazıldı — doğrulanmadı.** Düzeltme `api/checkout.php` +
+`includes/payments/checkout_intent.php` (`escrow_transaction_row()`) ile
+yazıldı, statik/saf-fonksiyon testleri eklendi
+(`tests/php/checkout_intent_test.php`), gerekli enum migration'ı hazırlandı
+(uygulanmadı). **Hiçbir ortamda (yerel veya CI) gerçek bir veritabanına
+karşı çalıştırılmadı** — bu yüzden "Kapandı" değil. Gerçek DB testi için
+plan: `docs/PHP_MYSQL_LOCAL_SETUP_PLAN.md` (kurulmadı, onay bekliyor).
+
 ### Özet
 - 4 madde tam sağlanıyor (1, 4, 5, 6 — aritmetik/mimari olarak).
 - 2 madde dolaylı sağlanıyor ama test eksik (3, 2'nin bir kısmı).
