@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/otp-login.php';
 require_once __DIR__ . '/../includes/consent.php';
+require_once __DIR__ . '/../includes/sms/otp_rate_limit.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -52,6 +53,18 @@ $codeOk = !empty($pending['review'])
 
 if (!hash_equals((string)($pending['phone_hash'] ?? ''), $phoneHash) || !$codeOk) {
     log_security_audit('OTP_VERIFY_FAILED', 'LEAD_PHONE', substr($phone, -4));
+    $attempts = (int)($pending['attempts'] ?? 0) + 1;
+    if (otp_verify_attempts_exceeded($attempts)) {
+        unset($_SESSION['_pending_otp']);
+        log_security_audit('OTP_LOCKED', 'LEAD_PHONE', substr($phone, -4));
+        json_response([
+            'leadId'    => 0,
+            'verified'  => false,
+            'errorCode' => 'OTP_LOCKED',
+            'message'   => 'Çok fazla hatalı deneme. Lütfen yeni kod isteyin veya destek ekibiyle iletişime geçin.',
+        ], 429);
+    }
+    $_SESSION['_pending_otp']['attempts'] = $attempts;
     json_response([
         'leadId'   => 0,
         'verified' => false,

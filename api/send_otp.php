@@ -2,6 +2,8 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/otp-login.php';
+require_once __DIR__ . '/../includes/sms/sender_factory.php';
+require_once __DIR__ . '/../includes/sms/otp_rate_limit.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -35,10 +37,41 @@ $_SESSION['_pending_otp'] = [
     'service_title' => mb_substr($serviceTitle, 0, 180),
     'category'      => mb_substr($category, 0, 80),
     'expires_at'    => time() + 300,
+    'attempts'      => 0,
 ];
 
 if ($reviewCode === null) {
-    // SMS dispatch goes here once the gateway is wired; review accounts skip it.
+    // Phone-keyed limit, independent of the IP-keyed enforce_waf_rate_limit()
+    // above: stops one number being flooded with codes from many devices/IPs.
+    try {
+        $phoneHits = otp_phone_send_hit(db(), $phone);
+    } catch (PDOException $e) {
+        error_log('rate_limits unavailable for ' . OTP_PHONE_SEND_BUCKET . ': ' . $e->getMessage());
+        $phoneHits = 1;
+    }
+    if ($phoneHits > OTP_PHONE_SEND_MAX) {
+        unset($_SESSION['_pending_otp']);
+        log_security_audit('OTP_PHONE_RATE_LIMITED', 'LEAD_PHONE', substr($phone, -4));
+        json_response([
+            'status'    => 'error',
+            'errorCode' => 'OTP_PHONE_LOCKED',
+            'message'   => 'Bu numara için çok fazla kod istendi. Lütfen daha sonra tekrar deneyin veya destek ekibiyle iletişime geçin.',
+        ], 429);
+    }
+
+    // İYS (İleti Yönetim Sistemi) onayı yalnızca pazarlama SMS'i için gerekir
+    // (docs/ROADMAP.md "SMS ile pazarlama/hatırlatma"); bu OTP akışına İYS
+    // kontrolü eklenmez.
+    $sender = sms_sender_from_env();
+    $result = $sender->send(phone_e164($phone), '6 haneli Ustanomi doğrulama kodunuz: ' . $otpCode);
+    if (!$result->ok) {
+        log_security_audit('OTP_DISPATCH_FAILED', 'LEAD_PHONE', substr($phone, -4), ['provider_error' => e((string)$result->error)]);
+        json_response([
+            'status'    => 'error',
+            'errorCode' => 'SMS_SEND_FAILED',
+            'message'   => 'SMS gönderilemedi, lütfen tekrar deneyin.',
+        ], 502);
+    }
     log_security_audit('OTP_DISPATCHED', 'LEAD_PHONE', substr($phone, -4), ['category' => e($category)]);
 } else {
     log_security_audit('OTP_REVIEW_ACCOUNT', 'LEAD_PHONE', substr($phone, -4), ['category' => e($category)]);
