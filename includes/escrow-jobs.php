@@ -67,3 +67,130 @@ function escrow_actions_for(string $status, string $role): array
     }
     return [];
 }
+
+// ---------------------------------------------------------------------------
+// Dispute center (dispute_cases). Pure helpers shared by api/escrow_jobs.php
+// and api/admin/disputes.php; mirrored in flutter_app features/jobs.
+// ---------------------------------------------------------------------------
+
+const DISPUTE_REASON_CODES = ['NOT_STARTED', 'INCOMPLETE', 'POOR_QUALITY', 'DAMAGE', 'OVERCHARGE', 'OTHER'];
+const DISPUTE_DESCRIPTION_MIN = 20;
+const DISPUTE_TEXT_MAX = 2000; // dispute_cases.description / pro_reply VARCHAR(2000)
+const DISPUTE_EVIDENCE_MAX = 5;
+
+/** Turkish label of a reason code; unknown codes fall back to "Diğer". */
+function dispute_reason_label(string $code): string
+{
+    return match ($code) {
+        'NOT_STARTED'  => 'İşe başlanmadı',
+        'INCOMPLETE'   => 'İş tamamlanmadı',
+        'POOR_QUALITY' => 'İşçilik kalitesi düşük',
+        'DAMAGE'       => 'Hasar oluştu',
+        'OVERCHARGE'   => 'Fazla ücret istendi',
+        default        => 'Diğer',
+    };
+}
+
+/**
+ * Field => message for the payload a customer sends with the DISPUTED
+ * transition (`reasonCode`, `description`). Empty array means valid.
+ *
+ * @param array<string,mixed> $payload
+ * @return array<string,string>
+ */
+function dispute_payload_errors(array $payload): array
+{
+    $errors = [];
+    $code = trim((string)($payload['reasonCode'] ?? $payload['reason_code'] ?? ''));
+    if ($code === '') {
+        $errors['reasonCode'] = 'Lütfen itiraz nedenini seçin.';
+    } elseif (!in_array($code, DISPUTE_REASON_CODES, true)) {
+        $errors['reasonCode'] = 'Geçersiz itiraz nedeni.';
+    }
+    $text = trim((string)($payload['description'] ?? ''));
+    if (mb_strlen($text) < DISPUTE_DESCRIPTION_MIN) {
+        $errors['description'] = 'Sorunu en az ' . DISPUTE_DESCRIPTION_MIN . ' karakterle açıklayın.';
+    } elseif (mb_strlen($text) > DISPUTE_TEXT_MAX) {
+        $errors['description'] = 'Açıklama en fazla ' . DISPUTE_TEXT_MAX . ' karakter olabilir.';
+    }
+    return $errors;
+}
+
+/**
+ * Field => message for the pro's single reply. Empty array means valid.
+ *
+ * @return array<string,string>
+ */
+function dispute_reply_errors(string $reply): array
+{
+    $text = trim($reply);
+    if ($text === '') {
+        return ['reply' => 'Yanıt boş olamaz.'];
+    }
+    if (mb_strlen($text) > DISPUTE_TEXT_MAX) {
+        return ['reply' => 'Yanıt en fazla ' . DISPUTE_TEXT_MAX . ' karakter olabilir.'];
+    }
+    return [];
+}
+
+/** True while the case still accepts a pro reply. */
+function dispute_can_reply(string $caseStatus): bool
+{
+    return $caseStatus === 'OPEN';
+}
+
+/**
+ * dispute_cases.status once the admin decided (escrow_dispute_decisions.final_decision).
+ */
+function dispute_status_for_decision(string $finalDecision): string
+{
+    return match ($finalDecision) {
+        'RELEASE_FULL_TO_PRO'     => 'RESOLVED_PRO',
+        'FULL_REFUND_TO_CUSTOMER' => 'RESOLVED_CUSTOMER',
+        default                   => 'RESOLVED_SPLIT',
+    };
+}
+
+/**
+ * Timeline the dispute screen draws: opened -> pro reply -> decision. Entries
+ * that have not happened yet are returned with `done => false` and no time.
+ *
+ * @param array<string,mixed>      $case     dispute_cases row (reason_code, description, status, pro_reply, replied_at, created_at)
+ * @param array<string,mixed>|null $decision escrow_dispute_decisions row (final_decision, reason, created_at) or null
+ * @return list<array{key:string,title:string,body:string,at:?string,done:bool}>
+ */
+function dispute_timeline(array $case, ?array $decision): array
+{
+    $reply   = trim((string)($case['pro_reply'] ?? ''));
+    $decided = $decision !== null && (string)($decision['final_decision'] ?? '') !== '';
+    $decisionBody = match ((string)($decision['final_decision'] ?? '')) {
+        'RELEASE_FULL_TO_PRO'     => 'Ödemenin tamamı ustaya aktarıldı.',
+        'FULL_REFUND_TO_CUSTOMER' => 'Ödemenin tamamı müşteriye iade edildi.',
+        'PARTIAL_SETTLEMENT'      => 'Kısmi uzlaşma: ödeme usta ve müşteri arasında bölündü.',
+        default                   => 'Destek ekibi belgeleri inceliyor.',
+    };
+    $note = trim((string)($decision['reason'] ?? ''));
+    return [
+        [
+            'key'   => 'opened',
+            'title' => 'İtiraz açıldı',
+            'body'  => dispute_reason_label((string)($case['reason_code'] ?? '')) . ' · ' . trim((string)($case['description'] ?? '')),
+            'at'    => (string)($case['created_at'] ?? '') ?: null,
+            'done'  => true,
+        ],
+        [
+            'key'   => 'pro_reply',
+            'title' => $reply === '' ? 'Usta yanıtı bekleniyor' : 'Usta yanıtladı',
+            'body'  => $reply,
+            'at'    => $reply === '' ? null : ((string)($case['replied_at'] ?? '') ?: null),
+            'done'  => $reply !== '',
+        ],
+        [
+            'key'   => 'decision',
+            'title' => $decided ? 'Karar verildi' : 'Karar bekleniyor',
+            'body'  => $decided ? $decisionBody . ($note === '' ? '' : ' ' . $note) : $decisionBody,
+            'at'    => $decided ? ((string)($decision['created_at'] ?? '') ?: null) : null,
+            'done'  => $decided,
+        ],
+    ];
+}

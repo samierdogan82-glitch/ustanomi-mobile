@@ -20,7 +20,8 @@ if (!in_array($docCategory, $validCategories, true)) {
 
 $pdo = db();
 
-// Anti-IDOR check if linked to a specific service_request_id
+// Anti-IDOR check if linked to a specific service_request_id: either party of the
+// job (customer or assigned pro) may attach DAMAGE_REPORT evidence for the dispute center.
 if ($requestId !== null && $requestId > 0) {
     $stmt = $pdo->prepare('SELECT id, customer_id, master_id FROM service_requests WHERE id = :id LIMIT 1');
     $stmt->execute([':id' => $requestId]);

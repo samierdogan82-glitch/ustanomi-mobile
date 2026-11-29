@@ -11,6 +11,7 @@ import '../auth/auth_controller.dart';
 import '../reviews/review_models.dart';
 import '../reviews/review_sheet.dart';
 import '../reviews/reviews_repository.dart';
+import 'dispute_screen.dart';
 import 'job_models.dart';
 import 'jobs_repository.dart';
 
@@ -85,11 +86,14 @@ class _JobCard extends ConsumerWidget {
 
   Future<void> _run(
       BuildContext context, WidgetRef ref, JobAction action) async {
+    if (action == JobAction.dispute) {
+      // Reason, description and photos live in the dispute center.
+      openDisputeScreen(context, job.id);
+      return;
+    }
     bool ok = true;
     if (action == JobAction.approve) {
       ok = await _confirmRelease(context, job);
-    } else if (action == JobAction.dispute) {
-      ok = await _confirmDispute(context);
     }
     if (!ok || !context.mounted) return;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
@@ -101,7 +105,7 @@ class _JobCard extends ConsumerWidget {
         JobAction.start => 'İş başlatıldı.',
         JobAction.approve =>
           '${_tl(UstanomiDomain.calculateEscrowSplitKurus(job.amountKurus).proPayoutKurus)} ustaya aktarıldı.',
-        JobAction.dispute => 'İtirazınız alındı; destek ekibi inceleyecek.',
+        JobAction.dispute => 'İtiraz açıldı.',
       })));
     } on ApiException catch (e) {
       messenger.showSnackBar(SnackBar(
@@ -186,11 +190,17 @@ class _JobCard extends ConsumerWidget {
                       color: UstanomiTokens.accentAmber, fontSize: 12)),
               const SizedBox(height: 6),
               Text(_tl(job.amountKurus), style: UstanomiTokens.tabularMono),
-              if (job.escrowStatus == 'DISPUTED' && actions.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(top: 6),
-                  child: Text('Destek ekibi inceliyor.',
-                      style: TextStyle(color: UstanomiTokens.textMuted)),
+              if (job.escrowStatus == 'DISPUTED')
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: () => openDisputeScreen(context, job.id),
+                      icon: const Icon(Icons.gavel_rounded, size: 18),
+                      label: const Text('İtiraz detayı'),
+                    ),
+                  ),
                 ),
               if (myReview != null)
                 Padding(
@@ -267,27 +277,6 @@ Future<bool> _confirmRelease(BuildContext context, EscrowJob job) async {
                 onPressed: () => Navigator.of(ctx).pop(false),
                 child: const Text('Vazgeç')),
           ]),
-    ),
-  );
-  return ok ?? false;
-}
-
-Future<bool> _confirmDispute(BuildContext context) async {
-  final bool? ok = await showDialog<bool>(
-    context: context,
-    useRootNavigator: true,
-    builder: (BuildContext ctx) => AlertDialog(
-      title: const Text('Sorun bildir'),
-      content: const Text(
-          'Ödeme güvenli havuzda dondurulur; destek ekibi sizinle ve ustayla iletişime geçer.'),
-      actions: <Widget>[
-        TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Vazgeç')),
-        FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Bildir')),
-      ],
     ),
   );
   return ok ?? false;

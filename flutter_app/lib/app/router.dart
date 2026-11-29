@@ -7,6 +7,7 @@ import '../features/auth/otp_login_screen.dart';
 import '../features/auth/suspended_screen.dart';
 import '../features/explore/explore_screen.dart';
 import '../features/feed/feed_screen.dart';
+import '../features/jobs/dispute_screen.dart';
 import '../features/jobs/jobs_screen.dart';
 import '../features/legal/legal_screen.dart';
 import '../features/profile/profile_edit_screen.dart';
@@ -106,6 +107,11 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
         ),
       ),
       GoRoute(path: '/jobs', builder: (_, __) => const JobsScreen()),
+      GoRoute(
+        path: '/jobs/:jobId/dispute',
+        builder: (BuildContext context, GoRouterState state) => DisputeScreen(
+            jobId: int.tryParse(state.pathParameters['jobId'] ?? '') ?? 0),
+      ),
       GoRoute(
           path: '/profile/edit', builder: (_, __) => const ProfileEditScreen()),
       GoRoute(

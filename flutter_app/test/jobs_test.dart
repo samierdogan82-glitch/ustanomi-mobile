@@ -111,7 +111,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
     expect(find.text('İşe başla'), findsOneWidget);
-    expect(find.text('Sorun bildir'), findsNothing);
+    expect(find.text('İtiraz et'), findsNothing);
 
     await tester.tap(find.text('İşe başla'));
     await tester.pump(const Duration(milliseconds: 400));

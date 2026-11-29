@@ -31,6 +31,7 @@ const List<String> kNotificationRoutes = <String>[
   '/requests/*/offers',
   '/requests/*/offer',
   '/jobs',
+  '/jobs/*/dispute',
   '/profile',
   '/pro/*',
   '/messages',

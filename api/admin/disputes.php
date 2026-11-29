@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../../includes/admin-security.php';
 require_once __DIR__ . '/../../includes/notifications.php';
+require_once __DIR__ . '/../../includes/escrow-jobs.php';
 
 admin_endpoint_headers();
 $method  = admin_method();
@@ -140,6 +141,11 @@ try {
     ]);
     $upd = $pdo->prepare('UPDATE service_requests SET escrow_status = :s WHERE id = :id');
     $upd->execute([':s' => $next, ':id' => $requestId]);
+    // Close the dispute center case (dispute_cases) with the same decision.
+    $closeCase = $pdo->prepare(
+        'UPDATE dispute_cases SET status = :st, resolved_at = NOW(), decision_note = :note WHERE service_request_id = :id'
+    );
+    $closeCase->execute([':st' => dispute_status_for_decision($final), ':note' => mb_substr($reason, 0, 500), ':id' => $requestId]);
     $tx = $pdo->prepare("UPDATE escrow_transactions SET status = :ts WHERE service_request_id = :id AND status = 'HELD'");
     $tx->execute([':ts' => $next === 'REFUNDED' ? 'REFUNDED_TO_CUSTOMER' : 'RELEASED_TO_MASTER', ':id' => $requestId]);
     admin_audit($admin, 'DISPUTE_DECIDED', 'ESCROW', (string)$requestId, ['escrow_status' => 'DISPUTED', 'suggested' => $suggestion['decision']],

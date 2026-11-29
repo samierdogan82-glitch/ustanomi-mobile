@@ -51,5 +51,43 @@ check('disputed: customer may still release', escrow_actions_for('DISPUTED', 'CU
 check('released is final', escrow_actions_for('CUSTOMER_APPROVED_RELEASED', 'ADMIN') === []);
 check('admin may refund a dispute', in_array('REFUNDED', escrow_actions_for('DISPUTED', 'ADMIN'), true));
 
+// Dispute center: reason + description (>= 20 chars) are mandatory.
+$good = ['reasonCode' => 'DAMAGE', 'description' => 'Duvar delinirken su borusu patladı, mutfak su aldı.'];
+check('valid dispute payload', dispute_payload_errors($good) === []);
+check('snake_case reason accepted', dispute_payload_errors(['reason_code' => 'OTHER', 'description' => str_repeat('a', 20)]) === []);
+check('missing reason rejected', isset(dispute_payload_errors(['description' => str_repeat('a', 25)])['reasonCode']));
+check('unknown reason rejected', dispute_payload_errors(['reasonCode' => 'LATE', 'description' => str_repeat('a', 25)])['reasonCode'] === 'Geçersiz itiraz nedeni.');
+check('short description rejected', isset(dispute_payload_errors(['reasonCode' => 'DAMAGE', 'description' => 'kısa'])['description']));
+check('description counts unicode chars', dispute_payload_errors(['reasonCode' => 'DAMAGE', 'description' => str_repeat('ş', 20)]) === []);
+check('whitespace does not count', isset(dispute_payload_errors(['reasonCode' => 'DAMAGE', 'description' => '   ' . str_repeat('a', 19) . '   '])['description']));
+check('overlong description rejected', isset(dispute_payload_errors(['reasonCode' => 'DAMAGE', 'description' => str_repeat('a', 2001)])['description']));
+check('both errors reported', count(dispute_payload_errors([])) === 2);
+check('all reason codes have a label', count(array_unique(array_map('dispute_reason_label', DISPUTE_REASON_CODES))) === count(DISPUTE_REASON_CODES));
+check('unknown reason label falls back', dispute_reason_label('X') === 'Diğer');
+
+check('empty reply rejected', dispute_reply_errors('   ') === ['reply' => 'Yanıt boş olamaz.']);
+check('reply accepted', dispute_reply_errors('İş teslim edildi, fotoğraflar ekte.') === []);
+check('overlong reply rejected', isset(dispute_reply_errors(str_repeat('b', 2001))['reply']));
+check('reply only while open', dispute_can_reply('OPEN') && !dispute_can_reply('PRO_REPLIED') && !dispute_can_reply('RESOLVED_PRO'));
+
+check('full release resolves for pro', dispute_status_for_decision('RELEASE_FULL_TO_PRO') === 'RESOLVED_PRO');
+check('full refund resolves for customer', dispute_status_for_decision('FULL_REFUND_TO_CUSTOMER') === 'RESOLVED_CUSTOMER');
+check('partial resolves as split', dispute_status_for_decision('PARTIAL_SETTLEMENT') === 'RESOLVED_SPLIT');
+
+$case = ['reason_code' => 'DAMAGE', 'description' => 'Boru patladı.', 'status' => 'OPEN', 'pro_reply' => null, 'created_at' => '2026-11-30 10:00:00'];
+$tl = dispute_timeline($case, null);
+check('timeline has three steps', array_column($tl, 'key') === ['opened', 'pro_reply', 'decision']);
+check('opened step done with reason label', $tl[0]['done'] && $tl[0]['body'] === 'Hasar oluştu · Boru patladı.' && $tl[0]['at'] === '2026-11-30 10:00:00');
+check('reply pending', !$tl[1]['done'] && $tl[1]['title'] === 'Usta yanıtı bekleniyor' && $tl[1]['at'] === null);
+check('decision pending', !$tl[2]['done'] && $tl[2]['title'] === 'Karar bekleniyor');
+
+$replied = $case + [];
+$replied['pro_reply'] = 'Boru zaten çürüktü.';
+$replied['replied_at'] = '2026-11-30 12:00:00';
+$replied['status'] = 'PRO_REPLIED';
+$tl = dispute_timeline($replied, ['final_decision' => 'PARTIAL_SETTLEMENT', 'reason' => 'Her iki taraf da kusurlu.', 'created_at' => '2026-12-01 09:00:00']);
+check('reply step done', $tl[1]['done'] && $tl[1]['title'] === 'Usta yanıtladı' && $tl[1]['body'] === 'Boru zaten çürüktü.' && $tl[1]['at'] === '2026-11-30 12:00:00');
+check('decision step done with note', $tl[2]['done'] && str_starts_with($tl[2]['body'], 'Kısmi uzlaşma') && str_ends_with($tl[2]['body'], 'Her iki taraf da kusurlu.') && $tl[2]['at'] === '2026-12-01 09:00:00');
+
 echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);

@@ -25,7 +25,7 @@ const USTANOMI_MARKETPLACE_EVENTS = [
  * of where marketplace notifications send the user.
  */
 const USTANOMI_NOTIF_ROUTES = [
-    '/jobs', '/profile', '/requests', '/requests/*/offers', '/requests/*/offer', '/messages', '/messages/*', '/notifications',
+    '/jobs', '/jobs/*/dispute', '/profile', '/requests', '/requests/*/offers', '/requests/*/offer', '/messages', '/messages/*', '/notifications',
 ];
 
 /** Only in-app routes are allowed as deep links (no external URLs). */
@@ -118,11 +118,14 @@ function marketplace_notification(string $event, array $ctx): array
                 'deepLink' => '/jobs',
             ];
         case 'JOB_DISPUTED':
+            // jobCode carries the numeric id from escrow_jobs.php; the dispute
+            // screen needs it, anything else falls back to the jobs list.
+            $jobId = preg_match('/^[0-9]+$/', (string)($ctx['jobCode'] ?? '')) === 1 ? (int)$ctx['jobCode'] : 0;
             return [
                 'type'     => 'JOB_STATUS',
                 'title'    => 'İşe itiraz edildi',
-                'body'     => $customer . ' · ' . $jobLabel . ' · Ustanomi ekibi belgeleri inceleyip karar verecek.',
-                'deepLink' => '/jobs',
+                'body'     => $customer . ' · ' . $jobLabel . ' · Gerekçeyi oku ve yanıtla; Ustanomi ekibi belgeleri inceleyip karar verecek.',
+                'deepLink' => $jobId > 0 ? '/jobs/' . $jobId . '/dispute' : '/jobs',
             ];
         case 'JOB_RESOLVED':
             $decision = (string)($ctx['decision'] ?? '');

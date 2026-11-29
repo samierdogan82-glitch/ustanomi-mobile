@@ -47,9 +47,12 @@ foreach (USTANOMI_MARKETPLACE_EVENTS as $event) {
 check('new offer sends the customer to the offer list', marketplace_notification('NEW_OFFER', $ctx)['deepLink'] === '/requests/42/offers');
 check('accepted sends the pro to jobs', marketplace_notification('OFFER_ACCEPTED', $ctx)['deepLink'] === '/jobs');
 check('rejected sends the pro to the pro view of the lead', marketplace_notification('OFFER_REJECTED', $ctx)['deepLink'] === '/requests/42/offer');
-foreach (['JOB_STARTED', 'JOB_APPROVED', 'JOB_DISPUTED', 'JOB_RESOLVED'] as $e) {
+foreach (['JOB_STARTED', 'JOB_APPROVED', 'JOB_RESOLVED'] as $e) {
     check("$e links to /jobs", marketplace_notification($e, $ctx)['deepLink'] === '/jobs');
 }
+check('dispute sends the pro to the dispute screen', marketplace_notification('JOB_DISPUTED', ['jobCode' => '17'] + $ctx)['deepLink'] === '/jobs/17/dispute');
+check('dispute without a numeric id falls back to jobs', marketplace_notification('JOB_DISPUTED', ['jobCode' => 'UST-2026-1'])['deepLink'] === '/jobs');
+check('/jobs/17/dispute is a known route', notification_route_known('/jobs/17/dispute'));
 check('KYC links to profile', marketplace_notification('KYC_APPROVED', $ctx)['deepLink'] === '/profile'
     && marketplace_notification('KYC_REJECTED', $ctx)['deepLink'] === '/profile');
 
