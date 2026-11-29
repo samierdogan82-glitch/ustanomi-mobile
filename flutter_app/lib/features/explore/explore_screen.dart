@@ -43,6 +43,8 @@ class ExploreSearch extends Notifier<MarketplaceSearch> {
       state = state.copyWith(city: (city ?? '').trim().isEmpty ? null : city);
   void setMaxPriceKurus(int? kurus) =>
       state = state.copyWith(maxPriceKurus: kurus);
+  void setMinRating(double? rating) =>
+      state = state.copyWith(minRating: rating);
   void clearFilters() =>
       state = MarketplaceSearch(query: state.query, sort: state.sort);
 }
@@ -203,54 +205,76 @@ Future<void> _openFilterSheet(
       text: search.maxPriceKurus == null
           ? ''
           : '${search.maxPriceKurus! ~/ 100}');
+  double? minRating = search.minRating;
   return showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
     backgroundColor: UstanomiTokens.bgSurface,
-    builder: (BuildContext ctx) => Padding(
-      padding: EdgeInsets.fromLTRB(
-          20, 16, 20, 20 + MediaQuery.viewInsetsOf(ctx).bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          const Text('Filtrele',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 12),
-          TextField(
-            controller: city,
-            decoration:
-                const InputDecoration(labelText: 'Şehir', hintText: 'İstanbul'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: maxPrice,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-                labelText: 'En fazla fiyat (TL)', hintText: '2500'),
-          ),
-          const SizedBox(height: 16),
-          Row(children: <Widget>[
-            TextButton(
-              onPressed: () {
-                ctl.clearFilters();
-                Navigator.of(ctx).pop();
-              },
-              child: const Text('Temizle'),
+    builder: (BuildContext ctx) => StatefulBuilder(
+      builder: (BuildContext ctx, StateSetter setSheetState) => Padding(
+        padding: EdgeInsets.fromLTRB(
+            20, 16, 20, 20 + MediaQuery.viewInsetsOf(ctx).bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const Text('Filtrele',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: city,
+              decoration: const InputDecoration(
+                  labelText: 'Şehir', hintText: 'İstanbul'),
             ),
-            const Spacer(),
-            FilledButton(
-              onPressed: () {
-                ctl.setCity(city.text);
-                final int? tl = int.tryParse(maxPrice.text.trim());
-                ctl.setMaxPriceKurus(tl == null || tl <= 0 ? null : tl * 100);
-                Navigator.of(ctx).pop();
-              },
-              child: const Text('Uygula'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: maxPrice,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                  labelText: 'En fazla fiyat (TL)', hintText: '2500'),
             ),
-          ]),
-        ],
+            const SizedBox(height: 16),
+            const Text('En az puan',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: UstanomiTokens.textMuted)),
+            const SizedBox(height: 8),
+            Row(children: <Widget>[
+              for (final (double, String) r in kMarketplaceMinRatings)
+                _Chip(
+                  label: r.$2,
+                  icon: Icons.star_rounded,
+                  selected: minRating == r.$1,
+                  // Tapping the active chip clears the rating filter.
+                  onTap: () => setSheetState(
+                      () => minRating = minRating == r.$1 ? null : r.$1),
+                ),
+            ]),
+            const SizedBox(height: 16),
+            Row(children: <Widget>[
+              TextButton(
+                onPressed: () {
+                  ctl.clearFilters();
+                  Navigator.of(ctx).pop();
+                },
+                child: const Text('Temizle'),
+              ),
+              const Spacer(),
+              FilledButton(
+                onPressed: () {
+                  ctl.setCity(city.text);
+                  final int? tl = int.tryParse(maxPrice.text.trim());
+                  ctl.setMaxPriceKurus(tl == null || tl <= 0 ? null : tl * 100);
+                  ctl.setMinRating(minRating);
+                  Navigator.of(ctx).pop();
+                },
+                child: const Text('Uygula'),
+              ),
+            ]),
+          ],
+        ),
       ),
     ),
   );

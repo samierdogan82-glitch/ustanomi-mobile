@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/social.php';
+require_once __DIR__ . '/../includes/marketplace.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
@@ -14,7 +15,9 @@ $city        = trim((string)($_GET['city'] ?? ''));
 $onlyOpen    = ((string)($_GET['onlyOpen'] ?? '0')) === '1';
 $onlyKyc     = ((string)($_GET['onlyKyc'] ?? '0')) === '1';
 $maxPriceTl  = isset($_GET['maxPriceTl']) ? (float)$_GET['maxPriceTl'] : 0.0;
-$sortBy      = strtoupper(trim((string)($_GET['sortBy'] ?? 'TRENDING')));
+// TRENDING | PRICE_ASC | FASTEST_ETA | RATING_DESC (PRICE / RESPONSE_TIME kept as aliases).
+$sortBy      = marketplace_sort_code($_GET['sortBy'] ?? 'TRENDING');
+$minRating   = marketplace_min_rating($_GET['minRating'] ?? null); // null = no filter, else 0..5
 $currency    = strtoupper(trim((string)($_GET['currency'] ?? 'TRY')));
 
 $fxRates = [
@@ -62,19 +65,19 @@ if ($maxPriceTl > 0) {
     $sql .= ' AND t.starting_price_kurus <= :max_kurus';
     $params[':max_kurus'] = (int)round($maxPriceTl * 100);
 }
+if ($minRating !== null) {
+    // rating_avg is 0 until the first visible review, so unrated pros drop out here.
+    $sql .= ' AND p.rating_avg >= :min_rating';
+    $params[':min_rating'] = $minRating;
+}
 if ($query !== '') {
-    $sql .= ' AND (t.skill_title LIKE :q OR t.description LIKE :q OR t.pro_handle LIKE :q)';
-    $params[':q'] = '%' . $query . '%';
+    // :q1/:q2/:q3 — a single name bound three times fails with ATTR_EMULATE_PREPARES=false.
+    [$querySql, $queryParams] = marketplace_query_sql($query);
+    $sql .= $querySql;
+    $params += $queryParams;
 }
 
-if ($sortBy === 'PRICE_ASC') {
-    $sql .= ' ORDER BY t.starting_price_kurus ASC';
-} elseif ($sortBy === 'FASTEST_ETA') {
-    $sql .= ' ORDER BY COALESCE(p.response_time_minutes, 15) ASC';
-} else {
-    $sql .= ' ORDER BY t.trending_score DESC, t.likes_count DESC';
-}
-
+$sql .= marketplace_sort_sql($sortBy);
 $sql .= ' LIMIT 50';
 $stmt = db()->prepare($sql);
 $stmt->execute($params);

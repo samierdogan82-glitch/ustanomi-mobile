@@ -8,16 +8,23 @@ const String kSearchMarketplacePath = String.fromEnvironment(
     'USTANOMI_SEARCH_PATH',
     defaultValue: '/api/search_marketplace.php');
 
-/// Sort orders `search_marketplace.php` understands.
+/// Sort orders `search_marketplace.php` understands (`includes/marketplace.php`).
 enum MarketplaceSort {
   trending('TRENDING', 'Trend'),
-  price('PRICE', 'Fiyat'),
-  fastest('RESPONSE_TIME', 'En hızlı');
+  price('PRICE_ASC', 'Fiyat'),
+  fastest('FASTEST_ETA', 'En hızlı'),
+  rating('RATING_DESC', 'En yüksek puan');
 
   const MarketplaceSort(this.code, this.label);
   final String code;
   final String label;
 }
+
+/// "En az puan" chips in the filter sheet: (threshold, label).
+const List<(double, String)> kMarketplaceMinRatings = <(double, String)>[
+  (4.0, '4+'),
+  (4.5, '4,5+'),
+];
 
 /// Backend cluster codes shown as chips. `null` cluster = all.
 const List<(String?, String)> kMarketplaceClusters = <(String?, String)>[
@@ -36,6 +43,7 @@ class MarketplaceSearch {
     this.onlyOpen = false,
     this.onlyKyc = false,
     this.maxPriceKurus,
+    this.minRating,
     this.sort = MarketplaceSort.trending,
   });
 
@@ -45,6 +53,9 @@ class MarketplaceSearch {
   final bool onlyOpen;
   final bool onlyKyc;
   final int? maxPriceKurus;
+
+  /// Lowest `rating_avg` (0..5) a pro must have; `null` = no rating filter.
+  final double? minRating;
   final MarketplaceSort sort;
 
   bool get hasFilters =>
@@ -52,7 +63,8 @@ class MarketplaceSearch {
       (city ?? '').isNotEmpty ||
       onlyOpen ||
       onlyKyc ||
-      maxPriceKurus != null;
+      maxPriceKurus != null ||
+      minRating != null;
 
   MarketplaceSearch copyWith({
     String? query,
@@ -61,6 +73,7 @@ class MarketplaceSearch {
     bool? onlyOpen,
     bool? onlyKyc,
     Object? maxPriceKurus = _unset,
+    Object? minRating = _unset,
     MarketplaceSort? sort,
   }) =>
       MarketplaceSearch(
@@ -72,6 +85,7 @@ class MarketplaceSearch {
         maxPriceKurus: maxPriceKurus == _unset
             ? this.maxPriceKurus
             : maxPriceKurus as int?,
+        minRating: minRating == _unset ? this.minRating : minRating as double?,
         sort: sort ?? this.sort,
       );
 
@@ -83,6 +97,7 @@ class MarketplaceSearch {
         if (onlyOpen) 'onlyOpen': '1',
         if (onlyKyc) 'onlyKyc': '1',
         if (maxPriceKurus != null) 'maxPriceTl': maxPriceKurus! ~/ 100,
+        if (minRating != null) 'minRating': minRating,
         'sortBy': sort.code,
         'currency': 'TRY',
       };
@@ -94,9 +109,12 @@ class MarketplaceSearch {
         onlyOpenNow: onlyOpen,
         onlyVerifiedKyc: onlyKyc,
         maxPriceKurus: maxPriceKurus,
+        minRating: minRating,
         sortBy: switch (sort) {
           MarketplaceSort.price => 'PRICE_ASC',
+          // Demo items have no response time; distance stands in for "fastest".
           MarketplaceSort.fastest => 'DISTANCE_ASC',
+          MarketplaceSort.rating => 'RATING_DESC',
           MarketplaceSort.trending => 'TRENDING',
         },
       );
@@ -110,11 +128,12 @@ class MarketplaceSearch {
       other.onlyOpen == onlyOpen &&
       other.onlyKyc == onlyKyc &&
       other.maxPriceKurus == maxPriceKurus &&
+      other.minRating == minRating &&
       other.sort == sort;
 
   @override
-  int get hashCode =>
-      Object.hash(query, cluster, city, onlyOpen, onlyKyc, maxPriceKurus, sort);
+  int get hashCode => Object.hash(
+      query, cluster, city, onlyOpen, onlyKyc, maxPriceKurus, minRating, sort);
 }
 
 const Object _unset = Object();
@@ -145,6 +164,10 @@ class ApiMarketplaceRepository implements MarketplaceRepository {
 MarketplaceItem marketplaceItemFromJson(Map<String, Object?> j) {
   String s(String k, [String fallback = '']) => '${j[k] ?? fallback}';
   int i(String k) => int.tryParse('${j[k] ?? 0}') ?? 0;
+  // Rating columns arrive camelCase from search_marketplace.php but snake_case
+  // from raw `pro_social_profiles` rows; accept both.
+  final Object? ratingAvg = j['ratingAvg'] ?? j['rating_avg'];
+  final Object? ratingCount = j['ratingCount'] ?? j['rating_count'];
   final String handle = s('proHandle').replaceFirst('@', '');
   final String cluster = s('clusterCode');
   final String availability = s('availabilityMode', 'OPEN');
@@ -160,8 +183,8 @@ MarketplaceItem marketplaceItemFromJson(Map<String, Object?> j) {
     // The server has no distance; response time stands in for "nearness".
     distanceKm: responseMinutes / 10,
     priceKurus: ((double.tryParse(s('priceTl')) ?? 0) * 100).round(),
-    rating: double.tryParse(s('ratingAvg', '0')) ?? 0,
-    ratingCount: i('ratingCount'),
+    rating: double.tryParse('${ratingAvg ?? 0}') ?? 0,
+    ratingCount: int.tryParse('${ratingCount ?? 0}') ?? 0,
     urgencyCode: 'P3_NORMAL',
     workMode: 'ONSITE',
     scheduleState: switch (availability) {
@@ -185,7 +208,8 @@ String _clusterLabel(String code) {
   return code.isEmpty ? 'Hizmet' : code;
 }
 
-/// Demo: filters the bundled listings offline, honouring the cluster chip.
+/// Demo: filters and sorts the bundled listings offline (cluster chip,
+/// `minRating`, every [MarketplaceSort]) through the domain filter engine.
 class DemoMarketplaceRepository implements MarketplaceRepository {
   const DemoMarketplaceRepository([this.items = demoMarketplace]);
   final List<MarketplaceItem> items;
@@ -242,7 +266,7 @@ const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
       district: 'Çankaya',
       distanceKm: 5.1,
       priceKurus: 420000,
-      rating: 4.8,
+      rating: 4.4, // below the "4,5+" chip on purpose
       ratingCount: 41,
       urgencyCode: 'P3_NORMAL',
       workMode: 'ONSITE',

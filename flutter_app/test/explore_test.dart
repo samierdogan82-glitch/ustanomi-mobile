@@ -70,11 +70,71 @@ void main() {
       'onlyOpen': '1',
       'onlyKyc': '1',
       'maxPriceTl': 2500,
-      'sortBy': 'PRICE',
+      'sortBy': 'PRICE_ASC',
       'currency': 'TRY',
     });
     expect(s.copyWith(cluster: null).cluster, isNull, reason: 'explicit null');
     expect(s.copyWith(onlyOpen: false).cluster, 'HOME_TECH');
+  });
+
+  test('every sort sends its server code', () {
+    const Map<MarketplaceSort, String> codes = <MarketplaceSort, String>{
+      MarketplaceSort.trending: 'TRENDING',
+      MarketplaceSort.price: 'PRICE_ASC',
+      MarketplaceSort.fastest: 'FASTEST_ETA',
+      MarketplaceSort.rating: 'RATING_DESC',
+    };
+    expect(codes.keys.toSet(), MarketplaceSort.values.toSet(),
+        reason: 'every enum value is covered');
+    for (final MapEntry<MarketplaceSort, String> e in codes.entries) {
+      expect(MarketplaceSearch(sort: e.key).toQuery()['sortBy'], e.value);
+    }
+    expect(MarketplaceSort.rating.label, 'En yüksek puan');
+    expect(const MarketplaceSearch(sort: MarketplaceSort.rating).hasFilters,
+        isFalse,
+        reason: 'sort is not a filter');
+  });
+
+  test('minRating is sent only when set and counts as a filter', () {
+    expect(
+        const MarketplaceSearch().toQuery().containsKey('minRating'), isFalse);
+    const MarketplaceSearch s = MarketplaceSearch(minRating: 4.5);
+    expect(s.toQuery()['minRating'], 4.5);
+    expect(s.hasFilters, isTrue);
+    expect(s.toCriteria().minRating, 4.5);
+    expect(s.copyWith(minRating: null).minRating, isNull);
+    expect(s.copyWith(onlyOpen: true).minRating, 4.5, reason: 'kept');
+    expect(s, const MarketplaceSearch(minRating: 4.5));
+    expect(s, isNot(const MarketplaceSearch(minRating: 4.0)));
+  });
+
+  test('toCriteria maps every sort onto the domain engine', () {
+    String crit(MarketplaceSort s) =>
+        MarketplaceSearch(sort: s).toCriteria().sortBy;
+    expect(crit(MarketplaceSort.trending), 'TRENDING');
+    expect(crit(MarketplaceSort.price), 'PRICE_ASC');
+    expect(crit(MarketplaceSort.fastest), 'DISTANCE_ASC');
+    expect(crit(MarketplaceSort.rating), 'RATING_DESC');
+  });
+
+  test('rating fields parse camelCase and snake_case', () {
+    final MarketplaceItem camel = marketplaceItemFromJson(<String, Object?>{
+      ..._row,
+      'ratingAvg': '4.75',
+      'ratingCount': 12,
+    });
+    expect(camel.ratingAvg, 4.75);
+    expect(camel.ratingCount, 12);
+    final MarketplaceItem snake = marketplaceItemFromJson(<String, Object?>{
+      ..._row,
+      'rating_avg': 3.5,
+      'rating_count': '7',
+    });
+    expect(snake.ratingAvg, 3.5);
+    expect(snake.ratingCount, 7);
+    final MarketplaceItem none = marketplaceItemFromJson(_row);
+    expect(none.ratingAvg, 0);
+    expect(none.ratingCount, 0);
   });
 
   test('server row maps to MarketplaceItem with exact kuruş', () {
@@ -106,6 +166,39 @@ void main() {
     expect(adapter.last!.path, kSearchMarketplacePath);
     expect(adapter.last!.queryParameters['q'], 'pano');
     expect(adapter.last!.queryParameters['onlyKyc'], '1');
+    expect(adapter.last!.queryParameters['sortBy'], 'TRENDING');
+    expect(adapter.last!.queryParameters.containsKey('minRating'), isFalse);
+
+    await repo.search(
+        const MarketplaceSearch(sort: MarketplaceSort.rating, minRating: 4.5));
+    expect(adapter.last!.queryParameters['sortBy'], 'RATING_DESC');
+    expect(adapter.last!.queryParameters['minRating'], 4.5);
+    for (final MarketplaceSort s in MarketplaceSort.values) {
+      await repo.search(MarketplaceSearch(sort: s));
+      expect(adapter.last!.queryParameters['sortBy'], s.code);
+    }
+  });
+
+  test('demo repository sorts by rating and honours minRating', () async {
+    const DemoMarketplaceRepository repo = DemoMarketplaceRepository();
+    final List<MarketplaceItem> best = await repo
+        .search(const MarketplaceSearch(sort: MarketplaceSort.rating));
+    expect(best.first.ratingAvg, 5.0);
+    expect(best.map((MarketplaceItem m) => m.ratingAvg).toList(),
+        <double>[5.0, 4.9, 4.7, 4.4]);
+
+    final List<MarketplaceItem> four =
+        await repo.search(const MarketplaceSearch(minRating: 4.0));
+    expect(four.length, demoMarketplace.length, reason: 'all demo pros >= 4');
+    final List<MarketplaceItem> fourHalf =
+        await repo.search(const MarketplaceSearch(minRating: 4.5));
+    expect(fourHalf.map((MarketplaceItem m) => m.handle),
+        isNot(contains('ayse.boya')));
+    expect(fourHalf.every((MarketplaceItem m) => m.ratingAvg >= 4.5), isTrue);
+
+    final List<MarketplaceItem> fastest = await repo
+        .search(const MarketplaceSearch(sort: MarketplaceSort.fastest));
+    expect(fastest.first.distanceKm, 1.2);
   });
 
   test('demo repository honours cluster chip and sort', () async {
@@ -154,5 +247,80 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
     expect(find.text('Sonuç bulunamadı'), findsOneWidget);
+  });
+
+  testWidgets('sort popup offers the rating option and applies it',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        storiesRepositoryProvider.overrideWithValue(DemoStoriesRepository()),
+      ],
+      child: const MaterialApp(home: Scaffold(body: ExploreScreen())),
+    ));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+
+    await tester.tap(find.text('Trend'));
+    await tester.pumpAndSettle();
+    expect(find.text('En yüksek puan'), findsOneWidget);
+    expect(find.text('En hızlı'), findsOneWidget);
+    await tester.tap(find.text('En yüksek puan'));
+    await tester.pumpAndSettle();
+
+    final ProviderContainer container =
+        ProviderScope.containerOf(tester.element(find.byType(ExploreScreen)));
+    expect(container.read(exploreSearchProvider).sort, MarketplaceSort.rating);
+    expect(find.text('En yüksek puan'), findsOneWidget,
+        reason: 'sort chip shows the active sort');
+  });
+
+  testWidgets('filter sheet "En az puan" chips set minRating and hide tiles',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        storiesRepositoryProvider.overrideWithValue(DemoStoriesRepository()),
+      ],
+      child: const MaterialApp(home: Scaffold(body: ExploreScreen())),
+    ));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(find.text('Salon boya badana'), findsOneWidget);
+    // Tiles show the star only for rated pros (all demo pros are rated).
+    expect(find.byIcon(Icons.star_rounded), findsNWidgets(4));
+    expect(find.text('4,4'), findsOneWidget);
+
+    await tester.tap(find.text('Filtre'));
+    await tester.pumpAndSettle();
+    expect(find.text('En az puan'), findsOneWidget);
+    expect(find.text('4+'), findsOneWidget);
+    expect(find.text('4,5+'), findsOneWidget);
+    await tester.tap(find.text('4,5+'));
+    await tester.pump();
+    await tester.tap(find.text('Uygula'));
+    await tester.pumpAndSettle();
+
+    final ProviderContainer container =
+        ProviderScope.containerOf(tester.element(find.byType(ExploreScreen)));
+    expect(container.read(exploreSearchProvider).minRating, 4.5);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(find.text('Salon boya badana'), findsNothing, reason: '4,4 < 4,5');
+    expect(find.text('Sigorta panosu yenileme'), findsOneWidget);
+    expect(find.text('Filtre •'), findsOneWidget);
+
+    // Re-opening shows the chip selected; tapping it again clears the filter.
+    await tester.tap(find.text('Filtre •'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('4,5+'));
+    await tester.pump();
+    await tester.tap(find.text('Uygula'));
+    await tester.pumpAndSettle();
+    expect(container.read(exploreSearchProvider).minRating, isNull);
   });
 }
