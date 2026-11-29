@@ -18,6 +18,9 @@ class Lead {
     this.createdAt,
     this.expiresAt,
     this.cancelledAt,
+    this.targetProUserId,
+    this.targetProHandle,
+    this.sourceTalentPostId,
   });
 
   final int leadId;
@@ -42,7 +45,26 @@ class Lead {
   final DateTime? expiresAt;
   final DateTime? cancelledAt;
 
+  /// Direct hire ("Teklif al" on a video or profile): the one pro this lead
+  /// was addressed to; null means open to every verified pro.
+  final int? targetProUserId;
+
+  /// Handle of [targetProUserId] without '@' (server `targetProHandle`).
+  final String? targetProHandle;
+
+  /// The video the request started from, when it did (`sourceTalentPostId`).
+  final int? sourceTalentPostId;
+
   static const int maxPhotos = 5;
+
+  bool get isTargeted => targetProUserId != null && targetProUserId! > 0;
+  bool isTargetedTo(int proUserId) =>
+      isTargeted && targetProUserId == proUserId;
+
+  /// "@handle" or, when the server sent no handle, a neutral label.
+  String get targetLabel => (targetProHandle ?? '').isEmpty
+      ? 'Doğrudan talep'
+      : 'Doğrudan: @${targetProHandle!}';
 
   /// Server state, or EXPIRED when an open lead's deadline has passed and the
   /// list has not been reloaded yet.
@@ -86,7 +108,20 @@ class Lead {
         createdAt: _time(j['createdAt']),
         expiresAt: _time(j['expiresAt']),
         cancelledAt: _time(j['cancelledAt']),
+        targetProUserId: _positive(j['targetProUserId']),
+        targetProHandle: _handle(j['targetProHandle']),
+        sourceTalentPostId: _positive(j['sourceTalentPostId']),
       );
+
+  static int? _positive(Object? v) {
+    final int? n = int.tryParse('${v ?? ''}');
+    return n != null && n > 0 ? n : null;
+  }
+
+  static String? _handle(Object? v) {
+    final String h = '${v ?? ''}'.trim().replaceFirst('@', '');
+    return h.isEmpty ? null : h;
+  }
 
   static DateTime? _time(Object? v) =>
       v == null || '$v'.trim().isEmpty ? null : parseServerTime(v);
@@ -112,6 +147,9 @@ class Lead {
         createdAt: createdAt,
         expiresAt: expiresAt,
         cancelledAt: cancelledAt ?? this.cancelledAt,
+        targetProUserId: targetProUserId,
+        targetProHandle: targetProHandle,
+        sourceTalentPostId: sourceTalentPostId,
       );
 
   String get stateLabel => switch (effectiveState()) {
@@ -134,6 +172,9 @@ class LeadDraft {
     required this.city,
     required this.details,
     required this.urgency,
+    this.targetProUserId,
+    this.targetProHandle,
+    this.sourceTalentPostId,
   });
 
   final String serviceTitle;
@@ -141,6 +182,15 @@ class LeadDraft {
   final String city;
   final String details;
   final String urgency;
+
+  /// Direct hire: send the lead to this pro only (`targetProUserId`), noting
+  /// the video it came from (`sourceTalentPostId`). The handle is kept for
+  /// the demo repository and the UI; the server looks it up itself.
+  final int? targetProUserId;
+  final String? targetProHandle;
+  final int? sourceTalentPostId;
+
+  bool get isTargeted => targetProUserId != null && targetProUserId! > 0;
 
   static const int minTitle = 4;
   static const int minDetails = 10;
@@ -165,6 +215,9 @@ class LeadDraft {
         'details': details.trim(),
         'urgency': urgency,
         'publishImmediately': true,
+        if (isTargeted) 'targetProUserId': targetProUserId,
+        if (isTargeted && sourceTalentPostId != null)
+          'sourceTalentPostId': sourceTalentPostId,
       };
 }
 

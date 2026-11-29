@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/leads.php';
 require_once __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/social.php'; // is_blocked_between() for targeted leads
 
 init_secure_session();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -28,6 +29,11 @@ function lead_json(array $row, array $photos, DateTimeImmutable $nowUtc): array
         'assignedProUserId'        => $row['assigned_pro_user_id'] !== null ? (int)$row['assigned_pro_user_id'] : null,
         'assignedJobId'            => $row['assigned_job_id'] !== null ? e((string)$row['assigned_job_id']) : null,
         'photos'                   => array_map('e', $photos),
+        // Direct hire: the pro this lead was addressed to (null = open to everyone).
+        'targetProUserId'          => ($row['target_pro_user_id'] ?? null) !== null ? (int)$row['target_pro_user_id'] : null,
+        'targetProHandle'          => ($row['target_pro_handle'] ?? null) !== null && (string)$row['target_pro_handle'] !== ''
+            ? e((string)$row['target_pro_handle']) : null,
+        'sourceTalentPostId'       => ($row['source_talent_post_id'] ?? null) !== null ? (int)$row['source_talent_post_id'] : null,
         'createdAt'                => isset($row['created_at']) ? e((string)$row['created_at']) : null,
         'expiresAt'                => ($row['expires_at'] ?? null) !== null ? e((string)$row['expires_at']) : null,
         'cancelledAt'              => ($row['cancelled_at'] ?? null) !== null ? e((string)$row['cancelled_at']) : null,
@@ -69,7 +75,9 @@ function lead_photos_for(PDO $pdo, array $leadIds): array
 }
 
 const LEAD_COLUMNS = 'id, owner_customer_id, phone, service_title, category, city, details, urgency, state,
-                      accepted_offer_id, assigned_pro_user_id, assigned_job_id, version, created_at, expires_at, cancelled_at';
+                      accepted_offer_id, assigned_pro_user_id, assigned_job_id, version, created_at, expires_at, cancelled_at,
+                      target_pro_user_id, source_talent_post_id,
+                      (SELECT psp.handle FROM pro_social_profiles psp WHERE psp.user_id = leads.target_pro_user_id LIMIT 1) AS target_pro_handle';
 
 if ($method === 'GET') {
     $leadId   = isset($_GET['leadId']) ? (int)$_GET['leadId'] : 0;
@@ -93,8 +101,10 @@ if ($method === 'GET') {
             ], 403);
         }
         expire_open_leads(db(), $nowSql, null);
-        $sql .= ' AND (state = "OPEN_FOR_OFFERS" OR assigned_pro_user_id = :pro_id)';
-        $params[':pro_id'] = $user['id'];
+        // Targeted leads ("Teklif al" on a video) are shown only to their pro.
+        $sql .= ' AND ' . lead_pro_visibility_sql(':pro_id', ':pro_id2');
+        $params[':pro_id']  = $user['id'];
+        $params[':pro_id2'] = $user['id'];
     } else {
         expire_open_leads(db(), $nowSql, null);
     }
@@ -250,25 +260,75 @@ if (mb_strlen($serviceTitle) < 4 || mb_strlen($details) < 10) {
     ], 400);
 }
 
+// Direct hire: optional target pro (+ the video that started it).
+$target = lead_target_payload($payload);
+if ($target['error'] !== null) {
+    json_response(['errorCode' => $target['error']['errorCode'], 'message' => $target['error']['message']], $target['error']['status']);
+}
+$targetProId     = $target['proUserId'];
+$targetPostId    = $target['postId'];
+$targetProHandle = null;
+if ($targetProId !== null) {
+    $proStmt = db()->prepare(
+        'SELECT u.id, u.role, u.is_verified_master, u.is_active, u.is_suspended, u.deleted_at,
+                (SELECT psp.handle FROM pro_social_profiles psp WHERE psp.user_id = u.id LIMIT 1) AS handle
+         FROM users u WHERE u.id = :id LIMIT 1'
+    );
+    $proStmt->execute([':id' => $targetProId]);
+    $proRow = $proStmt->fetch();
+    $err    = lead_target_error($proRow, (int)$user['id'], is_blocked_between(db(), (int)$user['id'], $targetProId));
+    if ($err !== null) {
+        if ($err['errorCode'] === 'TARGET_BLOCKED') {
+            log_security_audit('LEAD_TARGET_BLOCKED', 'LEAD', null, ['target' => $targetProId]);
+        }
+        json_response(['errorCode' => $err['errorCode'], 'message' => $err['message']], $err['status']);
+    }
+    $targetProHandle = ($proRow['handle'] ?? null) !== null && (string)$proRow['handle'] !== '' ? (string)$proRow['handle'] : null;
+    if ($targetPostId !== null) {
+        // The video must belong to the target; otherwise forget the source, keep the target.
+        $postStmt = db()->prepare('SELECT 1 FROM talent_posts WHERE id = :id AND pro_user_id = :pro AND deleted_at IS NULL LIMIT 1');
+        $postStmt->execute([':id' => $targetPostId, ':pro' => $targetProId]);
+        if (!$postStmt->fetchColumn()) {
+            $targetPostId = null;
+        }
+    }
+}
+
 $stmt = db()->prepare(
-    'INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details, urgency, verified, state, created_at, expires_at)
-     VALUES (:owner_id, :phone, :title, :category, :city, :details, :urgency, 1, :state, :now, :expires_at)'
+    'INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details, urgency, verified, state, created_at, expires_at,
+                        target_pro_user_id, source_talent_post_id)
+     VALUES (:owner_id, :phone, :title, :category, :city, :details, :urgency, 1, :state, :now, :expires_at, :target_pro, :source_post)'
 );
 $stmt->execute([
-    ':owner_id'   => $user['id'],
-    ':phone'      => '+905*********',
-    ':title'      => mb_substr($serviceTitle, 0, 180),
-    ':category'   => mb_substr($category, 0, 80),
-    ':city'       => mb_substr($city, 0, 80),
-    ':details'    => mb_substr($details, 0, 2500),
-    ':urgency'    => mb_substr($urgency, 0, 80),
-    ':state'      => $initialState,
-    ':now'        => $nowSql,
-    ':expires_at' => $expiresAt,
+    ':owner_id'    => $user['id'],
+    ':phone'       => '+905*********',
+    ':title'       => mb_substr($serviceTitle, 0, 180),
+    ':category'    => mb_substr($category, 0, 80),
+    ':city'        => mb_substr($city, 0, 80),
+    ':details'     => mb_substr($details, 0, 2500),
+    ':urgency'     => mb_substr($urgency, 0, 80),
+    ':state'       => $initialState,
+    ':now'         => $nowSql,
+    ':expires_at'  => $expiresAt,
+    ':target_pro'  => $targetProId,
+    ':source_post' => $targetPostId,
 ]);
 
 $leadId = (int)db()->lastInsertId();
-log_security_audit('LEAD_CREATED', 'LEAD', (string)$leadId, ['state' => $initialState]);
+log_security_audit('LEAD_CREATED', 'LEAD', (string)$leadId, [
+    'state'      => $initialState,
+    'target_pro' => $targetProId,
+    'source'     => $targetPostId,
+]);
+
+if ($targetProId !== null && $initialState === 'OPEN_FOR_OFFERS') {
+    notify_marketplace(db(), [$targetProId], (int)$user['id'], 'NEW_LEAD_FOR_YOU', [
+        'leadId'       => $leadId,
+        'leadTitle'    => $serviceTitle,
+        'customerName' => (string)($user['full_name'] ?? ''),
+        'city'         => $city,
+    ]);
+}
 
 json_response([
     'status' => 'ok',
@@ -286,6 +346,9 @@ json_response([
         'assignedProUserId'        => null,
         'assignedJobId'            => null,
         'photos'                   => [],
+        'targetProUserId'          => $targetProId,
+        'targetProHandle'          => $targetProHandle !== null ? e($targetProHandle) : null,
+        'sourceTalentPostId'       => $targetPostId,
         'createdAt'                => $nowSql,
         'expiresAt'                => $expiresAt,
         'cancelledAt'              => null,

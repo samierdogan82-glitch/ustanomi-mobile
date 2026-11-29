@@ -329,6 +329,10 @@ class _ProfileBody extends ConsumerWidget {
                   loggedIn: ref.read(authControllerProvider).isLoggedIn,
                   serviceTitle: '${p.professionTitle} – ${p.displayName}',
                   category: p.professionTitle,
+                  city: p.city,
+                  // Direct hire: the lead goes to this pro alone.
+                  proUserId: p.userId > 0 ? p.userId : null,
+                  handle: p.handle,
                 ),
                 icon: const Icon(Icons.handshake_outlined, size: 18),
                 label: const Text('Teklif al'),

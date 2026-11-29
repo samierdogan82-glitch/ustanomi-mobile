@@ -8,12 +8,12 @@ declare(strict_types=1);
  */
 
 const USTANOMI_NOTIF_TYPES = [
-    'NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'JOB_STATUS', 'SYSTEM',
+    'NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'JOB_STATUS', 'SYSTEM', 'NEW_LEAD',
 ];
 
 /** Marketplace events marketplace_notification() knows how to phrase. */
 const USTANOMI_MARKETPLACE_EVENTS = [
-    'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'LEAD_CANCELLED',
+    'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'LEAD_CANCELLED', 'NEW_LEAD_FOR_YOU',
     'JOB_STARTED', 'JOB_APPROVED', 'JOB_DISPUTED', 'JOB_RESOLVED',
     'KYC_APPROVED', 'KYC_REJECTED',
 ];
@@ -60,7 +60,7 @@ function notification_money_tl(int $kurus): string
  * $ctx keys (all optional, missing ones fall back to neutral wording):
  *   leadId, leadTitle, proName, customerName, priceKurus, jobCode, jobTitle,
  *   decision (JOB_RESOLVED: RELEASE_FULL_TO_PRO | PARTIAL_SETTLEMENT | FULL_REFUND_TO_CUSTOMER),
- *   refundKurus, payoutKurus, reason (KYC_REJECTED).
+ *   refundKurus, payoutKurus, reason (KYC_REJECTED), city (NEW_LEAD_FOR_YOU).
  *
  * @param array<string,mixed> $ctx
  * @return array{type:string,title:string,body:string,deepLink:string}
@@ -108,6 +108,15 @@ function marketplace_notification(string $event, array $ctx): array
                 'title'    => 'Talep iptal edildi',
                 'body'     => $leadTxt . ' müşteri tarafından iptal edildi; teklifin kapandı. Yeni talepler seni bekliyor.',
                 'deepLink' => '/requests',
+            ];
+        case 'NEW_LEAD_FOR_YOU':
+            // Direct hire: a customer addressed a lead to this pro alone.
+            $city = trim((string)($ctx['city'] ?? ''));
+            return [
+                'type'     => 'NEW_LEAD',
+                'title'    => 'Sana özel yeni talep',
+                'body'     => $customer . ' · ' . $leadTxt . ($city === '' ? '' : ' · ' . $city) . ' · Bu talebi yalnızca sen görüyorsun, teklifini ver.',
+                'deepLink' => '/requests/' . $leadId . '/offer',
             ];
         case 'JOB_STARTED':
             return [

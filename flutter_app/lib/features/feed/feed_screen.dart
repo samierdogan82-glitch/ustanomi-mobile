@@ -404,6 +404,11 @@ class _VideoInfo extends ConsumerWidget {
             loggedIn: ref.read(authControllerProvider).isLoggedIn,
             serviceTitle: '${video.category} – ${video.proName}',
             category: video.category,
+            city: video.city,
+            // Direct hire: server items carry the owner's id, demo ones do not.
+            proUserId: video.proUserId,
+            handle: video.handle,
+            postId: int.tryParse(video.id),
           ),
           icon: const Icon(Icons.handshake_outlined, size: 18),
           label: const Text('Teklif al'),

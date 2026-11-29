@@ -78,12 +78,14 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
       GoRoute(
         path: '/requests/new',
         builder: (BuildContext context, GoRouterState state) {
-          final Map<String, String> extra = state.extra is Map<String, String>
-              ? state.extra! as Map<String, String>
-              : const <String, String>{};
+          final QuoteTarget q = QuoteTarget.fromRoute(state);
           return RequestFormScreen(
-            initialTitle: extra['title'],
-            initialCategory: extra['category'],
+            initialTitle: q.title,
+            initialCategory: q.category,
+            initialCity: q.city,
+            targetProUserId: q.proUserId,
+            targetProHandle: q.handle,
+            sourceTalentPostId: q.postId,
             onCreated: (_) => context.go('/requests'),
           );
         },
@@ -227,16 +229,105 @@ class UstanomiShell extends StatelessWidget {
   }
 }
 
+/// What "Teklif al" hands the request form: the prefilled text and, for a
+/// direct hire from a video or a pro profile, the pro the lead is addressed
+/// to. Travels as query parameters (`/requests/new?proUserId=..&postId=..`)
+/// so a notification or a shared link can open the same prefilled form; the
+/// legacy `extra` map (`title`, `category`) is still read.
+class QuoteTarget {
+  const QuoteTarget({
+    this.title,
+    this.category,
+    this.city,
+    this.proUserId,
+    this.handle,
+    this.postId,
+  });
+
+  final String? title;
+  final String? category;
+  final String? city;
+
+  /// Target pro (direct hire); null for an ordinary open request.
+  final int? proUserId;
+
+  /// Target pro's handle without '@', for the "Bu talep @handle ustaya
+  /// gidecek" chip.
+  final String? handle;
+
+  /// The video the request started from (numeric server id only).
+  final int? postId;
+
+  bool get isDirect => proUserId != null && proUserId! > 0;
+
+  /// `/requests/new?...` for this target; omits empty fields.
+  String get location {
+    final Map<String, String> q = <String, String>{
+      if ((title ?? '').isNotEmpty) 'title': title!,
+      if ((category ?? '').isNotEmpty) 'category': category!,
+      if ((city ?? '').isNotEmpty) 'city': city!,
+      if (isDirect) 'proUserId': '${proUserId!}',
+      if (isDirect && (handle ?? '').isNotEmpty)
+        'handle': handle!.replaceFirst('@', ''),
+      if (isDirect && postId != null && postId! > 0) 'postId': '${postId!}',
+    };
+    return Uri(path: '/requests/new', queryParameters: q.isEmpty ? null : q)
+        .toString();
+  }
+
+  factory QuoteTarget.fromRoute(GoRouterState state) {
+    final Map<String, String> extra = state.extra is Map<String, String>
+        ? state.extra! as Map<String, String>
+        : const <String, String>{};
+    final Map<String, String> q = state.uri.queryParameters;
+    String? s(String key) {
+      final String v = (q[key] ?? extra[key] ?? '').trim();
+      return v.isEmpty ? null : v;
+    }
+
+    int? n(String key) {
+      final int? v = int.tryParse(s(key) ?? '');
+      return v != null && v > 0 ? v : null;
+    }
+
+    final int? pro = n('proUserId');
+    return QuoteTarget(
+      title: s('title'),
+      category: s('category'),
+      city: s('city'),
+      proUserId: pro,
+      handle: pro == null ? null : s('handle')?.replaceFirst('@', ''),
+      postId: pro == null ? null : n('postId'),
+    );
+  }
+}
+
 /// "Teklif al": signed-in users open the request form, others verify by SMS first
-/// (the backend creates the request during OTP verification).
-void startQuoteFlow(BuildContext context,
-    {required bool loggedIn, required String serviceTitle, String? category}) {
+/// (the backend creates the request during OTP verification). With [proUserId]
+/// the form becomes a direct hire addressed to that pro; [postId] is the video
+/// it started from and [handle]/[city] prefill the chip and the city field.
+void startQuoteFlow(
+  BuildContext context, {
+  required bool loggedIn,
+  required String serviceTitle,
+  String? category,
+  String? city,
+  int? proUserId,
+  String? handle,
+  int? postId,
+}) {
   if (loggedIn) {
-    context.push('/requests/new', extra: <String, String>{
-      'title': serviceTitle,
-      if (category != null) 'category': category
-    });
+    context.push(QuoteTarget(
+      title: serviceTitle,
+      category: category,
+      city: city,
+      proUserId: proUserId,
+      handle: handle,
+      postId: postId,
+    ).location);
   } else {
+    // The OTP flow creates an untargeted lead on the server; the direct-hire
+    // target is not carried through sign-in yet.
     context.push('/login', extra: serviceTitle);
   }
 }

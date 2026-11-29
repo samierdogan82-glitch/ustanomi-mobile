@@ -128,6 +128,14 @@ class _LeadCard extends ConsumerWidget {
                         style: const TextStyle(
                             fontWeight: FontWeight.w700, fontSize: 16)),
                   ),
+                  if (lead.isTargeted && route != null) ...<Widget>[
+                    // Pro list: this lead was addressed to me alone.
+                    const _Badge(
+                        label: 'Sana özel',
+                        icon: Icons.assignment_ind_outlined,
+                        color: UstanomiTokens.accentAmber),
+                    const SizedBox(width: 6),
+                  ],
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -146,6 +154,14 @@ class _LeadCard extends ConsumerWidget {
                 Text('${lead.category} · ${lead.city} · ${lead.urgency}',
                     style: const TextStyle(
                         color: UstanomiTokens.accentAmber, fontSize: 12)),
+                if (lead.isTargeted && ownerActions) ...<Widget>[
+                  // Customer list: the request went to one pro only.
+                  const SizedBox(height: 6),
+                  _Badge(
+                      label: lead.targetLabel,
+                      icon: Icons.assignment_ind_outlined,
+                      color: UstanomiTokens.accentSecondary),
+                ],
                 if (lead.details.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 6),
                   Text(lead.details,
@@ -175,6 +191,31 @@ class _LeadCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Small rounded tag: "Sana özel" on the pro side, "Doğrudan: @handle" for
+/// the customer.
+class _Badge extends StatelessWidget {
+  const _Badge({required this.label, required this.icon, required this.color});
+  final String label;
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 4),
+          Text(label,
+              style: TextStyle(
+                  fontSize: 11, fontWeight: FontWeight.w700, color: color)),
+        ]),
+      );
 }
 
 /// Asks on the root navigator (the floating menu must not cover it), then

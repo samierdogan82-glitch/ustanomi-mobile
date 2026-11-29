@@ -18,6 +18,7 @@ IconData _iconFor(String type) => switch (type) {
       'OFFER_ACCEPTED' => Icons.handshake_outlined,
       'OFFER_REJECTED' => Icons.block_outlined,
       'JOB_STATUS' => Icons.engineering_outlined,
+      'NEW_LEAD' => Icons.assignment_ind_outlined,
       _ => Icons.notifications_none,
     };
 
@@ -29,7 +30,7 @@ const List<String> kNotificationRoutes = <String>[
   '/explore',
   '/requests',
   '/requests/*/offers',
-  '/requests/*/offer',
+  '/requests/*/offer', // NEW_LEAD (direct hire) and OFFER_REJECTED land here
   '/jobs',
   '/jobs/*/dispute',
   '/profile',

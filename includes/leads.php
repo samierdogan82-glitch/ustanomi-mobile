@@ -91,6 +91,125 @@ function lead_cancel_allowed(array $row, int $userId, ?DateTimeImmutable $nowUtc
 }
 
 /**
+ * Direct hire ("Teklif al" on a video / pro profile): the optional target of a
+ * new lead, read from the create payload. Both ids must be positive integers
+ * when present; anything else is an error rather than a silent broadcast.
+ *
+ * @param array<string,mixed> $payload
+ * @return array{proUserId:?int,postId:?int,error:?array{errorCode:string,status:int,message:string}}
+ */
+function lead_target_payload(array $payload): array
+{
+    $parse = static function (mixed $raw): int|false|null {
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+        if (is_int($raw)) {
+            return $raw > 0 ? $raw : false;
+        }
+        if (is_string($raw) && preg_match('/^[1-9][0-9]{0,17}$/', trim($raw)) === 1) {
+            return (int)trim($raw);
+        }
+        if (is_float($raw) && $raw > 0 && floor($raw) === $raw) {
+            return (int)$raw;
+        }
+        return false;
+    };
+    $pro  = $parse($payload['targetProUserId'] ?? null);
+    $post = $parse($payload['sourceTalentPostId'] ?? null);
+    if ($pro === false || $post === false) {
+        return ['proUserId' => null, 'postId' => null, 'error' => [
+            'errorCode' => 'INVALID_TARGET',
+            'status'    => 400,
+            'message'   => 'Hedef usta veya video kimliği geçersiz.',
+        ]];
+    }
+    // A post without a pro is meaningless; drop it rather than store a dangling id.
+    return ['proUserId' => $pro, 'postId' => $pro === null ? null : $post, 'error' => null];
+}
+
+/**
+ * Why $customerId may not address a lead to this pro, or null when they may.
+ * $proRow is the users row of the target (null/false when not found): the
+ * target must be a MASTER with a verified badge (unverified pros never see
+ * the open-leads list), not suspended and not the customer themself; a block
+ * in either direction also refuses.
+ *
+ * @param array<string,mixed>|false|null $proRow
+ * @return array{errorCode:string,status:int,message:string}|null
+ */
+function lead_target_error(array|false|null $proRow, int $customerId, bool $blockedBetween): ?array
+{
+    if (!$proRow || (int)($proRow['id'] ?? 0) <= 0 || (int)($proRow['is_active'] ?? 1) !== 1
+        || ($proRow['deleted_at'] ?? null) !== null) {
+        return ['errorCode' => 'TARGET_PRO_NOT_FOUND', 'status' => 404, 'message' => 'Hedef usta bulunamadı.'];
+    }
+    if ((int)$proRow['id'] === $customerId) {
+        return ['errorCode' => 'TARGET_SELF', 'status' => 400, 'message' => 'Kendinize talep gönderemezsiniz.'];
+    }
+    if (strtoupper((string)($proRow['role'] ?? '')) !== 'MASTER') {
+        return ['errorCode' => 'TARGET_NOT_PRO', 'status' => 400, 'message' => 'Talep yalnızca bir ustaya yönlendirilebilir.'];
+    }
+    if ((int)($proRow['is_suspended'] ?? 0) === 1) {
+        return ['errorCode' => 'TARGET_PRO_SUSPENDED', 'status' => 409, 'message' => 'Bu usta şu an talep alamıyor.'];
+    }
+    if ((int)($proRow['is_verified_master'] ?? 0) !== 1) {
+        return ['errorCode' => 'TARGET_PRO_NOT_VERIFIED', 'status' => 409, 'message' => 'Bu usta henüz doğrulanmadı; talep yalnızca doğrulanmış ustalara gönderilebilir.'];
+    }
+    if ($blockedBetween) {
+        return ['errorCode' => 'TARGET_BLOCKED', 'status' => 403, 'message' => 'Bu ustaya talep gönderemezsiniz.'];
+    }
+    return null;
+}
+
+/**
+ * WHERE fragment for the pro's lead list: open leads that are untargeted or
+ * addressed to this pro, plus the leads assigned to them. Two placeholders
+ * because native prepares forbid reusing one.
+ */
+function lead_pro_visibility_sql(string $proParam, string $proParam2): string
+{
+    foreach ([$proParam, $proParam2] as $p) {
+        if (preg_match('/^:[a-z_][a-z0-9_]*$/', $p) !== 1) {
+            throw new InvalidArgumentException('bad placeholder');
+        }
+    }
+    if ($proParam === $proParam2) {
+        throw new InvalidArgumentException('placeholders must differ');
+    }
+    return "((state = \"OPEN_FOR_OFFERS\" AND (target_pro_user_id IS NULL OR target_pro_user_id = $proParam))"
+        . " OR assigned_pro_user_id = $proParam2)";
+}
+
+/**
+ * Who may see a lead row in a list: the owner, any verified pro for an untargeted
+ * lead, only the target (or the assigned pro) for a targeted one. Pure mirror of
+ * lead_pro_visibility_sql() for tests and for single-lead reads.
+ *
+ * @param array<string,mixed> $row
+ */
+function lead_visible_to(array $row, int $userId, string $role): bool
+{
+    if ($userId <= 0) {
+        return false;
+    }
+    if ($role === 'ADMIN' || (int)($row['owner_customer_id'] ?? 0) === $userId) {
+        return true;
+    }
+    if ($role !== 'MASTER') {
+        return false;
+    }
+    if ((int)($row['assigned_pro_user_id'] ?? 0) === $userId) {
+        return true;
+    }
+    if ((string)($row['state'] ?? '') !== 'OPEN_FOR_OFFERS') {
+        return false;
+    }
+    $target = (int)($row['target_pro_user_id'] ?? 0);
+    return $target === 0 || $target === $userId;
+}
+
+/**
  * @return array{max:int,mimes:list<string>,maxBytes:int}
  */
 function lead_photo_limits(): array

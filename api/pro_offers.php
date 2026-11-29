@@ -116,7 +116,7 @@ if ($leadId <= 0 || $priceKurus <= 0 || mb_strlen($proposalNote) < 5) {
     json_response(['errorCode' => 'VALIDATION_ERROR', 'message' => 'Geçerli bir fiyat ve teklif açıklaması giriniz.'], 400);
 }
 
-$leadStmt = db()->prepare('SELECT id, owner_customer_id, category, service_title, state, expires_at FROM leads WHERE id = :id LIMIT 1');
+$leadStmt = db()->prepare('SELECT id, owner_customer_id, category, service_title, state, expires_at, target_pro_user_id FROM leads WHERE id = :id LIMIT 1');
 $leadStmt->execute([':id' => $leadId]);
 $lead = $leadStmt->fetch();
 
@@ -125,6 +125,11 @@ if (!$lead) {
 }
 if ((int)$lead['owner_customer_id'] === (int)$user['id']) {
     json_response(['errorCode' => 'SELF_BIDDING_FORBIDDEN', 'message' => 'Kendi açtığınız talebe teklif veremezsiniz.'], 403);
+}
+// Direct hire: a lead addressed to one pro takes offers from that pro only.
+if (($lead['target_pro_user_id'] ?? null) !== null && (int)$lead['target_pro_user_id'] !== (int)$user['id']) {
+    log_security_audit('IDOR_TARGETED_LEAD_BID_BLOCKED', 'LEAD', (string)$leadId);
+    json_response(['errorCode' => 'LEAD_TARGETED_TO_OTHER_PRO', 'message' => 'Bu talep başka bir ustaya özel; teklif veremezsiniz.'], 403);
 }
 if (lead_is_expired($lead, $nowUtc)) {
     // No cron: the first pro to bid after the deadline writes EXPIRED back.

@@ -79,8 +79,16 @@ class ApiLeadsRepository implements LeadsRepository {
   }
 }
 
-/// In-memory leads for demo mode.
+/// User id the demo 555 pro signs in with (DemoAuthRepository.verify).
+const int kDemoProUserId = 2;
+
+/// In-memory leads for demo mode. [viewerProUserId] is who "the pro" is when
+/// the same device switches to the usta panel: leads the customer addressed
+/// to that id show up there with the "Sana özel" badge.
 class DemoLeadsRepository implements LeadsRepository {
+  DemoLeadsRepository({this.viewerProUserId = kDemoProUserId});
+  final int viewerProUserId;
+
   final List<Lead> _leads = <Lead>[
     const Lead(
       leadId: 1,
@@ -100,44 +108,51 @@ class DemoLeadsRepository implements LeadsRepository {
   @override
   Future<List<Lead>> proLeads() async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
-    return const <Lead>[
-      Lead(
-        leadId: 101,
-        serviceTitle: 'Banyo bataryası değişimi',
-        category: 'Tesisat',
-        city: 'İstanbul',
-        details: 'İki banyo, bataryalar hazır; sadece montaj.',
-        urgency: 'Acil (Bugün)',
-        state: 'OPEN_FOR_OFFERS',
-        ownerCustomerId: 7,
-        contactPhone: '***4567',
-      ),
-      Lead(
-        leadId: 102,
-        serviceTitle: 'Salon avize montajı',
-        category: 'Elektrik',
-        city: 'İstanbul',
-        details: '3 metre tavan, iki avize.',
-        urgency: 'Bu Hafta İçinde',
-        state: 'OPEN_FOR_OFFERS',
-        ownerCustomerId: 8,
-        contactPhone: '***8821',
-      ),
-      Lead(
-        leadId: 103,
-        serviceTitle: 'Kombi bakımı',
-        category: 'Klima & Kombi',
-        city: 'Ankara',
-        details: 'Yıllık bakım, petek temizliği dahil.',
-        urgency: 'Esnek',
-        state: 'OFFER_ACCEPTED',
-        ownerCustomerId: 9,
-        assignedProUserId: 2,
-        assignedJobId: 'JOB-103',
-        contactPhone: '+90 312 000 00 00',
-      ),
-    ];
+    // Direct-hire leads created on this device for the demo pro come first,
+    // like the server (ORDER BY created_at DESC).
+    final List<Lead> targeted = _leads.reversed
+        .where((Lead l) => l.isOpen && l.isTargetedTo(viewerProUserId))
+        .toList(growable: false);
+    return <Lead>[...targeted, ..._demoProLeads];
   }
+
+  static const List<Lead> _demoProLeads = <Lead>[
+    Lead(
+      leadId: 101,
+      serviceTitle: 'Banyo bataryası değişimi',
+      category: 'Tesisat',
+      city: 'İstanbul',
+      details: 'İki banyo, bataryalar hazır; sadece montaj.',
+      urgency: 'Acil (Bugün)',
+      state: 'OPEN_FOR_OFFERS',
+      ownerCustomerId: 7,
+      contactPhone: '***4567',
+    ),
+    Lead(
+      leadId: 102,
+      serviceTitle: 'Salon avize montajı',
+      category: 'Elektrik',
+      city: 'İstanbul',
+      details: '3 metre tavan, iki avize.',
+      urgency: 'Bu Hafta İçinde',
+      state: 'OPEN_FOR_OFFERS',
+      ownerCustomerId: 8,
+      contactPhone: '***8821',
+    ),
+    Lead(
+      leadId: 103,
+      serviceTitle: 'Kombi bakımı',
+      category: 'Klima & Kombi',
+      city: 'Ankara',
+      details: 'Yıllık bakım, petek temizliği dahil.',
+      urgency: 'Esnek',
+      state: 'OFFER_ACCEPTED',
+      ownerCustomerId: 9,
+      assignedProUserId: 2,
+      assignedJobId: 'JOB-103',
+      contactPhone: '+90 312 000 00 00',
+    ),
+  ];
 
   @override
   Future<Lead> create(LeadDraft draft) async {
@@ -153,6 +168,9 @@ class DemoLeadsRepository implements LeadsRepository {
       state: 'OPEN_FOR_OFFERS',
       createdAt: now,
       expiresAt: now.add(const Duration(days: 14)),
+      targetProUserId: draft.isTargeted ? draft.targetProUserId : null,
+      targetProHandle: draft.isTargeted ? draft.targetProHandle : null,
+      sourceTalentPostId: draft.isTargeted ? draft.sourceTalentPostId : null,
     );
     _leads.add(lead);
     return lead;
