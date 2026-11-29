@@ -99,7 +99,7 @@ Tam liste (300+ madde) `docs/ROADMAP.md`'de; burada yalnızca bu denetimle kesi�
 
 ## Arayüz / ekran görüntüsü
 
-**Admin panel tarafı alındı** — `docs/ekran/` altında 12 ekran görüntüsü var (git'e eklenmedi, sadece yerel diskte): admin panelinin 10 görünümü (dashboard, users, tenders, live, moderation, finance, settings, admins, escrow, disputes) ve G8'in önce/sonra karşılaştırması. **Müşteri tarafı (Flutter) ekranı hâlâ alınmadı** — G2/G7/G8/G9 tamamen sunucu tarafında (PHP) veya admin panelinde (statik JS); Flutter'da görsel fark yok ve bu turlarda `flutter run` hiç çalıştırılmadı (kapsam/zaman nedeniyle).
+**Admin panel tarafı alındı** — `docs/ekran/` altında 14 ekran görüntüsü var (git'e eklenmedi, sadece yerel diskte): admin panelinin 12 görünümünün tamamı (dashboard, users, kyc, tenders, live, moderation, finance, settings, admins, audit, escrow, disputes) ve G8'in önce/sonra karşılaştırması. **Müşteri tarafı (Flutter) ekranı hâlâ alınmadı** — G2/G7/G8/G9 tamamen sunucu tarafında (PHP) veya admin panelinde (statik JS); Flutter'da görsel fark yok ve bu turlarda `flutter run` hiç çalıştırılmadı (kapsam/zaman nedeniyle).
 
 Kendi bilgisayarında görmek istersen:
 1. **Flutter (demo mod, backend gerekmez):**
