@@ -42,6 +42,11 @@ Yayılma 5 dk – 24 sa. Kontrol: `nslookup ustanomi.com 1.1.1.1`.
    # ILETIMERKEZI_API_KEY=...
    # ILETIMERKEZI_API_HASH=...
    # ILETIMERKEZI_SENDER_ID=...
+   # Ödeme sağlayıcısı (includes/payments/). Tanımsızsa FakeGateway kullanılır
+   # (gerçek para hareket etmez, her ödeme/iade anında onaylanır) — sağlayıcı
+   # seçimi (iyzico/PayTR), üye işyeri hesabı ve API anahtarları henüz yok;
+   # USTANOMI_PAYMENT_PROVIDER + ilgili *Gateway sınıfı eklenince kullanılır.
+   ESCROW_WEBHOOK_SECRET=degistir-webhook-hmac-sirri
    ```
 5. **Security → Secure SSH:** "Add Keys" ile dağıtım açık anahtarını (`ssh-ed25519 …`) ekleyin.
    SSH portu değiştirildiyse (varsayılan 22) notunu alın. **Security → Firewall**'da port açık olsun.

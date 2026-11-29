@@ -9,6 +9,7 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../../core/ustanomi_domain.dart';
 import '../legal/legal_texts.dart';
+import '../payments/three_d_secure_screen.dart';
 import 'leads_repository.dart';
 import 'offer_models.dart';
 import 'offers_repository.dart';
@@ -39,6 +40,20 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
       final CheckoutResult r = await ref
           .read(offersRepositoryProvider)
           .accept(offer, consent: consent);
+      // 3DS required (never true with FakeGateway, docs/ROADMAP.md:726-727):
+      // the webview is the only step left before the usual "held in escrow"
+      // flow below — api/payment_webhook.php confirms the rest server-side.
+      if (r.requiresAction && r.paymentUrl != null) {
+        if (!mounted) return;
+        await Navigator.of(context, rootNavigator: true)
+            .push(MaterialPageRoute<bool>(
+          builder: (_) => ThreeDSecureScreen(paymentUrl: r.paymentUrl!),
+        ));
+        if (!mounted) return;
+        ref.invalidate(offersProvider(widget.leadId));
+        ref.read(leadsProvider.notifier).markOfferAccepted(widget.leadId);
+        return;
+      }
       HapticFeedback.mediumImpact();
       ref.invalidate(offersProvider(widget.leadId));
       ref.read(leadsProvider.notifier).markOfferAccepted(widget.leadId);

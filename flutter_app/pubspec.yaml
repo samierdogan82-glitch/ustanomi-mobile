@@ -19,6 +19,7 @@ dependencies:
   video_player: ^2.14.1
   video_thumbnail: # vendored copy of 0.5.6 (jcenter fix), see third_party/video_thumbnail/README.md
     path: third_party/video_thumbnail
+  webview_flutter: ^4.14.1
 
 dev_dependencies:
   flutter_test:

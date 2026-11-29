@@ -156,6 +156,8 @@ class CheckoutResult {
     required this.proShareKurus,
     required this.platformFeeKurus,
     required this.escrowStatus,
+    this.requiresAction = false,
+    this.paymentUrl,
   });
 
   final String transactionId;
@@ -163,6 +165,13 @@ class CheckoutResult {
   final int proShareKurus;
   final int platformFeeKurus;
   final String escrowStatus;
+
+  /// True only when a payment provider answered with a 3DS redirect
+  /// (api/checkout.php, docs/ROADMAP.md:726); FakeGateway never sets this.
+  final bool requiresAction;
+
+  /// Set only when [requiresAction] is true: where the 3DS webview opens.
+  final String? paymentUrl;
 
   static int _kurus(Object? tl) =>
       ((double.tryParse('${tl ?? 0}') ?? 0) * 100).round();
@@ -173,6 +182,10 @@ class CheckoutResult {
         proShareKurus: _kurus(j['subMerchantShare']),
         platformFeeKurus: _kurus(j['platformCommission']),
         escrowStatus: '${j['escrowStatus'] ?? ''}',
+        requiresAction: j['requiresAction'] == true,
+        paymentUrl: (j['paymentUrl'] as String?)?.isNotEmpty == true
+            ? j['paymentUrl'] as String
+            : null,
       );
 }
 
