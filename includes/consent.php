@@ -21,7 +21,17 @@ const USTANOMI_TERMS_VERSION = '2026-11-29';
 /** Documents a sign-in accepts in one go (slugs of /legal/:slug). */
 const USTANOMI_CONSENT_DOCS = ['kullanim-kosullari', 'kvkk'];
 
+/**
+ * Documents a customer accepts when paying for an offer (api/checkout.php):
+ * the pre-information form and the distance service contract. Mirrors
+ * kCheckoutDocs in legal_texts.dart.
+ */
+const USTANOMI_CHECKOUT_CONSENT_DOCS = ['on-bilgilendirme', 'mesafeli-sozlesme'];
+
 const USTANOMI_MIN_AGE = 18;
+
+const USTANOMI_CONSENT_MSG_PRE_INFO = 'Ön Bilgilendirme Formu\'nu okuyup onaylamanız gerekir.';
+const USTANOMI_CONSENT_MSG_CONTRACT = 'Mesafeli Hizmet Sözleşmesi\'ni okuyup onaylamanız gerekir.';
 
 const USTANOMI_CONSENT_MSG_AGE      = '18 yaşından büyük olduğunuzu onaylamanız gerekir.';
 const USTANOMI_CONSENT_MSG_VERSION  = 'Kullanım Koşulları güncellendi; lütfen güncel metni kabul edin.';
@@ -111,6 +121,80 @@ function validate_signup_consent(array $payload, ?DateTimeImmutable $today = nul
     }
 
     return ['errors' => $errors, 'values' => ['birthDate' => $birthDate], 'underage' => $underage];
+}
+
+/** Loose boolean the way JSON clients send it (true, 1, "1", "true"). */
+function consent_flag_is_true(mixed $value): bool
+{
+    return $value === true || $value === 1 || $value === '1' || $value === 'true';
+}
+
+/**
+ * Validates the `consents` object of a checkout payload:
+ *
+ *   preInfoAccepted          bool   required true
+ *   distanceContractAccepted bool   required true
+ *   termsVersion             string required, must equal USTANOMI_TERMS_VERSION
+ *
+ * Pure: returns field => message, empty when the customer may pay.
+ *
+ * @return array<string,string>
+ */
+function checkout_consent_errors(mixed $consents): array
+{
+    $c = is_array($consents) ? $consents : [];
+    $errors = [];
+    if (!consent_flag_is_true($c['preInfoAccepted'] ?? null)) {
+        $errors['preInfoAccepted'] = USTANOMI_CONSENT_MSG_PRE_INFO;
+    }
+    if (!consent_flag_is_true($c['distanceContractAccepted'] ?? null)) {
+        $errors['distanceContractAccepted'] = USTANOMI_CONSENT_MSG_CONTRACT;
+    }
+    $version = $c['termsVersion'] ?? null;
+    if (!is_string($version) || !consent_version_is_current($version)) {
+        $errors['termsVersion'] = USTANOMI_CONSENT_MSG_VERSION;
+    }
+    return $errors;
+}
+
+/**
+ * Rows for user_consents after a checkout: one per checkout document, tied
+ * to the escrow job (service_requests.id) the acceptance created. Pure so
+ * the test can check the shape; record_checkout_consent() inserts them.
+ *
+ * @return list<array{user_id:int, doc_slug:string, version:string, ip:string, service_request_id:int}>
+ */
+function checkout_consent_rows(int $userId, string $ip, int $serviceRequestId): array
+{
+    $rows = [];
+    foreach (USTANOMI_CHECKOUT_CONSENT_DOCS as $slug) {
+        $rows[] = [
+            'user_id'            => $userId,
+            'doc_slug'           => $slug,
+            'version'            => USTANOMI_TERMS_VERSION,
+            'ip'                 => mb_substr($ip, 0, 45),
+            'service_request_id' => $serviceRequestId,
+        ];
+    }
+    return $rows;
+}
+
+/** Inserts the checkout consent rows; call inside the checkout transaction. */
+function record_checkout_consent(PDO $pdo, int $userId, string $ip, int $serviceRequestId): void
+{
+    $ins = $pdo->prepare(
+        'INSERT INTO user_consents (user_id, doc_slug, version, accepted_at, ip, service_request_id)
+         VALUES (:uid, :slug, :v, NOW(), :ip, :srid)'
+    );
+    foreach (checkout_consent_rows($userId, $ip, $serviceRequestId) as $row) {
+        $ins->execute([
+            ':uid'  => $row['user_id'],
+            ':slug' => $row['doc_slug'],
+            ':v'    => $row['version'],
+            ':ip'   => $row['ip'],
+            ':srid' => $row['service_request_id'],
+        ]);
+    }
 }
 
 /** True when the users row has not accepted the current terms version. */

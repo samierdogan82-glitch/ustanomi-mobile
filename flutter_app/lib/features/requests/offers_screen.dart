@@ -8,6 +8,7 @@ import '../../app/motion.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../../core/ustanomi_domain.dart';
+import '../legal/legal_texts.dart';
 import 'leads_repository.dart';
 import 'offer_models.dart';
 import 'offers_repository.dart';
@@ -29,18 +30,15 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
   OfferSort _sort = OfferSort.price;
 
   Future<void> _confirmAndAccept(Offer offer) async {
-    final bool? ok = await showModalBottomSheet<bool>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: UstanomiTokens.bgSurface,
-      builder: (BuildContext context) => _AcceptSheet(offer: offer),
-    );
-    if (ok != true || !mounted) return;
+    final CheckoutConsent? consent =
+        await showCheckoutConsentSheet(context, offer);
+    if (consent == null || !mounted) return;
 
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     try {
-      final CheckoutResult r =
-          await ref.read(offersRepositoryProvider).accept(offer);
+      final CheckoutResult r = await ref
+          .read(offersRepositoryProvider)
+          .accept(offer, consent: consent);
       HapticFeedback.mediumImpact();
       ref.invalidate(offersProvider(widget.leadId));
       ref.read(leadsProvider.notifier).markOfferAccepted(widget.leadId);
@@ -229,41 +227,98 @@ class _OfferCard extends StatelessWidget {
   }
 }
 
-/// Shows exactly where the money goes before the customer commits.
-class _AcceptSheet extends StatelessWidget {
-  const _AcceptSheet({required this.offer});
+/// Opens the "Onay" sheet on the root navigator (so it covers the floating
+/// tab bar). Resolves with the ticked consents, or null when dismissed.
+Future<CheckoutConsent?> showCheckoutConsentSheet(
+    BuildContext context, Offer offer) {
+  return showModalBottomSheet<CheckoutConsent>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: UstanomiTokens.bgSurface,
+    builder: (BuildContext context) => CheckoutConsentSheet(offer: offer),
+  );
+}
+
+/// Shows exactly where the money goes before the customer commits, and
+/// collects the two legally required ticks (Ön Bilgilendirme Formu,
+/// Mesafeli Hizmet Sözleşmesi). "Onayla ve öde" stays disabled until both
+/// are checked; pops a [CheckoutConsent] on confirm.
+class CheckoutConsentSheet extends StatefulWidget {
+  const CheckoutConsentSheet({super.key, required this.offer});
   final Offer offer;
 
   @override
+  State<CheckoutConsentSheet> createState() => _CheckoutConsentSheetState();
+}
+
+class _CheckoutConsentSheetState extends State<CheckoutConsentSheet> {
+  bool _preInfo = false;
+  bool _contract = false;
+
+  @override
   Widget build(BuildContext context) {
+    final Offer offer = widget.offer;
     final EscrowSplitResult s =
         UstanomiDomain.calculateEscrowSplitKurus(offer.priceKurus);
+    final CheckoutConsent consent = CheckoutConsent(
+        preInfoAccepted: _preInfo, distanceContractAccepted: _contract);
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
         child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Text('${offer.proDisplayName} teklifini kabul et',
+              Text('Onay',
                   style: Theme.of(context)
                       .textTheme
                       .titleLarge
                       ?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              Text(
+                  '${offer.proDisplayName} · ${offer.estimatedDuration}'
+                  '${offer.warrantyLabel.isNotEmpty ? ' · ${offer.warrantyLabel}' : ''}',
+                  style: const TextStyle(
+                      color: UstanomiTokens.textMuted, fontSize: 13)),
               const SizedBox(height: 16),
               _Row(label: 'Toplam', value: _tl(s.totalKurus), strong: true),
-              _Row(label: 'Ustaya aktarılacak', value: _tl(s.proPayoutKurus)),
               _Row(
-                  label: 'Ustanomi hizmet bedeli',
+                  label: 'Ustaya aktarılacak (%88)',
+                  value: _tl(s.proPayoutKurus)),
+              _Row(
+                  label: 'Ustanomi hizmet bedeli (%12)',
                   value: _tl(s.platformFeeKurus)),
               const SizedBox(height: 12),
               const Text(
-                'Ödeme güvenli havuzda tutulur; iş bitip onaylayana kadar ustaya geçmez.',
+                'Ödeme güvenli havuzda tutulur; iş bitip onaylayana kadar ustaya geçmez. '
+                'Usta işe başlamadan iptal ederseniz tutarın tamamı iade edilir.',
                 style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 13),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
+              _ConsentTick(
+                checkboxKey: const Key('consent-pre-info'),
+                value: _preInfo,
+                onChanged: (bool v) => setState(() => _preInfo = v),
+                slug: kPreInfoForm.slug,
+                linkLabel: 'Ön Bilgilendirme Formu\'nu',
+                tail: 'okudum, onaylıyorum',
+              ),
+              _ConsentTick(
+                checkboxKey: const Key('consent-contract'),
+                value: _contract,
+                onChanged: (bool v) => setState(() => _contract = v),
+                slug: kDistanceContract.slug,
+                linkLabel: 'Mesafeli Hizmet Sözleşmesi\'ni',
+                tail: 'okudum, kabul ediyorum',
+              ),
+              const SizedBox(height: 12),
               FilledButton(
-                onPressed: () => Navigator.of(context).pop(true),
+                key: const Key('checkout-confirm'),
+                onPressed: consent.isComplete
+                    ? () => Navigator.of(context).pop(consent)
+                    : null,
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(50),
                   backgroundColor: UstanomiTokens.accentAmber,
@@ -271,13 +326,81 @@ class _AcceptSheet extends StatelessWidget {
                   textStyle: const TextStyle(
                       fontWeight: FontWeight.w800, fontSize: 16),
                 ),
-                child: Text('${_tl(s.totalKurus)} ile onayla'),
+                child: Text('Onayla ve öde · ${_tl(s.totalKurus)}'),
               ),
               TextButton(
-                  onPressed: () => Navigator.of(context).pop(false),
+                  onPressed: () => Navigator.of(context).pop(),
                   child: const Text('Vazgeç')),
             ]),
       ),
+    );
+  }
+}
+
+/// Checkbox + "<link> <tail>" row; the link opens /legal/<slug> on the root
+/// navigator, tapping the rest of the text toggles the box.
+class _ConsentTick extends StatelessWidget {
+  const _ConsentTick({
+    required this.checkboxKey,
+    required this.value,
+    required this.onChanged,
+    required this.slug,
+    required this.linkLabel,
+    required this.tail,
+  });
+
+  final Key checkboxKey;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final String slug;
+  final String linkLabel;
+  final String tail;
+
+  @override
+  Widget build(BuildContext context) {
+    const TextStyle base = TextStyle(fontSize: 13, height: 1.4);
+    const TextStyle link = TextStyle(
+        color: UstanomiTokens.accentAmber,
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+        decoration: TextDecoration.underline,
+        decorationColor: UstanomiTokens.accentAmber);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Checkbox(
+          key: checkboxKey,
+          value: value,
+          onChanged: (bool? v) => onChanged(v ?? false),
+          activeColor: UstanomiTokens.accentAmber,
+          checkColor: UstanomiTokens.bgPrimary,
+          semanticLabel: '$linkLabel $tail',
+        ),
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () => onChanged(!value),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 4,
+                children: <Widget>[
+                  Semantics(
+                    link: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => context.push('/legal/$slug'),
+                      child: Text(linkLabel, style: link),
+                    ),
+                  ),
+                  Text(tail, style: base),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -33,6 +33,42 @@ void main() {
     expect(File('../legal/legal.css').existsSync(), isTrue);
   });
 
+  test('checkout documents exist with the slugs checkout.php expects', () {
+    expect(kCheckoutDocs.map((LegalDoc d) => d.slug),
+        <String>['on-bilgilendirme', 'mesafeli-sozlesme']);
+    expect(LegalDoc.bySlug('on-bilgilendirme'), same(kPreInfoForm));
+    expect(LegalDoc.bySlug('mesafeli-sozlesme'), same(kDistanceContract));
+    expect(kLegalDocs, containsAll(kCheckoutDocs));
+    for (final LegalDoc d in kCheckoutDocs) {
+      final String all =
+          d.intro + d.sections.map((LegalSection s) => s.body).join();
+      // Placeholder-aware: the offer's values are filled in on the sheet.
+      expect(all, contains(kPhTutar));
+      expect(all, contains(kPhUsta));
+      expect(all, contains('%88'));
+      expect(all, contains('%12'));
+      expect(all, contains('Tüketici Hakem Heyet'));
+    }
+    expect(kPreInfoForm.sections.map((LegalSection s) => s.heading),
+        containsAll(<String>['Fiyat ve ödeme', 'Cayma ve iptal']));
+    expect(kDistanceContract.sections.map((LegalSection s) => s.heading),
+        containsAll(<String>['Cayma hakkı ve iptal', 'Uyuşmazlık çözümü']));
+  });
+
+  testWidgets('LegalScreen renders the checkout documents',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+        const MaterialApp(home: LegalScreen(slug: 'on-bilgilendirme')));
+    expect(find.text('Ön Bilgilendirme Formu'), findsOneWidget);
+    expect(find.text('Fiyat ve ödeme'), findsOneWidget);
+    await tester.pumpWidget(
+        const MaterialApp(home: LegalScreen(slug: 'mesafeli-sozlesme')));
+    expect(find.text('Mesafeli Hizmet Sözleşmesi'), findsOneWidget);
+  });
+
   testWidgets('LegalScreen renders a document and handles unknown slugs',
       (WidgetTester tester) async {
     await tester.pumpWidget(

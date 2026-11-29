@@ -1,3 +1,5 @@
+import '../legal/legal_texts.dart';
+
 /// A pro's offer on a lead (`api/pro_offers.php`).
 class Offer {
   const Offer({
@@ -102,6 +104,50 @@ const List<String> kOfferWarranties = <String>[
   '12 Ay Ustanomi İşçilik Garantisi',
   '24 Ay Ustanomi İşçilik Garantisi',
 ];
+
+/// The two documents a customer confirms before paying for an offer
+/// (Ön Bilgilendirme Formu + Mesafeli Hizmet Sözleşmesi). Sent to
+/// checkout.php as `consents`; the server answers 400 CONSENT_REQUIRED
+/// with field errors unless both flags are true and the version is current.
+class CheckoutConsent {
+  const CheckoutConsent({
+    required this.preInfoAccepted,
+    required this.distanceContractAccepted,
+    this.termsVersion = kLegalVersion,
+  });
+
+  /// Both boxes ticked, current texts.
+  static const CheckoutConsent accepted =
+      CheckoutConsent(preInfoAccepted: true, distanceContractAccepted: true);
+
+  final bool preInfoAccepted;
+  final bool distanceContractAccepted;
+  final String termsVersion;
+
+  bool get isComplete =>
+      preInfoAccepted &&
+      distanceContractAccepted &&
+      termsVersion == kLegalVersion;
+
+  /// Field errors the way checkout.php reports them; empty when complete.
+  Map<String, String> validate() => <String, String>{
+        if (!preInfoAccepted)
+          'preInfoAccepted':
+              'Ön Bilgilendirme Formu\'nu okuyup onaylamanız gerekir.',
+        if (!distanceContractAccepted)
+          'distanceContractAccepted':
+              'Mesafeli Hizmet Sözleşmesi\'ni okuyup onaylamanız gerekir.',
+        if (termsVersion != kLegalVersion)
+          'termsVersion':
+              'Kullanım Koşulları güncellendi; lütfen güncel metni kabul edin.',
+      };
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'preInfoAccepted': preInfoAccepted,
+        'distanceContractAccepted': distanceContractAccepted,
+        'termsVersion': termsVersion,
+      };
+}
 
 class CheckoutResult {
   const CheckoutResult({

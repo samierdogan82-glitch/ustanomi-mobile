@@ -86,9 +86,14 @@ void main() {
 
     await tester.tap(find.text('Teklifi kabul et').first);
     await tester.pumpAndSettle();
-    expect(find.text('Ustaya aktarılacak'), findsOneWidget);
+    expect(find.text('Onay'), findsOneWidget);
+    expect(find.text('Ustaya aktarılacak (%88)'), findsOneWidget);
 
-    await tester.tap(find.textContaining('ile onayla'));
+    // Both legal ticks are required before the pay button wakes up.
+    await tester.tap(find.byKey(const Key('consent-pre-info')));
+    await tester.tap(find.byKey(const Key('consent-contract')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Onayla ve öde'));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();

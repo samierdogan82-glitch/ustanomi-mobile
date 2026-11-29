@@ -799,8 +799,13 @@ CREATE TABLE IF NOT EXISTS user_consents (
   version VARCHAR(16) NOT NULL,
   accepted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   ip VARCHAR(45) NULL,
+  -- Checkout consents (on-bilgilendirme, mesafeli-sozlesme) point at the escrow
+  -- job they were given for; NULL for the sign-in documents.
+  service_request_id INT UNSIGNED NULL,
   INDEX idx_consent_user_doc (user_id, doc_slug, accepted_at),
-  CONSTRAINT fk_consent_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  INDEX idx_consent_request (service_request_id),
+  CONSTRAINT fk_consent_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_consent_request FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Job reviews (includes/reviews.php, api/reviews.php): one review per released

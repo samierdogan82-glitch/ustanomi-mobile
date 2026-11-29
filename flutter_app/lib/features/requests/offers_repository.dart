@@ -20,7 +20,10 @@ abstract interface class OffersRepository {
   Future<Offer> submit(OfferDraft draft);
 
   /// Moves the payment into escrow for [offer]. Idempotent per lead+offer.
-  Future<CheckoutResult> accept(Offer offer);
+  /// [consent] carries the two checkout documents the customer ticked; the
+  /// server refuses (400 CONSENT_REQUIRED) unless both are accepted.
+  Future<CheckoutResult> accept(Offer offer,
+      {CheckoutConsent consent = CheckoutConsent.accepted});
 }
 
 class ApiOffersRepository implements OffersRepository {
@@ -52,12 +55,14 @@ class ApiOffersRepository implements OffersRepository {
   }
 
   @override
-  Future<CheckoutResult> accept(Offer offer) async {
+  Future<CheckoutResult> accept(Offer offer,
+      {CheckoutConsent consent = CheckoutConsent.accepted}) async {
     final Object? r = await _api.post(kCheckoutPath, <String, Object?>{
       'leadId': offer.leadId,
       'offerId': offer.offerId,
       'subMerchantId': offer.subMerchantId,
       'idempotencyKey': 'chk_${offer.leadId}_${offer.offerId}',
+      'consents': consent.toJson(),
     });
     if (r is! Map) throw ApiException('Ödeme başlatılamadı.');
     return CheckoutResult.fromJson(r.cast<String, Object?>());
@@ -143,8 +148,15 @@ class DemoOffersRepository implements OffersRepository {
   }
 
   @override
-  Future<CheckoutResult> accept(Offer offer) async {
+  Future<CheckoutResult> accept(Offer offer,
+      {CheckoutConsent consent = CheckoutConsent.accepted}) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));
+    // Same gate as checkout.php: no money moves without both documents.
+    final Map<String, String> errors = consent.validate();
+    if (errors.isNotEmpty) {
+      throw ApiException(errors.values.first,
+          statusCode: 400, errorCode: 'CONSENT_REQUIRED');
+    }
     _accepted.add(offer.offerId);
     final EscrowSplitResult s =
         UstanomiDomain.calculateEscrowSplitKurus(offer.priceKurus);

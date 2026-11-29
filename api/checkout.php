@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/escrow-jobs.php';
 require_once __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/consent.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -21,6 +22,14 @@ $idempotencyKey = trim((string)($payload['idempotencyKey'] ?? ('chk_' . $leadId 
 if ($leadId <= 0 || $offerId <= 0 || $subMerchantId === '') {
     json_response(['status' => 'error', 'message' => 'Geçersiz ödeme veya teklif parametresi.'], 400);
 }
+
+// Ön bilgilendirme + mesafeli sözleşme: the customer must have ticked both
+// boxes for the current text version before any money moves.
+$consentErrors = checkout_consent_errors($payload['consents'] ?? null);
+if ($consentErrors !== []) {
+    json_response(consent_error_payload($consentErrors), 400);
+}
+$consentIp = consent_client_ip($_SERVER);
 
 $pdo = db();
 $pdo->beginTransaction();
@@ -138,6 +147,9 @@ try {
         ':status'       => $job['escrow_status'],
     ]);
     $jobId = (int)$pdo->lastInsertId();
+
+    // 5c. Keep the two checkout consents with the job they were given for.
+    record_checkout_consent($pdo, (int)$user['id'], $consentIp, $jobId);
 
     // 6. Insert ledger transaction
     $txStmt = $pdo->prepare(
