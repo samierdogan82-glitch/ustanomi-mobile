@@ -1,9 +1,60 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ustanomi_flutter/core/network/api_client.dart';
 import 'package:ustanomi_flutter/core/network/session_interceptor.dart';
 import 'package:ustanomi_flutter/features/auth/auth_controller.dart';
 import 'package:ustanomi_flutter/features/auth/auth_repository.dart';
 import 'package:ustanomi_flutter/features/auth/phone.dart';
+import 'package:ustanomi_flutter/features/pro_onboarding/pro_application.dart';
+
+/// Repository stub that lets sendOtp/verifyOtp succeed normally except for
+/// the one call [failOn] names, which refuses with [errorCode] — enough to
+/// reach either call's AuthController.copyWith(..., supportNeeded: ...)
+/// without a real backend.
+class _LockedAuthRepository implements AuthRepository {
+  _LockedAuthRepository({required this.failOn, required this.errorCode});
+  final String failOn; // 'send' or 'verify'
+  final String errorCode;
+
+  ApiException get _locked =>
+      ApiException('Kilitlendi.', errorCode: errorCode, statusCode: 429);
+
+  @override
+  Future<String> sendOtp(
+      {required String phone,
+      required String serviceTitle,
+      String? category}) async {
+    if (failOn == 'send') throw _locked;
+    return 'Kod gönderildi.';
+  }
+
+  @override
+  Future<OtpVerification> verifyOtp({
+    required String phone,
+    required String code,
+    String? serviceTitle,
+    required bool ageConfirmed,
+    String termsVersion = '',
+    String? birthDate,
+  }) async {
+    if (failOn == 'verify') throw _locked;
+    return const OtpVerification(leadId: 1, message: 'Doğrulandı.');
+  }
+
+  @override
+  Future<AuthUser> acceptTerms({String termsVersion = ''}) =>
+      throw UnimplementedError();
+  @override
+  Future<AuthUser?> currentUser() => throw UnimplementedError();
+  @override
+  Future<AuthUser> updateProfile(ProfileUpdate update) =>
+      throw UnimplementedError();
+  @override
+  Future<AuthUser> becomePro(ProApplication application) =>
+      throw UnimplementedError();
+  @override
+  Future<void> signOut() => throw UnimplementedError();
+}
 
 void main() {
   group('normalizeTrMobile', () {
@@ -73,6 +124,51 @@ void main() {
       final DateTime? first = st().resendAvailableAt;
       await ctl().resend();
       expect(st().resendAvailableAt, first);
+    });
+  });
+
+  group('AuthController (OTP lock error codes)', () {
+    test('OTP_PHONE_LOCKED on requestCode sets supportNeeded', () async {
+      final ProviderContainer c = ProviderContainer(overrides: [
+        authRepositoryProvider.overrideWithValue(_LockedAuthRepository(
+            failOn: 'send', errorCode: kErrorOtpPhoneLocked)),
+      ]);
+      final AuthController ctl = c.read(authControllerProvider.notifier);
+      await ctl.requestCode(rawPhone: '5321234567', serviceTitle: 'Boya');
+      expect(c.read(authControllerProvider).supportNeeded, isTrue);
+      expect(c.read(authControllerProvider).error, isNotNull);
+      c.dispose();
+    });
+
+    test('OTP_LOCKED on verify sets supportNeeded', () async {
+      final ProviderContainer c = ProviderContainer(overrides: [
+        authRepositoryProvider.overrideWithValue(_LockedAuthRepository(
+            failOn: 'verify', errorCode: kErrorOtpLocked)),
+      ]);
+      final AuthController ctl = c.read(authControllerProvider.notifier);
+      // sendOtp succeeds on this stub (failOn is 'verify'), so this reaches
+      // enterCode and sets state.phone the normal way, same as any other
+      // test here.
+      await ctl.requestCode(rawPhone: '5321234567', serviceTitle: 'Boya');
+      expect(c.read(authControllerProvider).step, OtpStep.enterCode);
+      expect(c.read(authControllerProvider).supportNeeded, isFalse);
+
+      await ctl.verify('000000', ageConfirmed: true);
+      expect(c.read(authControllerProvider).supportNeeded, isTrue);
+      expect(c.read(authControllerProvider).error, isNotNull);
+      c.dispose();
+    });
+
+    test('a plain wrong-code error does not set supportNeeded', () async {
+      final ProviderContainer c = ProviderContainer(overrides: [
+        authRepositoryProvider.overrideWithValue(DemoAuthRepository()),
+      ]);
+      final AuthController ctl = c.read(authControllerProvider.notifier);
+      await ctl.requestCode(rawPhone: '5321234567', serviceTitle: 'Boya');
+      await ctl.verify('000000', ageConfirmed: true);
+      expect(c.read(authControllerProvider).error, isNotNull);
+      expect(c.read(authControllerProvider).supportNeeded, isFalse);
+      c.dispose();
     });
   });
 }

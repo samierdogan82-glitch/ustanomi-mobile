@@ -11,6 +11,7 @@ import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../legal/consent_widgets.dart';
+import '../legal/legal_texts.dart';
 import 'auth_controller.dart';
 import 'auth_repository.dart';
 import 'phone.dart';
@@ -117,6 +118,10 @@ class OtpLoginScreen extends ConsumerWidget {
                           style: const TextStyle(
                               color: UstanomiTokens.accentCoral)),
                     ),
+                  ],
+                  if (s.supportNeeded) ...<Widget>[
+                    const SizedBox(height: 12),
+                    const _SupportLink(),
                   ],
                   if (!codeStep) ...<Widget>[
                     const SizedBox(height: 16),
@@ -335,6 +340,29 @@ class _CodeStepState extends ConsumerState<_CodeStep> {
             child: Text(wait > 0 ? 'Yeni kod: $wait sn' : 'Kodu tekrar gönder'),
           ),
         ]);
+  }
+}
+
+/// Shown once the backend locks the phone/pending code (OTP_PHONE_LOCKED /
+/// OTP_LOCKED): same "copy the address" action as suspended_screen.dart,
+/// no mail launcher dependency yet.
+class _SupportLink extends StatelessWidget {
+  const _SupportLink();
+
+  Future<void> _copySupportAddress(BuildContext context) async {
+    await Clipboard.setData(ClipboardData(text: kSupportEmail));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Destek e-posta adresi kopyalandı: $kSupportEmail')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      onPressed: () => _copySupportAddress(context),
+      icon: const Icon(Icons.mail_outline, size: 18),
+      label: Text('Destek: $kSupportEmail'),
+    );
   }
 }
 

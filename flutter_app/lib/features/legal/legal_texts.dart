@@ -10,6 +10,12 @@ const String kLegalAddress = '[Şirket Adresi]';
 const String kLegalEmail = '[kvkk@ustanomi.com]';
 const String kLegalUpdated = '28 Kasım 2026';
 
+/// [kLegalEmail] usable as an address (brackets stripped) for a "Destek"
+/// action (suspended_screen.dart, otp_login_screen.dart). Replace with a
+/// mail launcher once url_launcher is on the radar.
+final String kSupportEmail =
+    kLegalEmail.replaceAll('[', '').replaceAll(']', '');
+
 /// Version of the legal texts the user accepts at sign-in. Must equal
 /// USTANOMI_TERMS_VERSION in includes/consent.php; bump both when a text
 /// changes so me.php answers needsConsent=true and the app asks again.

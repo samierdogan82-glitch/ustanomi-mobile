@@ -24,6 +24,7 @@ class AuthState {
     this.user,
     this.restoring = false,
     this.suspendedReason,
+    this.supportNeeded = false,
   });
 
   final OtpStep step;
@@ -34,6 +35,11 @@ class AuthState {
   final String? info;
   final int? leadId;
   final DateTime? resendAvailableAt;
+
+  /// Set when the server answered `OTP_PHONE_LOCKED`/`OTP_LOCKED`: [error]
+  /// already has the message, this just tells the screen to also offer the
+  /// "Destek" action instead of another retry.
+  final bool supportNeeded;
 
   /// Account details once signed in.
   final AuthUser? user;
@@ -67,6 +73,7 @@ class AuthState {
     AuthUser? user,
     bool? restoring,
     String? suspendedReason,
+    bool? supportNeeded,
     bool clearMessages = false,
   }) =>
       AuthState(
@@ -81,6 +88,8 @@ class AuthState {
         user: user ?? this.user,
         restoring: restoring ?? this.restoring,
         suspendedReason: suspendedReason ?? this.suspendedReason,
+        supportNeeded:
+            clearMessages ? false : (supportNeeded ?? this.supportNeeded),
       );
 }
 
@@ -211,7 +220,8 @@ class AuthController extends Notifier<AuthState> {
         resendAvailableAt: DateTime.now().add(kResendCooldown),
       );
     } on ApiException catch (e) {
-      state = state.copyWith(busy: false, error: e.message);
+      state = state.copyWith(
+          busy: false, error: e.message, supportNeeded: e.isOtpLocked);
     }
   }
 
@@ -253,7 +263,8 @@ class AuthController extends Notifier<AuthState> {
           user: user,
           info: v.message);
     } on ApiException catch (e) {
-      state = state.copyWith(busy: false, error: e.message);
+      state = state.copyWith(
+          busy: false, error: e.message, supportNeeded: e.isOtpLocked);
     }
   }
 

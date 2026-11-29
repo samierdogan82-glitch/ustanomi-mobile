@@ -12,6 +12,12 @@ const String kApiBase = String.fromEnvironment('USTANOMI_API_BASE');
 /// Backend `errorCode` for an account an admin suspended (403, session gone).
 const String kErrorAccountSuspended = 'ACCOUNT_SUSPENDED';
 
+/// Backend `errorCode`s for OTP send/verify limits (api/send_otp.php,
+/// api/verify_otp.php): too many codes requested for this phone, or too many
+/// wrong attempts on the pending code. Both point the user to support.
+const String kErrorOtpPhoneLocked = 'OTP_PHONE_LOCKED';
+const String kErrorOtpLocked = 'OTP_LOCKED';
+
 class ApiException implements Exception {
   ApiException(this.message, {this.statusCode, this.errorCode});
   final String message;
@@ -21,6 +27,10 @@ class ApiException implements Exception {
   final String? errorCode;
 
   bool get isAccountSuspended => errorCode == kErrorAccountSuspended;
+
+  /// True once the OTP flow should offer "Destek" instead of another retry.
+  bool get isOtpLocked =>
+      errorCode == kErrorOtpPhoneLocked || errorCode == kErrorOtpLocked;
 
   @override
   String toString() => 'ApiException($statusCode, $errorCode): $message';

@@ -17,11 +17,7 @@ class SuspendedScreen extends ConsumerWidget {
 
   static const String title = 'Hesabınız askıya alındı';
 
-  /// [kLegalEmail] is still a bracketed placeholder; strip the brackets so the
-  /// copied text is a usable address. Replace with a mail launcher once
-  /// url_launcher is on the radar.
-  static final String supportEmail =
-      kLegalEmail.replaceAll('[', '').replaceAll(']', '');
+  static final String supportEmail = kSupportEmail;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
