@@ -32,6 +32,11 @@ iOS yalnızca CI'da (macos-latest): `.github/workflows/flutter-app.yml`. Her pus
 - `lib/features/legal/` — KVKK/gizlilik/koşullar/hesap silme metinleri (`legal_texts.dart`); `legal/*.html` üretimi: `dart run tool/legal/gen_legal_html.dart`
 - `lib/features/profile/profile_edit_screen.dart` — ad/şehir (+usta: kullanıcı adı, meslek) → `me.php` `update_profile`
 - `lib/features/pro_onboarding/` — Müşteri → Usta geçişi `/become-pro` (3 adım: kimlik + TCKN `tckn.dart`, meslek/şehir/kullanıcı adı, belgeler `upload_document.php` `ID_CARD`/`CERTIFICATE` + KVKK/escrow onayı) → `me.php` `become_pro` (`includes/kyc.php`, `user_kyc_identities` PENDING_REVIEW, usta otomatik doğrulanmaz). Profilde müşteriye 'Usta olmak istiyorum' kartı, ustaya durum kartı (`kycStatus`: Bekliyor/Onaylı/Reddedildi + `rejectionReason`); admin kararı `api/admin/kyc.php` decide.
+- `lib/features/pro_onboarding/payout_profile_screen.dart` — usta ödeme bilgisi `/profile/payout` (`pro_payout_profile.php`, IBAN AES-GCM `USTANOMI_PAYOUT_KEY`); teklif için zorunlu (`PAYOUT_PROFILE_REQUIRED`)
+- `lib/features/reviews/` — iş sonrası puan/yorum (`reviews.php`, `job_reviews`): serbest bırakma sonrası yıldız sayfası, usta profilinde puan + cevap
+- `lib/features/jobs/dispute_screen.dart` — uyuşmazlık merkezi `/jobs/:jobId/dispute` (`dispute_cases`, gerekçe + kanıt `DAMAGE_REPORT` + karar)
+- Talepler: iptal/14 gün süre dolumu/1-5 fotoğraf (`includes/leads.php`, `LEAD_PHOTO`); videodan doğrudan talep `/requests/new?proUserId=&postId=` (`target_pro_user_id`, 'Sana özel')
+- Checkout onayı: `on-bilgilendirme` + `mesafeli-sozlesme` (`includes/consent.php` `checkout_consent_errors`, `CONSENT_REQUIRED`); pazar yeri bildirimleri `includes/notifications.php` `marketplace_notification`
 - Marka: `flutter test tool/brand/gen_brand_assets.dart` → `assets/brand`, sonra `dart run flutter_launcher_icons` ve `dart run flutter_native_splash:create`
 - Video kapakları: yüklemede `video_thumbnail`; sunucu `poster` alanı ya da ffmpeg (`USTANOMI_FFMPEG`), geriye dönük `php scripts/make-posters.php`
 - `lib/features/stories/` — 24 saatlik hikâyeler (`stories.php`): çubuk Keşfet'te, izleyici kök Navigator'da, `/stories/new`
