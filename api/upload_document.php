@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/leads.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -12,13 +13,49 @@ $user = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
 
 $docCategory = strtoupper(trim((string)($_POST['doc_category'] ?? 'SITE_PHOTO')));
 $requestId   = filter_input(INPUT_POST, 'service_request_id', FILTER_VALIDATE_INT) ?: null;
+$leadId      = filter_input(INPUT_POST, 'lead_id', FILTER_VALIDATE_INT)
+    ?: (filter_input(INPUT_POST, 'leadId', FILTER_VALIDATE_INT) ?: null);
 
-$validCategories = ['SITE_PHOTO', 'DAMAGE_REPORT', 'MEB_MYK_CERTIFICATE'];
+$validCategories = ['SITE_PHOTO', 'DAMAGE_REPORT', 'MEB_MYK_CERTIFICATE', 'LEAD_PHOTO'];
 if (!in_array($docCategory, $validCategories, true)) {
     json_response(['success' => false, 'message' => 'Geçersiz belge kategorisi.'], 400);
 }
 
-$pdo = db();
+$pdo      = db();
+$maxBytes = 5_242_880;
+
+// LEAD_PHOTO: 1-5 photos the owner attaches to an open lead (includes/leads.php limits).
+if ($docCategory === 'LEAD_PHOTO') {
+    if ($leadId === null || $leadId <= 0) {
+        json_response(['success' => false, 'message' => 'Talep fotoğrafı için leadId gereklidir.'], 400);
+    }
+    $stmt = $pdo->prepare('SELECT id, owner_customer_id, state, expires_at, accepted_offer_id FROM leads WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $leadId]);
+    $lead = $stmt->fetch();
+    if (!$lead) {
+        json_response(['success' => false, 'message' => 'Talep bulunamadı.'], 404);
+    }
+    if ($user['role'] !== 'ADMIN' && (int)$lead['owner_customer_id'] !== (int)$user['id']) {
+        log_security_audit('IDOR_DOCUMENT_UPLOAD_BLOCKED', 'LEAD', (string)$leadId);
+        json_response(['success' => false, 'message' => 'Bu talebe fotoğraf yükleme yetkiniz yok.'], 403);
+    }
+    $nowUtc = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+    $state  = lead_effective_state($lead, $nowUtc);
+    if ($state !== 'OPEN_FOR_OFFERS' && $state !== 'DRAFT') {
+        json_response(['success' => false, 'errorCode' => 'LEAD_NOT_OPEN', 'message' => 'Kapanmış talebe fotoğraf eklenemez.'], 409);
+    }
+    $cnt = $pdo->prepare("SELECT COUNT(*) FROM uploaded_documents WHERE lead_id = :id AND doc_category = 'LEAD_PHOTO'");
+    $cnt->execute([':id' => $leadId]);
+    $existing = (int)$cnt->fetchColumn();
+    $file     = is_array($_FILES['document'] ?? null) ? $_FILES['document'] : [];
+    $err      = lead_photo_error($existing, (int)($file['size'] ?? 0), (string)($file['type'] ?? 'image/jpeg'));
+    if ($err !== null) {
+        json_response(['success' => false, 'errorCode' => $err['errorCode'], 'message' => $err['message']], $err['status']);
+    }
+    $maxBytes = lead_photo_limits()['maxBytes'];
+} else {
+    $leadId = null;
+}
 
 // Anti-IDOR check if linked to a specific service_request_id: either party of the
 // job (customer or assigned pro) may attach DAMAGE_REPORT evidence for the dispute center.
@@ -46,7 +83,7 @@ if (empty($_FILES['document']) || !is_array($_FILES['document'])) {
 try {
     // Allow PDF only for MEB_MYK_CERTIFICATE; site photos and damage reports strictly allow JPEG/PNG/WebP
     $allowPdf = ($docCategory === 'MEB_MYK_CERTIFICATE');
-    $verified = validate_uploaded_file_magic($_FILES['document'], $allowPdf, 5_242_880);
+    $verified = validate_uploaded_file_magic($_FILES['document'], $allowPdf, $maxBytes);
 
     $uploadDir = dirname(__DIR__) . '/uploads/documents';
     if (!is_dir($uploadDir) && !mkdir($uploadDir, 0750, true) && !is_dir($uploadDir)) {
@@ -59,12 +96,13 @@ try {
     }
 
     $ins = $pdo->prepare(
-        'INSERT INTO uploaded_documents (uploader_user_id, service_request_id, doc_category, stored_filename, detected_mime, file_size_bytes, sha256_checksum, created_at)
-         VALUES (:user_id, :req_id, :category, :filename, :mime, :size, :sha256, NOW())'
+        'INSERT INTO uploaded_documents (uploader_user_id, service_request_id, lead_id, doc_category, stored_filename, detected_mime, file_size_bytes, sha256_checksum, created_at)
+         VALUES (:user_id, :req_id, :lead_id, :category, :filename, :mime, :size, :sha256, NOW())'
     );
     $ins->execute([
         ':user_id'  => $user['id'],
         ':req_id'   => $requestId,
+        ':lead_id'  => $leadId,
         ':category' => $docCategory,
         ':filename' => $verified['stored_filename'],
         ':mime'     => $verified['mime'],
@@ -75,6 +113,7 @@ try {
     json_response([
         'success'         => true,
         'stored_filename' => e($verified['stored_filename']),
+        'url'             => $leadId !== null ? e((string)lead_photo_url($verified['stored_filename'])) : null,
         'detected_mime'   => e($verified['mime']),
         'sha256_checksum' => e($verified['sha256']),
         'message'         => 'Dosya Magic-Byte ve MIME doğrulamasından geçerek güvenle kaydedildi.',

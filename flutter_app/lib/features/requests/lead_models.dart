@@ -1,3 +1,5 @@
+import '../messages/messages_models.dart' show parseServerTime;
+
 /// A customer's service request ("talep") as returned by `api/leads.php`.
 class Lead {
   const Lead({
@@ -12,6 +14,10 @@ class Lead {
     this.assignedProUserId,
     this.assignedJobId,
     this.contactPhone = '',
+    this.photos = const <String>[],
+    this.createdAt,
+    this.expiresAt,
+    this.cancelledAt,
   });
 
   final int leadId;
@@ -28,7 +34,34 @@ class Lead {
   /// Masked for pros until the job is assigned (`contactPhoneMaskedOrFull`).
   final String contactPhone;
 
-  bool get isOpen => state == 'OPEN_FOR_OFFERS';
+  /// Public URLs (or, in demo mode, local paths) of the 1-5 photos.
+  final List<String> photos;
+  final DateTime? createdAt;
+
+  /// Open leads close automatically at this time (server: created + 14 days).
+  final DateTime? expiresAt;
+  final DateTime? cancelledAt;
+
+  static const int maxPhotos = 5;
+
+  /// Server state, or EXPIRED when an open lead's deadline has passed and the
+  /// list has not been reloaded yet.
+  String effectiveState([DateTime? now]) {
+    if (state == 'OPEN_FOR_OFFERS' &&
+        expiresAt != null &&
+        !expiresAt!.isAfter(now ?? DateTime.now())) {
+      return 'EXPIRED';
+    }
+    return state;
+  }
+
+  bool get isOpen => effectiveState() == 'OPEN_FOR_OFFERS';
+  bool get isCancelled => state == 'CANCELLED';
+  bool get isExpired => effectiveState() == 'EXPIRED';
+
+  /// The owner may cancel while the lead is open and nothing was accepted.
+  bool get canCancel => isOpen;
+  bool get canAddPhotos => isOpen && photos.length < maxPhotos;
   bool isAssignedTo(int proUserId) =>
       assignedProUserId != null && assignedProUserId == proUserId;
 
@@ -44,14 +77,51 @@ class Lead {
         assignedProUserId: int.tryParse('${j['assignedProUserId'] ?? ''}'),
         assignedJobId: j['assignedJobId']?.toString(),
         contactPhone: '${j['contactPhoneMaskedOrFull'] ?? ''}',
+        photos: j['photos'] is List
+            ? (j['photos']! as List)
+                .map((Object? p) => '${p ?? ''}')
+                .where((String p) => p.isNotEmpty)
+                .toList(growable: false)
+            : const <String>[],
+        createdAt: _time(j['createdAt']),
+        expiresAt: _time(j['expiresAt']),
+        cancelledAt: _time(j['cancelledAt']),
       );
 
-  String get stateLabel => switch (state) {
+  static DateTime? _time(Object? v) =>
+      v == null || '$v'.trim().isEmpty ? null : parseServerTime(v);
+
+  Lead copyWith({
+    String? state,
+    List<String>? photos,
+    DateTime? cancelledAt,
+  }) =>
+      Lead(
+        leadId: leadId,
+        serviceTitle: serviceTitle,
+        category: category,
+        city: city,
+        details: details,
+        urgency: urgency,
+        state: state ?? this.state,
+        ownerCustomerId: ownerCustomerId,
+        assignedProUserId: assignedProUserId,
+        assignedJobId: assignedJobId,
+        contactPhone: contactPhone,
+        photos: photos ?? this.photos,
+        createdAt: createdAt,
+        expiresAt: expiresAt,
+        cancelledAt: cancelledAt ?? this.cancelledAt,
+      );
+
+  String get stateLabel => switch (effectiveState()) {
         'DRAFT' => 'Taslak',
         'OPEN_FOR_OFFERS' => 'Teklif bekleniyor',
         'OFFER_ACCEPTED' || 'ASSIGNED' => 'Usta atandı',
+        'IN_PROGRESS' => 'Devam ediyor',
         'COMPLETED' => 'Tamamlandı',
-        'CANCELLED' => 'İptal',
+        'CANCELLED' => 'İptal edildi',
+        'EXPIRED' => 'Süresi doldu',
         _ => state,
       };
 }

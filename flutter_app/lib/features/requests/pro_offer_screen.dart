@@ -7,6 +7,7 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../../core/ustanomi_domain.dart';
 import 'lead_models.dart';
+import 'lead_photo_strip.dart';
 import 'leads_repository.dart';
 import 'offer_models.dart';
 import 'offers_repository.dart';
@@ -159,6 +160,10 @@ class _LeadDetails extends StatelessWidget {
                       color: UstanomiTokens.accentAmber, fontSize: 12)),
               const SizedBox(height: 6),
               Text(lead.details.isEmpty ? 'Ayrıntı yok.' : lead.details),
+              if (lead.photos.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 10),
+                LeadPhotoStrip(photos: lead.photos),
+              ],
               if (lead.contactPhone.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 8),
                 Text('İletişim: ${lead.contactPhone}',

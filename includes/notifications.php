@@ -13,7 +13,7 @@ const USTANOMI_NOTIF_TYPES = [
 
 /** Marketplace events marketplace_notification() knows how to phrase. */
 const USTANOMI_MARKETPLACE_EVENTS = [
-    'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED',
+    'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'LEAD_CANCELLED',
     'JOB_STARTED', 'JOB_APPROVED', 'JOB_DISPUTED', 'JOB_RESOLVED',
     'KYC_APPROVED', 'KYC_REJECTED',
 ];
@@ -101,6 +101,13 @@ function marketplace_notification(string $event, array $ctx): array
                 'title'    => 'Talep başka bir ustaya verildi',
                 'body'     => $leadTxt . ' için teklifin seçilmedi. Yeni talepler seni bekliyor.',
                 'deepLink' => '/requests/' . $leadId . '/offer',
+            ];
+        case 'LEAD_CANCELLED':
+            return [
+                'type'     => 'OFFER_REJECTED',
+                'title'    => 'Talep iptal edildi',
+                'body'     => $leadTxt . ' müşteri tarafından iptal edildi; teklifin kapandı. Yeni talepler seni bekliyor.',
+                'deepLink' => '/requests',
             ];
         case 'JOB_STARTED':
             return [

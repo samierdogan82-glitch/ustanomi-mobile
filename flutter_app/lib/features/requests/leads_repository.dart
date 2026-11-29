@@ -6,9 +6,20 @@ import 'lead_models.dart';
 const String kLeadsPath = String.fromEnvironment('USTANOMI_LEADS_PATH',
     defaultValue: '/api/leads.php');
 
+/// `upload_document.php` with `doc_category=LEAD_PHOTO` + `lead_id`.
+const String kLeadPhotoUploadPath = String.fromEnvironment(
+    'USTANOMI_UPLOAD_DOCUMENT_PATH',
+    defaultValue: '/api/upload_document.php');
+
 abstract interface class LeadsRepository {
   Future<List<Lead>> myLeads();
   Future<Lead> create(LeadDraft draft);
+
+  /// Owner closes an open lead (`action=cancel`); returns the updated lead.
+  Future<Lead> cancel(int leadId);
+
+  /// Attaches one photo to the owner's open lead; returns its public URL.
+  Future<String> uploadPhoto(int leadId, String filePath);
 
   /// Pro side: open leads plus the ones assigned to this pro
   /// (`leads.php` decides by the session's role).
@@ -40,6 +51,31 @@ class ApiLeadsRepository implements LeadsRepository {
     final Object? lead = r is Map ? r['lead'] : null;
     if (lead is! Map) throw ApiException('Talep oluşturulamadı.');
     return Lead.fromJson(lead.cast<String, Object?>());
+  }
+
+  @override
+  Future<Lead> cancel(int leadId) async {
+    final Object? r = await _api.post(
+        kLeadsPath, <String, Object?>{'action': 'cancel', 'leadId': leadId});
+    final Object? lead = r is Map ? r['lead'] : null;
+    if (lead is! Map) throw ApiException('Talep iptal edilemedi.');
+    return Lead.fromJson(lead.cast<String, Object?>());
+  }
+
+  @override
+  Future<String> uploadPhoto(int leadId, String filePath) async {
+    final Object? r = await _api.upload(
+      kLeadPhotoUploadPath,
+      fileField: 'document',
+      filePath: filePath,
+      fields: <String, Object?>{
+        'doc_category': 'LEAD_PHOTO',
+        'lead_id': leadId
+      },
+    );
+    final String url = r is Map ? '${r['url'] ?? ''}' : '';
+    if (url.isEmpty) throw ApiException('Fotoğraf yüklenemedi.');
+    return url;
   }
 }
 
@@ -106,6 +142,7 @@ class DemoLeadsRepository implements LeadsRepository {
   @override
   Future<Lead> create(LeadDraft draft) async {
     await Future<void>.delayed(const Duration(milliseconds: 300));
+    final DateTime now = DateTime.now();
     final Lead lead = Lead(
       leadId: _leads.length + 1,
       serviceTitle: draft.serviceTitle.trim(),
@@ -114,9 +151,41 @@ class DemoLeadsRepository implements LeadsRepository {
       details: draft.details.trim(),
       urgency: draft.urgency,
       state: 'OPEN_FOR_OFFERS',
+      createdAt: now,
+      expiresAt: now.add(const Duration(days: 14)),
     );
     _leads.add(lead);
     return lead;
+  }
+
+  @override
+  Future<Lead> cancel(int leadId) async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final int i = _leads.indexWhere((Lead l) => l.leadId == leadId);
+    if (i < 0) throw ApiException('Talep bulunamadı.', statusCode: 404);
+    if (!_leads[i].canCancel) {
+      throw ApiException('Bu talep artık iptal edilemez.',
+          statusCode: 409, errorCode: 'LEAD_NOT_OPEN');
+    }
+    _leads[i] =
+        _leads[i].copyWith(state: 'CANCELLED', cancelledAt: DateTime.now());
+    return _leads[i];
+  }
+
+  @override
+  Future<String> uploadPhoto(int leadId, String filePath) async {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    final int i = _leads.indexWhere((Lead l) => l.leadId == leadId);
+    if (i < 0) throw ApiException('Talep bulunamadı.', statusCode: 404);
+    if (!_leads[i].canAddPhotos) {
+      throw ApiException(
+          'Bir talebe en fazla ${Lead.maxPhotos} fotoğraf eklenebilir.',
+          statusCode: 409,
+          errorCode: 'LEAD_PHOTO_LIMIT');
+    }
+    _leads[i] =
+        _leads[i].copyWith(photos: <String>[..._leads[i].photos, filePath]);
+    return filePath;
   }
 }
 
@@ -143,24 +212,40 @@ class LeadsController extends AsyncNotifier<List<Lead>> {
   /// After an offer is accepted: show the new state at once, then (when a
   /// server is configured) reload so the list matches the backend.
   Future<void> markOfferAccepted(int leadId) async {
-    final List<Lead> current = state.value ?? const <Lead>[];
-    state = AsyncData<List<Lead>>(<Lead>[
-      for (final Lead l in current)
-        l.leadId == leadId
-            ? Lead(
-                leadId: l.leadId,
-                serviceTitle: l.serviceTitle,
-                category: l.category,
-                city: l.city,
-                details: l.details,
-                urgency: l.urgency,
-                state: 'OFFER_ACCEPTED',
-              )
-            : l,
-    ]);
+    _replace(leadId, (Lead l) => l.copyWith(state: 'OFFER_ACCEPTED'));
     if (ref.read(leadsRepositoryProvider) is! DemoLeadsRepository) {
       await refresh();
     }
+  }
+
+  /// Cancels the lead on the server and shows the new state; rethrows so the
+  /// screen can report 403/409.
+  Future<Lead> cancel(int leadId) async {
+    final Lead lead = await ref.read(leadsRepositoryProvider).cancel(leadId);
+    _replace(leadId, (_) => lead);
+    return lead;
+  }
+
+  /// Uploads [paths] one by one (the server takes one file per request) and
+  /// returns how many succeeded; the lead's photo list grows as they land.
+  /// Stops at the first failure and rethrows it after updating the list.
+  Future<int> addPhotos(int leadId, List<String> paths) async {
+    final LeadsRepository repo = ref.read(leadsRepositoryProvider);
+    int done = 0;
+    for (final String p in paths.take(Lead.maxPhotos)) {
+      final String url = await repo.uploadPhoto(leadId, p);
+      done++;
+      _replace(
+          leadId, (Lead l) => l.copyWith(photos: <String>[...l.photos, url]));
+    }
+    return done;
+  }
+
+  void _replace(int leadId, Lead Function(Lead l) update) {
+    final List<Lead> current = state.value ?? const <Lead>[];
+    state = AsyncData<List<Lead>>(<Lead>[
+      for (final Lead l in current) l.leadId == leadId ? update(l) : l,
+    ]);
   }
 
   Future<void> refresh() async {

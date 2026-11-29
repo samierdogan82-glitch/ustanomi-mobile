@@ -2,8 +2,10 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/leads.php';
 
 init_secure_session();
+$nowUtc = new DateTimeImmutable('now', new DateTimeZone('UTC'));
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $user   = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
 
@@ -13,7 +15,7 @@ if ($method === 'GET') {
         json_response(['errorCode' => 'INVALID_LEAD_ID', 'message' => 'Geçerli bir leadId belirtilmelidir.'], 400);
     }
 
-    $leadStmt = db()->prepare('SELECT id, owner_customer_id, state, assigned_pro_user_id FROM leads WHERE id = :id LIMIT 1');
+    $leadStmt = db()->prepare('SELECT id, owner_customer_id, state, expires_at, assigned_pro_user_id FROM leads WHERE id = :id LIMIT 1');
     $leadStmt->execute([':id' => $leadId]);
     $lead = $leadStmt->fetch();
 
@@ -66,7 +68,7 @@ if ($method === 'GET') {
     json_response([
         'status'    => 'ok',
         'leadId'    => $leadId,
-        'leadState' => e((string)$lead['state']),
+        'leadState' => e(lead_effective_state($lead, $nowUtc)),
         'offers'    => $offers,
     ]);
 }
@@ -101,7 +103,7 @@ if ($leadId <= 0 || $priceKurus <= 0 || mb_strlen($proposalNote) < 5) {
     json_response(['errorCode' => 'VALIDATION_ERROR', 'message' => 'Geçerli bir fiyat ve teklif açıklaması giriniz.'], 400);
 }
 
-$leadStmt = db()->prepare('SELECT id, owner_customer_id, category, service_title, state FROM leads WHERE id = :id LIMIT 1');
+$leadStmt = db()->prepare('SELECT id, owner_customer_id, category, service_title, state, expires_at FROM leads WHERE id = :id LIMIT 1');
 $leadStmt->execute([':id' => $leadId]);
 $lead = $leadStmt->fetch();
 
@@ -111,11 +113,26 @@ if (!$lead) {
 if ((int)$lead['owner_customer_id'] === (int)$user['id']) {
     json_response(['errorCode' => 'SELF_BIDDING_FORBIDDEN', 'message' => 'Kendi açtığınız talebe teklif veremezsiniz.'], 403);
 }
-if ((string)$lead['state'] !== 'OPEN_FOR_OFFERS') {
+if (lead_is_expired($lead, $nowUtc)) {
+    // No cron: the first pro to bid after the deadline writes EXPIRED back.
+    db()->prepare('UPDATE leads SET state = "EXPIRED", version = version + 1 WHERE id = :id AND state = "OPEN_FOR_OFFERS"')
+        ->execute([':id' => $leadId]);
     json_response([
-        'errorCode'    => 'LEAD_NOT_OPEN',
-        'currentState' => e((string)$lead['state']),
-        'message'      => 'Bu talep yeni tekliflere kapalıdır.',
+        'errorCode'    => 'LEAD_EXPIRED',
+        'currentState' => 'EXPIRED',
+        'message'      => 'Bu talebin süresi doldu; yeni teklif alınmıyor.',
+    ], 409);
+}
+if ((string)$lead['state'] !== 'OPEN_FOR_OFFERS') {
+    $state = (string)$lead['state'];
+    json_response([
+        'errorCode'    => $state === 'CANCELLED' ? 'LEAD_CANCELLED' : ($state === 'EXPIRED' ? 'LEAD_EXPIRED' : 'LEAD_NOT_OPEN'),
+        'currentState' => e($state),
+        'message'      => match ($state) {
+            'CANCELLED' => 'Bu talep müşteri tarafından iptal edildi.',
+            'EXPIRED'   => 'Bu talebin süresi doldu; yeni teklif alınmıyor.',
+            default     => 'Bu talep yeni tekliflere kapalıdır.',
+        },
     ], 409);
 }
 

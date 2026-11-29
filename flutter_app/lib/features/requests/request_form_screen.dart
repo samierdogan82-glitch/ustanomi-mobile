@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,9 +6,11 @@ import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import 'lead_models.dart';
+import 'lead_photo_strip.dart';
 import 'leads_repository.dart';
 
-/// New service request: category, title, details, city, urgency.
+/// New service request: category, title, details, city, urgency and up to
+/// five photos, uploaded one by one once the lead exists.
 class RequestFormScreen extends ConsumerStatefulWidget {
   const RequestFormScreen(
       {super.key, this.initialTitle, this.initialCategory, this.onCreated});
@@ -32,6 +35,7 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
   Map<String, String> _errors = const <String, String>{};
   String? _submitError;
   bool _busy = false;
+  List<String> _photos = const <String>[];
 
   @override
   void dispose() {
@@ -48,6 +52,24 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
         urgency: _urgency,
       );
 
+  Future<void> _addPhotos() async {
+    final int remaining = Lead.maxPhotos - _photos.length;
+    if (remaining <= 0 || _busy) return;
+    List<String> picked;
+    try {
+      picked = await ref.read(leadPhotoPickerProvider)(remaining);
+    } on PlatformException {
+      picked = const <String>[];
+    }
+    if (!mounted || picked.isEmpty) return;
+    setState(() => _photos = <String>[..._photos, ...picked]
+        .take(Lead.maxPhotos)
+        .toList(growable: false));
+  }
+
+  void _removePhoto(int i) =>
+      setState(() => _photos = <String>[..._photos]..removeAt(i));
+
   Future<void> _submit() async {
     if (_busy) return;
     final Map<String, String> errors = _draft.validate();
@@ -57,8 +79,27 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
     });
     if (errors.isNotEmpty) return;
     setState(() => _busy = true);
+    final ScaffoldMessengerState? messenger =
+        ScaffoldMessenger.maybeOf(context);
     try {
-      final Lead lead = await ref.read(leadsProvider.notifier).create(_draft);
+      final LeadsController leads = ref.read(leadsProvider.notifier);
+      Lead lead = await leads.create(_draft);
+      if (_photos.isNotEmpty) {
+        // The lead exists now; a failed photo must not lose it.
+        try {
+          await leads.addPhotos(lead.leadId, _photos);
+        } on ApiException catch (e) {
+          messenger?.showSnackBar(SnackBar(
+              content: Text('Talep yayınlandı, fotoğraf yüklenemedi: '
+                  '${e.message}')));
+        }
+        lead = ref
+                .read(leadsProvider)
+                .value
+                ?.where((Lead l) => l.leadId == lead.leadId)
+                .firstOrNull ??
+            lead;
+      }
       if (!mounted) return;
       widget.onCreated?.call(lead);
     } on ApiException catch (e) {
@@ -146,6 +187,20 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
               showSelectedIcon: false,
               onSelectionChanged: (Set<String> s) =>
                   setState(() => _urgency = s.first),
+            ),
+            const SizedBox(height: 20),
+            Text('Fotoğraflar (${_photos.length}/${Lead.maxPhotos})',
+                style: t.titleSmall),
+            const SizedBox(height: 4),
+            const Text(
+              'Ustaların doğru fiyat verebilmesi için 1-5 fotoğraf ekleyin.',
+              style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 12),
+            ),
+            const SizedBox(height: 8),
+            LeadPhotoStrip(
+              photos: _photos,
+              onAdd: _busy ? null : _addPhotos,
+              onRemove: _busy ? null : _removePhoto,
             ),
             if (_submitError != null) ...<Widget>[
               const SizedBox(height: 16),

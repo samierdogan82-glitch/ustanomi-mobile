@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/motion.dart';
 import '../../app/theme.dart';
+import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
 import '../jobs/jobs_screen.dart';
 import 'lead_models.dart';
+import 'lead_photo_strip.dart';
 import 'leads_repository.dart';
 
 /// The customer's requests, or in pro mode the open leads and assigned jobs.
@@ -82,23 +84,32 @@ class _LeadList extends ConsumerWidget {
                 separatorBuilder: (_, __) => const SizedBox(height: 10),
                 itemBuilder: (BuildContext context, int i) => EntranceAnimation(
                     index: i,
-                    child: Pressable(child: _LeadCard(lead: list[i]))),
+                    child: Pressable(
+                        child: _LeadCard(lead: list[i], ownerActions: true))),
               ),
       ),
     );
   }
 }
 
-class _LeadCard extends StatelessWidget {
-  const _LeadCard({required this.lead, this.route});
+class _LeadCard extends ConsumerWidget {
+  const _LeadCard({required this.lead, this.route, this.ownerActions = false});
   final Lead lead;
 
   /// Pro mode pushes the offer screen; customers open the offers list.
   final String? route;
 
+  /// Customer list: show "Talebi iptal et" while the lead is open.
+  final bool ownerActions;
+
   @override
-  Widget build(BuildContext context) {
-    final bool open = lead.state == 'OPEN_FOR_OFFERS';
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bool open = lead.isOpen;
+    final Color stateColor = open
+        ? UstanomiTokens.accentSecondary
+        : (lead.isCancelled || lead.isExpired
+            ? UstanomiTokens.accentCoral
+            : UstanomiTokens.textMuted);
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -121,19 +132,14 @@ class _LeadCard extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: (open
-                              ? UstanomiTokens.accentSecondary
-                              : UstanomiTokens.textMuted)
-                          .withValues(alpha: 0.18),
+                      color: stateColor.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(lead.stateLabel,
                         style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: open
-                                ? UstanomiTokens.accentSecondary
-                                : UstanomiTokens.textMuted)),
+                            color: stateColor)),
                   ),
                 ]),
                 const SizedBox(height: 4),
@@ -147,10 +153,63 @@ class _LeadCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: UstanomiTokens.textMuted)),
                 ],
+                if (lead.photos.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 10),
+                  LeadPhotoStrip(photos: lead.photos, size: 56),
+                ],
+                if (ownerActions && lead.canCancel) ...<Widget>[
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: () => _confirmCancel(context, ref, lead),
+                      style: TextButton.styleFrom(
+                          foregroundColor: UstanomiTokens.accentCoral),
+                      icon: const Icon(Icons.close, size: 18),
+                      label: const Text('Talebi iptal et'),
+                    ),
+                  ),
+                ],
               ]),
         ),
       ),
     );
+  }
+}
+
+/// Asks on the root navigator (the floating menu must not cover it), then
+/// cancels and reports the server's answer in a snackbar.
+Future<void> _confirmCancel(
+    BuildContext context, WidgetRef ref, Lead lead) async {
+  final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(context);
+  final bool? ok = await showDialog<bool>(
+    context: context,
+    useRootNavigator: true,
+    builder: (BuildContext ctx) => AlertDialog(
+      title: const Text('Talebi iptal et'),
+      content: Text(
+          '"${lead.serviceTitle}" talebi kapanacak; gelen teklifler reddedilecek '
+          've ustalar bilgilendirilecek. Bu işlem geri alınamaz.'),
+      actions: <Widget>[
+        TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Vazgeç')),
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(true),
+          style: FilledButton.styleFrom(
+              backgroundColor: UstanomiTokens.accentCoral),
+          child: const Text('İptal et'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  try {
+    await ref.read(leadsProvider.notifier).cancel(lead.leadId);
+    messenger
+        ?.showSnackBar(const SnackBar(content: Text('Talep iptal edildi.')));
+  } on ApiException catch (e) {
+    messenger?.showSnackBar(SnackBar(content: Text(e.message)));
   }
 }
 
