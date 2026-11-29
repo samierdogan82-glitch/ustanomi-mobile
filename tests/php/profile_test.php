@@ -37,7 +37,7 @@ $payload = me_user_payload(
     ['phone' => '+905321234567', 'handle' => 'ali_can', 'profession_title' => 'Tesisat', 'city' => 'Bursa']
 );
 check('payload escapes name', $payload['fullName'] === 'Ali &amp; Can');
-check('payload masks phone', $payload['phoneMasked'] === '+90532******67');
+check('payload masks phone', $payload['phoneMasked'] === '+90532*****67');
 check('payload prefixes handle', $payload['handle'] === '@ali_can' && $payload['isVerifiedMaster'] === true);
 check('payload without profile', me_user_payload(['id' => 1, 'full_name' => 'X Y', 'role' => 'CUSTOMER'], [])['handle'] === null);
 check('short phone fully masked', mask_phone_for_owner('12345') === '*****');

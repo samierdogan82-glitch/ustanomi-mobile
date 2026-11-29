@@ -95,7 +95,7 @@ function me_user_payload(array $user, array $extra): array
     ];
 }
 
-/** +905321234567 -> +90532******67 (owner's own view). */
+/** +905321234567 -> +90532*****67 (owner's own view). */
 function mask_phone_for_owner(string $phone): string
 {
     $n = strlen($phone);
