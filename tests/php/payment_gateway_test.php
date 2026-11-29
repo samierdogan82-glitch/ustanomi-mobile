@@ -1,0 +1,60 @@
+<?php
+declare(strict_types=1);
+
+// Run: php tests/php/payment_gateway_test.php   (exit code 1 on failure)
+
+require_once __DIR__ . '/../../includes/payments/gateway_factory.php';
+
+$failures = 0;
+function check(string $name, bool $ok): void
+{
+    global $failures;
+    echo ($ok ? 'PASS ' : 'FAIL ') . $name . PHP_EOL;
+    if (!$ok) {
+        $failures++;
+    }
+}
+
+// --- Factory: defaults to fake so nothing charges a real card ---
+check('unset provider defaults to fake', payment_gateway_from_env('') instanceof FakeGateway);
+check('unknown provider falls back to fake', payment_gateway_from_env('bogus') instanceof FakeGateway);
+check('explicit fake selects fake', payment_gateway_from_env('fake') instanceof FakeGateway);
+
+// --- FakeGateway: checkout is always immediate (no 3DS redirect) ---
+FakeGateway::reset();
+$gateway = new FakeGateway();
+$intent = $gateway->initializeCheckout('UST-TX-TEST', 165000);
+check('fake checkout succeeds', $intent->ok === true);
+check('fake checkout needs no redirect', $intent->requiresAction === false);
+check('fake checkout has no payment url', $intent->paymentUrl === null);
+check('fake checkout reference is traceable', str_starts_with($intent->providerReference, 'FAKE-PAY-UST-TX-TEST'));
+check('fake checkout recorded', FakeGateway::checkouts() === [
+    ['transactionId' => 'UST-TX-TEST', 'amountKurus' => 165000],
+]);
+
+check('fake retrieveStatus reports held for its own reference', $gateway->retrieveStatus($intent->providerReference) === 'HELD');
+check('fake retrieveStatus is null for an unknown reference', $gateway->retrieveStatus('something-else') === null);
+
+// --- FakeGateway: refund always succeeds and is traceable ---
+$refund = $gateway->refund($intent->providerReference, 50000);
+check('fake refund succeeds', $refund->ok === true);
+check('fake refund reference is non-empty', ($refund->refundReference ?? '') !== '');
+check('fake refund recorded', FakeGateway::refunds() === [
+    ['providerReference' => $intent->providerReference, 'kurus' => 50000],
+]);
+FakeGateway::reset();
+check('reset clears checkouts', FakeGateway::checkouts() === []);
+check('reset clears refunds', FakeGateway::refunds() === []);
+
+// --- FakeGateway: webhook signature reuses the existing HMAC scheme (no new format) ---
+$secret = 'test-secret';
+$body = '{"service_request_id":1}';
+$sig = base64_encode(hash_hmac('sha256', $body, $secret, true));
+check('fake webhook signature matches verify_webhook_hmac',
+    $gateway->verifyWebhookSignature($body, ['HTTP_X_WEBHOOK_SIGNATURE' => $sig])
+        === verify_webhook_hmac($body, $secret, $sig));
+check('fake webhook signature rejects a wrong one',
+    !$gateway->verifyWebhookSignature($body, ['HTTP_X_WEBHOOK_SIGNATURE' => 'bogus']));
+
+echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;
+exit($failures === 0 ? 0 : 1);
