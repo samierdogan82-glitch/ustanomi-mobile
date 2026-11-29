@@ -75,7 +75,7 @@ function adminLogin(string $jar, string $baseUrl, array $admin): array
 // (must count), one PENDING_APPROVAL (must NOT count).
 // ---------------------------------------------------------------------
 $pdo->exec("DELETE FROM payout_batches WHERE batch_code LIKE 'G9-TEST-%'");
-$pdo->exec("DELETE FROM admin_users WHERE email = 'g9-super@test.local'");
+$pdo->exec("DELETE FROM admin_users WHERE email IN ('g9-super@test.local', 'g9-super-b@test.local')");
 
 $secret = random_bytes(20);
 $password = bin2hex(random_bytes(16));
@@ -83,10 +83,19 @@ $pdo->prepare("INSERT INTO admin_users (email, password_hash, full_name, role, t
     ->execute([':h' => password_hash($password, PASSWORD_DEFAULT), ':s' => admin_encrypt_totp_secret($secret)]);
 $adminId = (int)$pdo->lastInsertId();
 
+// A second, distinct admin for the APPROVED batch's approver — G6's
+// chk_payout_four_eyes CHECK genuinely enforces created != approved now
+// (this schema loads for real as of G6), so a single-admin fixture would
+// be rejected, not a quirk of this test.
+$password2 = bin2hex(random_bytes(16));
+$pdo->prepare("INSERT INTO admin_users (email, password_hash, full_name, role, totp_secret_enc, totp_enabled, is_active) VALUES ('g9-super-b@test.local', :h, 'G9 Test Admin B', 'SUPER_ADMIN', :s, 1, 1)")
+    ->execute([':h' => password_hash($password2, PASSWORD_DEFAULT), ':s' => admin_encrypt_totp_secret(random_bytes(20))]);
+$adminId2 = (int)$pdo->lastInsertId();
+
 $pdo->prepare(
     "INSERT INTO payout_batches (batch_code, idempotency_key, status, items_count, gross_kurus, pro_net_kurus, platform_fee_kurus, items_json, created_by_admin_id, approved_by_admin_id, approved_at)
      VALUES ('G9-TEST-APPROVED', 'g9-test-approved-idem-key', 'APPROVED', 1, 100000, 88000, 12000, '[]', :creator, :approver, NOW())"
-)->execute([':creator' => $adminId, ':approver' => $adminId]);
+)->execute([':creator' => $adminId, ':approver' => $adminId2]);
 $pdo->prepare(
     "INSERT INTO payout_batches (batch_code, idempotency_key, status, items_count, gross_kurus, pro_net_kurus, platform_fee_kurus, items_json, created_by_admin_id)
      VALUES ('G9-TEST-PENDING', 'g9-test-pending-idem-key', 'PENDING_APPROVAL', 1, 50000, 44000, 6000, '[]', :a)"
