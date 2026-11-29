@@ -34,13 +34,19 @@ için admin panelinden iade yapılamaz.** Bu, Paket 3'ün kendi hedefiyle
 (`docs/ROADMAP.md:728`, iade) doğrudan çelişiyor — en yüksek öncelikli
 eksik (plan: `docs/PAKET3_PLAN.md` Aşama G2).
 
-**Durum: Kod yazıldı — doğrulanmadı.** Düzeltme `api/checkout.php` +
+**Durum: Kod yazıldı — yerelde doğrulandı. Production şeması doğrulanmadı,
+uygulama bekliyor.** Düzeltme `api/checkout.php` +
 `includes/payments/checkout_intent.php` (`escrow_transaction_row()`) ile
-yazıldı, statik/saf-fonksiyon testleri eklendi
-(`tests/php/checkout_intent_test.php`), gerekli enum migration'ı hazırlandı
-(uygulanmadı). **Hiçbir ortamda (yerel veya CI) gerçek bir veritabanına
-karşı çalıştırılmadı** — bu yüzden "Kapandı" değil. Gerçek DB testi için
-plan: `docs/PHP_MYSQL_LOCAL_SETUP_PLAN.md` (kurulmadı, onay bekliyor).
+yazıldı. Yerel PHP 8.2.36 + MySQL 8.0.46 ortamında gerçek HTTP istekleriyle
+(`tests/php_db/t1_checkout_refund_test.php`) doğrulandı: checkout → tek
+HELD satırı → iki farklı admin ile (four-eyes) gerçek iade → `refund_reference`
+dolu — hepsi PASS. Aynı test, G2 öncesi koda (git worktree, commit
+`b54a69d`) karşı çalıştırıldığında beklenen şekilde KIRMIZI çıktı (HELD
+satırı yok, iade başarısız). Enum migration'ı uygulanmadan koşulursa
+("1265 Data truncated") gerçekten kırıldığı da canlı olarak gösterildi.
+**Production'a hiç uygulanmadı** — `database/schema.sql`'in production'la
+ilişkisi doğrulanmayan G6 bulgusu nedeniyle migration'lar production'da
+uygulanmadan önce production şeması doğrulanmalı.
 
 ### Özet
 - 4 madde tam sağlanıyor (1, 4, 5, 6 — aritmetik/mimari olarak).

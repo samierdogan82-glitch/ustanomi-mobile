@@ -1,15 +1,16 @@
 # İlerleme
 
-**Özet: 5 madde açık (G1-G5), 0 kapandı, kritik açık: G2 (plan onaylandı, kod/migration yazımı sürüyor).**
+**Özet: 6 madde açık (G1-G6), 0 kapandı. G2 yerelde doğrulandı (production uygulaması bekliyor), kritik açık: G6.**
 
 ## Paket 3 — ödeme denetim bulguları
 
 | Madde | Durum | Kanıt | Kalan iş |
 |---|---|---|---|
 | G1 — iki aşamalı dalda idempotency eksik | Açık | `api/checkout.php:170-189` | Kapsam dışı (bu turda dokunulmadı) |
-| **G2 — checkout.php HELD satırı yazmıyor** | **Kod yazıldı — doğrulanmadı** | bu rapor + `docs/s0-durum.md` | Gerçek DB testi (T1-gerçek) yok; test ortamı kurulmadı |
+| **G2 — checkout.php HELD satırı yazmıyor** | **Kod yazıldı — yerelde doğrulandı. Production şeması doğrulanmadı, uygulama bekliyor.** | bu rapor + `docs/s0-durum.md` | Production'da migration + canlı doğrulama (uygulanmadı) |
 | G3 — FakeGateway ile ledger'da hep "IYZICO_ESCROW" | Açık | `api/checkout.php:199` | Karar bekliyor |
 | G4 — webhook replay test edilmemiş | Açık | `api/payment_webhook.php:46,54` | Kod değişikliği yok, sadece test |
+| **G6 — `database/schema.sql` MySQL 8.0.46'da yüklenmiyor** | **Açık, Öncelik: Yüksek** | `chk_payout_four_eyes`, `chk_dual_four_eyes` — MySQL hata 3823 (`ON UPDATE CASCADE`'li sütun CHECK'te kullanılamıyor). **Production şemasıyla ilişkisi doğrulanmadı** — production'da bu kısıtların hiç uygulanmamış/farklı olma ihtimali var, senin vereceğin bilgiye kadar varsayım yok. | Düzeltme kararı (CHECK'i kaldır / FK aksiyonunu değiştir) sana ait; G2'nin migration'ları **production şeması doğrulanmadan uygulanmamalı** |
 | G5 — 3DS mekanizması kararı | Açık, karar gerekiyor | `CLAUDE.md`'de kural yok | Senin kararın |
 
 ## Tüm Flutter ekranları (23 adet, `lib/features/*/`)

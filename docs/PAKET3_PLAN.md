@@ -186,7 +186,7 @@ bekliyor.
 | Webhook tekrar oynatma | satır kilidi + durum makinesi | OK ama test yok (G4) |
 | Kuruş yuvarlama hatası | `KURUS_CONSERVATION_VIOLATION` | OK |
 | İade tutarı sağlayıcıyla uyuşmuyor | `refund()` dönüşünü yazmadan karşılaştır | OK (aritmetikle) |
-| **İade hiç çalışmıyor** (provider_reference yok) | kod yazıldı (`checkout.php` + `escrow_transaction_row()`), migration hazır ama uygulanmadı | **Kod yazıldı — doğrulanmadı** (gerçek DB testi yok) |
+| **İade hiç çalışmıyor** (provider_reference yok) | `tests/php_db/t1_checkout_refund_test.php`, gerçek HTTP+DB, kırmızı→yeşil kanıtlı | **Kod yazıldı — yerelde doğrulandı. Production şeması doğrulanmadı, uygulama bekliyor.** |
 | Sandbox anahtarı canlıda kullanılıyor | env etiketi + checklist | Henüz uygulanabilir değil (sağlayıcı yok) |
 | 3DS sayfası kapatılırsa durum belirsiz | `retrieveStatus` ile senkronizasyon | Tasarımda var, hiç test edilmedi (gerçek sağlayıcı yok) |
 | Migration canlıda yedeksiz uygulanıyor | Bölüm 3 madde 5-6 zorunlu sıra | Henüz gerekmedi |
