@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/motion.dart';
 import '../../app/theme.dart';
 import '../../core/ustanomi_domain.dart';
+import '../reviews/review_models.dart' show formatRating;
 import '../stories/stories_bar.dart';
 import 'marketplace_repository.dart';
 
@@ -361,6 +362,17 @@ class _ExploreTile extends StatelessWidget {
               const SizedBox(width: 3),
               Text('${item.likesCount}',
                   style: const TextStyle(fontSize: 11, color: Colors.white70)),
+              if (item.ratingCount > 0) ...<Widget>[
+                const SizedBox(width: 8),
+                const Icon(Icons.star_rounded,
+                    size: 13, color: UstanomiTokens.accentAmber),
+                const SizedBox(width: 2),
+                Text(formatRating(item.ratingAvg),
+                    style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700)),
+              ],
               const Spacer(),
               if (item.verifiedKyc)
                 const Icon(Icons.verified,

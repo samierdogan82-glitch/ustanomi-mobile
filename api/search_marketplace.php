@@ -28,6 +28,7 @@ $fxRate = $fxRates[$currency] ?? 1.0;
 $sql = 'SELECT t.id, t.pro_user_id, t.pro_handle, t.cluster_code, t.skill_title, t.description,
                t.starting_price_kurus, t.likes_count, t.work_requests_count, t.trending_score,
                p.city, p.district, p.availability_mode, p.response_time_minutes,
+               p.rating_avg, p.rating_count,
                k.kyc_status
         FROM talent_posts t
         LEFT JOIN pro_social_profiles p ON p.user_id = t.pro_user_id
@@ -94,6 +95,8 @@ foreach ($stmt->fetchAll() as $row) {
         'availabilityMode'    => e((string)($row['availability_mode'] ?? 'OPEN')),
         'responseTimeMinutes' => (int)($row['response_time_minutes'] ?? 5),
         'isKycVerified'       => !empty($row['kyc_status']),
+        'ratingAvg'           => round((float)($row['rating_avg'] ?? 0), 2),
+        'ratingCount'         => (int)($row['rating_count'] ?? 0),
         'priceTl'             => round($priceTl, 2),
         'displayPrice'        => $convertedPrice,
         'displayCurrency'     => e($currency),

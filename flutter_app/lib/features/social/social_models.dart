@@ -43,6 +43,8 @@ class ProProfile {
     required this.isMe,
     required this.posts,
     this.isBlocked = false,
+    this.ratingAvg = 0,
+    this.ratingCount = 0,
   });
 
   final int userId;
@@ -61,6 +63,10 @@ class ProProfile {
   final bool isMe;
   final List<FeedVideo> posts;
 
+  /// `pro_social_profiles.rating_avg / rating_count` (visible job reviews).
+  final double ratingAvg;
+  final int ratingCount;
+
   ProProfile copyWith(
           {bool? isFollowing, int? followersCount, bool? isBlocked}) =>
       ProProfile(
@@ -77,6 +83,8 @@ class ProProfile {
         isBlocked: isBlocked ?? this.isBlocked,
         isMe: isMe,
         posts: posts,
+        ratingAvg: ratingAvg,
+        ratingCount: ratingCount,
       );
 
   factory ProProfile.fromJson(Map<String, Object?> p, List<FeedVideo> posts) {
@@ -95,6 +103,8 @@ class ProProfile {
       isBlocked: p['isBlocked'] == true,
       isMe: p['isMe'] == true,
       posts: posts,
+      ratingAvg: double.tryParse('${p['ratingAvg'] ?? 0}') ?? 0,
+      ratingCount: n('ratingCount'),
     );
   }
 }

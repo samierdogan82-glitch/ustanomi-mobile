@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
 import '../feed/feed_models.dart';
 import '../feed/feed_repository.dart';
+import '../reviews/review_models.dart' show demoReviewStats;
 import 'social_models.dart';
 
 const String kSocialPath = String.fromEnvironment('USTANOMI_SOCIAL_PATH',
@@ -271,7 +272,10 @@ class DemoSocialRepository implements SocialRepository {
     if (posts.isEmpty) throw ApiException('Usta bulunamadı.');
     final FeedVideo first = posts.first;
     final int userId = _demoUserId(first);
+    final ({double avg, int count}) rating = demoReviewStats(userId);
     return ProProfile(
+      ratingAvg: rating.avg,
+      ratingCount: rating.count,
       userId: userId,
       handle: handle,
       displayName: first.proName,

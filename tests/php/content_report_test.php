@@ -31,6 +31,7 @@ check('collapses whitespace in details', $ok['details'] === 'çok fazla reklam')
 
 check('rejects unknown type', rejects(['targetType' => 'ADMIN', 'targetId' => 1]) !== null);
 check('accepts DM_MESSAGE', rejects(['targetType' => 'dm_message', 'targetId' => 1, 'reasonCode' => 'SPAM']) === null);
+check('accepts JOB_REVIEW', rejects(['targetType' => 'job_review', 'targetId' => 1, 'reasonCode' => 'ABUSE']) === null);
 check('rejects LIVE_STREAM (not in app yet)', rejects(['targetType' => 'LIVE_STREAM', 'targetId' => 1]) !== null);
 check('rejects zero id', rejects(['targetType' => 'TALENT_POST', 'targetId' => 0]) !== null);
 check('rejects non-numeric id', rejects(['targetType' => 'TALENT_POST', 'targetId' => '1 OR 1=1']) !== null);

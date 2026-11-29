@@ -12,6 +12,8 @@ import '../auth/auth_controller.dart';
 import '../feed/feed_models.dart';
 import '../messages/messages_models.dart';
 import '../moderation/report_sheet.dart';
+import '../reviews/review_models.dart' show formatRating;
+import '../reviews/reviews_section.dart';
 import 'social_models.dart';
 import '../stories/stories_models.dart';
 import '../stories/stories_repository.dart';
@@ -244,6 +246,28 @@ class _ProfileBody extends ConsumerWidget {
         textAlign: TextAlign.center,
         style: const TextStyle(color: UstanomiTokens.accentAmber),
       ),
+      if (p.ratingCount > 0) ...<Widget>[
+        const SizedBox(height: 4),
+        Semantics(
+          label:
+              '${formatRating(p.ratingAvg)} puan, ${p.ratingCount} değerlendirme',
+          child: ExcludeSemantics(
+            child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  const Icon(Icons.star_rounded,
+                      size: 18, color: UstanomiTokens.accentAmber),
+                  const SizedBox(width: 2),
+                  Text(formatRating(p.ratingAvg),
+                      style: UstanomiTokens.tabularMono
+                          .copyWith(fontSize: 14, fontWeight: FontWeight.w800)),
+                  Text(' (${p.ratingCount})',
+                      style: const TextStyle(
+                          color: UstanomiTokens.textMuted, fontSize: 13)),
+                ]),
+          ),
+        ),
+      ],
       const SizedBox(height: 16),
       Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: <Widget>[
         _Stat(value: p.postsCount, label: 'Video'),
@@ -319,6 +343,7 @@ class _ProfileBody extends ConsumerWidget {
         child: Icon(Icons.grid_on, color: UstanomiTokens.textMuted),
       ),
       VideoGrid(videos: p.posts),
+      ReviewsSection(proUserId: p.userId),
     ]);
   }
 }

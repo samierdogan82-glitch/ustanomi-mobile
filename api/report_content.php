@@ -2,8 +2,8 @@
 declare(strict_types=1);
 
 /**
- * POST JSON — report a showcase video, profile, comment, story or DM to moderation.
- * Body: { targetType: "TALENT_POST" | "PROFILE" | "COMMENT" | "STORY" | "DM_MESSAGE", targetId, reasonCode, details }
+ * POST JSON — report a showcase video, profile, comment, story, DM or job review to moderation.
+ * Body: { targetType: "TALENT_POST" | "PROFILE" | "COMMENT" | "STORY" | "DM_MESSAGE" | "JOB_REVIEW", targetId, reasonCode, details }
  * A DM can only be reported by its recipient; the reported party is the sender.
  * Reports land in moderation_reports and appear in the admin Moderasyon queue.
  */
@@ -37,6 +37,9 @@ if ($report['target_type'] === 'TALENT_POST') {
     $q = $pdo->prepare('SELECT user_id AS owner_id FROM talent_comments WHERE id = :id AND moderation_state = "VISIBLE" LIMIT 1');
 } elseif ($report['target_type'] === 'STORY') {
     $q = $pdo->prepare('SELECT pro_user_id AS owner_id FROM pro_stories WHERE id = :id AND moderation_state = "VISIBLE" LIMIT 1');
+} elseif ($report['target_type'] === 'JOB_REVIEW') {
+    // A review is the customer's content: the reviewer is reported, typically by the pro.
+    $q = $pdo->prepare('SELECT reviewer_user_id AS owner_id FROM job_reviews WHERE id = :id AND moderation_state = "VISIBLE" LIMIT 1');
 } elseif ($report['target_type'] === 'DM_MESSAGE') {
     $q = $pdo->prepare('SELECT sender_user_id, recipient_user_id FROM dm_messages WHERE id = :id AND moderation_state = "VISIBLE" LIMIT 1');
 } else {

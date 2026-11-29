@@ -8,6 +8,9 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../../core/ustanomi_domain.dart';
 import '../auth/auth_controller.dart';
+import '../reviews/review_models.dart';
+import '../reviews/review_sheet.dart';
+import '../reviews/reviews_repository.dart';
 import 'job_models.dart';
 import 'jobs_repository.dart';
 
@@ -104,6 +107,33 @@ class _JobCard extends ConsumerWidget {
       messenger.showSnackBar(SnackBar(
           content: Text(e.message),
           backgroundColor: UstanomiTokens.accentCoral));
+      return;
+    }
+    // The money is with the pro: ask for a rating (skippable).
+    if (action == JobAction.approve && context.mounted) {
+      await _review(context, ref);
+    }
+  }
+
+  /// Opens the review sheet on the root navigator and stores the draft.
+  Future<void> _review(BuildContext context, WidgetRef ref) async {
+    final ReviewDraft? draft =
+        await showReviewSheet(context, jobTitle: job.title);
+    if (draft == null || !context.mounted) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref
+          .read(myReviewsProvider.notifier)
+          .submit(jobId: job.id, proUserId: job.masterId ?? 0, draft: draft);
+      HapticFeedback.lightImpact();
+      // The "money transferred" toast may still be up; replace it.
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Teşekkürler, değerlendirmen kaydedildi.')));
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(e.message),
+          backgroundColor: UstanomiTokens.accentCoral));
     }
   }
 
@@ -111,6 +141,14 @@ class _JobCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final List<JobAction> actions =
         jobActionsFor(job.escrowStatus, isPro: isPro);
+    final JobReview? myReview = isPro
+        ? null
+        : ref.watch(myReviewsProvider
+            .select((AsyncValue<Map<int, JobReview>> s) => s.value?[job.id]));
+    final bool canReview = !isPro &&
+        myReview == null &&
+        job.escrowStatus == 'CUSTOMER_APPROVED_RELEASED' &&
+        ref.watch(myReviewsProvider).hasValue;
     final Color tone = switch (job.escrowStatus) {
       'CUSTOMER_APPROVED_RELEASED' => UstanomiTokens.accentSecondary,
       'DISPUTED' || 'REFUNDED' => UstanomiTokens.accentCoral,
@@ -153,6 +191,31 @@ class _JobCard extends ConsumerWidget {
                   padding: EdgeInsets.only(top: 6),
                   child: Text('Destek ekibi inceliyor.',
                       style: TextStyle(color: UstanomiTokens.textMuted)),
+                ),
+              if (myReview != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Chip(
+                      avatar: const Icon(Icons.star_rounded,
+                          size: 18, color: UstanomiTokens.accentAmber),
+                      label: Text('Değerlendirmen · ${myReview.stars}/5'),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ),
+              if (canReview)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _review(context, ref),
+                      icon: const Icon(Icons.star_outline_rounded, size: 18),
+                      label: const Text('Ustayı değerlendir'),
+                    ),
+                  ),
                 ),
               if (actions.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 10),

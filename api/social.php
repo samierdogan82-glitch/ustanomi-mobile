@@ -94,7 +94,8 @@ if ($method === 'GET') {
         }
         $p = $pdo->prepare(
             'SELECT sp.user_id, sp.handle, sp.profession_title, sp.cluster_code, sp.city, sp.district,
-                    sp.followers_count, sp.response_time_minutes, u.full_name, u.is_verified_master
+                    sp.followers_count, sp.response_time_minutes, sp.rating_avg, sp.rating_count,
+                    u.full_name, u.is_verified_master
              FROM pro_social_profiles sp JOIN users u ON u.id = sp.user_id AND u.is_suspended = 0
              WHERE sp.handle = :h LIMIT 1'
         );
@@ -142,6 +143,8 @@ if ($method === 'GET') {
                 'postsCount'          => count($postRows),
                 'likesTotal'          => array_sum(array_column($postRows, 'likesCount')),
                 'responseTimeMinutes' => (int)$pro['response_time_minutes'],
+                'ratingAvg'           => round((float)($pro['rating_avg'] ?? 0), 2),
+                'ratingCount'         => (int)($pro['rating_count'] ?? 0),
                 'isFollowing'         => $isFollowing,
                 'isBlocked'           => $isBlocked,
                 'isMe'                => $me === $proId,

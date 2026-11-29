@@ -1,0 +1,100 @@
+<?php
+declare(strict_types=1);
+
+// Run: php tests/php/reviews_test.php   (exit code 1 on failure)
+
+require_once __DIR__ . '/../../includes/reviews.php';
+
+$failures = 0;
+function check(string $name, bool $ok): void
+{
+    global $failures;
+    echo ($ok ? 'PASS ' : 'FAIL ') . $name . PHP_EOL;
+    if (!$ok) {
+        $failures++;
+    }
+}
+
+// --- validate_review_payload -------------------------------------------------
+$ok = validate_review_payload('5', "  Çok   temiz\n işçilik ");
+check('valid payload has no errors', $ok['errors'] === []);
+check('stars cast to int', $ok['stars'] === 5);
+check('comment whitespace collapsed', $ok['comment'] === 'Çok temiz işçilik');
+check('empty comment becomes null', validate_review_payload(3, '   ')['comment'] === null);
+check('missing comment becomes null', validate_review_payload(3, null)['comment'] === null);
+check('stars 1 accepted', validate_review_payload(1, null)['errors'] === []);
+check('stars 0 rejected', isset(validate_review_payload(0, null)['errors']['stars']));
+check('stars 6 rejected', isset(validate_review_payload(6, null)['errors']['stars']));
+check('non-numeric stars rejected', isset(validate_review_payload('beş', null)['errors']['stars']));
+check('float stars rejected', isset(validate_review_payload('4.5', null)['errors']['stars']));
+check('comment over 1000 chars rejected', isset(validate_review_payload(4, str_repeat('a', 1001))['errors']['comment']));
+check('comment of 1000 chars accepted', validate_review_payload(4, str_repeat('a', 1000))['errors'] === []);
+
+// --- validate_review_reply ---------------------------------------------------
+check('reply normalised', validate_review_reply(" Teşekkürler,  tekrar  bekleriz ")['reply'] === 'Teşekkürler, tekrar bekleriz');
+check('empty reply rejected', isset(validate_review_reply('  ')['errors']['reply']));
+check('long reply rejected', isset(validate_review_reply(str_repeat('b', 1001))['errors']['reply']));
+
+// --- review_allowed matrix ---------------------------------------------------
+$released = ['id' => 9, 'customer_id' => 7, 'master_id' => 12, 'escrow_status' => 'CUSTOMER_APPROVED_RELEASED'];
+check('customer of a released job may review', review_allowed($released, 7)['allowed'] === true);
+check('allowed has no reason', review_allowed($released, 7)['reason'] === null);
+check('pro may not review own job', review_allowed($released, 12)['allowed'] === false);
+check('stranger may not review', review_allowed($released, 99)['allowed'] === false);
+check('stranger gets "not found" (no job leak)', review_allowed($released, 99)['reason'] === 'İş kaydı bulunamadı.');
+check('anonymous may not review', review_allowed($released, 0)['allowed'] === false);
+check('missing job rejected', review_allowed(false, 7)['allowed'] === false && review_allowed(null, 7)['allowed'] === false);
+check('second review rejected', review_allowed($released, 7, true)['allowed'] === false);
+check('second review has its own reason', review_allowed($released, 7, true)['reason'] === 'Bu işi zaten değerlendirdiniz.');
+foreach (['PENDING_PAYMENT', 'FUNDS_HELD_IN_POOL', 'WORK_IN_PROGRESS', 'DISPUTED', 'REFUNDED'] as $state) {
+    $job = $released;
+    $job['escrow_status'] = $state;
+    check("state $state not reviewable", review_allowed($job, 7)['allowed'] === false);
+}
+$noMaster = $released;
+$noMaster['master_id'] = null;
+check('job without a pro not reviewable', review_allowed($noMaster, 7)['allowed'] === false);
+check('reviewable states match the escrow enum', REVIEWABLE_ESCROW_STATES === ['CUSTOMER_APPROVED_RELEASED']);
+
+// --- review_reply_allowed ----------------------------------------------------
+$review = ['id' => 3, 'pro_user_id' => 12, 'reviewer_user_id' => 7, 'reply' => null, 'moderation_state' => 'VISIBLE'];
+check('pro may reply once', review_reply_allowed($review, 12)['allowed'] === true);
+check('reviewer may not reply', review_reply_allowed($review, 7)['allowed'] === false);
+check('stranger may not reply', review_reply_allowed($review, 5)['allowed'] === false);
+check('missing review rejected', review_reply_allowed(false, 12)['allowed'] === false);
+$answered = $review;
+$answered['reply'] = 'Teşekkürler';
+check('second reply rejected', review_reply_allowed($answered, 12)['allowed'] === false);
+$hidden = $review;
+$hidden['moderation_state'] = 'HIDDEN';
+check('hidden review cannot be answered', review_reply_allowed($hidden, 12)['allowed'] === false);
+
+// --- recompute_rating_sql ----------------------------------------------------
+$sql = recompute_rating_sql();
+check('rating sql updates pro_social_profiles', str_contains($sql, 'UPDATE pro_social_profiles'));
+check('rating sql sets both columns', str_contains($sql, 'rating_avg') && str_contains($sql, 'rating_count'));
+check('rating sql counts VISIBLE reviews only', substr_count($sql, 'moderation_state = "VISIBLE"') === 2);
+check('rating sql binds :pro exactly once', substr_count($sql, ':pro') === 1);
+check('rating sql uses double quotes inside single-quoted PHP', !str_contains($sql, "'VISIBLE'"));
+
+// --- mask_reviewer_name / review_row -----------------------------------------
+check('masks surname', mask_reviewer_name('Ahmet Yılmaz') === 'Ahmet Y.');
+check('masks multi-part surname', mask_reviewer_name('Ayşe Nur Çelik') === 'Ayşe Ç.');
+check('single name kept', mask_reviewer_name('Ayşe') === 'Ayşe');
+check('empty name falls back', mask_reviewer_name('  ') === 'Müşteri');
+
+$row = [
+    'id' => 3, 'service_request_id' => 9, 'reviewer_user_id' => 7, 'pro_user_id' => 12,
+    'reviewer_name' => 'Ahmet Yılmaz', 'stars' => '5', 'comment' => 'Harika', 'reply' => '',
+    'replied_at' => null, 'created_at' => '2026-11-30 10:00:00',
+];
+$public = review_row($row, 99);
+check('public viewer sees masked name', $public['reviewerName'] === 'Ahmet Y.');
+check('empty reply is null', $public['reply'] === null && $public['mine'] === false);
+check('stars cast', $public['stars'] === 5 && $public['jobId'] === 9);
+check('reviewer sees own full name and mine flag', review_row($row, 7)['reviewerName'] === 'Ahmet Yılmaz' && review_row($row, 7)['mine'] === true);
+check('pro sees the full name', review_row($row, 12)['reviewerName'] === 'Ahmet Yılmaz');
+check('anonymous viewer masked', review_row($row, 0)['reviewerName'] === 'Ahmet Y.');
+
+echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;
+exit($failures === 0 ? 0 : 1);
