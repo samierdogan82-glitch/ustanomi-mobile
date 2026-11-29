@@ -1,0 +1,22 @@
+-- G2 hardening (docs/s0-durum.md, Adım 3b): admin/escrow.php and
+-- admin/disputes.php both treat escrow_transactions as "one row per
+-- service_request_id, updated in place through HELD -> RELEASED_TO_MASTER
+-- / REFUNDED_TO_CUSTOMER" (api/admin/escrow.php:223,
+-- api/admin/disputes.php equivalent) — a second row for the same job was
+-- never a valid state. Today this is only enforced indirectly (the
+-- single-stage checkout path writes its HELD row inside the same
+-- transaction as the job itself, and the webhook path's state-machine
+-- guard, api/payment_webhook.php:54, rejects a second HELD write once the
+-- job has left PENDING_PAYMENT). This UNIQUE constraint makes it a DB-level
+-- guarantee instead of relying solely on those guards.
+--
+-- NOT APPLIED TO ANY DATABASE YET. Run this check first — it must return
+-- zero rows before applying:
+--   SELECT service_request_id, COUNT(*) c FROM escrow_transactions
+--   GROUP BY service_request_id HAVING c > 1;
+-- Separate approval from the provider-enum migration
+-- (2026_11_30_escrow_transactions_fake_provider.sql) and from the
+-- backfill script; apply in any order relative to those, but only after
+-- the zero-duplicate check above.
+ALTER TABLE escrow_transactions
+  ADD CONSTRAINT uq_escrow_tx_service_request UNIQUE (service_request_id);
