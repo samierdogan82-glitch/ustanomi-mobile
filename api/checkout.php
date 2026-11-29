@@ -4,6 +4,8 @@ require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/escrow-jobs.php';
 require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/consent.php';
+require_once __DIR__ . '/../includes/payments/gateway_factory.php';
+require_once __DIR__ . '/../includes/payments/checkout_intent.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -100,6 +102,19 @@ try {
     $transactionId   = 'UST-TX-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(4)));
     $assignedJobId   = 'JOB-' . $leadId . '-' . $offerId;
 
+    // Stage 1 of the two-stage checkout (docs/ROADMAP.md:726): ask the
+    // provider to start the charge. FakeGateway always answers immediately
+    // (no 3DS redirect, no real money moves), so every branch below this
+    // point is unchanged. A real provider that answers requiresAction
+    // instead leaves the job at PENDING_PAYMENT and hands back paymentUrl;
+    // api/payment_webhook.php (stage 2) moves it to FUNDS_HELD_IN_POOL once
+    // the provider confirms.
+    $gateway = payment_gateway_from_env();
+    $intent  = $gateway->initializeCheckout($transactionId, $totalKurus);
+    if (!$intent->ok) {
+        throw new RuntimeException('Ödeme başlatılamadı: ' . ($intent->error ?? 'bilinmeyen hata'));
+    }
+
     // 5. Transition winning offer -> ACCEPTED, sibling offers -> REJECTED, lead -> OFFER_ACCEPTED
     $accStmt = $pdo->prepare('UPDATE pro_offers SET state = "ACCEPTED" WHERE id = :id');
     $accStmt->execute([':id' => $offerId]);
@@ -130,6 +145,7 @@ try {
 
     // 5b. Create the escrow job the customer and pro will drive through escrow_jobs.php
     $job = checkout_job_row($lead, $offer, $totalKurus, $assignedJobId);
+    $job['escrow_status'] = checkout_escrow_status_for_intent($intent->requiresAction);
     $jobStmt = $pdo->prepare(
         'INSERT INTO service_requests (request_code, customer_id, master_id, category, city, district, title, description, agreed_amount_cents, escrow_status, created_at)
          VALUES (:request_code, :customer_id, :master_id, :category, :city, :district, :title, :description, :amount, :status, NOW())'
@@ -150,6 +166,27 @@ try {
 
     // 5c. Keep the two checkout consents with the job they were given for.
     record_checkout_consent($pdo, (int)$user['id'], $consentIp, $jobId);
+
+    if ($intent->requiresAction) {
+        // 3DS required (never true with FakeGateway): the ledger entry and
+        // escrow_transactions HELD row wait for api/payment_webhook.php
+        // (stage 2) to confirm the charge; notifications wait too, so no one
+        // is told "accepted" before payment actually succeeds.
+        $pdo->commit();
+        log_security_audit('SPLIT_PAYMENT_CHECKOUT_PENDING', 'SERVICE_REQUEST', (string)$jobId, [
+            'lead_id'     => $leadId,
+            'offer_id'    => $offerId,
+            'total_kurus' => $totalKurus,
+        ]);
+        json_response([
+            'status'         => 'ok',
+            'escrowStatus'   => 'PENDING_PAYMENT',
+            'requiresAction' => true,
+            'paymentUrl'     => e((string)$intent->paymentUrl),
+            'jobId'          => $jobId,
+            'jobCode'        => e($assignedJobId),
+        ]);
+    }
 
     // 6. Insert ledger transaction
     $txStmt = $pdo->prepare(
@@ -201,6 +238,7 @@ try {
         'subMerchantShare'   => round($masterKurus / 100, 2),
         'platformCommission' => round($commissionKurus / 100, 2),
         'escrowStatus'       => 'HAVUZ_HESAPTA',
+        'requiresAction'     => false,
         'jobId'              => $jobId,
         'jobCode'            => e($assignedJobId),
     ]);
