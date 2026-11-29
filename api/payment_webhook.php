@@ -8,7 +8,12 @@ if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
 }
 
 $rawBody = (string)file_get_contents('php://input', false, null, 0, 65536);
-$gateway = payment_gateway_from_env();
+try {
+    $gateway = payment_gateway_from_env();
+} catch (RuntimeException $e) {
+    log_security_audit('PAYMENT_GATEWAY_NOT_CONFIGURED', 'ESCROW_WEBHOOK', null);
+    json_response(['success' => false, 'message' => 'Ödeme sistemi şu anda kullanılamıyor.'], 503);
+}
 
 if ($rawBody === '' || !$gateway->verifyWebhookSignature($rawBody, $_SERVER)) {
     log_security_audit('WEBHOOK_HMAC_VERIFICATION_FAILED', 'ESCROW_WEBHOOK', null);

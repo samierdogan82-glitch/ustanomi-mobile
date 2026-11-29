@@ -160,7 +160,14 @@ try {
         if ($providerRef === '') {
             throw new RuntimeException('REFUND_REFERENCE_MISSING');
         }
-        $refundResult = payment_gateway_from_env()->refund($providerRef, $refund);
+        try {
+            $gateway = payment_gateway_from_env();
+        } catch (RuntimeException $e) {
+            $pdo->rollBack();
+            log_security_audit('PAYMENT_GATEWAY_NOT_CONFIGURED', 'ESCROW', (string)$requestId);
+            json_response(['success' => false, 'message' => 'Ödeme sistemi şu anda kullanılamıyor.'], 503);
+        }
+        $refundResult = $gateway->refund($providerRef, $refund);
         if (!$refundResult->ok) {
             throw new RuntimeException('PROVIDER_REFUND_FAILED: ' . ($refundResult->error ?? 'bilinmeyen hata'));
         }

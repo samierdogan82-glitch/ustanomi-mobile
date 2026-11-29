@@ -214,7 +214,14 @@ if ($action === 'approve') {
             if ($providerRef === '') {
                 throw new RuntimeException('REFUND_REFERENCE_MISSING');
             }
-            $refund = payment_gateway_from_env()->refund($providerRef, (int)$ap['customer_refund_kurus']);
+            try {
+                $gateway = payment_gateway_from_env();
+            } catch (RuntimeException $e) {
+                $pdo->rollBack();
+                log_security_audit('PAYMENT_GATEWAY_NOT_CONFIGURED', 'ESCROW', (string)$req['id']);
+                json_response(['success' => false, 'message' => 'Ödeme sistemi şu anda kullanılamıyor.'], 503);
+            }
+            $refund = $gateway->refund($providerRef, (int)$ap['customer_refund_kurus']);
             if (!$refund->ok) {
                 throw new RuntimeException('PROVIDER_REFUND_FAILED: ' . ($refund->error ?? 'bilinmeyen hata'));
             }

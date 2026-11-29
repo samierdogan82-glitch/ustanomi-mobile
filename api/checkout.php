@@ -109,7 +109,13 @@ try {
     // instead leaves the job at PENDING_PAYMENT and hands back paymentUrl;
     // api/payment_webhook.php (stage 2) moves it to FUNDS_HELD_IN_POOL once
     // the provider confirms.
-    $gateway = payment_gateway_from_env();
+    try {
+        $gateway = payment_gateway_from_env();
+    } catch (RuntimeException $e) {
+        $pdo->rollBack();
+        log_security_audit('PAYMENT_GATEWAY_NOT_CONFIGURED', 'SERVICE_REQUEST', null);
+        json_response(['status' => 'error', 'message' => 'Ödeme sistemi şu anda kullanılamıyor.'], 503);
+    }
     $intent  = $gateway->initializeCheckout($transactionId, $totalKurus);
     if (!$intent->ok) {
         throw new RuntimeException('Ödeme başlatılamadı: ' . ($intent->error ?? 'bilinmeyen hata'));

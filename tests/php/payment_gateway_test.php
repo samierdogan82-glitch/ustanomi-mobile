@@ -15,10 +15,30 @@ function check(string $name, bool $ok): void
     }
 }
 
-// --- Factory: defaults to fake so nothing charges a real card ---
-check('unset provider defaults to fake', payment_gateway_from_env('') instanceof FakeGateway);
-check('unknown provider falls back to fake', payment_gateway_from_env('bogus') instanceof FakeGateway);
-check('explicit fake selects fake', payment_gateway_from_env('fake') instanceof FakeGateway);
+// --- Factory: fail-closed unless explicitly opted in (ALLOW_FAKE_GATEWAY=1)
+// — see tests/php/gateway_factory_guard_test.php for the full matrix.
+function throws_runtime_exception(callable $fn): bool
+{
+    try {
+        $fn();
+        return false;
+    } catch (RuntimeException $e) {
+        return true;
+    }
+}
+check('empty provider throws without ALLOW_FAKE_GATEWAY', throws_runtime_exception(static fn() => payment_gateway_from_env('')));
+check('unknown provider throws even with ALLOW_FAKE_GATEWAY=1', (static function (): bool {
+    putenv('ALLOW_FAKE_GATEWAY=1');
+    $threw = throws_runtime_exception(static fn() => payment_gateway_from_env('bogus'));
+    putenv('ALLOW_FAKE_GATEWAY');
+    return $threw;
+})());
+check('explicit fake + ALLOW_FAKE_GATEWAY=1 selects fake', (static function (): bool {
+    putenv('ALLOW_FAKE_GATEWAY=1');
+    $isFake = payment_gateway_from_env('fake') instanceof FakeGateway;
+    putenv('ALLOW_FAKE_GATEWAY');
+    return $isFake;
+})());
 
 // --- FakeGateway: checkout is always immediate (no 3DS redirect) ---
 FakeGateway::reset();

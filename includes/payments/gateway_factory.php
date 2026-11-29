@@ -15,13 +15,19 @@ const PAYMENT_PROVIDERS = ['fake'];
 
 /**
  * Picks the PaymentGateway for USTANOMI_PAYMENT_PROVIDER (or the given
- * override), defaulting to FakeGateway so an unconfigured or misconfigured
- * deployment never charges or refunds real money.
+ * override). Fail-closed: this project has no APP_ENV/IS_PRODUCTION
+ * distinction, so instead of "refuse in production" the rule is "refuse
+ * unless explicitly opted in" — FakeGateway never touches the network and
+ * approves every charge/refund instantly, so an accidental deployment with
+ * it active would let checkouts succeed without any real money moving.
+ * Returns FakeGateway only when ALLOW_FAKE_GATEWAY is exactly "1" and the
+ * provider is exactly "fake"; every other case throws (no silent fallback).
  */
 function payment_gateway_from_env(?string $provider = null): PaymentGateway
 {
     $provider = strtolower(trim($provider ?? (string)(getenv('USTANOMI_PAYMENT_PROVIDER') ?: 'fake')));
-    return match ($provider) {
-        default => new FakeGateway(),
-    };
+    if ($provider === 'fake' && getenv('ALLOW_FAKE_GATEWAY') === '1') {
+        return new FakeGateway();
+    }
+    throw new RuntimeException('PAYMENT_GATEWAY_NOT_CONFIGURED');
 }
