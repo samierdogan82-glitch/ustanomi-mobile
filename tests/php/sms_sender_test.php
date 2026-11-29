@@ -77,5 +77,21 @@ putenv('ILETIMERKEZI_API_KEY');
 putenv('ILETIMERKEZI_API_HASH');
 putenv('ILETIMERKEZI_SENDER_ID');
 
+// --- Store-review bypass (USTANOMI_REVIEW_PHONES/OTP) must skip the real
+// sender entirely: a reviewer's phone never reaches a paid SMS provider,
+// and "prod" (no review env set, review_otp_for() null) is the only path
+// that ever calls it. Static source check, no network/session needed. ---
+$send = (string)file_get_contents(__DIR__ . '/../../api/send_otp.php');
+check('send_otp.php exists', $send !== '');
+$branches = explode('} else {', $send, 2);
+check('send_otp has a reviewCode if/else split', count($branches) === 2);
+if (count($branches) === 2) {
+    [$nonReviewBranch, $afterElse] = $branches;
+    $reviewBranchEnd = strpos($afterElse, "\n}\n");
+    $reviewBranch = $reviewBranchEnd !== false ? substr($afterElse, 0, $reviewBranchEnd) : $afterElse;
+    check('non-review branch calls the real sender', str_contains($nonReviewBranch, 'sms_sender_from_env()->send('));
+    check('review branch never calls the real sender', !str_contains($reviewBranch, 'sms_sender_from_env'));
+}
+
 echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);
