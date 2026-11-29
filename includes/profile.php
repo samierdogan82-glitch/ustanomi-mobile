@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/social.php';
 require_once __DIR__ . '/consent.php';
+require_once __DIR__ . '/kyc.php';
 
 const PROFILE_CITIES = ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Kocaeli', 'Konya', 'Adana', 'Gaziantep', 'Kayseri'];
 
@@ -87,6 +88,10 @@ function me_user_payload(array $user, array $extra): array
         // the app then shows the re-consent sheet (POST action=accept_terms).
         'needsConsent'     => user_needs_consent($extra),
         'termsVersion'     => USTANOMI_TERMS_VERSION,
+        // KYC application state (includes/kyc.php); NONE for customers.
+        'kycStatus'        => kyc_status_for_app(isset($extra['kyc_status']) ? (string)$extra['kyc_status'] : null),
+        'rejectionReason'  => isset($extra['rejection_reason']) && (string)$extra['rejection_reason'] !== ''
+            ? e((string)$extra['rejection_reason']) : null,
     ];
 }
 

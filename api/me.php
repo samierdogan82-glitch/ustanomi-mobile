@@ -9,21 +9,37 @@ declare(strict_types=1);
  *                                            -> 200 {user} (handle/title only for MASTER)
  *   POST /api/me.php {action:accept_terms, termsVersion}
  *                                            -> 200 {user} with needsConsent=false
+ *   POST /api/me.php {action:become_pro, fullName, tckn, professionTitle, city,
+ *                     handle, documentIds[], escrowConsent:true}
+ *                                            -> 200 {user} role MASTER, kycStatus PENDING_REVIEW
+ *                                               (400 validation, 409 handle/TCKN taken)
+ *   GET returns kycStatus (NONE/PENDING_REVIEW/APPROVED/REJECTED) + rejectionReason.
  */
 
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/profile.php';
+require_once __DIR__ . '/../includes/kyc.php';
 init_secure_session();
 
-/** users row + phone/pro profile columns -> the `user` object. */
+/** users row + phone/pro profile/kyc columns -> the `user` object. */
 function me_load_user(PDO $pdo, array $user): array
 {
     $q = $pdo->prepare(
-        'SELECT u.phone, u.terms_version, sp.handle, sp.profession_title, sp.city
-         FROM users u LEFT JOIN pro_social_profiles sp ON sp.user_id = u.id WHERE u.id = :id'
+        'SELECT u.phone, u.terms_version, u.role, u.is_verified_master,
+                sp.handle, sp.profession_title, sp.city, k.kyc_status, k.rejection_reason
+         FROM users u
+         LEFT JOIN pro_social_profiles sp ON sp.user_id = u.id
+         LEFT JOIN user_kyc_identities k ON k.user_id = u.id
+         WHERE u.id = :id'
     );
     $q->execute([':id' => $user['id']]);
-    return me_user_payload($user, $q->fetch() ?: []);
+    $row = $q->fetch() ?: [];
+    // Role/badge may have changed in this request (become_pro); trust the row.
+    if (isset($row['role'])) {
+        $user['role'] = $row['role'];
+        $user['is_verified_master'] = $row['is_verified_master'];
+    }
+    return me_user_payload($user, $row);
 }
 
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -122,6 +138,96 @@ if ($method === 'POST') {
             json_response(['status' => 'error', 'message' => 'Profil güncellenemedi.'], 500);
         }
         log_security_audit('PROFILE_UPDATED', 'USER', (string)$user['id'], ['fields' => array_keys($values)]);
+        $user['full_name'] = $values['fullName'];
+        json_response(['status' => 'ok', 'user' => me_load_user($pdo, $user)]);
+    }
+    if ((string)($payload['action'] ?? '') === 'become_pro') {
+        enforce_waf_rate_limit('become_pro', 5, 3600);
+        $user = require_authenticated_user(['CUSTOMER', 'MASTER']);
+        $pdo = db();
+        $kyc = $pdo->prepare('SELECT id, kyc_status FROM user_kyc_identities WHERE user_id = :id LIMIT 1');
+        $kyc->execute([':id' => $user['id']]);
+        $existingKyc = $kyc->fetch() ?: null;
+        if (!can_apply_for_pro($user, $existingKyc['kyc_status'] ?? null)) {
+            json_response(['status' => 'error', 'errorCode' => 'KYC_ALREADY_SUBMITTED', 'message' => 'Usta başvurunuz zaten kayıtlı.'], 409);
+        }
+        $v = validate_become_pro($payload);
+        if ($v['errors'] !== []) {
+            json_response(['status' => 'error', 'message' => reset($v['errors']), 'errors' => $v['errors']], 400);
+        }
+        $values = $v['values'];
+
+        $in = implode(',', array_fill(0, count($values['documentIds']), '?'));
+        $docs = $pdo->prepare("SELECT id, uploader_user_id, doc_category FROM uploaded_documents WHERE id IN ($in)");
+        $docs->execute($values['documentIds']);
+        $docRows = $docs->fetchAll();
+        $docErr = kyc_documents_error($values['documentIds'], $docRows, (int)$user['id']);
+        if ($docErr !== null) {
+            json_response(['status' => 'error', 'message' => $docErr, 'errors' => ['documentIds' => $docErr]], 400);
+        }
+        [$idCardDocId, $certDocId] = kyc_document_slots($docRows);
+        $tcknHash = tckn_hash($values['tckn']);
+
+        $pdo->beginTransaction();
+        try {
+            $dup = $pdo->prepare('SELECT user_id FROM user_kyc_identities WHERE tckn_sha256 = :h AND user_id <> :id LIMIT 1');
+            $dup->execute([':h' => $tcknHash, ':id' => $user['id']]);
+            if ($dup->fetchColumn()) {
+                $pdo->rollBack();
+                log_security_audit('KYC_DUPLICATE_TCKN_REJECTED', 'USER', (string)$user['id']);
+                json_response(['status' => 'error', 'errorCode' => 'TCKN_TAKEN', 'message' => 'Bu T.C. Kimlik Numarası ile kayıtlı bir usta hesabı var.', 'errors' => ['tckn' => 'Bu T.C. Kimlik Numarası kullanımda.']], 409);
+            }
+            $taken = $pdo->prepare('SELECT user_id FROM pro_social_profiles WHERE handle = :h AND user_id <> :id LIMIT 1');
+            $taken->execute([':h' => $values['handle'], ':id' => $user['id']]);
+            if ($taken->fetchColumn()) {
+                $pdo->rollBack();
+                json_response(['status' => 'error', 'errorCode' => 'HANDLE_TAKEN', 'message' => 'Bu kullanıcı adı alınmış.', 'errors' => ['handle' => 'Bu kullanıcı adı alınmış.']], 409);
+            }
+
+            $pdo->prepare("UPDATE users SET full_name = :name, role = 'MASTER', is_verified_master = 0 WHERE id = :id")
+                ->execute([':name' => $values['fullName'], ':id' => $user['id']]);
+
+            if ($existingKyc === null) {
+                $pdo->prepare(
+                    'INSERT INTO user_kyc_identities (user_id, tckn_sha256, tckn_masked, kvkk_consent_at, escrow_contract_consent_at,
+                        kyc_status, document_id, certificate_document_id, rejection_reason, reviewed_by_admin_id, reviewed_at, created_at)
+                     VALUES (:id, :h, :m, NOW(), NOW(), "PENDING_REVIEW", :doc, :cert, NULL, NULL, NULL, NOW())'
+                )->execute([':id' => $user['id'], ':h' => $tcknHash, ':m' => tckn_masked($values['tckn']), ':doc' => $idCardDocId, ':cert' => $certDocId]);
+            } else {
+                // Re-application after a rejection: same row, fresh review.
+                $pdo->prepare(
+                    'UPDATE user_kyc_identities SET tckn_sha256 = :h, tckn_masked = :m, kvkk_consent_at = NOW(),
+                        escrow_contract_consent_at = NOW(), kyc_status = "PENDING_REVIEW", document_id = :doc,
+                        certificate_document_id = :cert, rejection_reason = NULL, reviewed_by_admin_id = NULL, reviewed_at = NULL
+                     WHERE id = :kid'
+                )->execute([':h' => $tcknHash, ':m' => tckn_masked($values['tckn']), ':doc' => $idCardDocId, ':cert' => $certDocId, ':kid' => $existingKyc['id']]);
+            }
+
+            $has = $pdo->prepare('SELECT handle FROM pro_social_profiles WHERE user_id = :id LIMIT 1');
+            $has->execute([':id' => $user['id']]);
+            $existingHandle = $has->fetchColumn();
+            if ($existingHandle === false) {
+                $pdo->prepare(
+                    'INSERT INTO pro_social_profiles (user_id, handle, profession_title, city) VALUES (:id, :h, :t, :c)'
+                )->execute([':id' => $user['id'], ':h' => $values['handle'], ':t' => $values['professionTitle'], ':c' => $values['city']]);
+            } else {
+                $pdo->prepare('UPDATE pro_social_profiles SET handle = :h, profession_title = :t, city = :c WHERE user_id = :id')
+                    ->execute([':id' => $user['id'], ':h' => $values['handle'], ':t' => $values['professionTitle'], ':c' => $values['city']]);
+                if ($values['handle'] !== $existingHandle) {
+                    $pdo->prepare('UPDATE talent_posts SET pro_handle = :h WHERE pro_user_id = :id')
+                        ->execute([':h' => $values['handle'], ':id' => $user['id']]);
+                }
+            }
+            $pdo->commit();
+        } catch (Throwable $ex) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            log_security_audit('BECOME_PRO_FAILED', 'USER', (string)$user['id'], ['reason' => $ex->getMessage()]);
+            json_response(['status' => 'error', 'message' => 'Başvuru kaydedilemedi.'], 500);
+        }
+        $_SESSION['user_role'] = 'MASTER';
+        log_security_audit('BECOME_PRO_SUBMITTED', 'USER', (string)$user['id'], ['tckn_masked' => tckn_masked($values['tckn']), 'documents' => count($docRows)]);
         $user['full_name'] = $values['fullName'];
         json_response(['status' => 'ok', 'user' => me_load_user($pdo, $user)]);
     }

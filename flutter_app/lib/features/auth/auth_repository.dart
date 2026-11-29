@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../legal/legal_texts.dart';
+import '../pro_onboarding/pro_application.dart';
 
 const String kSendOtpPath = String.fromEnvironment('USTANOMI_SEND_OTP_PATH',
     defaultValue: '/api/send_otp.php');
@@ -25,6 +26,8 @@ class AuthUser {
     this.city = '',
     this.professionTitle = '',
     this.needsConsent = false,
+    this.kycStatus = KycStatus.none,
+    this.kycRejectionReason,
   });
   final int id;
   final String displayName;
@@ -38,7 +41,18 @@ class AuthUser {
   /// the app shows the re-consent sheet until [AuthRepository.acceptTerms].
   final bool needsConsent;
 
+  /// Pro application state (`kycStatus`: NONE / PENDING_REVIEW / APPROVED /
+  /// REJECTED) and the admin's reason after a rejection.
+  final String kycStatus;
+  final String? kycRejectionReason;
+
   bool get isPro => role == 'MASTER';
+  bool get kycPending => kycStatus == KycStatus.pending;
+  bool get kycRejected => kycStatus == KycStatus.rejected;
+
+  /// Customers, and pros whose application was rejected, may apply.
+  bool get canApplyForPro =>
+      !isPro || kycStatus == KycStatus.none || kycRejected;
 
   factory AuthUser.fromJson(Map<String, Object?> j) => AuthUser(
         id: int.tryParse('${j['id'] ?? j['userId'] ?? 0}') ?? 0,
@@ -49,6 +63,11 @@ class AuthUser {
         city: '${j['city'] ?? ''}',
         professionTitle: '${j['professionTitle'] ?? ''}',
         needsConsent: j['needsConsent'] == true,
+        kycStatus: '${j['kycStatus'] ?? KycStatus.none}',
+        kycRejectionReason:
+            (j['rejectionReason'] ?? j['kycRejectionReason']) is String
+                ? '${j['rejectionReason'] ?? j['kycRejectionReason']}'
+                : null,
       );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -60,23 +79,34 @@ class AuthUser {
         'city': city,
         'professionTitle': professionTitle,
         'needsConsent': needsConsent,
+        'kycStatus': kycStatus,
+        'rejectionReason': kycRejectionReason,
       };
 
   AuthUser copyWith(
           {String? displayName,
+          String? role,
           String? handle,
+          bool? isVerifiedMaster,
           String? city,
           String? professionTitle,
-          bool? needsConsent}) =>
+          bool? needsConsent,
+          String? kycStatus,
+          String? kycRejectionReason,
+          bool clearRejectionReason = false}) =>
       AuthUser(
         id: id,
         displayName: displayName ?? this.displayName,
-        role: role,
+        role: role ?? this.role,
         handle: handle ?? this.handle,
-        isVerifiedMaster: isVerifiedMaster,
+        isVerifiedMaster: isVerifiedMaster ?? this.isVerifiedMaster,
         city: city ?? this.city,
         professionTitle: professionTitle ?? this.professionTitle,
         needsConsent: needsConsent ?? this.needsConsent,
+        kycStatus: kycStatus ?? this.kycStatus,
+        kycRejectionReason: clearRejectionReason
+            ? null
+            : (kycRejectionReason ?? this.kycRejectionReason),
       );
 }
 
@@ -163,6 +193,11 @@ abstract interface class AuthRepository {
   /// Saves name/city (and handle/title for pros); returns the stored account.
   Future<AuthUser> updateProfile(ProfileUpdate update);
 
+  /// Customer -> pro switch with a KYC application (`me.php` action
+  /// become_pro): the account comes back as MASTER with
+  /// `kycStatus` PENDING_REVIEW. 409 when the handle or TCKN is taken.
+  Future<AuthUser> becomePro(ProApplication application);
+
   Future<void> signOut();
 }
 
@@ -238,6 +273,14 @@ class ApiAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<AuthUser> becomePro(ProApplication application) async {
+    final Object? r = await _api.post(kMePath, application.toJson());
+    final Object? u = r is Map ? r['user'] : null;
+    if (u is! Map) throw ApiException('Başvuru kaydedilemedi.');
+    return AuthUser.fromJson(u.cast<String, Object?>());
+  }
+
+  @override
   Future<AuthUser> acceptTerms({String termsVersion = kLegalVersion}) async {
     final Object? r = await _api.post(kMePath, <String, Object?>{
       'action': 'accept_terms',
@@ -305,7 +348,8 @@ class DemoAuthRepository implements AuthRepository {
               displayName: 'Usta Demo',
               role: 'MASTER',
               handle: '@demo.usta',
-              isVerifiedMaster: true));
+              isVerifiedMaster: true,
+              kycStatus: KycStatus.approved));
     }
     return const OtpVerification(
         leadId: 1,
@@ -347,6 +391,31 @@ class DemoAuthRepository implements AuthRepository {
       isVerifiedMaster: pro,
       city: update.city ?? '',
       professionTitle: update.professionTitle?.trim() ?? '',
+    );
+  }
+
+  /// Same checks as includes/kyc.php; the demo customer becomes an
+  /// unverified pro whose application waits for review.
+  @override
+  Future<AuthUser> becomePro(ProApplication application) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final Map<String, String> errors = application.validate();
+    if (errors.isNotEmpty) {
+      throw ApiException(errors.values.first, statusCode: 400);
+    }
+    if (application.normalizedHandle == 'demo_usta') {
+      throw ApiException('Bu kullanıcı adı alınmış.',
+          statusCode: 409, errorCode: 'HANDLE_TAKEN');
+    }
+    return AuthUser(
+      id: 1,
+      displayName: application.fullName.trim(),
+      role: 'MASTER',
+      handle: '@${application.normalizedHandle}',
+      isVerifiedMaster: false,
+      city: application.city.trim(),
+      professionTitle: application.professionTitle.trim(),
+      kycStatus: KycStatus.pending,
     );
   }
 

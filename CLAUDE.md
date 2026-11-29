@@ -31,6 +31,7 @@ iOS yalnızca CI'da (macos-latest): `.github/workflows/flutter-app.yml`. Her pus
 - `lib/features/jobs/` — güvenli havuz işleri (`escrow_jobs.php`): usta başlatır, müşteri %88/%12 serbest bırakır veya itiraz eder; `/jobs`
 - `lib/features/legal/` — KVKK/gizlilik/koşullar/hesap silme metinleri (`legal_texts.dart`); `legal/*.html` üretimi: `dart run tool/legal/gen_legal_html.dart`
 - `lib/features/profile/profile_edit_screen.dart` — ad/şehir (+usta: kullanıcı adı, meslek) → `me.php` `update_profile`
+- `lib/features/pro_onboarding/` — Müşteri → Usta geçişi `/become-pro` (3 adım: kimlik + TCKN `tckn.dart`, meslek/şehir/kullanıcı adı, belgeler `upload_document.php` `ID_CARD`/`CERTIFICATE` + KVKK/escrow onayı) → `me.php` `become_pro` (`includes/kyc.php`, `user_kyc_identities` PENDING_REVIEW, usta otomatik doğrulanmaz). Profilde müşteriye 'Usta olmak istiyorum' kartı, ustaya durum kartı (`kycStatus`: Bekliyor/Onaylı/Reddedildi + `rejectionReason`); admin kararı `api/admin/kyc.php` decide.
 - Marka: `flutter test tool/brand/gen_brand_assets.dart` → `assets/brand`, sonra `dart run flutter_launcher_icons` ve `dart run flutter_native_splash:create`
 - Video kapakları: yüklemede `video_thumbnail`; sunucu `poster` alanı ya da ffmpeg (`USTANOMI_FFMPEG`), geriye dönük `php scripts/make-posters.php`
 - `lib/features/stories/` — 24 saatlik hikâyeler (`stories.php`): çubuk Keşfet'te, izleyici kök Navigator'da, `/stories/new`

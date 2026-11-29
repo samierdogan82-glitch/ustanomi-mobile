@@ -17,7 +17,7 @@ if ($method === 'GET' && $action === 'list') {
     }
     $stmt = $pdo->prepare(
         'SELECT k.id, k.user_id, u.full_name, u.role, k.tckn_masked, k.vkn_masked, k.iban_masked,
-                k.kyc_status, k.document_id, k.rejection_reason, k.created_at, k.reviewed_at
+                k.kyc_status, k.document_id, k.certificate_document_id, k.rejection_reason, k.created_at, k.reviewed_at
          FROM user_kyc_identities k JOIN users u ON u.id = k.user_id
          WHERE k.kyc_status = :s ORDER BY k.created_at ASC LIMIT 200'
     );
@@ -33,10 +33,11 @@ if ($method === 'GET' && $action === 'list') {
             'tckn'         => admin_mask_tckn((string)$r['tckn_masked']),
             'vkn'          => $r['vkn_masked'] !== null ? (string)$r['vkn_masked'] : null,
             'iban'         => admin_mask_iban((string)$r['iban_masked']),
-            // Checksum validity was verified at registration (validateKycRegistrationPayload); rows only exist if valid.
+            // Checksum validity was verified on submit (includes/kyc.php validate_tckn_checksum); rows only exist if valid.
             'checks'       => ['tckn' => true, 'iban' => $r['iban_masked'] !== null, 'vkn' => $r['vkn_masked'] !== null],
             'status'       => (string)$r['kyc_status'],
             'document_id'  => $r['document_id'] !== null ? (int)$r['document_id'] : null,
+            'certificate_document_id' => $r['certificate_document_id'] !== null ? (int)$r['certificate_document_id'] : null,
             'rejection_reason' => $r['rejection_reason'],
             'created_at'   => (string)$r['created_at'],
         ];
@@ -49,7 +50,7 @@ if ($method === 'GET' && $action === 'document') {
     $docId = (int)($_GET['id'] ?? 0);
     $stmt = $pdo->prepare(
         "SELECT d.stored_filename, d.detected_mime FROM uploaded_documents d
-         JOIN user_kyc_identities k ON k.document_id = d.id
+         JOIN user_kyc_identities k ON k.document_id = d.id OR k.certificate_document_id = d.id
          WHERE d.id = :id LIMIT 1"
     );
     $stmt->execute([':id' => $docId]);
@@ -113,7 +114,8 @@ try {
     }
     throw $e;
 }
-// The applicant learns the outcome from the profile tab; the deciding admin is never the applicant.
+// The applicant learns the outcome from the profile tab (notify_user via notify_marketplace);
+// the deciding admin is never the applicant.
 notify_marketplace($pdo, [(int)$row['user_id']], 0, $decision === 'approve' ? 'KYC_APPROVED' : 'KYC_REJECTED', [
     'reason' => $decision === 'reject' ? $reason : '',
 ]);

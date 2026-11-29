@@ -372,14 +372,7 @@ function calc_turkish_vat_kurus(int $netKurus, int $vatRatePct = 20, int $discou
     ];
 }
 
-/** Quantum Ledger v15.0: Official 11-Digit Turkish National ID (TCKN) Checksum Validator */
-function validate_tckn_checksum(string $tckn): bool {
-    $raw = trim($tckn);
-    if (!preg_match('/^[1-9][0-9]{10}$/', $raw)) return false;
-    $d = array_map('intval', str_split($raw));
-    $d10 = (((($d[0] + $d[2] + $d[4] + $d[6] + $d[8]) * 7) - ($d[1] + $d[3] + $d[5] + $d[7])) % 10 + 10) % 10;
-    return $d[9] === $d10 && $d[10] === (array_sum(array_slice($d, 0, 10)) % 10);
-}
+// validate_tckn_checksum() lives in includes/kyc.php (pure, unit-tested).
 
 /**
  * WAF Sliding-Window Rate Limiter & Brute-Force Shield (`waf-rate-limit-shield` skill).

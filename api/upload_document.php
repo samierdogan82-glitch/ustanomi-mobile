@@ -16,7 +16,9 @@ $requestId   = filter_input(INPUT_POST, 'service_request_id', FILTER_VALIDATE_IN
 $leadId      = filter_input(INPUT_POST, 'lead_id', FILTER_VALIDATE_INT)
     ?: (filter_input(INPUT_POST, 'leadId', FILTER_VALIDATE_INT) ?: null);
 
-$validCategories = ['SITE_PHOTO', 'DAMAGE_REPORT', 'MEB_MYK_CERTIFICATE', 'LEAD_PHOTO'];
+// ID_CARD / CERTIFICATE: KYC documents the applicant attaches to me.php become_pro
+// (includes/kyc.php KYC_DOC_CATEGORIES); they are not linked to a job or lead.
+$validCategories = ['SITE_PHOTO', 'DAMAGE_REPORT', 'MEB_MYK_CERTIFICATE', 'LEAD_PHOTO', 'ID_CARD', 'CERTIFICATE'];
 if (!in_array($docCategory, $validCategories, true)) {
     json_response(['success' => false, 'message' => 'Geçersiz belge kategorisi.'], 400);
 }
@@ -81,8 +83,8 @@ if (empty($_FILES['document']) || !is_array($_FILES['document'])) {
 }
 
 try {
-    // Allow PDF only for MEB_MYK_CERTIFICATE; site photos and damage reports strictly allow JPEG/PNG/WebP
-    $allowPdf = ($docCategory === 'MEB_MYK_CERTIFICATE');
+    // PDF only for certificates and id scans; site photos and damage reports strictly allow JPEG/PNG/WebP
+    $allowPdf = in_array($docCategory, ['MEB_MYK_CERTIFICATE', 'CERTIFICATE', 'ID_CARD'], true);
     $verified = validate_uploaded_file_magic($_FILES['document'], $allowPdf, $maxBytes);
 
     $uploadDir = dirname(__DIR__) . '/uploads/documents';
@@ -112,6 +114,7 @@ try {
 
     json_response([
         'success'         => true,
+        'id'              => (int)$pdo->lastInsertId(),
         'stored_filename' => e($verified['stored_filename']),
         'url'             => $leadId !== null ? e((string)lead_photo_url($verified['stored_filename'])) : null,
         'detected_mime'   => e($verified['mime']),

@@ -5,6 +5,7 @@ import 'dart:convert';
 import '../../core/network/api_client.dart';
 import '../../core/session/session_store.dart';
 import '../legal/legal_texts.dart';
+import '../pro_onboarding/pro_application.dart';
 import 'auth_repository.dart';
 import 'phone.dart';
 
@@ -157,6 +158,27 @@ class AuthController extends Notifier<AuthState> {
       handle: saved.handle ?? current.handle,
       city: saved.city,
       professionTitle: saved.professionTitle,
+    );
+    state = state.copyWith(user: merged);
+    await _persist(merged, state.phone, state.leadId);
+  }
+
+  /// Submits the pro application; on success the signed-in user becomes a
+  /// MASTER whose KYC waits for review (profile shows the status card).
+  Future<void> becomePro(ProApplication application) async {
+    final AuthUser? current = state.user;
+    if (current == null) throw ApiException('Önce giriş yapın.');
+    final AuthUser saved = await _repo.becomePro(application);
+    final AuthUser merged = current.copyWith(
+      displayName: saved.displayName,
+      role: saved.role,
+      handle: saved.handle ?? current.handle,
+      isVerifiedMaster: saved.isVerifiedMaster,
+      city: saved.city,
+      professionTitle: saved.professionTitle,
+      kycStatus: saved.kycStatus,
+      kycRejectionReason: saved.kycRejectionReason,
+      clearRejectionReason: saved.kycRejectionReason == null,
     );
     state = state.copyWith(user: merged);
     await _persist(merged, state.phone, state.leadId);

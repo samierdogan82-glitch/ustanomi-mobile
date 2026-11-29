@@ -7,6 +7,7 @@ import 'package:ustanomi_flutter/core/session/session_store.dart';
 import 'package:ustanomi_flutter/features/auth/auth_controller.dart';
 import 'package:ustanomi_flutter/features/auth/auth_repository.dart';
 import 'package:ustanomi_flutter/features/legal/legal_texts.dart';
+import 'package:ustanomi_flutter/features/pro_onboarding/pro_application.dart';
 
 /// Server double: remembers whether the cookie it issued is still valid.
 class _FakeServer implements AuthRepository {
@@ -47,6 +48,10 @@ class _FakeServer implements AuthRepository {
   @override
   Future<AuthUser> updateProfile(ProfileUpdate update) async =>
       AuthUser(id: 9, displayName: update.fullName, role: 'MASTER');
+
+  @override
+  Future<AuthUser> becomePro(ProApplication application) async =>
+      AuthUser(id: 9, displayName: application.fullName, role: 'MASTER');
 
   @override
   Future<AuthUser> acceptTerms({String termsVersion = kLegalVersion}) async =>

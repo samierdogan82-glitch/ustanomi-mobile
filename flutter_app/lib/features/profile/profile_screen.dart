@@ -11,6 +11,7 @@ import '../requests/lead_models.dart';
 import '../requests/leads_repository.dart';
 import '../feed/feed_models.dart';
 import '../feed/feed_repository.dart';
+import '../pro_onboarding/kyc_status_card.dart';
 import '../social/own_posts.dart';
 import '../social/social_controller.dart';
 import '../social/social_repository.dart';
@@ -134,6 +135,15 @@ class ProfileScreen extends ConsumerWidget {
                 label: const Text('Profili düzenle'),
               ),
             ),
+            // Customers are invited to apply; pros see their KYC state.
+            if (!auth.user!.isPro)
+              BecomeProCard(onApply: () => context.push('/become-pro'))
+            else
+              KycStatusCard(
+                  user: auth.user!,
+                  onReapply: auth.user!.canApplyForPro
+                      ? () => context.push('/become-pro')
+                      : null),
           ],
           if (auth.isLoggedIn)
             const _LeadStats()
