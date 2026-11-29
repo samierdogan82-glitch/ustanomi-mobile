@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../../includes/admin-security.php';
+require_once __DIR__ . '/../../includes/payments/gateway_factory.php';
 
 admin_endpoint_headers();
 $method  = admin_method();
@@ -200,8 +201,31 @@ if ($action === 'approve') {
         }
         $updReq = $pdo->prepare('UPDATE service_requests SET escrow_status = :s, released_milestones = IF(:s2 = \'CUSTOMER_APPROVED_RELEASED\', 3, released_milestones) WHERE id = :id');
         $updReq->execute([':s' => $target, ':s2' => $target, ':id' => (int)$req['id']]);
-        $updTx = $pdo->prepare("UPDATE escrow_transactions SET status = :ts WHERE service_request_id = :id AND status = 'HELD'");
-        $updTx->execute([':ts' => $target === 'REFUNDED' ? 'REFUNDED_TO_CUSTOMER' : 'RELEASED_TO_MASTER', ':id' => (int)$req['id']]);
+
+        // ESCROW_REFUND: ask the provider for the refund (docs/ROADMAP.md:728)
+        // before the DB says REFUNDED, so a failed provider call rolls the
+        // whole decision back instead of leaving a refund the customer never
+        // actually received.
+        $refundReference = null;
+        if ($target === 'REFUNDED') {
+            $heldTx = $pdo->prepare("SELECT provider_reference FROM escrow_transactions WHERE service_request_id = :id AND status = 'HELD' LIMIT 1 FOR UPDATE");
+            $heldTx->execute([':id' => (int)$req['id']]);
+            $providerRef = (string)($heldTx->fetchColumn() ?: '');
+            if ($providerRef === '') {
+                throw new RuntimeException('REFUND_REFERENCE_MISSING');
+            }
+            $refund = payment_gateway_from_env()->refund($providerRef, (int)$ap['customer_refund_kurus']);
+            if (!$refund->ok) {
+                throw new RuntimeException('PROVIDER_REFUND_FAILED: ' . ($refund->error ?? 'bilinmeyen hata'));
+            }
+            $refundReference = $refund->refundReference;
+        }
+        $updTx = $pdo->prepare("UPDATE escrow_transactions SET status = :ts, refund_reference = :ref WHERE service_request_id = :id AND status = 'HELD'");
+        $updTx->execute([
+            ':ts'  => $target === 'REFUNDED' ? 'REFUNDED_TO_CUSTOMER' : 'RELEASED_TO_MASTER',
+            ':ref' => $refundReference,
+            ':id'  => (int)$req['id'],
+        ]);
         $done = $pdo->prepare("UPDATE admin_dual_approvals SET status = 'EXECUTED', decided_by_admin_id = :a, decided_at = NOW() WHERE id = :id");
         $done->execute([':a' => $admin['id'], ':id' => $approvalId]);
         admin_audit($admin, $ap['action_type'] . '_EXECUTED', 'ESCROW', (string)$req['id'], ['escrow_status' => $req['escrow_status']],

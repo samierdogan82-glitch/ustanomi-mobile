@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS escrow_transactions (
   service_request_id INT UNSIGNED NOT NULL,
   provider ENUM('PAYTR', 'IYZICO') NOT NULL,
   provider_reference VARCHAR(120) NOT NULL UNIQUE,
+  refund_reference VARCHAR(120) NULL,
   amount_cents BIGINT UNSIGNED NOT NULL,
   status ENUM('HELD', 'RELEASED_TO_MASTER', 'REFUNDED_TO_CUSTOMER') NOT NULL DEFAULT 'HELD',
   webhook_verified TINYINT(1) NOT NULL DEFAULT 1,

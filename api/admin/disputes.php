@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../includes/admin-security.php';
 require_once __DIR__ . '/../../includes/notifications.php';
 require_once __DIR__ . '/../../includes/escrow-jobs.php';
+require_once __DIR__ . '/../../includes/payments/gateway_factory.php';
 
 admin_endpoint_headers();
 $method  = admin_method();
@@ -146,8 +147,31 @@ try {
         'UPDATE dispute_cases SET status = :st, resolved_at = NOW(), decision_note = :note WHERE service_request_id = :id'
     );
     $closeCase->execute([':st' => dispute_status_for_decision($final), ':note' => mb_substr($reason, 0, 500), ':id' => $requestId]);
-    $tx = $pdo->prepare("UPDATE escrow_transactions SET status = :ts WHERE service_request_id = :id AND status = 'HELD'");
-    $tx->execute([':ts' => $next === 'REFUNDED' ? 'REFUNDED_TO_CUSTOMER' : 'RELEASED_TO_MASTER', ':id' => $requestId]);
+
+    // Any customer_refund_kurus — full (FULL_REFUND_TO_CUSTOMER) or partial
+    // (PARTIAL_SETTLEMENT) — goes through the provider before the DB says so
+    // (docs/ROADMAP.md:728); a failed provider call rolls the whole decision
+    // back instead of recording a refund the customer never received.
+    $refundReference = null;
+    if ($refund > 0) {
+        $heldTx = $pdo->prepare("SELECT provider_reference FROM escrow_transactions WHERE service_request_id = :id AND status = 'HELD' LIMIT 1 FOR UPDATE");
+        $heldTx->execute([':id' => $requestId]);
+        $providerRef = (string)($heldTx->fetchColumn() ?: '');
+        if ($providerRef === '') {
+            throw new RuntimeException('REFUND_REFERENCE_MISSING');
+        }
+        $refundResult = payment_gateway_from_env()->refund($providerRef, $refund);
+        if (!$refundResult->ok) {
+            throw new RuntimeException('PROVIDER_REFUND_FAILED: ' . ($refundResult->error ?? 'bilinmeyen hata'));
+        }
+        $refundReference = $refundResult->refundReference;
+    }
+    $tx = $pdo->prepare("UPDATE escrow_transactions SET status = :ts, refund_reference = :ref WHERE service_request_id = :id AND status = 'HELD'");
+    $tx->execute([
+        ':ts'  => $next === 'REFUNDED' ? 'REFUNDED_TO_CUSTOMER' : 'RELEASED_TO_MASTER',
+        ':ref' => $refundReference,
+        ':id'  => $requestId,
+    ]);
     admin_audit($admin, 'DISPUTE_DECIDED', 'ESCROW', (string)$requestId, ['escrow_status' => 'DISPUTED', 'suggested' => $suggestion['decision']],
         ['final_decision' => $final, 'customer_refund_kurus' => $refund, 'pro_payout_kurus' => $pro, 'platform_fee_kurus' => $fee, 'idempotency_key' => $idem], $reason);
     $pdo->commit();
