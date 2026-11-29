@@ -52,6 +52,35 @@ bırak, karar gerekiyorsa sor). Test ekle. Tek commit, minimal diff, mevcut
 testler bozulmasın. Bitince dur.
 ```
 
+### G2 — Kararlar (onaylandı)
+- `provider` alanı: **E2** — `escrow_transactions.provider` ENUM'una `'FAKE'`
+  eklenir (migration, aşağıda).
+- `webhook_verified`: checkout.php'nin yazdığı satırda **0** (gerçekten bir
+  webhook'tan gelmedi).
+- `service_request_id` UNIQUE: **ayrı migration**, G2 kod değişikliğinden
+  ayrı commit, uygulaması ayrı onaya bağlı.
+- Test ortamı: **A** (yerel PHP 8.2 + MySQL 8) seçildi; kurulum planı
+  `docs/PHP_MYSQL_LOCAL_SETUP_PLAN.md`'de, **henüz kurulmadı**.
+
+### G2 — Uygulama sırası (runbook)
+1. **Enum migration** — `database/migrations/2026_11_30_escrow_transactions_fake_provider.sql`.
+   **Önce bu, koddan önce.** Sıra bozulup kod önce yayınlanırsa: her
+   checkout isteği `INSERT ... provider='FAKE'` adımında geçersiz ENUM
+   değeriyle başarısız olur → `catch(Throwable)` → rollback → **istemciye
+   409, checkout tamamen durur** (tek aşamalı yol başka hiçbir şey
+   yapamadığı için bu, uygulamanın ödeme kabul etme yeteneğini tamamen
+   keser).
+2. **Kod** — `api/checkout.php` + `includes/payments/checkout_intent.php`
+   (`escrow_transaction_row()`) + testler.
+3. **UNIQUE migration** (opsiyonel, ayrı onay) —
+   `database/migrations/2026_11_30_escrow_transactions_unique_service_request.sql`.
+   Önce sıfır-çift kontrolü (`SELECT ... HAVING c > 1`) 0 dönmeli.
+4. **Backfill** (opsiyonel, ayrı onay) — `scripts/backfill_escrow_transactions.sql`.
+   Adım 1'den sonra, Adım 2-3'ten bağımsız sırada çalıştırılabilir (sadece
+   enum'un var olmasına bağlı).
+
+Hiçbiri bu oturumda uygulanmadı/çalıştırılmadı.
+
 ## Aşama G1 (öncelik: yüksek) — iki aşamalı dalda (requiresAction=true) idempotency eksik
 - **Bulgu:** `checkout.php:170-189` (requiresAction=true) ledger'a hiç
   yazmıyor; idempotency kontrolü (`checkout.php:41-48`) yalnız
@@ -157,7 +186,7 @@ bekliyor.
 | Webhook tekrar oynatma | satır kilidi + durum makinesi | OK ama test yok (G4) |
 | Kuruş yuvarlama hatası | `KURUS_CONSERVATION_VIOLATION` | OK |
 | İade tutarı sağlayıcıyla uyuşmuyor | `refund()` dönüşünü yazmadan karşılaştır | OK (aritmetikle) |
-| **İade hiç çalışmıyor** (provider_reference yok) | — | **KIRIK, G2 kritik** |
+| **İade hiç çalışmıyor** (provider_reference yok) | kod yazıldı (`checkout.php` + `escrow_transaction_row()`), migration hazır ama uygulanmadı | **Kod yazıldı — doğrulanmadı** (gerçek DB testi yok) |
 | Sandbox anahtarı canlıda kullanılıyor | env etiketi + checklist | Henüz uygulanabilir değil (sağlayıcı yok) |
 | 3DS sayfası kapatılırsa durum belirsiz | `retrieveStatus` ile senkronizasyon | Tasarımda var, hiç test edilmedi (gerçek sağlayıcı yok) |
 | Migration canlıda yedeksiz uygulanıyor | Bölüm 3 madde 5-6 zorunlu sıra | Henüz gerekmedi |

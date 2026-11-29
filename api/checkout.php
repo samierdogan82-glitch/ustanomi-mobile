@@ -210,6 +210,25 @@ try {
         ':comm'     => $commissionKurus,
     ]);
 
+    // 6b. escrow_transactions HELD row (docs/s0-durum.md G2): same
+    // transaction as the ledger insert above, so admin refund
+    // (api/admin/escrow.php, api/admin/disputes.php) has a
+    // provider_reference to act on. Never skipped on this (the only
+    // reachable) path.
+    $escrowTx = escrow_transaction_row($intent->providerReference, $totalKurus);
+    $escrowTxStmt = $pdo->prepare(
+        'INSERT INTO escrow_transactions (service_request_id, provider, provider_reference, amount_cents, status, webhook_verified, created_at)
+         VALUES (:req_id, :provider, :ref, :amount, :status, :verified, NOW())'
+    );
+    $escrowTxStmt->execute([
+        ':req_id'   => $jobId,
+        ':provider' => $escrowTx['provider'],
+        ':ref'      => $escrowTx['provider_reference'],
+        ':amount'   => $escrowTx['amount_cents'],
+        ':status'   => $escrowTx['status'],
+        ':verified' => $escrowTx['webhook_verified'],
+    ]);
+
     $pdo->commit();
 
     // Winner -> /jobs, every other bidder -> their view of the lead. The customer acted, so is never notified.
