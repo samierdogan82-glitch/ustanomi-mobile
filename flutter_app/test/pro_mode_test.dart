@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ustanomi_flutter/core/session/session_store.dart';
 import 'package:ustanomi_flutter/features/auth/auth_controller.dart';
 import 'package:ustanomi_flutter/features/auth/auth_repository.dart';
+import 'package:ustanomi_flutter/features/pro_onboarding/payout_profile.dart';
 import 'package:ustanomi_flutter/features/requests/lead_models.dart';
 import 'package:ustanomi_flutter/features/requests/offer_models.dart';
 import 'package:ustanomi_flutter/features/requests/offers_repository.dart';
@@ -24,6 +25,10 @@ Future<ProviderContainer> _proContainer() async {
   final ProviderContainer c = ProviderContainer(overrides: [
     sessionStoreProvider.overrideWithValue(MemorySessionStore()),
     authRepositoryProvider.overrideWithValue(DemoAuthRepository()),
+    // Payout details already saved; the gate itself is covered in
+    // payout_profile_test.dart.
+    payoutProfileRepositoryProvider.overrideWithValue(
+        DemoPayoutProfileRepository(initial: kDemoReadyPayoutProfile)),
   ]);
   final AuthController a = c.read(authControllerProvider.notifier);
   await a.requestCode(rawPhone: '5551234567', serviceTitle: 'Pano');

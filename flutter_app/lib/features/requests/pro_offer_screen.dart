@@ -6,6 +6,8 @@ import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../../core/ustanomi_domain.dart';
+import '../pro_onboarding/payout_profile.dart';
+import '../pro_onboarding/payout_profile_screen.dart';
 import 'lead_models.dart';
 import 'lead_photo_strip.dart';
 import 'leads_repository.dart';
@@ -71,7 +73,12 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
       messenger.showSnackBar(
           const SnackBar(content: Text('Teklifiniz gönderildi.')));
     } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      if (e.errorCode == kErrorPayoutProfileRequired) {
+        // 409 from pro_offers.php: no READY/ACTIVE payout profile yet.
+        if (mounted) await showPayoutRequiredSheet(context);
+      } else {
+        messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }

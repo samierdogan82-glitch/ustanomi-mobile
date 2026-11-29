@@ -27,6 +27,10 @@ Yayılma 5 dk – 24 sa. Kontrol: `nslookup ustanomi.com 1.1.1.1`.
    # Mağaza incelemesi (isteğe bağlı, bkz. docs/STORE_REVIEW_NOTES.md)
    USTANOMI_REVIEW_PHONES=+905550000001,+905550000002
    USTANOMI_REVIEW_OTP=degistir-6-hane
+   # Usta IBAN'larını şifreleyen AES-256-GCM anahtarı (zorunlu; yoksa ödeme bilgisi kaydı 503 verir).
+   # Üretmek için: php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'  (ya da: openssl rand -base64 32)
+   # Anahtarı değiştirmek eski kayıtları okunamaz yapar; yedekleyin.
+   USTANOMI_PAYOUT_KEY=base64-32-bayt-anahtar
    ```
 5. **Security → Secure SSH:** "Add Keys" ile dağıtım açık anahtarını (`ssh-ed25519 …`) ekleyin.
    SSH portu değiştirildiyse (varsayılan 22) notunu alın. **Security → Firewall**'da port açık olsun.

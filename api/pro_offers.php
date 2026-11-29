@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/leads.php';
+require_once __DIR__ . '/../includes/payout.php';
 
 init_secure_session();
 $nowUtc = new DateTimeImmutable('now', new DateTimeZone('UTC'));
@@ -92,6 +93,18 @@ if ($user['role'] !== 'MASTER' || (int)$user['is_verified_master'] !== 1) {
     ], 403);
 }
 
+// Bidding needs a saved payout profile (IBAN, unvan, TCKN/VKN): the escrow
+// release has nowhere to go otherwise. The app opens /profile/payout on this code.
+$payoutStmt = db()->prepare('SELECT provider, sub_merchant_key, status FROM pro_payout_profiles WHERE user_id = :id LIMIT 1');
+$payoutStmt->execute([':id' => $user['id']]);
+$payoutRow = $payoutStmt->fetch() ?: null;
+if (!payout_ready($payoutRow)) {
+    json_response([
+        'errorCode' => 'PAYOUT_PROFILE_REQUIRED',
+        'message'   => 'Teklif vermek için önce ödeme bilgilerinizi (IBAN, unvan, TCKN/VKN) girin.',
+    ], 409);
+}
+
 $leadId            = (int)($payload['leadId'] ?? 0);
 $priceTl           = (float)($payload['priceTl'] ?? 0);
 $priceKurus        = (int)round($priceTl * 100);
@@ -136,7 +149,8 @@ if ((string)$lead['state'] !== 'OPEN_FOR_OFFERS') {
     ], 409);
 }
 
-$subMerchantId = 'IYZ-SM-' . $user['id'];
+// Provider key from the payout profile; legacy placeholder while provider is NONE (TODO Package 3, see includes/payout.php).
+$subMerchantId = payout_sub_merchant_key($payoutRow, (int)$user['id']);
 $stmt = db()->prepare(
     'INSERT INTO pro_offers (lead_id, pro_user_id, sub_merchant_id, pro_display_name, category, price_kurus, estimated_duration, warranty_label, proposal_note, state, created_at)
      VALUES (:lead_id, :pro_id, :sub_id, :pro_name, :category, :price_kurus, :duration, :warranty, :note, "PENDING", NOW())'

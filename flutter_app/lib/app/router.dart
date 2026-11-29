@@ -11,6 +11,7 @@ import '../features/jobs/dispute_screen.dart';
 import '../features/jobs/jobs_screen.dart';
 import '../features/legal/legal_screen.dart';
 import '../features/pro_onboarding/become_pro_screen.dart';
+import '../features/pro_onboarding/payout_profile_screen.dart';
 import '../features/profile/profile_edit_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/requests/leads_repository.dart';
@@ -120,6 +121,9 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
         builder: (BuildContext context, GoRouterState state) =>
             BecomeProScreen(onSubmitted: () => context.go('/profile')),
       ),
+      GoRoute(
+          path: kPayoutProfilePathRoute,
+          builder: (_, __) => const PayoutProfileScreen()),
       GoRoute(
           path: '/profile/blocked',
           builder: (_, __) => const BlockedUsersScreen()),

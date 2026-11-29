@@ -12,6 +12,7 @@ import '../requests/leads_repository.dart';
 import '../feed/feed_models.dart';
 import '../feed/feed_repository.dart';
 import '../pro_onboarding/kyc_status_card.dart';
+import '../pro_onboarding/payout_profile_screen.dart';
 import '../social/own_posts.dart';
 import '../social/social_controller.dart';
 import '../social/social_repository.dart';
@@ -144,6 +145,10 @@ class ProfileScreen extends ConsumerWidget {
                   onReapply: auth.user!.canApplyForPro
                       ? () => context.push('/become-pro')
                       : null),
+            // Pros: IBAN / unvan / TCKN-VKN, required before the first offer.
+            if (auth.user!.isPro)
+              PayoutProfileTile(
+                  onOpen: () => context.push(kPayoutProfilePathRoute)),
           ],
           if (auth.isLoggedIn)
             const _LeadStats()

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/ustanomi_domain.dart';
+import '../pro_onboarding/payout_profile.dart';
 import 'offer_models.dart';
 
 const String kOffersPath = String.fromEnvironment('USTANOMI_OFFERS_PATH',
@@ -64,6 +65,12 @@ class ApiOffersRepository implements OffersRepository {
 }
 
 class DemoOffersRepository implements OffersRepository {
+  /// [payoutReady] mirrors the pro_offers.php gate: when it returns false a
+  /// submit fails with 409 PAYOUT_PROFILE_REQUIRED. Null = no gate.
+  DemoOffersRepository({bool Function()? payoutReady})
+      : _payoutReady = payoutReady;
+
+  final bool Function()? _payoutReady;
   final Set<int> _accepted = <int>{};
   final List<Offer> _submitted = <Offer>[];
   static const int demoProUserId = 2;
@@ -83,6 +90,13 @@ class DemoOffersRepository implements OffersRepository {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     final Map<String, String> errors = draft.validate();
     if (errors.isNotEmpty) throw ApiException(errors.values.first);
+    final bool Function()? gate = _payoutReady;
+    if (gate != null && !gate()) {
+      throw ApiException(
+          'Teklif vermek için önce ödeme bilgilerinizi (IBAN, unvan, TCKN/VKN) girin.',
+          statusCode: 409,
+          errorCode: kErrorPayoutProfileRequired);
+    }
     final Offer offer = Offer(
       offerId: 1000 + _submitted.length + 1,
       leadId: draft.leadId,
@@ -147,7 +161,12 @@ class DemoOffersRepository implements OffersRepository {
 final Provider<OffersRepository> offersRepositoryProvider =
     Provider<OffersRepository>((Ref ref) {
   final ApiClient api = ref.watch(apiClientProvider);
-  return api.isConfigured ? ApiOffersRepository(api) : DemoOffersRepository();
+  if (api.isConfigured) return ApiOffersRepository(api);
+  // Demo pros must save payout details once, like on the server.
+  return DemoOffersRepository(payoutReady: () {
+    final PayoutProfileRepository p = ref.read(payoutProfileRepositoryProvider);
+    return p is! DemoPayoutProfileRepository || p.isReady;
+  });
 });
 
 /// The pro's own offers on a lead; invalidated after a submit.
