@@ -16,8 +16,9 @@ $scalar = static function (string $sql) use ($pdo): int {
 };
 
 $kpis = [
-    'revenue_today_kurus'     => $scalar('SELECT COALESCE(SUM(amount_cents),0) FROM escrow_transactions WHERE created_at >= CURDATE()'),
-    'revenue_week_kurus'      => $scalar('SELECT COALESCE(SUM(amount_cents),0) FROM escrow_transactions WHERE created_at >= (CURDATE() - INTERVAL 6 DAY)'),
+    // G7: iade edilen tutar artık ciro değildir, platformdan geri çıkmıştır.
+    'revenue_today_kurus'     => $scalar("SELECT COALESCE(SUM(amount_cents),0) FROM escrow_transactions WHERE created_at >= CURDATE() AND status != 'REFUNDED_TO_CUSTOMER'"),
+    'revenue_week_kurus'      => $scalar("SELECT COALESCE(SUM(amount_cents),0) FROM escrow_transactions WHERE created_at >= (CURDATE() - INTERVAL 6 DAY) AND status != 'REFUNDED_TO_CUSTOMER'"),
     'held_in_pool_kurus'      => $scalar("SELECT COALESCE(SUM(amount_cents),0) FROM escrow_transactions WHERE status = 'HELD'"),
     'released_to_pro_kurus'   => $scalar("SELECT COALESCE(SUM(sub_merchant_share_kurus),0) FROM ledger_transactions WHERE escrow_status = 'USTAYA_AKTARILDI'"),
     'platform_revenue_kurus'  => $scalar("SELECT COALESCE(SUM(platform_commission_kurus),0) FROM ledger_transactions WHERE escrow_status = 'USTAYA_AKTARILDI'")
