@@ -1,6 +1,6 @@
 # İlerleme
 
-**Özet: 9 madde açık (G1-G9), 4 kapandı (G6, G7, G8, G9 — yerelde doğrulandı). Production şeması hâlâ doğrulanmadı (G2 "uygulama bekliyor" kalıyor). Admin panelinin 12 görünümünün 10'u bu turda doğrulandı (view-kyc, view-audit hariç).**
+**Özet: 9 madde (G1-G9) — 4 kapandı (G6, G7, G8, G9 — yerelde doğrulandı), 5 açık (G1, G2, G3, G4, G5). G2 "yerelde doğrulandı, production uygulaması bekliyor" durumunda (production şeması hâlâ doğrulanmadı). Admin panelinin 12 görünümünün tamamı doğrulandı.**
 
 ## Kalan eksikler — tek tablo (özellik | durum | kanıt | öncelik)
 
@@ -67,13 +67,13 @@
 
 ## Admin panel görünümleri (12 adet, `admin/index.html` `view-*`)
 
-Adım 4'te (bu turda), yerel PHP+MySQL ortamında, gerçek SUPER_ADMIN oturumu ile (TOTP), `admin/admin-live-data.js:180-284`'teki `LIVE_SOURCES` haritasına göre her görünüm kendi `api/admin/*.php` uç noktasından canlı veri çekerken ekran görüntüsü alınarak incelendi. Daha önce "Doğrulanmadı" olan 8 görünüm bu turda doğrulandı.
+Yerel PHP+MySQL ortamında, gerçek SUPER_ADMIN oturumu ile (TOTP), `admin/admin-live-data.js:180-284`'teki `LIVE_SOURCES` haritasına göre her görünüm kendi `api/admin/*.php` uç noktasından canlı veri çekerken ekran görüntüsü alınarak incelendi. **12 görünümün tamamı bu turlarda doğrulandı.**
 
 | Görünüm | Durum | Kanıt |
 |---|---|---|
 | `view-dashboard` | **Çalışıyor** | `api/admin/dashboard.php`, `docs/ekran/01-admin-dashboard.jpg` (gerçek T1 cirosu: 1.650,00 ₺) |
 | `view-users` | **Çalışıyor** | `api/admin/users.php`, `docs/ekran/02-admin-users.jpg` (T1 testinin müşteri+usta kayıtları görünüyor) |
-| `view-kyc` | Kısmen (backend var) | `api/admin/kyc.php` |
+| `view-kyc` | **Çalışıyor** | `api/admin/kyc.php:12-22` (`kyc_status = 'PENDING_REVIEW'` kuyruğu), `docs/ekran/13-admin-kyc.jpg` (TCKN/IBAN maskeleme canlı, "Onayla"/"Reddet" aksiyonları render ediliyor) |
 | `view-escrow` | **Çalışıyor** — iade aksiyonu G2 ile düzeltildi, bu turda HELD satırları ve bekleyen çift-imza onayı canlı gösterildi | `api/admin/escrow.php`, `docs/ekran/09-admin-escrow-held-and-pending-refund.jpg` |
 | `view-disputes` | **Çalışıyor** | `api/admin/disputes.php:29-52`, `docs/ekran/10-admin-disputes.jpg` (doğrudan test DB fixture'ı — bkz. not) |
 | `view-tenders` | **Çalışıyor** (veri yok, boş liste doğru render ediliyor) | `api/admin/tenders.php`, `docs/ekran/03-admin-tenders.jpg` |
@@ -81,11 +81,10 @@ Adım 4'te (bu turda), yerel PHP+MySQL ortamında, gerçek SUPER_ADMIN oturumu i
 | `view-moderation` | **Çalışıyor** (veri yok) | `api/admin/moderation.php`, `docs/ekran/05-admin-moderation.jpg` |
 | `view-finance` | **Çalışıyor** (veri yok — T1'in işi zaten iade edildiği için hak ediş listesinde yok) | `api/admin/finance.php`, `docs/ekran/06-admin-finance.jpg` |
 | `view-settings` | **Çalışıyor** | `api/admin/settings.php`, `docs/ekran/07-admin-settings.jpg` (gerçek komisyon oranları + 18 hediye kataloğu) |
-| `view-audit` | Kısmen (backend var) | `includes/admin-security.php` audit log |
+| `view-audit` | **Çalışıyor** | `includes/admin-security.php` audit log, `docs/ekran/14-admin-audit.jpg` — "Hash Zincirini Doğrula" butonu canlı test edildi: "Hash zinciri doğrulandı: 7 kayıt, bütünlük tam" (gerçek T1/G7/G9 admin eylemleri dahil) |
 | `view-admins` | **Çalışıyor** | `api/admin/admins.php`, `docs/ekran/08-admin-admins.jpg` |
 
 **Not (view-disputes):** Ekran görüntüsündeki uyuşmazlık kaydı, gerçek two-stage `transition_escrow` akışıyla (müşteri/usta oturumu) değil, doğrudan yerel test DB'sine yazılan bir fixture ile üretildi (`service_requests.escrow_status='DISPUTED'` + `dispute_cases`) — sadece görünürlük/ekran kanıtı için, G2 davranış testi değil. Gerçek akış `api/escrow_jobs.php:222-310`'da (`transition_escrow`, `WORK_IN_PROGRESS`→`DISPUTED`) tanımlı ama bu turda HTTP üzerinden tetiklenmedi.
-**Not (`view-kyc`, `view-audit`):** Bu iki görünüm bu turda da incelenmedi (kapsam dışı bırakıldı); backend dosyaları var ama ekran görüntüsü alınmadı.
 
 ## Mağaza gönderimine engel olan kalemler (ROADMAP.md'den, bu turda doğrulanan+zaten bilinenler)
 
@@ -100,7 +99,7 @@ Tam liste (300+ madde) `docs/ROADMAP.md`'de; burada yalnızca bu denetimle kesi�
 
 ## Arayüz / ekran görüntüsü
 
-**Bu turda da alınmadı** — G2 tamamen sunucu tarafında (PHP), Flutter arayüzünde fark yok; admin panelinin `view-escrow`/`view-disputes` ekranları da arka plandaki PHP cevabı değiştiği için görsel olarak değişmiyor (hata mesajı aynı yerde kalır, sadece artık oluşmaz).
+**Admin panel tarafı alındı** — `docs/ekran/` altında 12 ekran görüntüsü var (git'e eklenmedi, sadece yerel diskte): admin panelinin 10 görünümü (dashboard, users, tenders, live, moderation, finance, settings, admins, escrow, disputes) ve G8'in önce/sonra karşılaştırması. **Müşteri tarafı (Flutter) ekranı hâlâ alınmadı** — G2/G7/G8/G9 tamamen sunucu tarafında (PHP) veya admin panelinde (statik JS); Flutter'da görsel fark yok ve bu turlarda `flutter run` hiç çalıştırılmadı (kapsam/zaman nedeniyle).
 
 Kendi bilgisayarında görmek istersen:
 1. **Flutter (demo mod, backend gerekmez):**
