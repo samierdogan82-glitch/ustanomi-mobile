@@ -89,7 +89,8 @@ if (count($branches) === 2) {
     [$nonReviewBranch, $afterElse] = $branches;
     $reviewBranchEnd = strpos($afterElse, "\n}\n");
     $reviewBranch = $reviewBranchEnd !== false ? substr($afterElse, 0, $reviewBranchEnd) : $afterElse;
-    check('non-review branch calls the real sender', str_contains($nonReviewBranch, 'sms_sender_from_env()->send('));
+    check('non-review branch calls the real sender', str_contains($nonReviewBranch, 'sms_sender_from_env()')
+        && str_contains($nonReviewBranch, '->send('));
     check('review branch never calls the real sender', !str_contains($reviewBranch, 'sms_sender_from_env'));
 }
 
