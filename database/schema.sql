@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS service_requests (
 CREATE TABLE IF NOT EXISTS escrow_transactions (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   service_request_id INT UNSIGNED NOT NULL,
-  provider ENUM('PAYTR', 'IYZICO') NOT NULL,
+  provider ENUM('PAYTR', 'IYZICO', 'FAKE') NOT NULL,
   provider_reference VARCHAR(120) NOT NULL UNIQUE,
   refund_reference VARCHAR(120) NULL,
   amount_cents BIGINT UNSIGNED NOT NULL,
