@@ -1,8 +1,23 @@
 # İlerleme
 
-**Özet: 6 madde açık (G1-G6), 0 kapandı. G2 yerelde doğrulandı (production uygulaması bekliyor), kritik açık: G6.**
+**Özet: 6 madde açık (G1-G6), 0 kapandı. G2 yerelde doğrulandı (production uygulaması bekliyor), kritik açık: G6. Admin panelinin 12 görünümünün 10'u bu turda doğrulandı (view-kyc, view-audit hariç).**
 
-## Paket 3 — ödeme denetim bulguları
+## Kalan eksikler — tek tablo (özellik | durum | kanıt | öncelik)
+
+| Özellik | Durum | Kanıt | Öncelik |
+|---|---|---|---|
+| **G6 — `database/schema.sql` MySQL 8.0.46'da yüklenmiyor** | Açık | `chk_payout_four_eyes`, `chk_dual_four_eyes` — MySQL hata 3823; production şemasıyla ilişkisi doğrulanmadı | **Kritik** (G2'nin production migration'larını bloke ediyor) |
+| Canlı sunucu `api/*.php` sunmuyor | Doğrulanan açık konu | `CLAUDE.md` "Açık konu" | **Kritik — mağaza engeli** |
+| Sub-merchant gerçek kaydı | Yok | `docs/ROADMAP.md:733` | Yüksek |
+| G1 — iki aşamalı checkout dalında idempotency eksik | Açık | `api/checkout.php:170-189` | Yüksek |
+| G2 — checkout.php HELD satırı yazmıyordu | **Kod yazıldı — yerelde doğrulandı. Production şeması doğrulanmadı, uygulama bekliyor.** | bu rapor + `docs/s0-durum.md` + `tests/php_db/t1_checkout_refund_test.php` | Yüksek (production'a uygulanana kadar) |
+| E4/E5 — iade ≤ yakalanan tutar | Sağlanıyor (aritmetik + `escrow.php:194` invariant kontrolü) — **yalnızca kod okumasıyla doğrulandı, canlı HTTP testi yok** (client'tan tutar girişi alan bir uç nokta bulunamadı) | `api/admin/escrow.php:128,133,137,194` | Orta (test eksikliği, davranış riski değil) |
+| Mağaza veri güvenliği formu/izin metinleri | Kısmen | `docs/ROADMAP.md:1201` | Orta — mağaza engeli |
+| G3 — FakeGateway ile ledger'da hep "IYZICO_ESCROW" | Açık | `api/checkout.php:199` | Orta, karar bekliyor |
+| G4 — webhook replay test edilmemiş | Açık | `api/payment_webhook.php:46,54` | Orta |
+| G5 — 3DS mekanizması kararı | Açık, karar gerekiyor | `CLAUDE.md`'de kural yok | Düşük, senin kararın |
+
+## Paket 3 — ödeme denetim bulguları (ayrıntılı)
 
 | Madde | Durum | Kanıt | Kalan iş |
 |---|---|---|---|
@@ -46,22 +61,25 @@
 
 ## Admin panel görünümleri (12 adet, `admin/index.html` `view-*`)
 
+Adım 4'te (bu turda), yerel PHP+MySQL ortamında, gerçek SUPER_ADMIN oturumu ile (TOTP), `admin/admin-live-data.js:180-284`'teki `LIVE_SOURCES` haritasına göre her görünüm kendi `api/admin/*.php` uç noktasından canlı veri çekerken ekran görüntüsü alınarak incelendi. Daha önce "Doğrulanmadı" olan 8 görünüm bu turda doğrulandı.
+
 | Görünüm | Durum | Kanıt |
 |---|---|---|
-| `view-dashboard` | Doğrulanmadı (bu turda incelenmedi) | — |
-| `view-users` | Doğrulanmadı | — |
+| `view-dashboard` | **Çalışıyor** | `api/admin/dashboard.php`, `docs/ekran/01-admin-dashboard.jpg` (gerçek T1 cirosu: 1.650,00 ₺) |
+| `view-users` | **Çalışıyor** | `api/admin/users.php`, `docs/ekran/02-admin-users.jpg` (T1 testinin müşteri+usta kayıtları görünüyor) |
 | `view-kyc` | Kısmen (backend var) | `api/admin/kyc.php` |
-| `view-escrow` | **Kısmen — iade aksiyonu bu denetimde kırık bulundu (G2)** | `api/admin/escrow.php:211-215`, `docs/s0-durum.md` |
-| `view-disputes` | **Kısmen — aynı G2 kırığı** | `api/admin/disputes.php:157-161` |
-| `view-tenders` | Doğrulanmadı | — |
-| `view-live` | Doğrulanmadı (ROADMAP'te "yok" olarak geçiyor) | `docs/ROADMAP.md` canlı yayın maddesi |
-| `view-moderation` | Doğrulanmadı | — |
-| `view-finance` | Doğrulanmadı | — |
-| `view-settings` | Doğrulanmadı | — |
+| `view-escrow` | **Çalışıyor** — iade aksiyonu G2 ile düzeltildi, bu turda HELD satırları ve bekleyen çift-imza onayı canlı gösterildi | `api/admin/escrow.php`, `docs/ekran/09-admin-escrow-held-and-pending-refund.jpg` |
+| `view-disputes` | **Çalışıyor** | `api/admin/disputes.php:29-52`, `docs/ekran/10-admin-disputes.jpg` (doğrudan test DB fixture'ı — bkz. not) |
+| `view-tenders` | **Çalışıyor** (veri yok, boş liste doğru render ediliyor) | `api/admin/tenders.php`, `docs/ekran/03-admin-tenders.jpg` |
+| `view-live` | **Çalışıyor** (veri yok, boş liste doğru render ediliyor; ROADMAP'te ayrı olarak "yayın özelliği yok" notu var) | `api/admin/live.php`, `docs/ekran/04-admin-live.jpg`, `docs/ROADMAP.md` canlı yayın maddesi |
+| `view-moderation` | **Çalışıyor** (veri yok) | `api/admin/moderation.php`, `docs/ekran/05-admin-moderation.jpg` |
+| `view-finance` | **Çalışıyor** (veri yok — T1'in işi zaten iade edildiği için hak ediş listesinde yok) | `api/admin/finance.php`, `docs/ekran/06-admin-finance.jpg` |
+| `view-settings` | **Çalışıyor** | `api/admin/settings.php`, `docs/ekran/07-admin-settings.jpg` (gerçek komisyon oranları + 18 hediye kataloğu) |
 | `view-audit` | Kısmen (backend var) | `includes/admin-security.php` audit log |
-| `view-admins` | Doğrulanmadı | — |
+| `view-admins` | **Çalışıyor** | `api/admin/admins.php`, `docs/ekran/08-admin-admins.jpg` |
 
-**Not:** Admin panel görünümlerinin çoğu bu G2 denetiminin kapsamı dışında kaldığı için "Doğrulanmadı" olarak işaretlendi — tahminle "Çalışıyor" denmedi. Ayrı bir S0 turu istenirse tek tek doğrulanabilir.
+**Not (view-disputes):** Ekran görüntüsündeki uyuşmazlık kaydı, gerçek two-stage `transition_escrow` akışıyla (müşteri/usta oturumu) değil, doğrudan yerel test DB'sine yazılan bir fixture ile üretildi (`service_requests.escrow_status='DISPUTED'` + `dispute_cases`) — sadece görünürlük/ekran kanıtı için, G2 davranış testi değil. Gerçek akış `api/escrow_jobs.php:222-310`'da (`transition_escrow`, `WORK_IN_PROGRESS`→`DISPUTED`) tanımlı ama bu turda HTTP üzerinden tetiklenmedi.
+**Not (`view-kyc`, `view-audit`):** Bu iki görünüm bu turda da incelenmedi (kapsam dışı bırakıldı); backend dosyaları var ama ekran görüntüsü alınmadı.
 
 ## Mağaza gönderimine engel olan kalemler (ROADMAP.md'den, bu turda doğrulanan+zaten bilinenler)
 
