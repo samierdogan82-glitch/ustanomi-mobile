@@ -14,6 +14,7 @@ $clusterCode = trim((string)($_GET['cluster'] ?? ''));
 $city        = trim((string)($_GET['city'] ?? ''));
 $onlyOpen    = ((string)($_GET['onlyOpen'] ?? '0')) === '1';
 $onlyKyc     = ((string)($_GET['onlyKyc'] ?? '0')) === '1';
+$onlyEfatura = ((string)($_GET['onlyEfatura'] ?? '0')) === '1';
 $maxPriceTl  = isset($_GET['maxPriceTl']) ? (float)$_GET['maxPriceTl'] : 0.0;
 // TRENDING | PRICE_ASC | FASTEST_ETA | RATING_DESC (PRICE / RESPONSE_TIME kept as aliases).
 $sortBy      = marketplace_sort_code($_GET['sortBy'] ?? 'TRENDING');
@@ -32,10 +33,11 @@ $sql = 'SELECT t.id, t.pro_user_id, t.pro_handle, t.cluster_code, t.skill_title,
                t.starting_price_kurus, t.likes_count, t.work_requests_count, t.trending_score,
                p.city, p.district, p.availability_mode, p.response_time_minutes,
                p.rating_avg, p.rating_count,
-               k.kyc_status
+               k.kyc_status, uf.efatura_badge
         FROM talent_posts t
         LEFT JOIN pro_social_profiles p ON p.user_id = t.pro_user_id
         LEFT JOIN user_kyc_identities k ON k.user_id = t.pro_user_id
+        LEFT JOIN users uf ON uf.id = t.pro_user_id
         WHERE t.moderation_state = "VISIBLE" AND ' . suspended_author_filter_sql('t.pro_user_id');
 
 $params = [];
@@ -60,6 +62,9 @@ if ($onlyOpen) {
 }
 if ($onlyKyc) {
     $sql .= ' AND k.kyc_status IN ("VERIFIED_ALGORITHMIC", "NVİ_KPS_VERIFIED")';
+}
+if ($onlyEfatura) {
+    $sql .= ' AND uf.efatura_badge = 1';
 }
 if ($maxPriceTl > 0) {
     $sql .= ' AND t.starting_price_kurus <= :max_kurus';
@@ -97,7 +102,9 @@ foreach ($stmt->fetchAll() as $row) {
         'district'            => e((string)($row['district'] ?? 'Kadıköy')),
         'availabilityMode'    => e((string)($row['availability_mode'] ?? 'OPEN')),
         'responseTimeMinutes' => (int)($row['response_time_minutes'] ?? 5),
-        'isKycVerified'       => !empty($row['kyc_status']),
+        // Only a verified status earns the badge (not PENDING_REVIEW / REJECTED / SUSPENDED).
+        'isKycVerified'       => in_array($row['kyc_status'] ?? null, ['VERIFIED_ALGORITHMIC', 'NVİ_KPS_VERIFIED'], true),
+        'hasEfatura'          => (int)($row['efatura_badge'] ?? 0) === 1,
         'ratingAvg'           => round((float)($row['rating_avg'] ?? 0), 2),
         'ratingCount'         => (int)($row['rating_count'] ?? 0),
         'priceTl'             => round($priceTl, 2),
