@@ -107,7 +107,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Usta Mehmet sana mesaj gönderdi'), findsOneWidget);
-    expect(c.read(notificationsProvider).value!.unread, 2);
+    expect(c.read(notificationsProvider).value!.unread, 3);
 
     await tester.tap(find.text('Tümünü okundu say'));
     await tester.pumpAndSettle();

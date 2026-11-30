@@ -1,6 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dart:convert';
+
 import '../../core/network/api_client.dart';
+import '../../core/session/session_store.dart';
+import '../legal/legal_texts.dart';
+import '../pro_onboarding/pro_application.dart';
 import 'auth_repository.dart';
 import 'phone.dart';
 
@@ -16,6 +21,10 @@ class AuthState {
     this.info,
     this.leadId,
     this.resendAvailableAt,
+    this.user,
+    this.restoring = false,
+    this.suspendedReason,
+    this.supportNeeded = false,
   });
 
   final OtpStep step;
@@ -27,7 +36,30 @@ class AuthState {
   final int? leadId;
   final DateTime? resendAvailableAt;
 
+  /// Set when the server answered `OTP_PHONE_LOCKED`/`OTP_LOCKED`: [error]
+  /// already has the message, this just tells the screen to also offer the
+  /// "Destek" action instead of another retry.
+  final bool supportNeeded;
+
+  /// Account details once signed in.
+  final AuthUser? user;
+
+  /// True while the saved session is being checked at startup.
+  final bool restoring;
+
+  /// Set when the server answered `ACCOUNT_SUSPENDED`: the user is signed out
+  /// and the router shows `/suspended` with this text until it is cleared.
+  final String? suspendedReason;
+
+  bool get isSuspended => suspendedReason != null;
+
   bool get isLoggedIn => step == OtpStep.verified;
+
+  /// Signed in but the legal texts changed since the last acceptance: the app
+  /// shows the re-consent sheet until [AuthController.acceptTerms] succeeds.
+  bool get needsConsent => isLoggedIn && (user?.needsConsent ?? false);
+  bool get isPro => user?.isPro ?? false;
+  String get displayName => user?.displayName ?? 'Misafir';
 
   AuthState copyWith({
     OtpStep? step,
@@ -38,6 +70,10 @@ class AuthState {
     String? info,
     int? leadId,
     DateTime? resendAvailableAt,
+    AuthUser? user,
+    bool? restoring,
+    String? suspendedReason,
+    bool? supportNeeded,
     bool clearMessages = false,
   }) =>
       AuthState(
@@ -49,17 +85,113 @@ class AuthState {
         info: clearMessages ? null : (info ?? this.info),
         leadId: leadId ?? this.leadId,
         resendAvailableAt: resendAvailableAt ?? this.resendAvailableAt,
+        user: user ?? this.user,
+        restoring: restoring ?? this.restoring,
+        suspendedReason: suspendedReason ?? this.suspendedReason,
+        supportNeeded:
+            clearMessages ? false : (supportNeeded ?? this.supportNeeded),
       );
 }
+
+const String _kAuthKey = 'auth.user';
 
 /// Seconds a user must wait before asking for another SMS (backend allows 5 per 5 min).
 const Duration kResendCooldown = Duration(seconds: 60);
 
 class AuthController extends Notifier<AuthState> {
   @override
-  AuthState build() => const AuthState();
+  AuthState build() {
+    // Any call that comes back ACCOUNT_SUSPENDED ends the session app-wide.
+    ref.read(apiClientProvider).onAccountSuspended = handleSuspended;
+    return const AuthState();
+  }
 
   AuthRepository get _repo => ref.read(authRepositoryProvider);
+  SessionStore get _store => ref.read(sessionStoreProvider);
+
+  /// Startup: bring back the saved session so the user is not asked to sign
+  /// in again. With a server, the cookie is validated via /api/me; in demo
+  /// mode the saved account is trusted as is.
+  Future<void> restore() async {
+    if (state.isLoggedIn || state.restoring) return;
+    state = state.copyWith(restoring: true);
+    try {
+      final ApiClient api = ref.read(apiClientProvider);
+      await api.restoreSession();
+      final String? raw = await _store.read(_kAuthKey);
+      if (raw == null) return;
+      final Map<String, Object?> saved =
+          (jsonDecode(raw) as Map<Object?, Object?>).cast<String, Object?>();
+      AuthUser? user = AuthUser.fromJson(saved);
+      if (api.isConfigured) {
+        try {
+          user = await _repo.currentUser(); // null = session expired
+        } on ApiException {
+          // Offline: keep the saved identity until the server says otherwise.
+        }
+      }
+      if (user == null) {
+        await _store.delete(_kAuthKey);
+        return;
+      }
+      state = state.copyWith(
+        step: OtpStep.verified,
+        phone: saved['phone'] as String?,
+        leadId: int.tryParse('${saved['leadId'] ?? ''}'),
+        user: user,
+      );
+    } on Object {
+      await _store.delete(_kAuthKey);
+    } finally {
+      state = state.copyWith(restoring: false);
+    }
+  }
+
+  Future<void> _persist(AuthUser user, String? phone, int? leadId) =>
+      _store.write(
+          _kAuthKey,
+          jsonEncode(<String, Object?>{
+            ...user.toJson(),
+            'phone': phone,
+            'leadId': leadId,
+          }));
+
+  /// Saves the profile on the server (or demo) and updates the signed-in user.
+  Future<void> updateProfile(ProfileUpdate update) async {
+    final AuthUser? current = state.user;
+    if (current == null) throw ApiException('Önce giriş yapın.');
+    final AuthUser saved = await _repo.updateProfile(update);
+    // Keep the role/id we trust; take the editable fields from the server.
+    final AuthUser merged = current.copyWith(
+      displayName: saved.displayName,
+      handle: saved.handle ?? current.handle,
+      city: saved.city,
+      professionTitle: saved.professionTitle,
+    );
+    state = state.copyWith(user: merged);
+    await _persist(merged, state.phone, state.leadId);
+  }
+
+  /// Submits the pro application; on success the signed-in user becomes a
+  /// MASTER whose KYC waits for review (profile shows the status card).
+  Future<void> becomePro(ProApplication application) async {
+    final AuthUser? current = state.user;
+    if (current == null) throw ApiException('Önce giriş yapın.');
+    final AuthUser saved = await _repo.becomePro(application);
+    final AuthUser merged = current.copyWith(
+      displayName: saved.displayName,
+      role: saved.role,
+      handle: saved.handle ?? current.handle,
+      isVerifiedMaster: saved.isVerifiedMaster,
+      city: saved.city,
+      professionTitle: saved.professionTitle,
+      kycStatus: saved.kycStatus,
+      kycRejectionReason: saved.kycRejectionReason,
+      clearRejectionReason: saved.kycRejectionReason == null,
+    );
+    state = state.copyWith(user: merged);
+    await _persist(merged, state.phone, state.leadId);
+  }
 
   Future<void> requestCode(
       {required String rawPhone, required String serviceTitle}) async {
@@ -88,7 +220,8 @@ class AuthController extends Notifier<AuthState> {
         resendAvailableAt: DateTime.now().add(kResendCooldown),
       );
     } on ApiException catch (e) {
-      state = state.copyWith(busy: false, error: e.message);
+      state = state.copyWith(
+          busy: false, error: e.message, supportNeeded: e.isOtpLocked);
     }
   }
 
@@ -100,31 +233,74 @@ class AuthController extends Notifier<AuthState> {
     await requestCode(rawPhone: state.phone!, serviceTitle: state.serviceTitle);
   }
 
-  Future<void> verify(String code) async {
+  /// [ageConfirmed] is the "18 yaşından büyüğüm, koşulları kabul ediyorum"
+  /// checkbox of the code step; without it nothing is sent.
+  Future<void> verify(String code, {bool ageConfirmed = false}) async {
     if (state.busy || state.phone == null) return;
     if (!isValidOtp(code)) {
       state = state.copyWith(error: 'Kod 6 haneli olmalı.');
       return;
     }
+    if (!ageConfirmed) {
+      state = state.copyWith(error: kConsentAgeMessage);
+      return;
+    }
     state = state.copyWith(busy: true, clearMessages: true);
     try {
       final OtpVerification v = await _repo.verifyOtp(
-          phone: state.phone!, code: code, serviceTitle: state.serviceTitle);
+          phone: state.phone!,
+          code: code,
+          serviceTitle: state.serviceTitle,
+          ageConfirmed: true,
+          termsVersion: kLegalVersion);
+      final AuthUser user = v.user ??
+          const AuthUser(id: 0, displayName: 'Kullanıcı', role: 'CUSTOMER');
+      await _persist(user, state.phone, v.leadId);
       state = state.copyWith(
           step: OtpStep.verified,
           busy: false,
           leadId: v.leadId,
+          user: user,
           info: v.message);
     } on ApiException catch (e) {
-      state = state.copyWith(busy: false, error: e.message);
+      state = state.copyWith(
+          busy: false, error: e.message, supportNeeded: e.isOtpLocked);
     }
   }
 
   void editPhone() => state = AuthState(serviceTitle: state.serviceTitle);
 
-  void logout() {
+  /// Re-consent sheet: records the acceptance of the current legal texts and
+  /// clears `needsConsent` on the signed-in user (also in the saved session).
+  Future<void> acceptTerms() async {
+    final AuthUser? current = state.user;
+    if (current == null) throw ApiException('Önce giriş yapın.');
+    await _repo.acceptTerms(); // throws when the server refuses
+    final AuthUser merged = current.copyWith(needsConsent: false);
+    state = state.copyWith(user: merged);
+    await _persist(merged, state.phone, state.leadId);
+  }
+
+  /// Server said the account is suspended: drop everything local (the server
+  /// already destroyed its session, so no logout call) and keep the reason for
+  /// the `/suspended` page. Idempotent: repeated 403s change nothing.
+  Future<void> handleSuspended(ApiException error) async {
+    if (!error.isAccountSuspended || state.isSuspended) return;
+    state = AuthState(suspendedReason: error.message);
     ref.read(apiClientProvider).resetSession();
+    await _store.delete(_kAuthKey);
+  }
+
+  /// Leaves the suspension page as a signed-out visitor.
+  void clearSuspension() {
+    if (state.isSuspended) state = const AuthState();
+  }
+
+  Future<void> logout() async {
     state = const AuthState();
+    await _store.delete(_kAuthKey);
+    await _repo.signOut();
+    ref.read(apiClientProvider).resetSession();
   }
 }
 

@@ -13,24 +13,24 @@ class FeedRepository {
   FeedRepository(this._api);
   final ApiClient _api;
 
-  /// Live feed when an API base is configured; demo content otherwise or on failure.
+  /// Live feed when an API base is configured, demo content otherwise.
+  /// A configured client never falls back to demo: failures propagate as
+  /// [ApiException] so the screen shows "Akış yüklenemedi" with a retry, and an
+  /// empty server list stays empty.
   Future<List<FeedVideo>> fetchFeed() async {
     if (!_api.isConfigured) return demoFeed;
-    try {
-      final Object? data = await _api.get(kFeedPath);
-      final Object? list =
-          data is Map ? (data['talents'] ?? data['items']) : data;
-      if (list is! List) return demoFeed;
-      final List<FeedVideo> videos = list
-          .whereType<Map<Object?, Object?>>()
-          .map((Map<Object?, Object?> m) =>
-              FeedVideo.fromJson(m.cast<String, Object?>()))
-          .where((FeedVideo v) => v.videoUrl.isNotEmpty)
-          .toList(growable: false);
-      return videos.isEmpty ? demoFeed : videos;
-    } on ApiException {
-      return demoFeed;
+    final Object? data = await _api.get(kFeedPath);
+    final Object? list =
+        data is Map ? (data['talents'] ?? data['items']) : data;
+    if (list is! List) {
+      throw ApiException('Akış beklenmeyen biçimde geldi.');
     }
+    return list
+        .whereType<Map<Object?, Object?>>()
+        .map((Map<Object?, Object?> m) =>
+            FeedVideo.fromJson(m.cast<String, Object?>()))
+        .where((FeedVideo v) => v.videoUrl.isNotEmpty)
+        .toList(growable: false);
   }
 }
 
@@ -43,14 +43,42 @@ final FutureProvider<List<FeedVideo>> remoteFeedProvider =
     FutureProvider<List<FeedVideo>>(
         (Ref ref) => ref.watch(feedRepositoryProvider).fetchFeed());
 
+/// Own-post edits and deletions made this session, by post id: a [FeedVideo]
+/// replaces the server copy, `null` hides it. Every list (feed, profile grid,
+/// saved) applies this so nothing has to refetch mid-scroll.
+class PostOverrides extends Notifier<Map<String, FeedVideo?>> {
+  @override
+  Map<String, FeedVideo?> build() => const <String, FeedVideo?>{};
+
+  void deleted(String id) => state = <String, FeedVideo?>{...state, id: null};
+  void edited(FeedVideo v) => state = <String, FeedVideo?>{...state, v.id: v};
+
+  /// [videos] with this session's deletions removed and edits applied.
+  static List<FeedVideo> apply(
+      Map<String, FeedVideo?> overrides, List<FeedVideo> videos) {
+    if (overrides.isEmpty) return videos;
+    return <FeedVideo>[
+      for (final FeedVideo v in videos)
+        if (!overrides.containsKey(v.id))
+          v
+        else if (overrides[v.id] != null)
+          overrides[v.id]!,
+    ];
+  }
+}
+
+final NotifierProvider<PostOverrides, Map<String, FeedVideo?>>
+    postOverridesProvider =
+    NotifierProvider<PostOverrides, Map<String, FeedVideo?>>(PostOverrides.new);
+
 /// What the feed shows: the user's own uploads first, then the remote feed.
 /// Kept separate so a new upload does not refetch the network feed.
 final Provider<AsyncValue<List<FeedVideo>>> feedProvider =
     Provider<AsyncValue<List<FeedVideo>>>((Ref ref) {
   final List<FeedVideo> mine = ref.watch(myUploadsProvider);
-  return ref
-      .watch(remoteFeedProvider)
-      .whenData((List<FeedVideo> remote) => <FeedVideo>[...mine, ...remote]);
+  final Map<String, FeedVideo?> overrides = ref.watch(postOverridesProvider);
+  return ref.watch(remoteFeedProvider).whenData((List<FeedVideo> remote) =>
+      PostOverrides.apply(overrides, <FeedVideo>[...mine, ...remote]));
 });
 
 // Demo clips (H.264 MP4, byte-range capable). Big Buck Bunny and Sintel are

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/kyc.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -52,8 +53,8 @@ if ($action === 'register_kyc') {
         json_response(['status' => 'error', 'errorCode' => 'CONSENT_REQUIRED', 'message' => 'KVKK ve Ticari Güvenli Havuz sözleşmesi onaylanmalıdır.'], 400);
     }
 
-    $tcknHash   = hash('sha256', $tckn);
-    $tcknMasked = substr($tckn, 0, 2) . '*******' . substr($tckn, -2);
+    $tcknHash   = tckn_hash($tckn);
+    $tcknMasked = tckn_masked($tckn);
     $ibanMasked = $iban !== '' ? (substr($iban, 0, 4) . '******************' . substr($iban, -4)) : null;
     $pwdHash    = password_hash($password, PASSWORD_DEFAULT);
 
@@ -77,7 +78,9 @@ if ($action === 'register_kyc') {
             ':pwd'      => $pwdHash,
             ':name'     => mb_substr($fullName, 0, 150),
             ':role'     => $role,
-            ':verified' => $role === 'MASTER' ? 1 : 0,
+            // A pro is never verified automatically: an admin reviews the
+            // application (api/admin/kyc.php decide) and sets the badge.
+            ':verified' => 0,
         ]);
 
         $newUserId = (int)$pdo->lastInsertId();
@@ -88,10 +91,11 @@ if ($action === 'register_kyc') {
                 kvkk_consent_at, escrow_contract_consent_at, kyc_status, created_at
              ) VALUES (
                 :uid, :thash, :tmask, :imask,
-                NOW(), NOW(), "VERIFIED_ALGORITHMIC", NOW()
+                NOW(), NOW(), :status, NOW()
              )'
         );
         $kycStmt->execute([
+            ':status' => $role === 'MASTER' ? 'PENDING_REVIEW' : 'VERIFIED_ALGORITHMIC',
             ':uid'   => $newUserId,
             ':thash' => $tcknHash,
             ':tmask' => $tcknMasked,
@@ -111,8 +115,10 @@ if ($action === 'register_kyc') {
             'userId'     => $newUserId,
             'role'       => $role,
             'maskedTckn' => e($tcknMasked),
-            'kycBadge'   => '🪪 T.C. Kimlik (TCKN) & Ticari KYC Doğrulandı',
-            'message'    => 'Kimlik doğrulamalı ticari hesabınız başarıyla açıldı.',
+            'kycStatus'  => $role === 'MASTER' ? 'PENDING_REVIEW' : 'VERIFIED_ALGORITHMIC',
+            'message'    => $role === 'MASTER'
+                ? 'Hesabınız açıldı; usta doğrulamanız inceleme bekliyor.'
+                : 'Kimlik doğrulamalı hesabınız başarıyla açıldı.',
         ], 201);
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {

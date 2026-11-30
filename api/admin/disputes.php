@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../../includes/admin-security.php';
+require_once __DIR__ . '/../../includes/notifications.php';
+require_once __DIR__ . '/../../includes/escrow-jobs.php';
+require_once __DIR__ . '/../../includes/payments/gateway_factory.php';
 
 admin_endpoint_headers();
 $method  = admin_method();
@@ -89,7 +92,7 @@ try {
         $pdo->rollBack();
         json_response(['success' => true, 'idempotent_replay' => true]);
     }
-    $lock = $pdo->prepare('SELECT id, customer_id, master_id, agreed_amount_cents, escrow_status, created_at FROM service_requests WHERE id = :id FOR UPDATE');
+    $lock = $pdo->prepare('SELECT id, customer_id, master_id, title, agreed_amount_cents, escrow_status, created_at FROM service_requests WHERE id = :id FOR UPDATE');
     $lock->execute([':id' => $requestId]);
     $req = $lock->fetch();
     if (!$req || $req['escrow_status'] !== 'DISPUTED') {
@@ -139,8 +142,43 @@ try {
     ]);
     $upd = $pdo->prepare('UPDATE service_requests SET escrow_status = :s WHERE id = :id');
     $upd->execute([':s' => $next, ':id' => $requestId]);
-    $tx = $pdo->prepare("UPDATE escrow_transactions SET status = :ts WHERE service_request_id = :id AND status = 'HELD'");
-    $tx->execute([':ts' => $next === 'REFUNDED' ? 'REFUNDED_TO_CUSTOMER' : 'RELEASED_TO_MASTER', ':id' => $requestId]);
+    // Close the dispute center case (dispute_cases) with the same decision.
+    $closeCase = $pdo->prepare(
+        'UPDATE dispute_cases SET status = :st, resolved_at = NOW(), decision_note = :note WHERE service_request_id = :id'
+    );
+    $closeCase->execute([':st' => dispute_status_for_decision($final), ':note' => mb_substr($reason, 0, 500), ':id' => $requestId]);
+
+    // Any customer_refund_kurus — full (FULL_REFUND_TO_CUSTOMER) or partial
+    // (PARTIAL_SETTLEMENT) — goes through the provider before the DB says so
+    // (docs/ROADMAP.md:728); a failed provider call rolls the whole decision
+    // back instead of recording a refund the customer never received.
+    $refundReference = null;
+    if ($refund > 0) {
+        $heldTx = $pdo->prepare("SELECT provider_reference FROM escrow_transactions WHERE service_request_id = :id AND status = 'HELD' LIMIT 1 FOR UPDATE");
+        $heldTx->execute([':id' => $requestId]);
+        $providerRef = (string)($heldTx->fetchColumn() ?: '');
+        if ($providerRef === '') {
+            throw new RuntimeException('REFUND_REFERENCE_MISSING');
+        }
+        try {
+            $gateway = payment_gateway_from_env();
+        } catch (RuntimeException $e) {
+            $pdo->rollBack();
+            log_security_audit('PAYMENT_GATEWAY_NOT_CONFIGURED', 'ESCROW', (string)$requestId);
+            json_response(['success' => false, 'message' => 'Ödeme sistemi şu anda kullanılamıyor.'], 503);
+        }
+        $refundResult = $gateway->refund($providerRef, $refund);
+        if (!$refundResult->ok) {
+            throw new RuntimeException('PROVIDER_REFUND_FAILED: ' . ($refundResult->error ?? 'bilinmeyen hata'));
+        }
+        $refundReference = $refundResult->refundReference;
+    }
+    $tx = $pdo->prepare("UPDATE escrow_transactions SET status = :ts, refund_reference = :ref WHERE service_request_id = :id AND status = 'HELD'");
+    $tx->execute([
+        ':ts'  => $next === 'REFUNDED' ? 'REFUNDED_TO_CUSTOMER' : 'RELEASED_TO_MASTER',
+        ':ref' => $refundReference,
+        ':id'  => $requestId,
+    ]);
     admin_audit($admin, 'DISPUTE_DECIDED', 'ESCROW', (string)$requestId, ['escrow_status' => 'DISPUTED', 'suggested' => $suggestion['decision']],
         ['final_decision' => $final, 'customer_refund_kurus' => $refund, 'pro_payout_kurus' => $pro, 'platform_fee_kurus' => $fee, 'idempotency_key' => $idem], $reason);
     $pdo->commit();
@@ -150,4 +188,12 @@ try {
     }
     throw $e;
 }
+// Both parties learn the decision; the admin is not a party (asserted above), so there is no actor to skip.
+notify_marketplace($pdo, [(int)$req['customer_id'], $req['master_id'] !== null ? (int)$req['master_id'] : null], 0, 'JOB_RESOLVED', [
+    'jobTitle'    => (string)$req['title'],
+    'jobCode'     => (string)$requestId,
+    'decision'    => $final,
+    'refundKurus' => $refund,
+    'payoutKurus' => $pro,
+]);
 json_response(['success' => true, 'final_decision' => $final, 'customer_refund_kurus' => $refund, 'pro_payout_kurus' => $pro, 'platform_fee_kurus' => $fee]);

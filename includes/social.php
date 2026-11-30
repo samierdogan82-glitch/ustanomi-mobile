@@ -2,8 +2,8 @@
 declare(strict_types=1);
 
 /**
- * Social layer helpers (api/social.php). No DB access, so they are unit-tested
- * in tests/php/social_test.php.
+ * Social layer helpers (api/social.php). The pure parts (no DB access) are
+ * unit-tested in tests/php/social_test.php.
  */
 
 const USTANOMI_COMMENT_MAX_CHARS = 500;
@@ -31,6 +31,58 @@ function normalize_comment_body(string $raw): string
         throw new InvalidArgumentException('Yorum en fazla ' . USTANOMI_COMMENT_MAX_CHARS . ' karakter olabilir.');
     }
     return $s;
+}
+
+const USTANOMI_POST_TITLE_MIN_CHARS       = 4;
+const USTANOMI_POST_TITLE_MAX_CHARS       = 180;
+const USTANOMI_POST_DESCRIPTION_MAX_CHARS = 1500;
+const USTANOMI_POST_PRICE_MAX_TL          = 10_000_000;
+
+/**
+ * Validates the editable fields of a talent post (action=update_post).
+ * Returns ['skill_title' => string, 'description' => string, 'starting_price_kurus' => int].
+ * @throws InvalidArgumentException with a user-facing Turkish message
+ */
+function validate_post_update(array $payload): array
+{
+    $strip = static fn (string $s): string => trim(preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', '', $s) ?? '');
+    $title = $strip((string)($payload['skillTitle'] ?? ''));
+    $desc  = $strip((string)($payload['description'] ?? ''));
+    if (mb_strlen($title) < USTANOMI_POST_TITLE_MIN_CHARS) {
+        throw new InvalidArgumentException('Başlık en az ' . USTANOMI_POST_TITLE_MIN_CHARS . ' karakter olmalıdır.');
+    }
+    if (mb_strlen($title) > USTANOMI_POST_TITLE_MAX_CHARS) {
+        throw new InvalidArgumentException('Başlık en fazla ' . USTANOMI_POST_TITLE_MAX_CHARS . ' karakter olabilir.');
+    }
+    if (mb_strlen($desc) > USTANOMI_POST_DESCRIPTION_MAX_CHARS) {
+        throw new InvalidArgumentException('Açıklama en fazla ' . USTANOMI_POST_DESCRIPTION_MAX_CHARS . ' karakter olabilir.');
+    }
+    $rawPrice = $payload['startingPriceTl'] ?? 0;
+    if (!is_numeric($rawPrice)) {
+        throw new InvalidArgumentException('Geçersiz başlangıç fiyatı.');
+    }
+    $priceTl = (float)$rawPrice;
+    if (!is_finite($priceTl) || $priceTl < 0 || $priceTl > USTANOMI_POST_PRICE_MAX_TL) {
+        throw new InvalidArgumentException('Geçersiz başlangıç fiyatı.');
+    }
+    return [
+        'skill_title'          => $title,
+        'description'          => $desc,
+        'starting_price_kurus' => (int)round($priceTl * 100),
+    ];
+}
+
+/**
+ * Only the author of a still-visible post may edit or delete it. Hidden or
+ * deleted posts are treated as missing so moderation cannot be undone by the owner.
+ * @param array{pro_user_id: int|string, moderation_state: string}|false|null $row
+ */
+function post_owner_can_modify(array|false|null $row, int $uid): bool
+{
+    return is_array($row)
+        && $uid > 0
+        && (int)$row['pro_user_id'] === $uid
+        && (string)$row['moderation_state'] === 'VISIBLE';
 }
 
 /** Positive int id from payload/query, or null. */
@@ -64,6 +116,56 @@ function parse_id_list(string $csv, int $max = 50): array
         }
     }
     return array_values($ids);
+}
+
+/**
+ * SQL condition that hides rows whose author blocked the viewer or is blocked
+ * by the viewer. $authorExpr is a column such as 'p.pro_user_id'; $viewerParam
+ * a named placeholder the caller binds to the viewer id. The placeholder is
+ * used exactly once (native prepares forbid repeats). Self blocks cannot exist,
+ * so a viewer's own rows are never hidden.
+ */
+function blocked_filter_sql(string $authorExpr, string $viewerParam): string
+{
+    if (preg_match('/^[a-z_]+(\.[a-z_]+)?$/', $authorExpr) !== 1) {
+        throw new InvalidArgumentException('bad author column');
+    }
+    if (preg_match('/^:[a-z_][a-z0-9_]*$/', $viewerParam) !== 1) {
+        throw new InvalidArgumentException('bad placeholder');
+    }
+    return "NOT EXISTS (SELECT 1 FROM user_blocks ub
+        WHERE $viewerParam IN (ub.blocker_user_id, ub.blocked_user_id)
+          AND $authorExpr IN (ub.blocker_user_id, ub.blocked_user_id))";
+}
+
+/** True when either user blocked the other. */
+function is_blocked_between(PDO $pdo, int $a, int $b): bool
+{
+    if ($a <= 0 || $b <= 0 || $a === $b) {
+        return false;
+    }
+    $q = $pdo->prepare(
+        'SELECT 1 FROM user_blocks
+         WHERE (blocker_user_id = ? AND blocked_user_id = ?) OR (blocker_user_id = ? AND blocked_user_id = ?) LIMIT 1'
+    );
+    $q->execute([$a, $b, $b, $a]);
+    return (bool)$q->fetchColumn();
+}
+
+/**
+ * Blocking removes any follow relation in both directions and keeps
+ * followers_count consistent. Runs inside the caller's transaction.
+ */
+function remove_follows_between(PDO $pdo, int $a, int $b): void
+{
+    $del = $pdo->prepare('DELETE FROM pro_follows WHERE follower_user_id = :f AND pro_user_id = :p');
+    $dec = $pdo->prepare('UPDATE pro_social_profiles SET ' . counter_delta_sql('followers_count', false) . ' WHERE user_id = :p');
+    foreach ([[$a, $b], [$b, $a]] as [$follower, $pro]) {
+        $del->execute([':f' => $follower, ':p' => $pro]);
+        if ($del->rowCount() === 1) {
+            $dec->execute([':p' => $pro]);
+        }
+    }
 }
 
 /** Never below zero, even if counters drifted before this table existed. */

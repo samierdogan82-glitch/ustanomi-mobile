@@ -65,5 +65,24 @@ check('url rejects traversal', showcase_video_url('../../etc/passwd') === null);
 check('url rejects php', showcase_video_url(str_repeat('a', 32) . '.php') === null);
 check('url null passthrough', showcase_video_url(null) === null);
 
+// Posters: image sniffing, URL validation and the ffmpeg command.
+check('jpeg poster', detect_image_type("\xFF\xD8\xFF\xE1" . str_repeat("\0", 8)) === ['mime' => 'image/jpeg', 'ext' => 'jpg']);
+check('png poster', detect_image_type("\x89PNG\r\n\x1A\n" . str_repeat("\0", 4))['ext'] === 'png');
+check('webp poster', detect_image_type('RIFF' . "\0\0\0\0" . 'WEBP')['mime'] === 'image/webp');
+check('gif rejected as poster', detect_image_type('GIF89a' . str_repeat("\0", 6)) === null);
+check('mp4 rejected as poster', detect_image_type(ftyp('isom')) === null);
+putenv('PUBLIC_BASE_URL=https://cdn.example');
+check('poster url', showcase_poster_url(str_repeat('a', 32) . '.jpg') === 'https://cdn.example/uploads/posters/' . str_repeat('a', 32) . '.jpg');
+check('poster url rejects traversal', showcase_poster_url('../x.jpg') === null && showcase_poster_url(null) === null);
+putenv('PUBLIC_BASE_URL');
+$cmd = ffmpeg_poster_command('/usr/bin/ffmpeg', '/srv/v/a b.mp4', '/srv/p/out.jpg', 500, 720);
+check('ffmpeg: one frame at 0.5s', str_contains($cmd, '-ss 0.500') && str_contains($cmd, '-frames:v 1'));
+check('ffmpeg: paths quoted', str_contains($cmd, escapeshellarg('/srv/v/a b.mp4')) && str_contains($cmd, escapeshellarg('/srv/p/out.jpg')));
+check('ffmpeg: width clamped', str_contains(ffmpeg_poster_command('f', 'i', 'o', 0, 99999), 'scale=1920:-2'));
+putenv('USTANOMI_FFMPEG=/definitely/not/here');
+check('missing ffmpeg is null, not an error', ffmpeg_binary() === null);
+check('no ffmpeg: generation is false', generate_video_poster(__FILE__, sys_get_temp_dir() . '/ustanomi_poster_test.jpg') === false);
+putenv('USTANOMI_FFMPEG');
+
 echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);

@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/stories.php';
+require_once __DIR__ . '/../includes/social.php';
 init_secure_session();
 
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -23,7 +24,7 @@ const STORY_FEED_SQL = 'SELECT s.id, s.pro_user_id, s.media_type, s.media_filena
             s.created_at, s.expires_at, u.full_name, u.is_verified_master, sp.handle,
             CASE WHEN v.story_id IS NULL THEN 0 ELSE 1 END AS seen
      FROM pro_stories s
-     JOIN users u ON u.id = s.pro_user_id
+     JOIN users u ON u.id = s.pro_user_id AND u.is_suspended = 0
      LEFT JOIN pro_social_profiles sp ON sp.user_id = s.pro_user_id
      LEFT JOIN story_views v ON v.story_id = s.id AND v.viewer_user_id = :viewer
      WHERE s.moderation_state = "VISIBLE" AND s.expires_at > UTC_TIMESTAMP()';
@@ -39,10 +40,13 @@ function story_rows_with_urls(array $rows): array
 
 if ($method === 'GET') {
     $action = (string)($_GET['action'] ?? 'feed');
+    // Signed-in viewers never see stories of pros they blocked or who blocked them.
+    $blockSql    = $viewer > 0 ? ' AND ' . blocked_filter_sql('s.pro_user_id', ':me') : '';
+    $blockParams = $viewer > 0 ? [':me' => $viewer] : [];
 
     if ($action === 'feed') {
-        $stmt = $pdo->prepare(STORY_FEED_SQL . ' ORDER BY s.created_at ASC LIMIT 500');
-        $stmt->execute([':viewer' => $viewer]);
+        $stmt = $pdo->prepare(STORY_FEED_SQL . $blockSql . ' ORDER BY s.created_at ASC LIMIT 500');
+        $stmt->execute([':viewer' => $viewer] + $blockParams);
         json_response(['status' => 'ok', 'groups' => story_groups(story_rows_with_urls($stmt->fetchAll()), $viewer)]);
     }
 
@@ -51,8 +55,8 @@ if ($method === 'GET') {
         if ($proId === false || $proId === null) {
             json_response(['status' => 'error', 'message' => 'Geçersiz usta.'], 400);
         }
-        $stmt = $pdo->prepare(STORY_FEED_SQL . ' AND s.pro_user_id = :pro ORDER BY s.created_at ASC LIMIT 50');
-        $stmt->execute([':viewer' => $viewer, ':pro' => (int)$proId]);
+        $stmt = $pdo->prepare(STORY_FEED_SQL . $blockSql . ' AND s.pro_user_id = :pro ORDER BY s.created_at ASC LIMIT 50');
+        $stmt->execute([':viewer' => $viewer, ':pro' => (int)$proId] + $blockParams);
         $groups = story_groups(story_rows_with_urls($stmt->fetchAll()), $viewer);
         json_response(['status' => 'ok', 'group' => $groups[0] ?? null]);
     }

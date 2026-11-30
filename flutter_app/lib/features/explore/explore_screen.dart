@@ -1,28 +1,58 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/motion.dart';
 import '../../app/theme.dart';
 import '../../core/ustanomi_domain.dart';
+import '../reviews/review_models.dart' show formatRating;
 import '../stories/stories_bar.dart';
+import 'marketplace_repository.dart';
 
-/// Search query for the marketplace grid.
-final NotifierProvider<ExploreQuery, String> exploreQueryProvider =
-    NotifierProvider<ExploreQuery, String>(ExploreQuery.new);
+export 'marketplace_repository.dart' show demoMarketplace;
 
-class ExploreQuery extends Notifier<String> {
+/// Debounce applied to typed queries before they hit the server.
+const Duration kExploreDebounce = Duration(milliseconds: 350);
+
+/// The current marketplace search (query + filters + sort).
+final NotifierProvider<ExploreSearch, MarketplaceSearch> exploreSearchProvider =
+    NotifierProvider<ExploreSearch, MarketplaceSearch>(ExploreSearch.new);
+
+class ExploreSearch extends Notifier<MarketplaceSearch> {
+  Timer? _debounce;
+
   @override
-  String build() => '';
-  void set(String q) => state = q;
+  MarketplaceSearch build() {
+    ref.onDispose(() => _debounce?.cancel());
+    return const MarketplaceSearch();
+  }
+
+  /// Typed text: waits for the user to pause before searching.
+  void setQuery(String q) {
+    _debounce?.cancel();
+    _debounce = Timer(kExploreDebounce, () => state = state.copyWith(query: q));
+  }
+
+  void setCluster(String? cluster) => state = state.copyWith(cluster: cluster);
+  void toggleOpen() => state = state.copyWith(onlyOpen: !state.onlyOpen);
+  void toggleKyc() => state = state.copyWith(onlyKyc: !state.onlyKyc);
+  void setSort(MarketplaceSort sort) => state = state.copyWith(sort: sort);
+  void setCity(String? city) =>
+      state = state.copyWith(city: (city ?? '').trim().isEmpty ? null : city);
+  void setMaxPriceKurus(int? kurus) =>
+      state = state.copyWith(maxPriceKurus: kurus);
+  void setMinRating(double? rating) =>
+      state = state.copyWith(minRating: rating);
+  void clearFilters() =>
+      state = MarketplaceSearch(query: state.query, sort: state.sort);
 }
 
-final Provider<List<MarketplaceItem>> exploreResultsProvider =
-    Provider<List<MarketplaceItem>>((Ref ref) {
-  final String q = ref.watch(exploreQueryProvider);
-  return UstanomiDomain.filterMarketplaceListings(
-    demoMarketplace,
-    MarketplaceFilterCriteria(query: q),
-  );
+final FutureProvider<List<MarketplaceItem>> exploreResultsProvider =
+    FutureProvider<List<MarketplaceItem>>((Ref ref) {
+  final MarketplaceSearch search = ref.watch(exploreSearchProvider);
+  return ref.watch(marketplaceRepositoryProvider).search(search);
 });
 
 class ExploreScreen extends ConsumerWidget {
@@ -30,7 +60,10 @@ class ExploreScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final List<MarketplaceItem> items = ref.watch(exploreResultsProvider);
+    final AsyncValue<List<MarketplaceItem>> results =
+        ref.watch(exploreResultsProvider);
+    final MarketplaceSearch search = ref.watch(exploreSearchProvider);
+    final ExploreSearch ctl = ref.read(exploreSearchProvider.notifier);
     return SafeArea(
       child: CustomScrollView(slivers: <Widget>[
         const SliverToBoxAdapter(child: StoriesBar()),
@@ -40,36 +73,286 @@ class ExploreScreen extends ConsumerWidget {
             child: SearchBar(
               hintText: 'Usta, hizmet veya şehir ara',
               leading: const Icon(Icons.search),
+              trailing: <Widget>[
+                if (results.isLoading)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 12),
+                    child: SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2)),
+                  ),
+              ],
               elevation: const WidgetStatePropertyAll<double>(0),
               backgroundColor: const WidgetStatePropertyAll<Color>(
                   UstanomiTokens.bgElevated),
-              onChanged: ref.read(exploreQueryProvider.notifier).set,
+              onChanged: ctl.setQuery,
             ),
           ),
         ),
-        if (items.isEmpty)
-          const SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
-                child: Text('Sonuç bulunamadı',
-                    style: TextStyle(color: UstanomiTokens.textMuted))),
-          )
-        else
-          SliverPadding(
-            padding: const EdgeInsets.all(2),
-            sliver: SliverGrid.builder(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                mainAxisSpacing: 2,
-                crossAxisSpacing: 2,
-                childAspectRatio: 9 / 14,
+        SliverToBoxAdapter(child: _FilterRow(search: search, ctl: ctl)),
+        ...switch (results) {
+          AsyncValue<List<MarketplaceItem>>(hasValue: true, :final value)
+              when value != null =>
+            <Widget>[_ResultsGrid(items: value)],
+          AsyncValue<List<MarketplaceItem>>(hasError: true, :final error) =>
+            <Widget>[
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _Message(
+                  text: 'Arama yapılamadı: $error',
+                  action: TextButton(
+                    onPressed: () => ref.invalidate(exploreResultsProvider),
+                    child: const Text('Tekrar dene'),
+                  ),
+                ),
               ),
-              itemCount: items.length,
-              itemBuilder: (BuildContext context, int i) => EntranceAnimation(
-                  index: i,
-                  child: Pressable(child: _ExploreTile(item: items[i]))),
-            ),
+            ],
+          _ => <Widget>[const _SkeletonGrid()],
+        },
+      ]),
+    );
+  }
+}
+
+class _FilterRow extends StatelessWidget {
+  const _FilterRow({required this.search, required this.ctl});
+  final MarketplaceSearch search;
+  final ExploreSearch ctl;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 40,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        children: <Widget>[
+          _Chip(
+            label: search.hasFilters ? 'Filtre •' : 'Filtre',
+            icon: Icons.tune,
+            selected: search.hasFilters,
+            onTap: () => _openFilterSheet(context, search, ctl),
           ),
+          for (final (String?, String) c in kMarketplaceClusters)
+            _Chip(
+              label: c.$2,
+              selected: search.cluster == c.$1,
+              onTap: () => ctl.setCluster(c.$1),
+            ),
+          _Chip(
+              label: 'Şu an açık',
+              selected: search.onlyOpen,
+              onTap: ctl.toggleOpen),
+          _Chip(
+              label: 'Onaylı usta',
+              selected: search.onlyKyc,
+              onTap: ctl.toggleKyc),
+          PopupMenuButton<MarketplaceSort>(
+            tooltip: 'Sırala',
+            initialValue: search.sort,
+            onSelected: ctl.setSort,
+            itemBuilder: (BuildContext _) => <PopupMenuEntry<MarketplaceSort>>[
+              for (final MarketplaceSort s in MarketplaceSort.values)
+                PopupMenuItem<MarketplaceSort>(value: s, child: Text(s.label)),
+            ],
+            child: _Chip(
+                label: search.sort.label,
+                icon: Icons.swap_vert,
+                selected: search.sort != MarketplaceSort.trending),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip(
+      {required this.label, required this.selected, this.icon, this.onTap});
+  final String label;
+  final bool selected;
+  final IconData? icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: FilterChip(
+        label: Text(label),
+        avatar: icon == null ? null : Icon(icon, size: 16),
+        selected: selected,
+        showCheckmark: false,
+        onSelected: onTap == null ? null : (_) => onTap!(),
+        selectedColor: UstanomiTokens.accentAmber.withValues(alpha: 0.25),
+        backgroundColor: UstanomiTokens.bgElevated,
+        side: BorderSide.none,
+        labelStyle: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: selected ? UstanomiTokens.accentAmber : Colors.white),
+      ),
+    );
+  }
+}
+
+Future<void> _openFilterSheet(
+    BuildContext context, MarketplaceSearch search, ExploreSearch ctl) {
+  final TextEditingController city =
+      TextEditingController(text: search.city ?? '');
+  final TextEditingController maxPrice = TextEditingController(
+      text: search.maxPriceKurus == null
+          ? ''
+          : '${search.maxPriceKurus! ~/ 100}');
+  double? minRating = search.minRating;
+  return showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    backgroundColor: UstanomiTokens.bgSurface,
+    builder: (BuildContext ctx) => StatefulBuilder(
+      builder: (BuildContext ctx, StateSetter setSheetState) => Padding(
+        padding: EdgeInsets.fromLTRB(
+            20, 16, 20, 20 + MediaQuery.viewInsetsOf(ctx).bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const Text('Filtrele',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: city,
+              decoration: const InputDecoration(
+                  labelText: 'Şehir', hintText: 'İstanbul'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: maxPrice,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                  labelText: 'En fazla fiyat (TL)', hintText: '2500'),
+            ),
+            const SizedBox(height: 16),
+            const Text('En az puan',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: UstanomiTokens.textMuted)),
+            const SizedBox(height: 8),
+            Row(children: <Widget>[
+              for (final (double, String) r in kMarketplaceMinRatings)
+                _Chip(
+                  label: r.$2,
+                  icon: Icons.star_rounded,
+                  selected: minRating == r.$1,
+                  // Tapping the active chip clears the rating filter.
+                  onTap: () => setSheetState(
+                      () => minRating = minRating == r.$1 ? null : r.$1),
+                ),
+            ]),
+            const SizedBox(height: 16),
+            Row(children: <Widget>[
+              TextButton(
+                onPressed: () {
+                  ctl.clearFilters();
+                  Navigator.of(ctx).pop();
+                },
+                child: const Text('Temizle'),
+              ),
+              const Spacer(),
+              FilledButton(
+                onPressed: () {
+                  ctl.setCity(city.text);
+                  final int? tl = int.tryParse(maxPrice.text.trim());
+                  ctl.setMaxPriceKurus(tl == null || tl <= 0 ? null : tl * 100);
+                  ctl.setMinRating(minRating);
+                  Navigator.of(ctx).pop();
+                },
+                child: const Text('Uygula'),
+              ),
+            ]),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _ResultsGrid extends StatelessWidget {
+  const _ResultsGrid({required this.items});
+  final List<MarketplaceItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) {
+      return const SliverFillRemaining(
+          hasScrollBody: false, child: _Message(text: 'Sonuç bulunamadı'));
+    }
+    return SliverPadding(
+      padding: const EdgeInsets.all(2),
+      sliver: SliverGrid.builder(
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 3,
+          mainAxisSpacing: 2,
+          crossAxisSpacing: 2,
+          childAspectRatio: 9 / 14,
+        ),
+        itemCount: items.length,
+        itemBuilder: (BuildContext context, int i) => EntranceAnimation(
+          index: i,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: items[i].handle.isEmpty
+                ? null
+                : () => context.push('/pro/${items[i].handle}'),
+            child: Pressable(child: _ExploreTile(item: items[i])),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SkeletonGrid extends StatelessWidget {
+  const _SkeletonGrid();
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverPadding(
+      padding: const EdgeInsets.all(2),
+      sliver: SliverGrid.builder(
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 3,
+          mainAxisSpacing: 2,
+          crossAxisSpacing: 2,
+          childAspectRatio: 9 / 14,
+        ),
+        itemCount: 9,
+        itemBuilder: (BuildContext _, int __) =>
+            const ShimmerBox(height: 200, radius: 0),
+      ),
+    );
+  }
+}
+
+class _Message extends StatelessWidget {
+  const _Message({required this.text, this.action});
+  final String text;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Text(text,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: UstanomiTokens.textMuted)),
+        ),
+        if (action != null) action!,
       ]),
     );
   }
@@ -103,6 +386,21 @@ class _ExploreTile extends StatelessWidget {
               const SizedBox(width: 3),
               Text('${item.likesCount}',
                   style: const TextStyle(fontSize: 11, color: Colors.white70)),
+              if (item.ratingCount > 0) ...<Widget>[
+                const SizedBox(width: 8),
+                const Icon(Icons.star_rounded,
+                    size: 13, color: UstanomiTokens.accentAmber),
+                const SizedBox(width: 2),
+                Text(formatRating(item.ratingAvg),
+                    style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700)),
+              ],
+              const Spacer(),
+              if (item.verifiedKyc)
+                const Icon(Icons.verified,
+                    size: 13, color: UstanomiTokens.accentAmber),
             ]),
             const Spacer(),
             Text(item.category,
@@ -126,86 +424,3 @@ class _ExploreTile extends StatelessWidget {
     );
   }
 }
-
-const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
-  MarketplaceItem(
-      id: 'm1',
-      title: 'Sigorta panosu yenileme',
-      proName: 'Usta Mehmet',
-      handle: 'mehmet.elektrik',
-      category: 'Elektrik',
-      city: 'İstanbul',
-      district: 'Kadıköy',
-      distanceKm: 2.4,
-      priceKurus: 150000,
-      rating: 4.9,
-      urgencyCode: 'P2_HIGH',
-      workMode: 'ONSITE',
-      scheduleState: 'OPEN_NOW',
-      verifiedKyc: true,
-      escrowEligible: true,
-      corporateInvoice: true,
-      warrantyMonths: 12,
-      likesCount: 1240,
-      hiresCount: 310),
-  MarketplaceItem(
-      id: 'm2',
-      title: 'Salon boya badana',
-      proName: 'Usta Ayşe',
-      handle: 'ayse.boya',
-      category: 'Boya & Badana',
-      city: 'Ankara',
-      district: 'Çankaya',
-      distanceKm: 5.1,
-      priceKurus: 420000,
-      rating: 4.8,
-      urgencyCode: 'P3_NORMAL',
-      workMode: 'ONSITE',
-      scheduleState: 'OPEN_NOW',
-      verifiedKyc: true,
-      escrowEligible: true,
-      corporateInvoice: false,
-      warrantyMonths: 6,
-      likesCount: 980,
-      hiresCount: 122),
-  MarketplaceItem(
-      id: 'm3',
-      title: 'Kırmadan su kaçağı tespiti',
-      proName: 'Usta Ali',
-      handle: 'ali.tesisat',
-      category: 'Tesisat',
-      city: 'İzmir',
-      district: 'Bornova',
-      distanceKm: 3.7,
-      priceKurus: 90000,
-      rating: 4.7,
-      urgencyCode: 'P1_CRITICAL',
-      workMode: 'ONSITE',
-      scheduleState: 'DUTY_24_7',
-      verifiedKyc: false,
-      escrowEligible: true,
-      corporateInvoice: false,
-      warrantyMonths: 3,
-      likesCount: 2310,
-      hiresCount: 540),
-  MarketplaceItem(
-      id: 'm4',
-      title: 'Gardırop ve mutfak montajı',
-      proName: 'Usta Zeynep',
-      handle: 'zeynep.montaj',
-      category: 'Mobilya Montaj',
-      city: 'Bursa',
-      district: 'Nilüfer',
-      distanceKm: 1.2,
-      priceKurus: 60000,
-      rating: 5.0,
-      urgencyCode: 'P3_NORMAL',
-      workMode: 'ONSITE',
-      scheduleState: 'CLOSED',
-      verifiedKyc: true,
-      escrowEligible: false,
-      corporateInvoice: true,
-      warrantyMonths: 12,
-      likesCount: 3105,
-      hiresCount: 802),
-];

@@ -2,12 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/motion.dart';
+import '../../app/brand_mark.dart';
 import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
+import '../legal/consent_widgets.dart';
+import '../legal/legal_texts.dart';
 import 'auth_controller.dart';
 import 'auth_repository.dart';
 import 'phone.dart';
@@ -115,6 +119,14 @@ class OtpLoginScreen extends ConsumerWidget {
                               color: UstanomiTokens.accentCoral)),
                     ),
                   ],
+                  if (s.supportNeeded) ...<Widget>[
+                    const SizedBox(height: 12),
+                    const _SupportLink(),
+                  ],
+                  if (!codeStep) ...<Widget>[
+                    const SizedBox(height: 16),
+                    const _ConsentLine(),
+                  ],
                   if (!ref.read(apiClientProvider).isConfigured) ...<Widget>[
                     const SizedBox(height: 24),
                     const Text('Demo modu: kod $kDemoOtp',
@@ -163,12 +175,11 @@ class _BrandBadge extends StatelessWidget {
           duration: Motion.of(context, Motion.base),
           transitionBuilder: (Widget child, Animation<double> a) =>
               ScaleTransition(scale: a, child: child),
-          child: Icon(
-            codeStep ? Icons.sms_rounded : Icons.handshake_rounded,
-            key: ValueKey<bool>(codeStep),
-            size: 44,
-            color: Colors.white,
-          ),
+          child: codeStep
+              ? const Icon(Icons.sms_rounded,
+                  key: ValueKey<bool>(true), size: 44, color: Colors.white)
+              : const UstanomiMark(
+                  key: ValueKey<bool>(false), size: 64, color: Colors.white),
         ),
       ),
     );
@@ -258,6 +269,9 @@ class _CodeStepState extends ConsumerState<_CodeStep> {
   final TextEditingController _code = TextEditingController();
   Timer? _ticker;
 
+  /// 18+ and legal texts checkbox; "Doğrula" stays disabled until it is set.
+  bool _accepted = false;
+
   @override
   void initState() {
     super.initState();
@@ -273,8 +287,9 @@ class _CodeStepState extends ConsumerState<_CodeStep> {
     super.dispose();
   }
 
-  void _verify() =>
-      ref.read(authControllerProvider.notifier).verify(_code.text);
+  void _verify() => ref
+      .read(authControllerProvider.notifier)
+      .verify(_code.text, ageConfirmed: _accepted);
 
   @override
   Widget build(BuildContext context) {
@@ -298,16 +313,25 @@ class _CodeStepState extends ConsumerState<_CodeStep> {
               LengthLimitingTextInputFormatter(6),
             ],
             onChanged: (String v) {
-              if (v.length == 6) _verify();
+              // Auto-submit only once the consent box is ticked; otherwise
+              // the user taps "Doğrula" after ticking it.
+              if (v.length == 6 && _accepted) _verify();
             },
             decoration: const InputDecoration(
                 counterText: '',
                 hintText: '••••••',
                 border: OutlineInputBorder()),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
+          ConsentCheckbox(
+            value: _accepted,
+            onChanged: (bool v) => setState(() => _accepted = v),
+          ),
+          const SizedBox(height: 12),
           _PrimaryButton(
-              label: 'Doğrula', busy: widget.state.busy, onPressed: _verify),
+              label: 'Doğrula',
+              busy: widget.state.busy,
+              onPressed: _accepted ? _verify : null),
           const SizedBox(height: 8),
           TextButton(
             onPressed: wait > 0 || widget.state.busy
@@ -319,12 +343,35 @@ class _CodeStepState extends ConsumerState<_CodeStep> {
   }
 }
 
+/// Shown once the backend locks the phone/pending code (OTP_PHONE_LOCKED /
+/// OTP_LOCKED): same "copy the address" action as suspended_screen.dart,
+/// no mail launcher dependency yet.
+class _SupportLink extends StatelessWidget {
+  const _SupportLink();
+
+  Future<void> _copySupportAddress(BuildContext context) async {
+    await Clipboard.setData(ClipboardData(text: kSupportEmail));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Destek e-posta adresi kopyalandı: $kSupportEmail')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      onPressed: () => _copySupportAddress(context),
+      icon: const Icon(Icons.mail_outline, size: 18),
+      label: Text('Destek: $kSupportEmail'),
+    );
+  }
+}
+
 class _PrimaryButton extends StatelessWidget {
   const _PrimaryButton(
       {required this.label, required this.busy, required this.onPressed});
   final String label;
   final bool busy;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed; // null = disabled
 
   @override
   Widget build(BuildContext context) {
@@ -343,6 +390,39 @@ class _PrimaryButton extends StatelessWidget {
               child: CircularProgressIndicator(
                   strokeWidth: 2.5, color: UstanomiTokens.bgPrimary))
           : Text(label),
+    );
+  }
+}
+
+/// "Devam ederek kabul edersiniz" line with links to the legal documents.
+class _ConsentLine extends StatelessWidget {
+  const _ConsentLine();
+
+  @override
+  Widget build(BuildContext context) {
+    const TextStyle base =
+        TextStyle(color: UstanomiTokens.textMuted, fontSize: 12, height: 1.4);
+    const TextStyle link = TextStyle(
+        color: UstanomiTokens.accentAmber,
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        decoration: TextDecoration.underline,
+        decorationColor: UstanomiTokens.accentAmber);
+    Widget doc(String slug, String label) => GestureDetector(
+          onTap: () => context.push('/legal/$slug'),
+          child: Text(label, style: link),
+        );
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 4,
+      children: <Widget>[
+        const Text('Devam ederek', style: base),
+        doc('kullanim-kosullari', 'Kullanım Koşulları'),
+        const Text('kabul etmiş,', style: base),
+        doc('kvkk', 'KVKK Aydınlatma Metni'),
+        const Text('okumuş sayılırsınız.', style: base),
+      ],
     );
   }
 }

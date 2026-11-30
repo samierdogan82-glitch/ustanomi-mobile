@@ -1,31 +1,96 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dart:convert';
+
+import '../session/session_store.dart';
 import 'session_interceptor.dart';
 
 /// Base URL comes from `--dart-define=USTANOMI_API_BASE=...`; empty means offline demo mode.
 const String kApiBase = String.fromEnvironment('USTANOMI_API_BASE');
 
+/// Backend `errorCode` for an account an admin suspended (403, session gone).
+const String kErrorAccountSuspended = 'ACCOUNT_SUSPENDED';
+
+/// Backend `errorCode`s for OTP send/verify limits (api/send_otp.php,
+/// api/verify_otp.php): too many codes requested for this phone, or too many
+/// wrong attempts on the pending code. Both point the user to support.
+const String kErrorOtpPhoneLocked = 'OTP_PHONE_LOCKED';
+const String kErrorOtpLocked = 'OTP_LOCKED';
+
 class ApiException implements Exception {
-  ApiException(this.message, {this.statusCode});
+  ApiException(this.message, {this.statusCode, this.errorCode});
   final String message;
   final int? statusCode;
+
+  /// Machine-readable code from the envelope (`errorCode`, `error` or `code`).
+  final String? errorCode;
+
+  bool get isAccountSuspended => errorCode == kErrorAccountSuspended;
+
+  /// True once the OTP flow should offer "Destek" instead of another retry.
+  bool get isOtpLocked =>
+      errorCode == kErrorOtpPhoneLocked || errorCode == kErrorOtpLocked;
+
   @override
-  String toString() => 'ApiException($statusCode): $message';
+  String toString() => 'ApiException($statusCode, $errorCode): $message';
 }
 
 /// Thin wrapper over Dio that unwraps the backend envelope
 /// `{status, code, message, data, meta}` (also accepts legacy `{status: "ok", ...}`).
 class ApiClient {
-  ApiClient(this._dio, {SessionInterceptor? session})
-      : _session = session ?? SessionInterceptor() {
+  ApiClient(this._dio, {SessionInterceptor? session, SessionStore? store})
+      : _session = session ?? SessionInterceptor(),
+        _store = store {
     _dio.interceptors.add(_session);
+    _session.onChanged = _persist;
   }
+
+  static const String _kCookies = 'session.cookies';
+  static const String _kCsrf = 'session.csrf';
 
   final Dio _dio;
   final SessionInterceptor _session;
+  final SessionStore? _store;
 
   bool get isConfigured => _dio.options.baseUrl.isNotEmpty;
+
+  /// Fired once per failed call whose envelope says `ACCOUNT_SUSPENDED`, after
+  /// the local session is dropped and before the error reaches the caller.
+  /// The auth controller signs the user out and shows `/suspended`.
+  void Function(ApiException error)? onAccountSuspended;
+
+  /// True once a cookie jar exists (restored or received).
+  bool get hasSession => _session.hasSession;
+
+  /// Loads the persisted cookie jar + CSRF token. Call once at startup,
+  /// before the first authenticated request.
+  Future<void> restoreSession() async {
+    final SessionStore? st = _store;
+    if (st == null) return;
+    final String? raw = await st.read(_kCookies);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final Map<String, String> cookies =
+          (jsonDecode(raw) as Map<Object?, Object?>).cast<String, String>();
+      _session.restore(cookies, await st.read(_kCsrf));
+    } on Object {
+      await st.delete(_kCookies);
+    }
+  }
+
+  void _persist() {
+    final SessionStore? st = _store;
+    if (st == null) return;
+    if (_session.cookies.isEmpty) {
+      st.delete(_kCookies);
+      st.delete(_kCsrf);
+      return;
+    }
+    st.write(_kCookies, jsonEncode(_session.cookies));
+    final String? csrf = _session.csrfToken;
+    if (csrf != null) st.write(_kCsrf, csrf);
+  }
 
   Future<Object?> get(String path, {Map<String, Object?>? query}) =>
       _send(() => _dio.get<Object?>(path, queryParameters: query));
@@ -44,6 +109,7 @@ class ApiClient {
     required String fileField,
     required String filePath,
     required Map<String, Object?> fields,
+    Map<String, String> extraFiles = const <String, String>{},
     void Function(double progress)? onProgress,
     CancelToken? cancelToken,
   }) async {
@@ -53,6 +119,8 @@ class ApiClient {
     final FormData form = FormData.fromMap(<String, Object?>{
       ...fields,
       fileField: await MultipartFile.fromFile(filePath),
+      for (final MapEntry<String, String> e in extraFiles.entries)
+        e.key: await MultipartFile.fromFile(e.value),
     });
     return _send(() => _dio.post<Object?>(
           path,
@@ -73,11 +141,24 @@ class ApiClient {
       return unwrapEnvelope(res.data, res.statusCode);
     } on DioException catch (e) {
       final Object? body = e.response?.data;
-      throw ApiException(
+      throw _notify(ApiException(
           _messageOf(body) ??
               'Bağlantı kurulamadı. İnternetinizi kontrol edin.',
-          statusCode: e.response?.statusCode);
+          statusCode: e.response?.statusCode,
+          errorCode: _codeOf(body)));
+    } on ApiException catch (e) {
+      throw _notify(e);
     }
+  }
+
+  /// The server already destroyed the session; forget the cookie here too so
+  /// the next request does not carry a dead one, then tell the listener.
+  ApiException _notify(ApiException e) {
+    if (e.isAccountSuspended) {
+      _session.clear();
+      onAccountSuspended?.call(e);
+    }
+    return e;
   }
 
   static String? _messageOf(Object? body) {
@@ -86,21 +167,29 @@ class ApiClient {
     return m is String && m.isNotEmpty ? m : null;
   }
 
+  static String? _codeOf(Object? body) {
+    if (body is! Map) return null;
+    final Object? c = body['errorCode'] ?? body['error'] ?? body['code'];
+    return c is String && c.isNotEmpty ? c : null;
+  }
+
   static Object? unwrapEnvelope(Object? body, int? statusCode) {
     if (body is! Map) return body;
     if (body['status'] == 'error' || body['success'] == false) {
       throw ApiException(_messageOf(body) ?? 'Sunucu hatası',
-          statusCode: statusCode);
+          statusCode: statusCode, errorCode: _codeOf(body));
     }
     return body.containsKey('data') ? body['data'] : body;
   }
 }
 
 final Provider<ApiClient> apiClientProvider = Provider<ApiClient>((Ref ref) {
-  return ApiClient(Dio(BaseOptions(
-    baseUrl: kApiBase,
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 15),
-    headers: <String, String>{'Accept': 'application/json'},
-  )));
+  return ApiClient(
+      store: ref.watch(sessionStoreProvider),
+      Dio(BaseOptions(
+        baseUrl: kApiBase,
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 15),
+        headers: <String, String>{'Accept': 'application/json'},
+      )));
 });

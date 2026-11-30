@@ -77,14 +77,26 @@ void main() {
       ),
     ));
 
+    await tester.dragUntilVisible(find.text('Talebi yayınla'),
+        find.byType(ListView).first, const Offset(0, -300));
+    await tester.ensureVisible(find.text('Talebi yayınla'));
+    await tester.pump();
     await tester.tap(find.text('Talebi yayınla'));
     await tester.pump();
     expect(find.text('Bir kategori seçin.'), findsOneWidget);
     expect(created, isNull);
 
+    // Back to the top: the category chips sit above the fold.
+    await tester.drag(find.byType(ListView).first, const Offset(0, 2000));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Tesisat'));
+    await tester.pump();
     await tester.enterText(find.byType(TextField).at(1),
         'Batarya değişimi, 2 adet, hafta sonu uygun.');
+    await tester.dragUntilVisible(find.text('Talebi yayınla'),
+        find.byType(ListView).first, const Offset(0, -300));
+    await tester.ensureVisible(find.text('Talebi yayınla'));
+    await tester.pump();
     await tester.tap(find.text('Talebi yayınla'));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();

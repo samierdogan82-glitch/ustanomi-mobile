@@ -10,6 +10,7 @@ import '../moderation/report_sheet.dart';
 import '../auth/auth_controller.dart';
 import '../messages/inbox_badges.dart';
 import '../social/comments_sheet.dart';
+import '../social/own_posts.dart';
 import '../social/social_controller.dart';
 import '../social/social_repository.dart';
 import '../../core/network/api_client.dart';
@@ -17,6 +18,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/motion.dart';
 import 'feed_models.dart';
 import 'like_burst.dart';
+import 'poster_image.dart';
 import 'feed_repository.dart';
 import 'video_pool.dart';
 
@@ -209,6 +211,8 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
         ref.watch(
             commentDeltasProvider.select((Map<String, int> m) => m[v.id] ?? 0));
     final bool isLocal = v.id.startsWith('local_');
+    final bool own = isOwnPost(
+        v, ref.watch(authControllerProvider.select((AuthState a) => a.user)));
     final VideoPlayerController? c = widget.controller;
     final bool ready = c != null && c.value.isInitialized;
 
@@ -228,12 +232,18 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                     child: VideoPlayer(c),
                   ),
                 )
-              : Center(
-                  child: c != null && c.value.hasError
-                      ? const Icon(Icons.wifi_off,
-                          color: Colors.white54, size: 48)
-                      : const CircularProgressIndicator(strokeWidth: 2),
-                ),
+              : Stack(fit: StackFit.expand, children: <Widget>[
+                  if (v.posterUrl != null)
+                    PosterImage(
+                        url: v.posterUrl,
+                        fallback: const ColoredBox(color: Colors.black)),
+                  Center(
+                    child: c != null && c.value.hasError
+                        ? const Icon(Icons.wifi_off,
+                            color: Colors.white54, size: 48)
+                        : const CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ]),
         ),
         if (ready && !c.value.isPlaying)
           const IgnorePointer(
@@ -300,11 +310,12 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                             '${v.proName} (@${v.handle}) • ${v.caption}\nUstanomi'),
                   ),
                   onMute: widget.onToggleMute,
-                  // Own uploads (not yet on the server) cannot be reported.
-                  onReport: isLocal
+                  // Own posts get edit / delete instead of report.
+                  onReport: own
                       ? null
                       : () => showReportSheet(context,
                           targetType: 'TALENT_POST', targetId: v.id),
+                  onMore: own ? () => showOwnPostSheet(context, ref, v) : null,
                 ),
               ],
             ),
@@ -393,6 +404,11 @@ class _VideoInfo extends ConsumerWidget {
             loggedIn: ref.read(authControllerProvider).isLoggedIn,
             serviceTitle: '${video.category} – ${video.proName}',
             category: video.category,
+            city: video.city,
+            // Direct hire: server items carry the owner's id, demo ones do not.
+            proUserId: video.proUserId,
+            handle: video.handle,
+            postId: int.tryParse(video.id),
           ),
           icon: const Icon(Icons.handshake_outlined, size: 18),
           label: const Text('Teklif al'),
@@ -420,6 +436,7 @@ class _ActionRail extends StatelessWidget {
     this.onComment,
     this.onSave,
     this.onReport,
+    this.onMore,
   });
 
   final bool liked;
@@ -433,6 +450,9 @@ class _ActionRail extends StatelessWidget {
   final VoidCallback onShare;
   final VoidCallback onMute;
   final VoidCallback? onReport;
+
+  /// Own posts: opens the edit / delete sheet.
+  final VoidCallback? onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -481,6 +501,13 @@ class _ActionRail extends StatelessWidget {
             label: 'Şikâyet',
             semantic: 'Bu videoyu şikâyet et',
             onTap: onReport!,
+          ),
+        if (onMore != null)
+          _RailButton(
+            icon: Icons.more_horiz,
+            label: 'Seçenekler',
+            semantic: 'Paylaşım seçenekleri',
+            onTap: onMore!,
           ),
       ],
     );

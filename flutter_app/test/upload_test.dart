@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ustanomi_flutter/features/feed/feed_models.dart';
 import 'package:ustanomi_flutter/features/feed/feed_repository.dart';
+import 'package:ustanomi_flutter/features/feed/poster_image.dart';
 import 'package:ustanomi_flutter/features/feed/video_pool.dart';
 import 'package:ustanomi_flutter/features/upload/upload_repository.dart';
 import 'package:ustanomi_flutter/features/upload/upload_screen.dart';
@@ -89,6 +90,9 @@ void main() {
                 duration: Duration(seconds: 20))),
         uploadRepositoryProvider.overrideWithValue(
             DemoUploadRepository(step: const Duration(milliseconds: 10))),
+        // No platform plugin in widget tests: pretend a poster was made.
+        posterGeneratorProvider
+            .overrideWithValue((String _) async => '/tmp/pick.jpg'),
       ],
       child: MaterialApp(
         home: UploadScreen(
@@ -99,6 +103,8 @@ void main() {
     await tester.tap(find.text('Galeriden seç'));
     await tester.pumpAndSettle();
     expect(find.textContaining('20 sn'), findsOneWidget);
+    expect(find.byType(PosterImage), findsOneWidget,
+        reason: 'the generated cover shows next to the video details');
 
     await tapPublish(tester);
     await tester.pump();

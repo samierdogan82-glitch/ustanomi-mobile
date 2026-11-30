@@ -16,11 +16,15 @@ $scalar = static function (string $sql) use ($pdo): int {
 };
 
 $kpis = [
-    'revenue_today_kurus'     => $scalar('SELECT COALESCE(SUM(amount_cents),0) FROM escrow_transactions WHERE created_at >= CURDATE()'),
-    'revenue_week_kurus'      => $scalar('SELECT COALESCE(SUM(amount_cents),0) FROM escrow_transactions WHERE created_at >= (CURDATE() - INTERVAL 6 DAY)'),
+    // G7: iade edilen tutar artık ciro değildir, platformdan geri çıkmıştır.
+    'revenue_today_kurus'     => $scalar("SELECT COALESCE(SUM(amount_cents),0) FROM escrow_transactions WHERE created_at >= CURDATE() AND status != 'REFUNDED_TO_CUSTOMER'"),
+    'revenue_week_kurus'      => $scalar("SELECT COALESCE(SUM(amount_cents),0) FROM escrow_transactions WHERE created_at >= (CURDATE() - INTERVAL 6 DAY) AND status != 'REFUNDED_TO_CUSTOMER'"),
     'held_in_pool_kurus'      => $scalar("SELECT COALESCE(SUM(amount_cents),0) FROM escrow_transactions WHERE status = 'HELD'"),
-    'released_to_pro_kurus'   => $scalar("SELECT COALESCE(SUM(sub_merchant_share_kurus),0) FROM ledger_transactions WHERE escrow_status = 'USTAYA_AKTARILDI'"),
-    'platform_revenue_kurus'  => $scalar("SELECT COALESCE(SUM(platform_commission_kurus),0) FROM ledger_transactions WHERE escrow_status = 'USTAYA_AKTARILDI'")
+    // G9: ledger_transactions.escrow_status hiçbir kod yolunda 'USTAYA_AKTARILDI'
+    // olarak yazılmıyor (gerçek ödeme kararı payout_batches'ta tutuluyor,
+    // admin/finance.php:209) — bu KPI'lar o yüzden payout_batches'tan okunur.
+    'released_to_pro_kurus'   => $scalar("SELECT COALESCE(SUM(pro_net_kurus),0) FROM payout_batches WHERE status IN ('APPROVED','PAID')"),
+    'platform_revenue_kurus'  => $scalar("SELECT COALESCE(SUM(platform_fee_kurus),0) FROM payout_batches WHERE status IN ('APPROVED','PAID')")
                                 + $scalar('SELECT COALESCE(SUM(platform_fee_kurus),0) FROM live_gift_transactions'),
     'active_live_streams'     => $scalar("SELECT COUNT(*) FROM live_work_streams WHERE stream_status = 'LIVE'"),
     'open_urgent_jobs'        => $scalar("SELECT COUNT(*) FROM urgent_job_posts WHERE status = 'OPEN'"),

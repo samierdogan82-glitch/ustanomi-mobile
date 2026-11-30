@@ -217,10 +217,37 @@ class DemoNotificationsRepository implements NotificationsRepository {
         id: 2,
         type: 'NEW_OFFER',
         title: 'Talebine yeni teklif geldi',
-        body: 'Sigorta panosu yenileme · 1.400 ₺',
-        deepLink: '/requests',
+        body: 'Usta Mehmet · Sigorta panosu yenileme · 1.400,00 ₺',
+        deepLink: '/requests/1/offers',
         isRead: false,
         createdAt: DateTime.now().subtract(const Duration(hours: 2))),
+    AppNotification(
+        id: 3,
+        type: 'OFFER_ACCEPTED',
+        title: 'Teklifin kabul edildi',
+        body:
+            'Kombi bakımı · 850,00 ₺ · Ödeme güvenli havuzda, işi başlatabilirsin.',
+        deepLink: '/jobs',
+        isRead: false,
+        createdAt: DateTime.now().subtract(const Duration(hours: 5))),
+    AppNotification(
+        id: 4,
+        type: 'OFFER_REJECTED',
+        title: 'Talep başka bir ustaya verildi',
+        body:
+            'Banyo tadilatı için teklifin seçilmedi. Yeni talepler seni bekliyor.',
+        deepLink: '/requests/3/offer',
+        isRead: true,
+        createdAt: DateTime.now().subtract(const Duration(days: 1))),
+    AppNotification(
+        id: 5,
+        type: 'JOB_STATUS',
+        title: 'İtiraz sonuçlandı',
+        body:
+            'Mutfak dolabı montajı · Kısmi uzlaşma: usta 528,00 ₺, müşteri iadesi 400,00 ₺.',
+        deepLink: '/jobs',
+        isRead: true,
+        createdAt: DateTime.now().subtract(const Duration(days: 2))),
   ];
 
   @override

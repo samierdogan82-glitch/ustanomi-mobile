@@ -3,11 +3,8 @@
 -- InnoDB, UTF8MB4, Foreign Keys, Escrow State Machine & Document Upload Audit
 -- ============================================================================
 
-CREATE DATABASE IF NOT EXISTS ustanomi_db
-  CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
-
-USE ustanomi_db;
+-- Veritabanı burada oluşturulmaz/seçilmez: scripts/migrate.php DB_NAME ile bağlanır.
+-- Elle yüklerken: mysql -u USER -p DB_NAME < database/schema.sql (DB utf8mb4_unicode_ci ile oluşturulmuş olmalı).
 
 CREATE TABLE IF NOT EXISTS users (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -53,14 +50,16 @@ CREATE TABLE IF NOT EXISTS service_requests (
 CREATE TABLE IF NOT EXISTS escrow_transactions (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   service_request_id INT UNSIGNED NOT NULL,
-  provider ENUM('PAYTR', 'IYZICO') NOT NULL,
+  provider ENUM('PAYTR', 'IYZICO', 'FAKE') NOT NULL,
   provider_reference VARCHAR(120) NOT NULL UNIQUE,
+  refund_reference VARCHAR(120) NULL,
   amount_cents BIGINT UNSIGNED NOT NULL,
   status ENUM('HELD', 'RELEASED_TO_MASTER', 'REFUNDED_TO_CUSTOMER') NOT NULL DEFAULT 'HELD',
   webhook_verified TINYINT(1) NOT NULL DEFAULT 1,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  CONSTRAINT fk_escrow_req FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE RESTRICT ON UPDATE CASCADE
+  CONSTRAINT fk_escrow_req FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT uq_escrow_tx_service_request UNIQUE (service_request_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS uploaded_documents (
@@ -241,6 +240,7 @@ CREATE TABLE IF NOT EXISTS talent_posts (
   video_size_bytes BIGINT UNSIGNED NULL,
   video_sha256 CHAR(64) NULL,
   video_duration_ms INT UNSIGNED NULL,
+  poster_filename VARCHAR(80) NULL,
   likes_count INT UNSIGNED NOT NULL DEFAULT 0,
   work_requests_count INT UNSIGNED NOT NULL DEFAULT 0,
   trending_score INT UNSIGNED NOT NULL DEFAULT 100,
@@ -543,8 +543,12 @@ CREATE TABLE IF NOT EXISTS payout_batches (
   approved_by_admin_id INT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   approved_at DATETIME NULL,
-  CONSTRAINT fk_payout_creator FOREIGN KEY (created_by_admin_id) REFERENCES admin_users(id) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT fk_payout_approver FOREIGN KEY (approved_by_admin_id) REFERENCES admin_users(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  -- G6: ON UPDATE CASCADE yerine RESTRICT — admin_users.id hiçbir kod
+  -- yolunda UPDATE edilmiyor (grep ile doğrulandı), CASCADE zaten hiç
+  -- tetiklenmiyordu; RESTRICT, chk_payout_four_eyes CHECK'iyle çakışan
+  -- MySQL hata 3823'ü (CASCADE'li FK sütunu CHECK'te kullanılamaz) çözer.
+  CONSTRAINT fk_payout_creator FOREIGN KEY (created_by_admin_id) REFERENCES admin_users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_payout_approver FOREIGN KEY (approved_by_admin_id) REFERENCES admin_users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_payout_conservation CHECK (pro_net_kurus + platform_fee_kurus = gross_kurus),
   CONSTRAINT chk_payout_four_eyes CHECK (approved_by_admin_id IS NULL OR approved_by_admin_id <> created_by_admin_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -566,8 +570,10 @@ CREATE TABLE IF NOT EXISTS admin_dual_approvals (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   decided_at DATETIME NULL,
   CONSTRAINT fk_dual_request FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT fk_dual_requester FOREIGN KEY (requested_by_admin_id) REFERENCES admin_users(id) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT fk_dual_decider FOREIGN KEY (decided_by_admin_id) REFERENCES admin_users(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  -- G6: aynı gerekçe (yukarıdaki payout_batches'a bkz.) — RESTRICT,
+  -- chk_dual_four_eyes CHECK'iyle çakışan hata 3823'ü çözer.
+  CONSTRAINT fk_dual_requester FOREIGN KEY (requested_by_admin_id) REFERENCES admin_users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_dual_decider FOREIGN KEY (decided_by_admin_id) REFERENCES admin_users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_dual_conservation CHECK (pro_net_kurus + platform_fee_kurus + customer_refund_kurus = amount_kurus),
   CONSTRAINT chk_dual_four_eyes CHECK (decided_by_admin_id IS NULL OR decided_by_admin_id <> requested_by_admin_id),
   INDEX idx_dual_status (status, created_at)
@@ -607,8 +613,10 @@ CREATE TABLE IF NOT EXISTS admin_user_notes (
 ALTER TABLE users
   ADD COLUMN is_suspended TINYINT(1) NOT NULL DEFAULT 0,
   ADD COLUMN suspended_reason VARCHAR(500) NULL,
+  ADD COLUMN suspended_at DATETIME NULL,
   ADD COLUMN efatura_badge TINYINT(1) NOT NULL DEFAULT 0,
-  ADD COLUMN deletion_requested_at DATETIME NULL;
+  ADD COLUMN deletion_requested_at DATETIME NULL,
+  ADD COLUMN deleted_at DATETIME NULL;
 
 ALTER TABLE user_kyc_identities
   MODIFY COLUMN kyc_status ENUM('VERIFIED_ALGORITHMIC', 'NVİ_KPS_VERIFIED', 'SUSPENDED', 'PENDING_REVIEW', 'REJECTED') NOT NULL DEFAULT 'VERIFIED_ALGORITHMIC',
@@ -635,6 +643,10 @@ ALTER TABLE live_work_streams
 
 ALTER TABLE talent_posts
   ADD COLUMN moderation_state ENUM('VISIBLE', 'HIDDEN', 'DELETED') NOT NULL DEFAULT 'VISIBLE';
+
+-- Owner-side soft delete (api/social.php action=delete_post): file kept 30 days, then purged.
+ALTER TABLE talent_posts
+  ADD COLUMN deleted_at DATETIME NULL AFTER moderation_state;
 
 ALTER TABLE dm_messages
   ADD COLUMN moderation_state ENUM('VISIBLE', 'HIDDEN', 'DELETED') NOT NULL DEFAULT 'VISIBLE';
@@ -696,7 +708,7 @@ CREATE TABLE IF NOT EXISTS dm_thread_reads (
 CREATE TABLE IF NOT EXISTS user_notifications (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   user_id INT UNSIGNED NOT NULL,
-  notif_type ENUM('NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_OFFER', 'JOB_STATUS', 'SYSTEM') NOT NULL,
+  notif_type ENUM('NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'JOB_STATUS', 'SYSTEM') NOT NULL,
   title VARCHAR(120) NOT NULL,
   body VARCHAR(255) NOT NULL DEFAULT '',
   deep_link VARCHAR(160) NOT NULL DEFAULT '',
@@ -752,3 +764,177 @@ CREATE TABLE IF NOT EXISTS story_views (
 -- Stories can be reported like posts and comments.
 ALTER TABLE moderation_reports
   MODIFY COLUMN target_type ENUM('TALENT_POST', 'COMMENT', 'DM_MESSAGE', 'LIVE_STREAM', 'PROFILE', 'STORY') NOT NULL;
+
+CREATE TABLE IF NOT EXISTS rate_limits (
+  bucket VARCHAR(64) NOT NULL,
+  subject VARCHAR(80) NOT NULL,
+  window_start DATETIME NOT NULL,
+  hits INT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (bucket, subject, window_start),
+  INDEX idx_rl_window (window_start)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Phone sign-in looks users up by phone.
+ALTER TABLE users ADD INDEX idx_users_phone (phone);
+
+-- User blocks: a blocked user's videos, stories, comments and messages are
+-- hidden from the blocker (and vice versa). Store requirement for UGC apps.
+CREATE TABLE IF NOT EXISTS user_blocks (
+  blocker_user_id INT UNSIGNED NOT NULL,
+  blocked_user_id INT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (blocker_user_id, blocked_user_id),
+  INDEX idx_block_blocked (blocked_user_id),
+  CONSTRAINT fk_block_blocker FOREIGN KEY (blocker_user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_block_blocked FOREIGN KEY (blocked_user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 18+ gate and consent records (includes/consent.php): latest state on users,
+-- one user_consents row per accepted document and version.
+ALTER TABLE users
+  ADD COLUMN birth_date DATE NULL,
+  ADD COLUMN age_confirmed_at DATETIME NULL,
+  ADD COLUMN terms_version VARCHAR(16) NULL,
+  ADD COLUMN terms_accepted_at DATETIME NULL;
+
+CREATE TABLE IF NOT EXISTS user_consents (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  doc_slug VARCHAR(40) NOT NULL,
+  version VARCHAR(16) NOT NULL,
+  accepted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  ip VARCHAR(45) NULL,
+  -- Checkout consents (on-bilgilendirme, mesafeli-sozlesme) point at the escrow
+  -- job they were given for; NULL for the sign-in documents.
+  service_request_id INT UNSIGNED NULL,
+  INDEX idx_consent_user_doc (user_id, doc_slug, accepted_at),
+  INDEX idx_consent_request (service_request_id),
+  CONSTRAINT fk_consent_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_consent_request FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Job reviews (includes/reviews.php, api/reviews.php): one review per released
+-- job by its customer, one reply by the pro; visible rows feed rating_avg/count.
+CREATE TABLE IF NOT EXISTS job_reviews (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  service_request_id INT UNSIGNED NOT NULL UNIQUE,
+  reviewer_user_id INT UNSIGNED NOT NULL,
+  pro_user_id INT UNSIGNED NOT NULL,
+  stars TINYINT UNSIGNED NOT NULL,
+  comment VARCHAR(1000) NULL,
+  reply VARCHAR(1000) NULL,
+  replied_at DATETIME NULL,
+  moderation_state ENUM('VISIBLE', 'HIDDEN', 'DELETED') NOT NULL DEFAULT 'VISIBLE',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_review_pro (pro_user_id, moderation_state, created_at),
+  INDEX idx_review_reviewer (reviewer_user_id),
+  CONSTRAINT chk_review_stars CHECK (stars BETWEEN 1 AND 5),
+  CONSTRAINT fk_review_request FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE CASCADE,
+  CONSTRAINT fk_review_reviewer FOREIGN KEY (reviewer_user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_review_pro FOREIGN KEY (pro_user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE pro_social_profiles
+  ADD COLUMN rating_avg DECIMAL(3,2) NOT NULL DEFAULT 0,
+  ADD COLUMN rating_count INT UNSIGNED NOT NULL DEFAULT 0;
+
+-- Reviews can be reported like posts and comments (owner = reviewer).
+ALTER TABLE moderation_reports
+  MODIFY COLUMN target_type ENUM('TALENT_POST', 'COMMENT', 'DM_MESSAGE', 'LIVE_STREAM', 'PROFILE', 'STORY', 'JOB_REVIEW') NOT NULL;
+
+-- Dispute center (includes/escrow-jobs.php, api/escrow_jobs.php): reason +
+-- description when the customer disputes, one pro reply; the admin decision in
+-- escrow_dispute_decisions closes the case (RESOLVED_*). Evidence photos are
+-- uploaded_documents DAMAGE_REPORT rows on the same service_request_id.
+CREATE TABLE IF NOT EXISTS dispute_cases (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  service_request_id INT UNSIGNED NOT NULL UNIQUE,
+  opened_by_user_id INT UNSIGNED NOT NULL,
+  reason_code ENUM('NOT_STARTED', 'INCOMPLETE', 'POOR_QUALITY', 'DAMAGE', 'OVERCHARGE', 'OTHER') NOT NULL,
+  description VARCHAR(2000) NOT NULL,
+  status ENUM('OPEN', 'PRO_REPLIED', 'RESOLVED_CUSTOMER', 'RESOLVED_PRO', 'RESOLVED_SPLIT') NOT NULL DEFAULT 'OPEN',
+  pro_reply VARCHAR(2000) NULL,
+  replied_at DATETIME NULL,
+  resolved_at DATETIME NULL,
+  decision_note VARCHAR(500) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_dispute_case_status (status, created_at),
+  CONSTRAINT fk_dispute_case_request FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE CASCADE,
+  CONSTRAINT fk_dispute_case_opener FOREIGN KEY (opened_by_user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Lead lifecycle (includes/leads.php, api/leads.php): the owner may cancel an
+-- OPEN_FOR_OFFERS lead (cancelled_at), open leads expire 14 days after creation
+-- (expires_at is set by the application on insert; leads.php marks the state
+-- EXPIRED lazily on read, no cron). Customers attach 1-5 photos to a lead as
+-- uploaded_documents LEAD_PHOTO rows via lead_id (leads.id is INT UNSIGNED, so
+-- the FK column must match that type).
+ALTER TABLE leads
+  ADD COLUMN cancelled_at DATETIME NULL,
+  ADD COLUMN expires_at DATETIME NULL,
+  ADD INDEX idx_leads_state_expires (state, expires_at);
+
+ALTER TABLE uploaded_documents
+  MODIFY COLUMN doc_category ENUM('SITE_PHOTO', 'DAMAGE_REPORT', 'MEB_MYK_CERTIFICATE', 'BEFORE_PHOTO', 'AFTER_PHOTO', 'WET_SIGNATURE', 'CARGO_WAYBILL', 'KYC_DOCUMENT', 'LEAD_PHOTO') NOT NULL,
+  ADD COLUMN lead_id INT UNSIGNED NULL,
+  ADD INDEX idx_doc_lead (lead_id, doc_category),
+  ADD CONSTRAINT fk_doc_lead FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- Customer -> pro switch with KYC application (api/me.php action=become_pro,
+-- includes/kyc.php, api/admin/kyc.php). The applicant uploads an ID_CARD scan
+-- and optional CERTIFICATE(s) via upload_document.php; the application stores
+-- the id card in document_id and the first certificate in
+-- certificate_document_id. Only the TCKN hash and its last two digits are kept.
+-- Pros are never verified automatically any more (auth_kyc.php register_kyc
+-- now inserts PENDING_REVIEW / is_verified_master = 0 for MASTER).
+
+ALTER TABLE uploaded_documents
+  MODIFY COLUMN doc_category ENUM('SITE_PHOTO', 'DAMAGE_REPORT', 'MEB_MYK_CERTIFICATE', 'BEFORE_PHOTO', 'AFTER_PHOTO', 'WET_SIGNATURE', 'CARGO_WAYBILL', 'KYC_DOCUMENT', 'LEAD_PHOTO', 'ID_CARD', 'CERTIFICATE') NOT NULL;
+
+ALTER TABLE user_kyc_identities
+  ADD COLUMN certificate_document_id BIGINT UNSIGNED NULL,
+  ADD INDEX idx_kyc_status_created (kyc_status, created_at);
+
+-- Pro payout profile (includes/payout.php, api/pro_payout_profile.php): the
+-- legal name (unvan / ad soyad), a SHA-256 of the TCKN or VKN and the IBAN
+-- encrypted with AES-256-GCM under USTANOMI_PAYOUT_KEY (12-byte nonce +
+-- 16-byte tag + ciphertext). Only iban_masked / iban_last4 are ever returned.
+-- A pro may bid (api/pro_offers.php) only with a READY or ACTIVE row.
+--
+-- Relation to sub_merchants: that legacy table (plaintext iban, seeded
+-- sub_merchant_key) is left untouched and no longer read by the offer flow.
+-- pro_offers.sub_merchant_id now comes from pro_payout_profiles.sub_merchant_key
+-- once a payment provider onboarded the pro (provider IYZICO/PAYTR, Package 3);
+-- while provider is NONE the old 'IYZ-SM-<user id>' placeholder is kept.
+CREATE TABLE IF NOT EXISTS pro_payout_profiles (
+  user_id INT UNSIGNED PRIMARY KEY,
+  legal_name VARCHAR(150) NOT NULL,
+  tax_id_hash CHAR(64) NOT NULL,
+  iban_encrypted VARBINARY(255) NOT NULL,
+  iban_masked VARCHAR(34) NOT NULL,
+  iban_last4 CHAR(4) NOT NULL,
+  provider ENUM('NONE', 'IYZICO', 'PAYTR') NOT NULL DEFAULT 'NONE',
+  sub_merchant_key VARCHAR(64) NULL,
+  status ENUM('DRAFT', 'READY', 'PROVIDER_PENDING', 'ACTIVE', 'REJECTED') NOT NULL DEFAULT 'READY',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_payout_tax_hash (tax_id_hash),
+  CONSTRAINT fk_payout_profile_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Direct hire bridge ("Teklif al" on a video or a pro profile, includes/leads.php
+-- lead_target_*): a lead may be addressed to one pro (target_pro_user_id); only
+-- that pro and the owner see it in the open-leads list. source_talent_post_id
+-- remembers the video that started the request. NEW_LEAD is the notification
+-- that tells the pro (link /requests/:leadId/offer).
+ALTER TABLE leads
+  ADD COLUMN target_pro_user_id INT UNSIGNED NULL,
+  ADD COLUMN source_talent_post_id INT UNSIGNED NULL,
+  ADD INDEX idx_leads_target_pro (target_pro_user_id, state),
+  ADD CONSTRAINT fk_lead_target_pro FOREIGN KEY (target_pro_user_id) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE,
+  ADD CONSTRAINT fk_lead_source_post FOREIGN KEY (source_talent_post_id) REFERENCES talent_posts(id) ON DELETE SET NULL ON UPDATE CASCADE;
+
+ALTER TABLE user_notifications
+  MODIFY COLUMN notif_type ENUM(
+    'NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'JOB_STATUS', 'SYSTEM', 'NEW_LEAD'
+  ) NOT NULL;

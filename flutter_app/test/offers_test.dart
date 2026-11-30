@@ -40,6 +40,19 @@ void main() {
     });
     expect(r.totalKurus, 150000);
     expect(r.proShareKurus + r.platformFeeKurus, r.totalKurus);
+    expect(r.requiresAction, isFalse);
+    expect(r.paymentUrl, isNull);
+  });
+
+  test('CheckoutResult.fromJson reads the 3DS redirect (docs/ROADMAP.md:726)',
+      () {
+    final CheckoutResult r = CheckoutResult.fromJson(<String, Object?>{
+      'escrowStatus': 'PENDING_PAYMENT',
+      'requiresAction': true,
+      'paymentUrl': 'https://provider.example/3ds/abc',
+    });
+    expect(r.requiresAction, isTrue);
+    expect(r.paymentUrl, 'https://provider.example/3ds/abc');
   });
 
   group('sortOffers', () {
@@ -86,9 +99,14 @@ void main() {
 
     await tester.tap(find.text('Teklifi kabul et').first);
     await tester.pumpAndSettle();
-    expect(find.text('Ustaya aktarılacak'), findsOneWidget);
+    expect(find.text('Onay'), findsOneWidget);
+    expect(find.text('Ustaya aktarılacak (%88)'), findsOneWidget);
 
-    await tester.tap(find.textContaining('ile onayla'));
+    // Both legal ticks are required before the pay button wakes up.
+    await tester.tap(find.byKey(const Key('consent-pre-info')));
+    await tester.tap(find.byKey(const Key('consent-contract')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Onayla ve öde'));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();

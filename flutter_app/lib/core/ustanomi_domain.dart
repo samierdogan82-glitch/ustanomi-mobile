@@ -122,6 +122,11 @@ class MarketplaceItem {
   final int likesCount;
   final int hiresCount;
 
+  /// Visible job reviews behind [rating]; 0 means "not rated yet".
+  final int ratingCount;
+
+  double get ratingAvg => rating;
+
   const MarketplaceItem({
     required this.id,
     required this.title,
@@ -142,6 +147,7 @@ class MarketplaceItem {
     required this.warrantyMonths,
     required this.likesCount,
     required this.hiresCount,
+    this.ratingCount = 0,
   });
 }
 

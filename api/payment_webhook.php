@@ -1,16 +1,21 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/payments/gateway_factory.php';
 
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
     json_response(['success' => false, 'message' => 'Yalnızca POST metodu desteklenir.'], 405);
 }
 
-$rawBody   = (string)file_get_contents('php://input', false, null, 0, 65536);
-$signature = trim((string)($_SERVER['HTTP_X_WEBHOOK_SIGNATURE'] ?? ''));
-$secretKey = (string)(getenv('ESCROW_WEBHOOK_SECRET') ?: '');
+$rawBody = (string)file_get_contents('php://input', false, null, 0, 65536);
+try {
+    $gateway = payment_gateway_from_env();
+} catch (RuntimeException $e) {
+    log_security_audit('PAYMENT_GATEWAY_NOT_CONFIGURED', 'ESCROW_WEBHOOK', null);
+    json_response(['success' => false, 'message' => 'Ödeme sistemi şu anda kullanılamıyor.'], 503);
+}
 
-if ($rawBody === '' || !verify_webhook_hmac($rawBody, $secretKey, $signature)) {
+if ($rawBody === '' || !$gateway->verifyWebhookSignature($rawBody, $_SERVER)) {
     log_security_audit('WEBHOOK_HMAC_VERIFICATION_FAILED', 'ESCROW_WEBHOOK', null);
     json_response([
         'success' => false,

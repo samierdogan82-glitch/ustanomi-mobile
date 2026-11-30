@@ -7,7 +7,26 @@ declare(strict_types=1);
  * Firebase credentials are configured, so a slow push never blocks a request.
  */
 
-const USTANOMI_NOTIF_TYPES = ['NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_OFFER', 'JOB_STATUS', 'SYSTEM'];
+const USTANOMI_NOTIF_TYPES = [
+    'NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'JOB_STATUS', 'SYSTEM', 'NEW_LEAD',
+];
+
+/** Marketplace events marketplace_notification() knows how to phrase. */
+const USTANOMI_MARKETPLACE_EVENTS = [
+    'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'LEAD_CANCELLED', 'NEW_LEAD_FOR_YOU',
+    'JOB_STARTED', 'JOB_APPROVED', 'JOB_DISPUTED', 'JOB_RESOLVED',
+    'KYC_APPROVED', 'KYC_REJECTED',
+];
+
+/**
+ * In-app routes a notification may open; mirrors flutter_app/lib/app/router.dart.
+ * `*` stands for one numeric path segment. notification_deep_link_ok() accepts any
+ * well-formed in-app path, this list is for the test suite and for documentation
+ * of where marketplace notifications send the user.
+ */
+const USTANOMI_NOTIF_ROUTES = [
+    '/jobs', '/jobs/*/dispute', '/profile', '/requests', '/requests/*/offers', '/requests/*/offer', '/messages', '/messages/*', '/notifications',
+];
 
 /** Only in-app routes are allowed as deep links (no external URLs). */
 function notification_deep_link_ok(string $link): bool
@@ -15,6 +34,186 @@ function notification_deep_link_ok(string $link): bool
     // Single leading slash only: "//host" would be read as another site.
     return $link === ''
         || (preg_match('#^/(?!/)[A-Za-z0-9/_.\-]{1,149}$#', $link) === 1 && !str_contains($link, '..'));
+}
+
+/** True when $link matches one of USTANOMI_NOTIF_ROUTES (`*` = one segment). */
+function notification_route_known(string $link): bool
+{
+    foreach (USTANOMI_NOTIF_ROUTES as $route) {
+        $re = '#^' . str_replace('\*', '[A-Za-z0-9_.\-]+', preg_quote($route, '#')) . '$#';
+        if (preg_match($re, $link) === 1) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** 123456 kuruş -> "1.234,56 ₺" (same shape as calc_turkish_vat_kurus formatted_tl). */
+function notification_money_tl(int $kurus): string
+{
+    return number_format($kurus / 100, 2, ',', '.') . ' ₺';
+}
+
+/**
+ * Pure text for one marketplace event, addressed to the recipient (never the actor).
+ *
+ * $ctx keys (all optional, missing ones fall back to neutral wording):
+ *   leadId, leadTitle, proName, customerName, priceKurus, jobCode, jobTitle,
+ *   decision (JOB_RESOLVED: RELEASE_FULL_TO_PRO | PARTIAL_SETTLEMENT | FULL_REFUND_TO_CUSTOMER),
+ *   refundKurus, payoutKurus, reason (KYC_REJECTED), city (NEW_LEAD_FOR_YOU).
+ *
+ * @param array<string,mixed> $ctx
+ * @return array{type:string,title:string,body:string,deepLink:string}
+ */
+function marketplace_notification(string $event, array $ctx): array
+{
+    if (!in_array($event, USTANOMI_MARKETPLACE_EVENTS, true)) {
+        throw new InvalidArgumentException('Unknown marketplace event: ' . $event);
+    }
+    $leadId   = max(0, (int)($ctx['leadId'] ?? 0));
+    $lead     = trim((string)($ctx['leadTitle'] ?? ''));
+    $pro      = trim((string)($ctx['proName'] ?? '')) ?: 'Bir usta';
+    $customer = trim((string)($ctx['customerName'] ?? '')) ?: 'Müşteri';
+    $price    = (int)($ctx['priceKurus'] ?? 0);
+    $job      = trim((string)($ctx['jobTitle'] ?? '')) ?: trim((string)($ctx['jobCode'] ?? ''));
+    $jobLabel = $job === '' ? 'İş' : $job;
+    $priceTxt = $price > 0 ? ' · ' . notification_money_tl($price) : '';
+    $leadTxt  = $lead === '' ? 'Talebin' : $lead;
+
+    switch ($event) {
+        case 'NEW_OFFER':
+            return [
+                'type'     => 'NEW_OFFER',
+                'title'    => 'Talebine yeni teklif geldi',
+                'body'     => $pro . ' · ' . $leadTxt . $priceTxt,
+                'deepLink' => '/requests/' . $leadId . '/offers',
+            ];
+        case 'OFFER_ACCEPTED':
+            return [
+                'type'     => 'OFFER_ACCEPTED',
+                'title'    => 'Teklifin kabul edildi',
+                'body'     => $leadTxt . $priceTxt . ' · Ödeme güvenli havuzda, işi başlatabilirsin.',
+                'deepLink' => '/jobs',
+            ];
+        case 'OFFER_REJECTED':
+            return [
+                'type'     => 'OFFER_REJECTED',
+                'title'    => 'Talep başka bir ustaya verildi',
+                'body'     => $leadTxt . ' için teklifin seçilmedi. Yeni talepler seni bekliyor.',
+                'deepLink' => '/requests/' . $leadId . '/offer',
+            ];
+        case 'LEAD_CANCELLED':
+            return [
+                'type'     => 'OFFER_REJECTED',
+                'title'    => 'Talep iptal edildi',
+                'body'     => $leadTxt . ' müşteri tarafından iptal edildi; teklifin kapandı. Yeni talepler seni bekliyor.',
+                'deepLink' => '/requests',
+            ];
+        case 'NEW_LEAD_FOR_YOU':
+            // Direct hire: a customer addressed a lead to this pro alone.
+            $city = trim((string)($ctx['city'] ?? ''));
+            return [
+                'type'     => 'NEW_LEAD',
+                'title'    => 'Sana özel yeni talep',
+                'body'     => $customer . ' · ' . $leadTxt . ($city === '' ? '' : ' · ' . $city) . ' · Bu talebi yalnızca sen görüyorsun, teklifini ver.',
+                'deepLink' => '/requests/' . $leadId . '/offer',
+            ];
+        case 'JOB_STARTED':
+            return [
+                'type'     => 'JOB_STATUS',
+                'title'    => 'Usta işe başladı',
+                'body'     => $pro . ' · ' . $jobLabel . ' · İş bitince ödemeyi onaylayabilir ya da itiraz edebilirsin.',
+                'deepLink' => '/jobs',
+            ];
+        case 'JOB_APPROVED':
+            $payout = (int)($ctx['payoutKurus'] ?? 0);
+            return [
+                'type'     => 'JOB_STATUS',
+                'title'    => 'İş onaylandı, ödeme serbest bırakıldı',
+                'body'     => $customer . ' · ' . $jobLabel . ($payout > 0 ? ' · Hesabına ' . notification_money_tl($payout) . ' aktarılıyor.' : ''),
+                'deepLink' => '/jobs',
+            ];
+        case 'JOB_DISPUTED':
+            // jobCode carries the numeric id from escrow_jobs.php; the dispute
+            // screen needs it, anything else falls back to the jobs list.
+            $jobId = preg_match('/^[0-9]+$/', (string)($ctx['jobCode'] ?? '')) === 1 ? (int)$ctx['jobCode'] : 0;
+            return [
+                'type'     => 'JOB_STATUS',
+                'title'    => 'İşe itiraz edildi',
+                'body'     => $customer . ' · ' . $jobLabel . ' · Gerekçeyi oku ve yanıtla; Ustanomi ekibi belgeleri inceleyip karar verecek.',
+                'deepLink' => $jobId > 0 ? '/jobs/' . $jobId . '/dispute' : '/jobs',
+            ];
+        case 'JOB_RESOLVED':
+            $decision = (string)($ctx['decision'] ?? '');
+            $refund   = (int)($ctx['refundKurus'] ?? 0);
+            $payout   = (int)($ctx['payoutKurus'] ?? 0);
+            $detail   = match ($decision) {
+                'RELEASE_FULL_TO_PRO'     => 'Ödemenin tamamı ustaya aktarılıyor.',
+                'FULL_REFUND_TO_CUSTOMER' => 'Ödemenin tamamı müşteriye iade ediliyor.',
+                'PARTIAL_SETTLEMENT'      => 'Kısmi uzlaşma: usta ' . notification_money_tl($payout) . ', müşteri iadesi ' . notification_money_tl($refund) . '.',
+                default                   => 'Karar ayrıntıları işlerim sayfasında.',
+            };
+            return [
+                'type'     => 'JOB_STATUS',
+                'title'    => 'İtiraz sonuçlandı',
+                'body'     => $jobLabel . ' · ' . $detail,
+                'deepLink' => '/jobs',
+            ];
+        case 'KYC_APPROVED':
+            return [
+                'type'     => 'SYSTEM',
+                'title'    => 'Usta doğrulaman onaylandı',
+                'body'     => 'Artık taleplere teklif verebilirsin. Profilinde doğrulanmış usta rozeti görünür.',
+                'deepLink' => '/profile',
+            ];
+        case 'KYC_REJECTED':
+            $reason = trim((string)($ctx['reason'] ?? ''));
+            return [
+                'type'     => 'SYSTEM',
+                'title'    => 'Usta doğrulaman reddedildi',
+                'body'     => ($reason === '' ? 'Belgelerin yeterli bulunmadı.' : 'Neden: ' . $reason) . ' Profilinden yeniden başvurabilirsin.',
+                'deepLink' => '/profile',
+            ];
+    }
+    throw new InvalidArgumentException('Unknown marketplace event: ' . $event); // @codeCoverageIgnore
+}
+
+/**
+ * Recipients of a marketplace event minus the actor: nobody is told about their
+ * own action. Deduplicates and drops non-positive ids.
+ *
+ * @param list<int|string|null> $candidates
+ * @return list<int>
+ */
+function marketplace_recipients(array $candidates, int $actorId): array
+{
+    $out = [];
+    foreach ($candidates as $c) {
+        $id = (int)($c ?? 0);
+        if ($id > 0 && $id !== $actorId && !in_array($id, $out, true)) {
+            $out[] = $id;
+        }
+    }
+    return $out;
+}
+
+/**
+ * marketplace_notification() + notify_user() for every recipient except $actorId.
+ *
+ * @param list<int|string|null> $recipients
+ * @param array<string,mixed>   $ctx
+ */
+function notify_marketplace(PDO $pdo, array $recipients, int $actorId, string $event, array $ctx): void
+{
+    try {
+        $n = marketplace_notification($event, $ctx);
+    } catch (Throwable $e) {
+        error_log('notify_marketplace failed: ' . $e->getMessage());
+        return;
+    }
+    foreach (marketplace_recipients($recipients, $actorId) as $userId) {
+        notify_user($pdo, $userId, $n['type'], $n['title'], $n['body'], $n['deepLink']);
+    }
 }
 
 function notify_user(PDO $pdo, int $userId, string $type, string $title, string $body = '', string $link = ''): void

@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/social.php';
+require_once __DIR__ . '/../includes/marketplace.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
@@ -13,7 +15,9 @@ $city        = trim((string)($_GET['city'] ?? ''));
 $onlyOpen    = ((string)($_GET['onlyOpen'] ?? '0')) === '1';
 $onlyKyc     = ((string)($_GET['onlyKyc'] ?? '0')) === '1';
 $maxPriceTl  = isset($_GET['maxPriceTl']) ? (float)$_GET['maxPriceTl'] : 0.0;
-$sortBy      = strtoupper(trim((string)($_GET['sortBy'] ?? 'TRENDING')));
+// TRENDING | PRICE_ASC | FASTEST_ETA | RATING_DESC (PRICE / RESPONSE_TIME kept as aliases).
+$sortBy      = marketplace_sort_code($_GET['sortBy'] ?? 'TRENDING');
+$minRating   = marketplace_min_rating($_GET['minRating'] ?? null); // null = no filter, else 0..5
 $currency    = strtoupper(trim((string)($_GET['currency'] ?? 'TRY')));
 
 $fxRates = [
@@ -27,13 +31,21 @@ $fxRate = $fxRates[$currency] ?? 1.0;
 $sql = 'SELECT t.id, t.pro_user_id, t.pro_handle, t.cluster_code, t.skill_title, t.description,
                t.starting_price_kurus, t.likes_count, t.work_requests_count, t.trending_score,
                p.city, p.district, p.availability_mode, p.response_time_minutes,
+               p.rating_avg, p.rating_count,
                k.kyc_status
         FROM talent_posts t
         LEFT JOIN pro_social_profiles p ON p.user_id = t.pro_user_id
         LEFT JOIN user_kyc_identities k ON k.user_id = t.pro_user_id
-        WHERE 1=1';
+        WHERE t.moderation_state = "VISIBLE" AND ' . suspended_author_filter_sql('t.pro_user_id');
 
 $params = [];
+
+// Signed-in viewers never see pros they blocked or who blocked them.
+$viewer = (int)($_SESSION['user_id'] ?? 0);
+if ($viewer > 0) {
+    $sql .= ' AND ' . blocked_filter_sql('t.pro_user_id', ':me');
+    $params[':me'] = $viewer;
+}
 
 if ($clusterCode !== '' && $clusterCode !== 'ALL') {
     $sql .= ' AND t.cluster_code = :cluster';
@@ -53,19 +65,19 @@ if ($maxPriceTl > 0) {
     $sql .= ' AND t.starting_price_kurus <= :max_kurus';
     $params[':max_kurus'] = (int)round($maxPriceTl * 100);
 }
+if ($minRating !== null) {
+    // rating_avg is 0 until the first visible review, so unrated pros drop out here.
+    $sql .= ' AND p.rating_avg >= :min_rating';
+    $params[':min_rating'] = $minRating;
+}
 if ($query !== '') {
-    $sql .= ' AND (t.skill_title LIKE :q OR t.description LIKE :q OR t.pro_handle LIKE :q)';
-    $params[':q'] = '%' . $query . '%';
+    // :q1/:q2/:q3 — a single name bound three times fails with ATTR_EMULATE_PREPARES=false.
+    [$querySql, $queryParams] = marketplace_query_sql($query);
+    $sql .= $querySql;
+    $params += $queryParams;
 }
 
-if ($sortBy === 'PRICE_ASC') {
-    $sql .= ' ORDER BY t.starting_price_kurus ASC';
-} elseif ($sortBy === 'FASTEST_ETA') {
-    $sql .= ' ORDER BY COALESCE(p.response_time_minutes, 15) ASC';
-} else {
-    $sql .= ' ORDER BY t.trending_score DESC, t.likes_count DESC';
-}
-
+$sql .= marketplace_sort_sql($sortBy);
 $sql .= ' LIMIT 50';
 $stmt = db()->prepare($sql);
 $stmt->execute($params);
@@ -86,6 +98,8 @@ foreach ($stmt->fetchAll() as $row) {
         'availabilityMode'    => e((string)($row['availability_mode'] ?? 'OPEN')),
         'responseTimeMinutes' => (int)($row['response_time_minutes'] ?? 5),
         'isKycVerified'       => !empty($row['kyc_status']),
+        'ratingAvg'           => round((float)($row['rating_avg'] ?? 0), 2),
+        'ratingCount'         => (int)($row['rating_count'] ?? 0),
         'priceTl'             => round($priceTl, 2),
         'displayPrice'        => $convertedPrice,
         'displayCurrency'     => e($currency),

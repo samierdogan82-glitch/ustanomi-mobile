@@ -1,0 +1,293 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/motion.dart';
+import '../../app/nav.dart';
+import '../../app/theme.dart';
+import '../../core/network/api_client.dart';
+import '../../core/ustanomi_domain.dart';
+import '../auth/auth_controller.dart';
+import '../reviews/review_models.dart';
+import '../reviews/review_sheet.dart';
+import '../reviews/reviews_repository.dart';
+import 'dispute_screen.dart';
+import 'job_models.dart';
+import 'jobs_repository.dart';
+
+String _tl(int kurus) => UstanomiDomain.formatMoneyFromKurus(kurus);
+
+/// Standalone "İşlerim" page (customers reach it from Talepler).
+class JobsScreen extends StatelessWidget {
+  const JobsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => backOrHome(context)),
+        title: const Text('İşlerim'),
+        backgroundColor: UstanomiTokens.bgPrimary,
+      ),
+      body: const JobsList(),
+    );
+  }
+}
+
+/// Escrow jobs with the actions the viewer's role allows. Also embedded in
+/// the pro panel's "İşlerim" tab.
+class JobsList extends ConsumerWidget {
+  const JobsList({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bool isPro =
+        ref.watch(authControllerProvider.select((AuthState s) => s.isPro));
+    final AsyncValue<List<EscrowJob>> jobs = ref.watch(jobsProvider);
+    return jobs.when(
+      loading: () => const SkeletonList(),
+      error: (Object e, _) => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          Text('$e',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: UstanomiTokens.textMuted)),
+          TextButton(
+              onPressed: ref.read(jobsProvider.notifier).refresh,
+              child: const Text('Tekrar dene')),
+        ]),
+      ),
+      data: (List<EscrowJob> list) => RefreshIndicator(
+        onRefresh: ref.read(jobsProvider.notifier).refresh,
+        child: list.isEmpty
+            ? ListView(children: const <Widget>[
+                SizedBox(height: 120),
+                Center(
+                    child: Text('Henüz güvenli havuzda iş yok.',
+                        style: TextStyle(color: UstanomiTokens.textMuted))),
+              ])
+            : ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                itemCount: list.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (BuildContext context, int i) => EntranceAnimation(
+                    index: i, child: _JobCard(job: list[i], isPro: isPro)),
+              ),
+      ),
+    );
+  }
+}
+
+class _JobCard extends ConsumerWidget {
+  const _JobCard({required this.job, required this.isPro});
+  final EscrowJob job;
+  final bool isPro;
+
+  Future<void> _run(
+      BuildContext context, WidgetRef ref, JobAction action) async {
+    if (action == JobAction.dispute) {
+      // Reason, description and photos live in the dispute center.
+      openDisputeScreen(context, job.id);
+      return;
+    }
+    bool ok = true;
+    if (action == JobAction.approve) {
+      ok = await _confirmRelease(context, job);
+    }
+    if (!ok || !context.mounted) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(jobsProvider.notifier).apply(job, action);
+      HapticFeedback.mediumImpact();
+      messenger.showSnackBar(SnackBar(
+          content: Text(switch (action) {
+        JobAction.start => 'İş başlatıldı.',
+        JobAction.approve =>
+          '${_tl(UstanomiDomain.calculateEscrowSplitKurus(job.amountKurus).proPayoutKurus)} ustaya aktarıldı.',
+        JobAction.dispute => 'İtiraz açıldı.',
+      })));
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(e.message),
+          backgroundColor: UstanomiTokens.accentCoral));
+      return;
+    }
+    // The money is with the pro: ask for a rating (skippable).
+    if (action == JobAction.approve && context.mounted) {
+      await _review(context, ref);
+    }
+  }
+
+  /// Opens the review sheet on the root navigator and stores the draft.
+  Future<void> _review(BuildContext context, WidgetRef ref) async {
+    final ReviewDraft? draft =
+        await showReviewSheet(context, jobTitle: job.title);
+    if (draft == null || !context.mounted) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref
+          .read(myReviewsProvider.notifier)
+          .submit(jobId: job.id, proUserId: job.masterId ?? 0, draft: draft);
+      HapticFeedback.lightImpact();
+      // The "money transferred" toast may still be up; replace it.
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Teşekkürler, değerlendirmen kaydedildi.')));
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(e.message),
+          backgroundColor: UstanomiTokens.accentCoral));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final List<JobAction> actions =
+        jobActionsFor(job.escrowStatus, isPro: isPro);
+    final JobReview? myReview = isPro
+        ? null
+        : ref.watch(myReviewsProvider
+            .select((AsyncValue<Map<int, JobReview>> s) => s.value?[job.id]));
+    final bool canReview = !isPro &&
+        myReview == null &&
+        job.escrowStatus == 'CUSTOMER_APPROVED_RELEASED' &&
+        ref.watch(myReviewsProvider).hasValue;
+    final Color tone = switch (job.escrowStatus) {
+      'CUSTOMER_APPROVED_RELEASED' => UstanomiTokens.accentSecondary,
+      'DISPUTED' || 'REFUNDED' => UstanomiTokens.accentCoral,
+      _ => UstanomiTokens.accentAmber,
+    };
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(children: <Widget>[
+                Expanded(
+                  child: Text(job.title,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 16)),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: tone.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(job.statusLabel,
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: tone)),
+                ),
+              ]),
+              const SizedBox(height: 4),
+              Text('${job.category} · ${job.city} · ${job.requestCode}',
+                  style: const TextStyle(
+                      color: UstanomiTokens.accentAmber, fontSize: 12)),
+              const SizedBox(height: 6),
+              Text(_tl(job.amountKurus), style: UstanomiTokens.tabularMono),
+              if (job.escrowStatus == 'DISPUTED')
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: () => openDisputeScreen(context, job.id),
+                      icon: const Icon(Icons.gavel_rounded, size: 18),
+                      label: const Text('İtiraz detayı'),
+                    ),
+                  ),
+                ),
+              if (myReview != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Chip(
+                      avatar: const Icon(Icons.star_rounded,
+                          size: 18, color: UstanomiTokens.accentAmber),
+                      label: Text('Değerlendirmen · ${myReview.stars}/5'),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ),
+              if (canReview)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _review(context, ref),
+                      icon: const Icon(Icons.star_outline_rounded, size: 18),
+                      label: const Text('Ustayı değerlendir'),
+                    ),
+                  ),
+                ),
+              if (actions.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 10),
+                Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
+                  for (final JobAction a in actions)
+                    a == JobAction.dispute
+                        ? OutlinedButton(
+                            onPressed: () => _run(context, ref, a),
+                            child: Text(a.label))
+                        : FilledButton(
+                            onPressed: () => _run(context, ref, a),
+                            child: Text(a.label)),
+                ]),
+              ],
+            ]),
+      ),
+    );
+  }
+}
+
+Future<bool> _confirmRelease(BuildContext context, EscrowJob job) async {
+  final EscrowSplitResult s =
+      UstanomiDomain.calculateEscrowSplitKurus(job.amountKurus);
+  final bool? ok = await showModalBottomSheet<bool>(
+    context: context,
+    useRootNavigator: true,
+    showDragHandle: true,
+    backgroundColor: UstanomiTokens.bgSurface,
+    builder: (BuildContext ctx) => Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const Text('Ödemeyi serbest bırak',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            Text('${job.title} işini onaylıyorsunuz. Bu işlem geri alınamaz.',
+                style: const TextStyle(color: UstanomiTokens.textMuted)),
+            const SizedBox(height: 12),
+            _row('Toplam', _tl(s.totalKurus)),
+            _row('Ustaya (%88)', _tl(s.proPayoutKurus)),
+            _row('Platform (%12)', _tl(s.platformFeeKurus)),
+            const SizedBox(height: 16),
+            FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('Onayla ve öde')),
+            TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Vazgeç')),
+          ]),
+    ),
+  );
+  return ok ?? false;
+}
+
+Widget _row(String label, String value) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(children: <Widget>[
+        Expanded(
+            child: Text(label,
+                style: const TextStyle(color: UstanomiTokens.textMuted))),
+        Text(value, style: UstanomiTokens.tabularMono),
+      ]),
+    );

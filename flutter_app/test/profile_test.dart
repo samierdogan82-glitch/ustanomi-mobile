@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ustanomi_flutter/core/network/api_client.dart';
+import 'package:ustanomi_flutter/core/session/session_store.dart';
 import 'package:ustanomi_flutter/features/auth/auth_controller.dart';
 import 'package:ustanomi_flutter/features/auth/auth_repository.dart';
 import 'package:ustanomi_flutter/features/profile/account_repository.dart';
@@ -17,11 +18,13 @@ class _BlockedAccountRepository implements AccountRepository {
 
 Future<ProviderContainer> _signedIn(
     WidgetTester tester, AccountRepository account) async {
-  // Tall phone: the profile list (saved grid + account section) is lazy.
-  tester.view.physicalSize = const Size(1080, 3600);
+  // Tall phone: the profile list (saved grid + six legal rows + account
+  // section) is lazy and must fit so the taps below land.
+  tester.view.physicalSize = const Size(1080, 4400);
   tester.view.devicePixelRatio = 2.5;
   addTearDown(tester.view.reset);
   final ProviderContainer c = ProviderContainer(overrides: [
+    sessionStoreProvider.overrideWithValue(MemorySessionStore()),
     authRepositoryProvider.overrideWithValue(DemoAuthRepository()),
     leadsRepositoryProvider.overrideWithValue(DemoLeadsRepository()),
     accountRepositoryProvider.overrideWithValue(account),
@@ -31,7 +34,9 @@ Future<ProviderContainer> _signedIn(
     await c
         .read(authControllerProvider.notifier)
         .requestCode(rawPhone: '5321234567', serviceTitle: 'Boya');
-    await c.read(authControllerProvider.notifier).verify(kDemoOtp);
+    await c
+        .read(authControllerProvider.notifier)
+        .verify(kDemoOtp, ageConfirmed: true);
   });
   await tester.pumpWidget(UncontrolledProviderScope(
     container: c,
@@ -56,7 +61,7 @@ void main() {
         await _signedIn(tester, DemoAccountRepository());
     addTearDown(c.dispose);
 
-    expect(find.text('+90 532 *** ** 67'), findsOneWidget);
+    expect(find.text('Siz'), findsOneWidget); // account name, not the phone
     await tester.tap(find.text('Hesabımı sil'));
     await tester.pumpAndSettle();
 

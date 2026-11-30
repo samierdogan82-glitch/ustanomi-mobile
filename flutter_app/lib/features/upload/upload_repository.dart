@@ -35,9 +35,13 @@ class VideoUploadDraft {
     required this.startingPriceKurus,
     required this.duration,
     required this.sizeBytes,
+    this.posterPath,
   });
 
   final String filePath;
+
+  /// Cover image generated on the device (null when it could not be made).
+  final String? posterPath;
   final String title;
   final String category;
   final String description;
@@ -85,6 +89,9 @@ class ApiUploadRepository implements UploadRepository {
       fileField: 'video',
       filePath: draft.filePath,
       fields: draft.fields(),
+      extraFiles: <String, String>{
+        if (draft.posterPath != null) 'poster': draft.posterPath!,
+      },
       onProgress: onProgress,
     );
     final Map<String, Object?> j =
@@ -130,6 +137,9 @@ FeedVideo _fromDraft(VideoUploadDraft d,
       rating: 0,
       likesCount: 0,
       verifiedKyc: false,
+      posterUrl: d.posterPath,
+      title: d.title.trim(),
+      startingPriceKurus: d.startingPriceKurus,
     );
 
 final Provider<UploadRepository> uploadRepositoryProvider =

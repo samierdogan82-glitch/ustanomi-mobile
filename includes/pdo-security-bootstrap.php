@@ -17,6 +17,8 @@ ini_set('session.cookie_samesite', 'Strict');
 // and make versioned settings (fee rates) start at the wrong moment.
 date_default_timezone_set('UTC');
 
+require_once __DIR__ . '/suspension.php';
+
 function init_secure_session(): void {
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
@@ -183,7 +185,7 @@ function require_authenticated_user(array $allowedRoles = ['CUSTOMER', 'MASTER',
     }
 
     $stmt = db()->prepare(
-        'SELECT id, email, full_name, role, is_verified_master, is_active
+        'SELECT id, email, full_name, role, is_verified_master, is_active, is_suspended, suspended_reason
          FROM users
          WHERE id = :id AND is_active = 1
          LIMIT 1'
@@ -198,6 +200,12 @@ function require_authenticated_user(array $allowedRoles = ['CUSTOMER', 'MASTER',
             'error'   => 'ACCOUNT_INACTIVE',
             'message' => 'Hesabınız bulunamadı veya pasif durumda.',
         ], 401);
+    }
+
+    // Suspended by an admin: the session dies here and the client gets the
+    // reason once (403 ACCOUNT_SUSPENDED), see includes/suspension.php.
+    if (user_is_suspended($user)) {
+        respond_account_suspended($user['suspended_reason'] ?? null, (int)$user['id']);
     }
 
     $role = (string)$user['role'];
@@ -364,14 +372,7 @@ function calc_turkish_vat_kurus(int $netKurus, int $vatRatePct = 20, int $discou
     ];
 }
 
-/** Quantum Ledger v15.0: Official 11-Digit Turkish National ID (TCKN) Checksum Validator */
-function validate_tckn_checksum(string $tckn): bool {
-    $raw = trim($tckn);
-    if (!preg_match('/^[1-9][0-9]{10}$/', $raw)) return false;
-    $d = array_map('intval', str_split($raw));
-    $d10 = (((($d[0] + $d[2] + $d[4] + $d[6] + $d[8]) * 7) - ($d[1] + $d[3] + $d[5] + $d[7])) % 10 + 10) % 10;
-    return $d[9] === $d10 && $d[10] === (array_sum(array_slice($d, 0, 10)) % 10);
-}
+// validate_tckn_checksum() lives in includes/kyc.php (pure, unit-tested).
 
 /**
  * WAF Sliding-Window Rate Limiter & Brute-Force Shield (`waf-rate-limit-shield` skill).
@@ -380,6 +381,29 @@ function validate_tckn_checksum(string $tckn): bool {
 function enforce_waf_rate_limit(string $bucket, int $maxAttempts = 10, int $windowSeconds = 60): void {
     init_secure_session();
     $now = time();
+    $bucket = preg_replace('/[^a-zA-Z0-9_]/', '_', $bucket) ?? $bucket;
+
+    // Primary: shared counters in the database (survive new sessions/cookies).
+    require_once __DIR__ . '/rate-limit.php';
+    try {
+        $pdo     = db();
+        $subject = rate_limit_subject(isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null, rate_limit_client_ip($_SERVER));
+        $hits    = rate_limit_hit($pdo, $bucket, $subject, rate_limit_window_start($now, $windowSeconds));
+        rate_limit_gc($pdo);
+        if ($hits > $maxAttempts) {
+            log_security_audit('WAF_RATE_LIMIT_EXCEEDED', 'ENDPOINT_BUCKET', $bucket, ['attempts' => $hits, 'subject' => $subject]);
+            header('Retry-After: ' . $windowSeconds);
+            json_response([
+                'status'    => 'error',
+                'errorCode' => 'RATE_LIMIT_EXCEEDED',
+                'message'   => 'Çok fazla istek gönderildi. Güvenliğiniz için lütfen ' . $windowSeconds . ' saniye bekleyip tekrar deneyin.',
+            ], 429);
+        }
+        return;
+    } catch (PDOException $e) {
+        // Table not migrated yet or DB hiccup: fall back to the per-session limiter below.
+        error_log('rate_limits unavailable, falling back to session limiter: ' . $e->getMessage());
+    }
     $key = '_waf_rl_' . preg_replace('/[^a-zA-Z0-9_]/', '_', $bucket);
     $timestamps = isset($_SESSION[$key]) && is_array($_SESSION[$key]) ? $_SESSION[$key] : [];
 

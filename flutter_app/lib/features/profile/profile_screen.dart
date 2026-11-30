@@ -5,10 +5,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
+import '../legal/legal_texts.dart';
 import '../auth/phone.dart';
 import '../requests/lead_models.dart';
 import '../requests/leads_repository.dart';
 import '../feed/feed_models.dart';
+import '../feed/feed_repository.dart';
+import '../pro_onboarding/kyc_status_card.dart';
+import '../pro_onboarding/payout_profile_screen.dart';
+import '../social/own_posts.dart';
 import '../social/social_controller.dart';
 import '../social/social_repository.dart';
 import '../social/video_grid.dart';
@@ -16,10 +21,36 @@ import 'account_repository.dart';
 
 /// The signed-in user's saved videos; refetches when the saved set changes.
 final FutureProvider<List<FeedVideo>> savedVideosProvider =
-    FutureProvider<List<FeedVideo>>((Ref ref) {
+    FutureProvider<List<FeedVideo>>((Ref ref) async {
   ref.watch(savedPostsProvider);
-  return ref.watch(socialRepositoryProvider).saved();
+  final Map<String, FeedVideo?> overrides = ref.watch(postOverridesProvider);
+  return PostOverrides.apply(
+      overrides, await ref.watch(socialRepositoryProvider).saved());
 });
+
+/// "Paylaşımlarım": the user's own videos with edit / delete on each tile.
+class _MyPosts extends ConsumerWidget {
+  const _MyPosts();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref.watch(myPostsProvider).when(
+          loading: () => const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator())),
+          error: (Object e, _) => const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Paylaşımlar yüklenemedi.',
+                  style: TextStyle(color: UstanomiTokens.textMuted))),
+          data: (List<FeedVideo> v) => VideoGrid(
+            videos: v,
+            emptyText: 'Paylaştığın videolar burada görünür.',
+            onOptions: (FeedVideo video) =>
+                showOwnPostSheet(context, ref, video),
+          ),
+        );
+  }
+}
 
 class _SavedVideos extends ConsumerWidget {
   const _SavedVideos();
@@ -66,10 +97,59 @@ class ProfileScreen extends ConsumerWidget {
           const SizedBox(height: 12),
           Center(
             child: Text(
-              auth.isLoggedIn ? maskTrMobile(auth.phone ?? '') : 'Misafir',
+              auth.isLoggedIn
+                  ? (auth.user != null && auth.user!.displayName.isNotEmpty
+                      ? auth.user!.displayName
+                      : maskTrMobile(auth.phone ?? ''))
+                  : 'Misafir',
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
           ),
+          if (auth.isLoggedIn && auth.user != null) ...<Widget>[
+            if (<String>[
+              if ((auth.user!.handle ?? '').isNotEmpty) auth.user!.handle!,
+              if (auth.user!.professionTitle.isNotEmpty)
+                auth.user!.professionTitle,
+              if (auth.user!.city.isNotEmpty) auth.user!.city,
+            ].isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Center(
+                  child: Text(
+                    <String>[
+                      if ((auth.user!.handle ?? '').isNotEmpty)
+                        auth.user!.handle!,
+                      if (auth.user!.professionTitle.isNotEmpty)
+                        auth.user!.professionTitle,
+                      if (auth.user!.city.isNotEmpty) auth.user!.city,
+                    ].join(' · '),
+                    style: const TextStyle(
+                        color: UstanomiTokens.textMuted, fontSize: 13),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 10),
+            Center(
+              child: OutlinedButton.icon(
+                onPressed: () => context.push('/profile/edit'),
+                icon: const Icon(Icons.edit_outlined, size: 16),
+                label: const Text('Profili düzenle'),
+              ),
+            ),
+            // Customers are invited to apply; pros see their KYC state.
+            if (!auth.user!.isPro)
+              BecomeProCard(onApply: () => context.push('/become-pro'))
+            else
+              KycStatusCard(
+                  user: auth.user!,
+                  onReapply: auth.user!.canApplyForPro
+                      ? () => context.push('/become-pro')
+                      : null),
+            // Pros: IBAN / unvan / TCKN-VKN, required before the first offer.
+            if (auth.user!.isPro)
+              PayoutProfileTile(
+                  onOpen: () => context.push(kPayoutProfilePathRoute)),
+          ],
           if (auth.isLoggedIn)
             const _LeadStats()
           else ...<Widget>[
@@ -82,6 +162,8 @@ class ProfileScreen extends ConsumerWidget {
           ],
           const SizedBox(height: 24),
           if (auth.isLoggedIn) ...<Widget>[
+            const _SectionTitle('PAYLAŞIMLARIM'),
+            const _MyPosts(),
             const _SectionTitle('KAYDEDİLENLER'),
             const _SavedVideos(),
           ],
@@ -91,8 +173,22 @@ class ProfileScreen extends ConsumerWidget {
             title: const Text('Sunucu'),
             subtitle: Text(demo ? 'Demo modu (çevrimdışı içerik)' : kApiBase),
           ),
+          const _SectionTitle('YASAL'),
+          for (final LegalDoc d in kLegalDocs)
+            ListTile(
+              leading: const Icon(Icons.description_outlined),
+              title: Text(d.title),
+              trailing: const Icon(Icons.chevron_right, size: 18),
+              onTap: () => context.push('/legal/${d.slug}'),
+            ),
           if (auth.isLoggedIn) ...<Widget>[
             const _SectionTitle('HESAP'),
+            ListTile(
+              leading: const Icon(Icons.block),
+              title: const Text('Engellenen hesaplar'),
+              trailing: const Icon(Icons.chevron_right, size: 18),
+              onTap: () => context.push('/profile/blocked'),
+            ),
             ListTile(
               leading: const Icon(Icons.logout),
               title: const Text('Çıkış yap'),

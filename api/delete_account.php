@@ -1,11 +1,13 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/account-deletion.php';
 
 /**
  * KVKK Article 7, Apple App Store Guideline 5.1.1(v) & Google Play Data Safety
  * Account Deletion & PII Anonymization Endpoint
  * Blocks deletion if the user has active unresolved Escrow Pool transactions.
+ * The ordered cleanup lives in includes/account-deletion.php (tested).
  */
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -18,6 +20,7 @@ enforce_honeypot_trap($payload);
 enforce_waf_rate_limit('delete_account', 3, 600);
 
 $user = require_authenticated_user(['CUSTOMER', 'MASTER']);
+$uid  = (int)$user['id'];
 
 $pdo = db();
 $pdo->beginTransaction();
@@ -30,34 +33,25 @@ try {
          WHERE (customer_id = :uid1 OR master_id = :uid2)
            AND escrow_status IN ("FUNDS_HELD_IN_POOL", "WORK_IN_PROGRESS", "DISPUTED")'
     );
-    $activeEscrowStmt->execute([':uid1' => $user['id'], ':uid2' => $user['id']]);
+    $activeEscrowStmt->execute([':uid1' => $uid, ':uid2' => $uid]);
     $activeRow = $activeEscrowStmt->fetch();
 
     if ((int)($activeRow['active_cnt'] ?? 0) > 0) {
         throw new RuntimeException('Güvenli Havuzda devam eden veya bloke edilmiş bir işleminiz bulunuyor. Lütfen önce aktif iş/teslim sürecini tamamlayınız.');
     }
 
-    // 2. Anonymize PII & deactivate account (KVKK Article 7 compliance while preserving financial ledger integrity)
-    $anonEmail = 'deleted_' . $user['id'] . '_' . bin2hex(random_bytes(4)) . '@anon.ustanomi.local';
-    $updStmt = $pdo->prepare(
-        'UPDATE users
-         SET email = :email,
-             phone = "0000000000",
-             full_name = "Silinmiş Kullanıcı (KVKK)",
-             is_active = 0
-         WHERE id = :uid'
+    // 2. Content cleanup + PII anonymisation (financial ledger rows are kept).
+    $statements = account_deletion_statements(
+        $uid,
+        deleted_user_email($uid, bin2hex(random_bytes(4))),
+        deleted_user_phone($uid)
     );
-    $updStmt->execute([
-        ':email' => $anonEmail,
-        ':uid'   => $user['id'],
-    ]);
-
-    $delKycStmt = $pdo->prepare('DELETE FROM user_kyc_identities WHERE user_id = :uid');
-    $delKycStmt->execute([':uid' => $user['id']]);
+    run_account_deletion($pdo, $statements);
 
     $pdo->commit();
 
-    log_security_audit('KVKK_ACCOUNT_DELETED_ANONYMIZED', 'USER', (string)$user['id']);
+    log_security_audit('KVKK_ACCOUNT_DELETED_ANONYMIZED', 'USER', (string)$uid,
+        ['tables' => array_values(array_unique(account_deletion_tables($statements)))]);
     session_unset();
     session_destroy();
 

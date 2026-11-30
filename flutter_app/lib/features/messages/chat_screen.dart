@@ -7,11 +7,16 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
+import '../moderation/report_sheet.dart';
+import '../social/social_repository.dart';
 import 'messages_models.dart';
 import 'messages_repository.dart';
 
 /// How often an open chat asks for new messages (until push is configured).
 const Duration kChatPollInterval = Duration(seconds: 4);
+
+/// Shown in place of a message whose body the server blanked (account deleted).
+const String kDeletedMessageLabel = 'Mesaj silindi';
 
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({
@@ -165,17 +170,86 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
+  /// Blocks the other party after confirmation and leaves the chat.
+  Future<void> _blockOther(ChatPerson o) async {
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      builder: (BuildContext context) => AlertDialog(
+        title: Text('${o.name} engellensin mi?'),
+        content: const Text(
+            'Birbirinize mesaj gönderemezsiniz; bu sohbet gelen kutundan kalkar.'),
+        actions: <Widget>[
+          TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Vazgeç')),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(
+                backgroundColor: UstanomiTokens.accentCoral),
+            child: const Text('Engelle'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await ref.read(socialRepositoryProvider).block(o.userId);
+      if (!mounted) return;
+      ref.invalidate(inboxProvider);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Hesap engellendi.')));
+      Navigator.of(context).maybePop();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  /// Long-press on the other party's message: offers to report it
+  /// (spam / harassment) through the shared moderation sheet.
+  Future<void> _messageActions(ChatMessage m) async {
+    final String? action = await showModalBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      backgroundColor: UstanomiTokens.bgSurface,
+      builder: (BuildContext sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          ListTile(
+            leading: const Icon(Icons.flag_outlined,
+                color: UstanomiTokens.accentCoral),
+            title: const Text('Şikâyet et'),
+            subtitle: const Text('Spam, taciz veya uygunsuz içerik'),
+            onTap: () => Navigator.of(sheet).pop('report'),
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (action != 'report' || !mounted) return;
+    await showReportSheet(
+      context,
+      targetType: 'DM_MESSAGE',
+      targetId: '${m.id}',
+      successMessage: 'Şikâyetiniz alındı.',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ChatPerson? o = _other;
-    final bool warn = !_revealed && containsContactInfo(_input.text);
+    final bool gone = o?.isDeleted ?? false;
+    final bool warn = !gone && !_revealed && containsContactInfo(_input.text);
     return Scaffold(
       appBar: AppBar(
         backgroundColor: UstanomiTokens.bgPrimary,
         titleSpacing: 0,
         leading: backOrHome(context),
         title: InkWell(
-          onTap: o?.handle == null
+          // A deleted account has no profile to open.
+          onTap: o?.handle == null || gone
               ? null
               : () => context.push('/pro/${o!.handle!.replaceFirst('@', '')}'),
           child: Row(children: <Widget>[
@@ -198,9 +272,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ],
           ]),
         ),
+        actions: <Widget>[
+          if (o != null && !gone)
+            PopupMenuButton<String>(
+              tooltip: 'Daha fazla',
+              icon: const Icon(Icons.more_vert),
+              onSelected: (String v) {
+                if (v == 'block') _blockOther(o);
+              },
+              itemBuilder: (_) => const <PopupMenuEntry<String>>[
+                PopupMenuItem<String>(value: 'block', child: Text('Engelle')),
+              ],
+            ),
+        ],
       ),
       body: Column(children: <Widget>[
-        if (!_revealed)
+        if (!_revealed && !gone)
           Container(
             width: double.infinity,
             color: UstanomiTokens.bgElevated,
@@ -235,8 +322,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           controller: _scroll,
                           padding: const EdgeInsets.all(12),
                           itemCount: _messages.length,
-                          itemBuilder: (BuildContext context, int i) =>
-                              _Bubble(message: _messages[i]),
+                          itemBuilder: (BuildContext context, int i) {
+                            final ChatMessage m = _messages[i];
+                            // Only the other party's saved messages can be reported.
+                            // A deleted account's messages are blank; nothing left to report.
+                            return _Bubble(
+                              message: m,
+                              onLongPress: m.mine || m.id <= 0 || gone
+                                  ? null
+                                  : () => _messageActions(m),
+                            );
+                          },
                         ),
         ),
         if (warn)
@@ -247,90 +343,123 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               style: TextStyle(fontSize: 12, color: UstanomiTokens.accentAmber),
             ),
           ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 4, 8),
-            child: Row(children: <Widget>[
-              Expanded(
-                child: TextField(
-                  controller: _input,
-                  minLines: 1,
-                  maxLines: 5,
-                  maxLength: 2000,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    hintText: 'Mesaj yaz…',
-                    counterText: '',
-                    isDense: true,
-                    border: OutlineInputBorder(),
+        if (gone)
+          SafeArea(
+            top: false,
+            child: Container(
+              width: double.infinity,
+              color: UstanomiTokens.bgElevated,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: const Row(children: <Widget>[
+                Icon(Icons.person_off_outlined,
+                    size: 16, color: UstanomiTokens.textMuted),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Bu kullanıcı hesabını sildi. Mesaj gönderilemez.',
+                    style: TextStyle(
+                        fontSize: 12, color: UstanomiTokens.textMuted),
                   ),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Gönder',
-                onPressed: _input.text.trim().isEmpty ? null : _send,
-                icon: const Icon(Icons.send_rounded,
-                    color: UstanomiTokens.accentAmber),
-              ),
-            ]),
+              ]),
+            ),
+          )
+        else
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 4, 8),
+              child: Row(children: <Widget>[
+                Expanded(
+                  child: TextField(
+                    controller: _input,
+                    minLines: 1,
+                    maxLines: 5,
+                    maxLength: 2000,
+                    textCapitalization: TextCapitalization.sentences,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      hintText: 'Mesaj yaz…',
+                      counterText: '',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Gönder',
+                  onPressed: _input.text.trim().isEmpty ? null : _send,
+                  icon: const Icon(Icons.send_rounded,
+                      color: UstanomiTokens.accentAmber),
+                ),
+              ]),
+            ),
           ),
-        ),
       ]),
     );
   }
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message});
+  const _Bubble({required this.message, this.onLongPress});
   final ChatMessage message;
+
+  /// Set only for the other party's messages; opens the message actions.
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     final bool mine = message.mine;
+    // The server blanks a deleted account's messages; keep the slot readable.
+    final bool blank = message.body.isEmpty;
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
         constraints:
             BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.75),
-        child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 3),
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-          decoration: BoxDecoration(
-            color:
-                mine ? UstanomiTokens.accentAmber : UstanomiTokens.bgElevated,
-            borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(16),
-              topRight: const Radius.circular(16),
-              bottomLeft: Radius.circular(mine ? 16 : 4),
-              bottomRight: Radius.circular(mine ? 4 : 16),
+        child: GestureDetector(
+          onLongPress: onLongPress,
+          child: Container(
+            margin: const EdgeInsets.symmetric(vertical: 3),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+            decoration: BoxDecoration(
+              color:
+                  mine ? UstanomiTokens.accentAmber : UstanomiTokens.bgElevated,
+              borderRadius: BorderRadius.only(
+                topLeft: const Radius.circular(16),
+                topRight: const Radius.circular(16),
+                bottomLeft: Radius.circular(mine ? 16 : 4),
+                bottomRight: Radius.circular(mine ? 4 : 16),
+              ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              Text(message.body,
-                  style: TextStyle(
-                      color: mine
-                          ? UstanomiTokens.bgPrimary
-                          : UstanomiTokens.textPrimary)),
-              const SizedBox(height: 2),
-              Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
-                Text(chatTimeLabel(message.createdAt),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: <Widget>[
+                Text(blank ? kDeletedMessageLabel : message.body,
                     style: TextStyle(
-                        fontSize: 10,
-                        color: mine
-                            ? UstanomiTokens.bgPrimary.withValues(alpha: 0.6)
-                            : UstanomiTokens.textMuted)),
-                if (message.pending) ...<Widget>[
-                  const SizedBox(width: 4),
-                  Icon(Icons.schedule,
-                      size: 11,
-                      color: UstanomiTokens.bgPrimary.withValues(alpha: 0.6)),
-                ],
-              ]),
-            ],
+                        fontStyle: blank ? FontStyle.italic : null,
+                        color: blank
+                            ? UstanomiTokens.textMuted
+                            : mine
+                                ? UstanomiTokens.bgPrimary
+                                : UstanomiTokens.textPrimary)),
+                const SizedBox(height: 2),
+                Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                  Text(chatTimeLabel(message.createdAt),
+                      style: TextStyle(
+                          fontSize: 10,
+                          color: mine
+                              ? UstanomiTokens.bgPrimary.withValues(alpha: 0.6)
+                              : UstanomiTokens.textMuted)),
+                  if (message.pending) ...<Widget>[
+                    const SizedBox(width: 4),
+                    Icon(Icons.schedule,
+                        size: 11,
+                        color: UstanomiTokens.bgPrimary.withValues(alpha: 0.6)),
+                  ],
+                ]),
+              ],
+            ),
           ),
         ),
       ),

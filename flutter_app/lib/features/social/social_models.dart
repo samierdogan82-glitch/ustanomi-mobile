@@ -42,6 +42,9 @@ class ProProfile {
     required this.isFollowing,
     required this.isMe,
     required this.posts,
+    this.isBlocked = false,
+    this.ratingAvg = 0,
+    this.ratingCount = 0,
   });
 
   final int userId;
@@ -54,10 +57,19 @@ class ProProfile {
   final int postsCount;
   final int likesTotal;
   final bool isFollowing;
+
+  /// The signed-in user blocked this pro (the reverse case is a 404).
+  final bool isBlocked;
   final bool isMe;
   final List<FeedVideo> posts;
 
-  ProProfile copyWith({bool? isFollowing, int? followersCount}) => ProProfile(
+  /// `pro_social_profiles.rating_avg / rating_count` (visible job reviews).
+  final double ratingAvg;
+  final int ratingCount;
+
+  ProProfile copyWith(
+          {bool? isFollowing, int? followersCount, bool? isBlocked}) =>
+      ProProfile(
         userId: userId,
         handle: handle,
         displayName: displayName,
@@ -68,8 +80,11 @@ class ProProfile {
         postsCount: postsCount,
         likesTotal: likesTotal,
         isFollowing: isFollowing ?? this.isFollowing,
+        isBlocked: isBlocked ?? this.isBlocked,
         isMe: isMe,
         posts: posts,
+        ratingAvg: ratingAvg,
+        ratingCount: ratingCount,
       );
 
   factory ProProfile.fromJson(Map<String, Object?> p, List<FeedVideo> posts) {
@@ -85,10 +100,29 @@ class ProProfile {
       postsCount: n('postsCount'),
       likesTotal: n('likesTotal'),
       isFollowing: p['isFollowing'] == true,
+      isBlocked: p['isBlocked'] == true,
       isMe: p['isMe'] == true,
       posts: posts,
+      ratingAvg: double.tryParse('${p['ratingAvg'] ?? 0}') ?? 0,
+      ratingCount: n('ratingCount'),
     );
   }
+}
+
+/// A user the signed-in user blocked (GET social.php?action=blocked).
+class BlockedUser {
+  const BlockedUser(
+      {required this.userId, required this.displayName, this.handle});
+
+  final int userId;
+  final String displayName;
+  final String? handle; // with '@'
+
+  factory BlockedUser.fromJson(Map<String, Object?> j) => BlockedUser(
+        userId: int.tryParse('${j['userId'] ?? 0}') ?? 0,
+        displayName: '${j['displayName'] ?? 'Kullanıcı'}',
+        handle: j['handle'] as String?,
+      );
 }
 
 /// "2 dk", "3 sa", "5 g" — compact relative time for comments.

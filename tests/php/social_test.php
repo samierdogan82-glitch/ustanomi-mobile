@@ -55,6 +55,37 @@ try {
 check('toggles are like/save/follow', array_keys(USTANOMI_SOCIAL_TOGGLES) === ['like', 'save', 'follow']);
 check('save has no counter', USTANOMI_SOCIAL_TOGGLES['save']['counter'] === null);
 
+// Own posts: edit validation.
+function post_update_error(array $payload): ?string
+{
+    try {
+        validate_post_update($payload);
+        return null;
+    } catch (InvalidArgumentException $e) {
+        return $e->getMessage();
+    }
+}
+
+$upd = validate_post_update(['skillTitle' => '  Kombi bakımı ', 'description' => "Hızlı\x07 servis", 'startingPriceTl' => '249.90']);
+check('post update trims and strips control chars', $upd['skill_title'] === 'Kombi bakımı' && $upd['description'] === 'Hızlı servis');
+check('post update price in kuruş', $upd['starting_price_kurus'] === 24990);
+check('post update price defaults to zero', validate_post_update(['skillTitle' => 'Boya'])['starting_price_kurus'] === 0);
+check('post update rejects short title', post_update_error(['skillTitle' => 'Ab']) !== null);
+check('post update rejects 181-char title', post_update_error(['skillTitle' => str_repeat('ş', 181)]) !== null);
+check('post update accepts 1500-char description', post_update_error(['skillTitle' => 'Tesisat', 'description' => str_repeat('ş', 1500)]) === null);
+check('post update rejects 1501-char description', post_update_error(['skillTitle' => 'Tesisat', 'description' => str_repeat('ş', 1501)]) !== null);
+check('post update rejects negative price', post_update_error(['skillTitle' => 'Tesisat', 'startingPriceTl' => -1]) !== null);
+check('post update rejects non-numeric price', post_update_error(['skillTitle' => 'Tesisat', 'startingPriceTl' => '12abc']) !== null);
+check('post update rejects absurd price', post_update_error(['skillTitle' => 'Tesisat', 'startingPriceTl' => 10_000_001]) !== null);
+
+// Own posts: only the author of a visible post may edit or delete it.
+check('owner of visible post may modify', post_owner_can_modify(['pro_user_id' => '7', 'moderation_state' => 'VISIBLE'], 7));
+check('other user may not modify', !post_owner_can_modify(['pro_user_id' => 7, 'moderation_state' => 'VISIBLE'], 8));
+check('hidden post is not editable by owner', !post_owner_can_modify(['pro_user_id' => 7, 'moderation_state' => 'HIDDEN'], 7));
+check('deleted post is not editable again', !post_owner_can_modify(['pro_user_id' => 7, 'moderation_state' => 'DELETED'], 7));
+check('missing post is not editable', !post_owner_can_modify(false, 7) && !post_owner_can_modify(null, 7));
+check('anonymous may not modify', !post_owner_can_modify(['pro_user_id' => 0, 'moderation_state' => 'VISIBLE'], 0));
+
 // Comments can now be reported.
 $r = parse_content_report(['targetType' => 'comment', 'targetId' => 9, 'reasonCode' => 'ABUSE']);
 check('comment reports accepted', $r['target_type'] === 'COMMENT');

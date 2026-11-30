@@ -15,6 +15,9 @@ Legend: ✅ in use · 🟢 recommended, add when the feature lands · ⚪ not ne
 | ★ | Repo | Verdict |
 |---:|---|---|
 | 12 842 | cfug/dio | ✅ HTTP client (`lib/core/network`) |
+| 700 | justsoft/video_thumbnail | ✅ cover frame for uploads — vendored at `flutter_app/third_party/video_thumbnail` (pub release calls `jcenter()`, removed in Gradle 9) (MediaMetadataRetriever / AVAssetImageGenerator); server falls back to ffmpeg (`includes/video-upload.php`) |
+| 1 400 | fluttercommunity/flutter_launcher_icons | ✅ dev-only; launcher icons from `assets/brand` (test: `brand_assets_test.dart`) |
+| 1 200 | jonbhanson/flutter_native_splash | ✅ dev-only; native splash from `assets/brand` (same test) |
 | 7 432 | rrousselGit/riverpod | ✅ state management |
 | 12 490 | felangel/bloc | ⚪ alternative to Riverpod — mixing state libraries adds confusion |
 | 11 192 | jonataslaw/getx | ⚪ alternative to Riverpod + go_router; global singletons, hard to test |
@@ -38,6 +41,7 @@ Legend: ✅ in use · 🟢 recommended, add when the feature lands · ⚪ not ne
 | 1 674 | The-ring-io/flutter_staggered_animations | ⚪ we built `EntranceAnimation` (no dep, reduce-motion aware); last push 2023 |
 | 3 149 | jogboms/flutter_spinkit | ⚪ skeletons replace spinners |
 | 1 587 | NearHuscarl/flutter_login | ⚪ our login is OTP-specific |
+| — | flutter/packages (webview_flutter) | ✅ (BSD-3-Clause) 3DS checkout webview (`features/payments/three_d_secure_screen.dart`) once a payment provider answers `requiresAction` (docs/ROADMAP.md:727); FakeGateway never does, so it ships untested-by-widget-test, verified instead by the Android/iOS build CI jobs actually compiling it |
 | 2 063 | fluttercandies/extended_image | 🟢 avatars/thumbnails with cache, zoom and crop (one dep for three needs) |
 | 79 | humblerookie/optimized_cached_image | ⚪ last push 2023 |
 | 31 | CHRISTOPANANJICKAL/fast_cached_network_image | ⚪ low adoption |

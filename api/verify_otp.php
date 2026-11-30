@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/otp-login.php';
+require_once __DIR__ . '/../includes/consent.php';
+require_once __DIR__ . '/../includes/sms/otp_rate_limit.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -25,14 +28,43 @@ if (!is_array($pending) || time() > (int)($pending['expires_at'] ?? 0)) {
     ], 400);
 }
 
+// 18+ gate and terms/KVKK acceptance: a verified phone is also the sign-up,
+// so the consent must arrive with the code. Checked before the code so a
+// stale app never burns a valid OTP on a request we refuse anyway.
+$consent = validate_signup_consent($payload);
+if ($consent['errors'] !== []) {
+    if ($consent['underage']) {
+        log_security_audit('UNDERAGE_SIGNUP_BLOCKED', 'LEAD_PHONE', substr($phone, -4));
+    } else {
+        log_security_audit('CONSENT_MISSING', 'LEAD_PHONE', substr($phone, -4), ['fields' => array_keys($consent['errors'])]);
+    }
+    json_response(consent_error_payload($consent['errors'], ['leadId' => 0, 'verified' => false]), 400);
+}
+
 $phoneHash = hash('sha256', $phone);
 $otpHash   = hash('sha256', $otp);
 
-if (
-    !hash_equals((string)($pending['phone_hash'] ?? ''), $phoneHash)
-    || !hash_equals((string)($pending['code_hash'] ?? ''), $otpHash)
-) {
+// A pending review OTP is accepted only while the phone is still allow-listed
+// and the typed code is the configured one; the fixed code never works for
+// any other phone.
+$codeOk = !empty($pending['review'])
+    ? review_login_allowed($phone, $otp)
+    : hash_equals((string)($pending['code_hash'] ?? ''), $otpHash);
+
+if (!hash_equals((string)($pending['phone_hash'] ?? ''), $phoneHash) || !$codeOk) {
     log_security_audit('OTP_VERIFY_FAILED', 'LEAD_PHONE', substr($phone, -4));
+    $attempts = (int)($pending['attempts'] ?? 0) + 1;
+    if (otp_verify_attempts_exceeded($attempts)) {
+        unset($_SESSION['_pending_otp']);
+        log_security_audit('OTP_LOCKED', 'LEAD_PHONE', substr($phone, -4));
+        json_response([
+            'leadId'    => 0,
+            'verified'  => false,
+            'errorCode' => 'OTP_LOCKED',
+            'message'   => 'Çok fazla hatalı deneme. Lütfen yeni kod isteyin veya destek ekibiyle iletişime geçin.',
+        ], 429);
+    }
+    $_SESSION['_pending_otp']['attempts'] = $attempts;
     json_response([
         'leadId'   => 0,
         'verified' => false,
@@ -43,7 +75,45 @@ if (
 unset($_SESSION['_pending_otp']);
 $_SESSION['_otp_verified_phone'] = $phone;
 
-$user     = require_authenticated_user(['CUSTOMER', 'ADMIN']);
+// A verified phone IS the sign-in: use the existing session if there is one
+// (e.g. a signed-in pro verifying a number), otherwise find or create the
+// customer that owns this phone and open a session for them.
+$pdo = db();
+if (empty($_SESSION['user_id'])) {
+    $e164 = phone_e164($phone);
+    $find = $pdo->prepare('SELECT id, role, is_suspended, suspended_reason FROM users WHERE phone = :p AND is_active = 1 ORDER BY id ASC LIMIT 1');
+    $find->execute([':p' => $e164]);
+    $existing = $find->fetch();
+    if ($existing && user_is_suspended($existing)) {
+        // A verified phone is not a sign-in for a suspended account.
+        log_security_audit('OTP_LOGIN_SUSPENDED', 'USER', (string)$existing['id']);
+        respond_account_suspended($existing['suspended_reason'] ?? null, null, ['leadId' => 0, 'verified' => false]);
+    }
+    if ($existing) {
+        $ownerId   = (int)$existing['id'];
+        $ownerRole = (string)$existing['role'];
+    } else {
+        $pdo->prepare(
+            'INSERT INTO users (email, phone, password_hash, full_name, role, is_verified_master, is_active, created_at)
+             VALUES (:email, :phone, :hash, :name, "CUSTOMER", 0, 1, NOW())'
+        )->execute([
+            ':email' => phone_placeholder_email($phone),
+            ':phone' => $e164,
+            ':hash'  => unusable_password_hash(),
+            ':name'  => phone_display_name($phone),
+        ]);
+        $ownerId   = (int)$pdo->lastInsertId();
+        $ownerRole = 'CUSTOMER';
+        log_security_audit('OTP_USER_CREATED', 'USER', (string)$ownerId);
+    }
+    session_regenerate_id(true);
+    $_SESSION['user_id']   = $ownerId;
+    $_SESSION['user_role'] = $ownerRole;
+    log_security_audit('OTP_LOGIN', 'USER', (string)$ownerId);
+}
+$user = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
+record_user_consent($pdo, (int)$user['id'], consent_client_ip($_SERVER), $consent['values']['birthDate']);
+log_security_audit('CONSENT_RECORDED', 'USER', (string)$user['id'], ['version' => USTANOMI_TERMS_VERSION]);
 $category = (string)($pending['category'] ?? 'Genel Tadilat');
 $title    = $serviceTitle !== '' ? $serviceTitle : (string)($pending['service_title'] ?? 'Tadilat Talebi');
 
@@ -68,6 +138,10 @@ log_security_audit('OTP_VERIFIED_LEAD_CREATED', 'LEAD', (string)$leadId);
 json_response([
     'leadId'   => $leadId,
     'verified' => true,
+    'userId'   => (int)$user['id'],
+    'role'     => (string)$user['role'],
+    'fullName' => e((string)$user['full_name']),
+    'needsConsent' => false,
     'lead'     => [
         'id'           => $leadId,
         'phone'        => '***' . e(substr($phone, -4)),

@@ -1,0 +1,205 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/theme.dart';
+import '../../core/network/api_client.dart';
+import '../auth/auth_controller.dart';
+
+/// Text of the sign-in checkbox; the two document names are links.
+const String kConsentStatement =
+    '18 yaşından büyüğüm; Kullanım Koşulları ve KVKK Aydınlatma Metni\'ni okudum, kabul ediyorum';
+
+/// "18 yaşından büyüğüm; Kullanım Koşulları ve KVKK Aydınlatma Metni'ni
+/// okudum, kabul ediyorum" with the document names linking to /legal/...
+///
+/// Used next to the checkbox on the OTP code step and in the re-consent sheet.
+class ConsentStatement extends StatelessWidget {
+  const ConsentStatement({super.key, this.fontSize = 13});
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextStyle base = TextStyle(fontSize: fontSize, height: 1.4);
+    final TextStyle link = TextStyle(
+        color: UstanomiTokens.accentAmber,
+        fontSize: fontSize,
+        fontWeight: FontWeight.w700,
+        decoration: TextDecoration.underline,
+        decorationColor: UstanomiTokens.accentAmber);
+    Widget doc(String slug, String label) => Semantics(
+          link: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => context.push('/legal/$slug'),
+            child: Text(label, style: link),
+          ),
+        );
+    return Semantics(
+      label: kConsentStatement,
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
+        children: <Widget>[
+          Text('18 yaşından büyüğüm;', style: base),
+          doc('kullanim-kosullari', 'Kullanım Koşulları'),
+          Text('ve', style: base),
+          doc('kvkk', 'KVKK Aydınlatma Metni\'ni'),
+          Text('okudum, kabul ediyorum', style: base),
+        ],
+      ),
+    );
+  }
+}
+
+/// Checkbox + [ConsentStatement] row; tapping the text (outside the links)
+/// toggles the box too.
+class ConsentCheckbox extends StatelessWidget {
+  const ConsentCheckbox(
+      {super.key, required this.value, required this.onChanged});
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Checkbox(
+          key: const Key('consent-checkbox'),
+          value: value,
+          onChanged: (bool? v) => onChanged(v ?? false),
+          activeColor: UstanomiTokens.accentAmber,
+          checkColor: UstanomiTokens.bgPrimary,
+          semanticLabel: kConsentStatement,
+        ),
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () => onChanged(!value),
+            child: const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: ConsentStatement(),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Opens the non-dismissible re-consent sheet on the root navigator: the
+/// legal texts changed since this account accepted them (`needsConsent`).
+/// Resolves when the user accepted (true) or signed out (false).
+Future<bool> showReconsentSheet(BuildContext rootContext) async {
+  final bool? ok = await showModalBottomSheet<bool>(
+    context: rootContext,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    isDismissible: false,
+    enableDrag: false,
+    backgroundColor: UstanomiTokens.bgSurface,
+    builder: (_) => const ReconsentSheet(),
+  );
+  return ok ?? false;
+}
+
+/// Body of [showReconsentSheet]; a widget so tests can pump it directly.
+class ReconsentSheet extends ConsumerStatefulWidget {
+  const ReconsentSheet({super.key});
+
+  @override
+  ConsumerState<ReconsentSheet> createState() => _ReconsentSheetState();
+}
+
+class _ReconsentSheetState extends ConsumerState<ReconsentSheet> {
+  bool _accepted = false;
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _accept() async {
+    if (_busy || !_accepted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(authControllerProvider.notifier).acceptTerms();
+      if (mounted) Navigator.of(context).pop(true);
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = e.message;
+        });
+      }
+    }
+  }
+
+  Future<void> _signOut() async {
+    await ref.read(authControllerProvider.notifier).logout();
+    if (mounted) Navigator.of(context).pop(false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      child: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+              20, 20, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              const Text('Koşullar güncellendi',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              const Text(
+                'Kullanım Koşulları ve KVKK Aydınlatma Metni yenilendi. Ustanomi\'yi kullanmaya devam etmek için güncel metinleri kabul etmeniz gerekir.',
+                style: TextStyle(color: UstanomiTokens.textMuted, height: 1.4),
+              ),
+              const SizedBox(height: 12),
+              ConsentCheckbox(
+                value: _accepted,
+                onChanged: (bool v) => setState(() => _accepted = v),
+              ),
+              if (_error != null) ...<Widget>[
+                const SizedBox(height: 8),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(_error!,
+                      style:
+                          const TextStyle(color: UstanomiTokens.accentCoral)),
+                ),
+              ],
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _accepted && !_busy ? _accept : null,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  backgroundColor: UstanomiTokens.accentAmber,
+                  foregroundColor: UstanomiTokens.bgPrimary,
+                  textStyle: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 16),
+                ),
+                child: _busy
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2.5, color: UstanomiTokens.bgPrimary))
+                    : const Text('Kabul ediyorum'),
+              ),
+              TextButton(
+                onPressed: _busy ? null : _signOut,
+                child: const Text('Kabul etmiyorum, çıkış yap'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
