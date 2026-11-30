@@ -33,6 +33,7 @@ class AuthUser {
     this.followingCount = 0,
     this.likesCount = 0,
     this.postsCount = 0,
+    this.avatarUrl,
   });
   final int id;
   final String displayName;
@@ -57,6 +58,9 @@ class AuthUser {
   final int followingCount;
   final int likesCount;
   final int postsCount;
+
+  /// Public profile photo URL (api/avatar_upload.php); null = none.
+  final String? avatarUrl;
 
   bool get isPro => role == 'MASTER';
   bool get kycPending => kycStatus == KycStatus.pending;
@@ -87,6 +91,10 @@ class AuthUser {
         followingCount: _count(j['followingCount']),
         likesCount: _count(j['likesCount']),
         postsCount: _count(j['postsCount']),
+        avatarUrl:
+            j['avatarUrl'] is String && (j['avatarUrl'] as String).isNotEmpty
+                ? j['avatarUrl'] as String
+                : null,
       );
 
   static int _count(Object? v) => int.tryParse('${v ?? 0}') ?? 0;
@@ -107,6 +115,7 @@ class AuthUser {
         'followingCount': followingCount,
         'likesCount': likesCount,
         'postsCount': postsCount,
+        'avatarUrl': avatarUrl,
       };
 
   AuthUser copyWith(
@@ -125,7 +134,9 @@ class AuthUser {
           int? followersCount,
           int? followingCount,
           int? likesCount,
-          int? postsCount}) =>
+          int? postsCount,
+          String? avatarUrl,
+          bool clearAvatar = false}) =>
       AuthUser(
         id: id,
         displayName: displayName ?? this.displayName,
@@ -144,6 +155,7 @@ class AuthUser {
         followingCount: followingCount ?? this.followingCount,
         likesCount: likesCount ?? this.likesCount,
         postsCount: postsCount ?? this.postsCount,
+        avatarUrl: clearAvatar ? null : (avatarUrl ?? this.avatarUrl),
       );
 }
 

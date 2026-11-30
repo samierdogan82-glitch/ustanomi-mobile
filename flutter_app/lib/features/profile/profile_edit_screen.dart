@@ -7,6 +7,7 @@ import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_repository.dart';
 import '../requests/lead_models.dart';
+import 'avatar_repository.dart';
 
 /// Edit name, city and (for pros) handle + profession title (`/profile/edit`).
 class ProfileEditScreen extends ConsumerStatefulWidget {
@@ -92,6 +93,32 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     }
   }
 
+  bool _photoBusy = false;
+
+  Future<void> _changePhoto() async {
+    final String? path = await ref.read(avatarPickerProvider)();
+    if (path == null) return;
+    await _photoAction(
+        () => ref.read(authControllerProvider.notifier).changeAvatar(path));
+  }
+
+  Future<void> _removePhoto() => _photoAction(
+      () => ref.read(authControllerProvider.notifier).removeAvatar());
+
+  Future<void> _photoAction(Future<void> Function() run) async {
+    setState(() => _photoBusy = true);
+    try {
+      await run();
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _photoBusy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final AuthState auth = ref.watch(authControllerProvider);
@@ -108,6 +135,20 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: <Widget>[
+          Center(child: UserAvatar(url: auth.user?.avatarUrl, radius: 44)),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: <Widget>[
+            TextButton(
+              onPressed: _photoBusy ? null : _changePhoto,
+              child: const Text('Fotoğrafı değiştir'),
+            ),
+            if ((auth.user?.avatarUrl ?? '').isNotEmpty)
+              TextButton(
+                onPressed: _photoBusy ? null : _removePhoto,
+                child: const Text('Fotoğrafı kaldır',
+                    style: TextStyle(color: UstanomiTokens.accentCoral)),
+              ),
+          ]),
+          const SizedBox(height: 8),
           TextField(
             controller: _name,
             textCapitalization: TextCapitalization.words,

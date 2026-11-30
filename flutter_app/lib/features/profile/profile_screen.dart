@@ -18,6 +18,7 @@ import '../social/social_controller.dart';
 import '../social/social_repository.dart';
 import '../social/video_grid.dart';
 import '../settings/settings_screen.dart';
+import 'avatar_repository.dart';
 
 /// The signed-in user's saved videos; refetches when the saved set changes.
 final FutureProvider<List<FeedVideo>> savedVideosProvider =
@@ -204,14 +205,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       body: ListView(
         children: <Widget>[
           const SizedBox(height: 24),
-          const Center(
-            child: CircleAvatar(
-              radius: 40,
-              backgroundColor: UstanomiTokens.bgElevated,
-              child:
-                  Icon(Icons.person, size: 40, color: UstanomiTokens.textMuted),
-            ),
-          ),
+          Center(child: UserAvatar(url: auth.user?.avatarUrl)),
           const SizedBox(height: 12),
           Center(
             child: Text(

@@ -6,6 +6,7 @@ import '../../core/network/api_client.dart';
 import '../../core/session/session_store.dart';
 import '../legal/legal_texts.dart';
 import '../pro_onboarding/pro_application.dart';
+import '../profile/avatar_repository.dart';
 import 'apple_sign_in.dart';
 import 'auth_repository.dart';
 import 'phone.dart';
@@ -238,6 +239,27 @@ class AuthController extends Notifier<AuthState> {
       bio: update.bio == null ? current.bio : saved.bio,
       clearBio: update.bio != null && saved.bio == null,
     );
+    state = state.copyWith(user: merged);
+    await _persist(merged, state.phone, state.leadId);
+  }
+
+  /// Uploads a new profile photo (the server strips EXIF) and shows it.
+  Future<void> changeAvatar(String filePath) async {
+    final AuthUser? current = state.user;
+    if (current == null) throw ApiException('Önce giriş yapın.');
+    final String? url =
+        await ref.read(avatarRepositoryProvider).upload(filePath);
+    if (url == null) throw ApiException('Fotoğraf yüklenemedi.');
+    final AuthUser merged = current.copyWith(avatarUrl: url);
+    state = state.copyWith(user: merged);
+    await _persist(merged, state.phone, state.leadId);
+  }
+
+  Future<void> removeAvatar() async {
+    final AuthUser? current = state.user;
+    if (current == null) throw ApiException('Önce giriş yapın.');
+    await ref.read(avatarRepositoryProvider).remove();
+    final AuthUser merged = current.copyWith(clearAvatar: true);
     state = state.copyWith(user: merged);
     await _persist(merged, state.phone, state.leadId);
   }
