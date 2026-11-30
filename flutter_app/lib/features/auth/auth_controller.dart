@@ -6,6 +6,7 @@ import '../../core/network/api_client.dart';
 import '../../core/session/session_store.dart';
 import '../legal/legal_texts.dart';
 import '../pro_onboarding/pro_application.dart';
+import 'apple_sign_in.dart';
 import 'auth_repository.dart';
 import 'phone.dart';
 
@@ -193,8 +194,10 @@ class AuthController extends Notifier<AuthState> {
     await _persist(merged, state.phone, state.leadId);
   }
 
+  /// An empty [serviceTitle] is a plain sign-in (no lead); a title is the
+  /// quote flow, where verify also opens the service request.
   Future<void> requestCode(
-      {required String rawPhone, required String serviceTitle}) async {
+      {required String rawPhone, String serviceTitle = ''}) async {
     if (state.busy) return;
     final String? phone = normalizeTrMobile(rawPhone);
     final String title = serviceTitle.trim();
@@ -203,7 +206,7 @@ class AuthController extends Notifier<AuthState> {
           error: 'Geçerli bir cep telefonu girin (5XX XXX XX XX).');
       return;
     }
-    if (title.length < 3) {
+    if (title.isNotEmpty && title.length < 3) {
       state = state.copyWith(
           error: 'Ne yaptırmak istediğinizi kısaca yazın (en az 3 harf).');
       return;
@@ -250,7 +253,7 @@ class AuthController extends Notifier<AuthState> {
       final OtpVerification v = await _repo.verifyOtp(
           phone: state.phone!,
           code: code,
-          serviceTitle: state.serviceTitle,
+          serviceTitle: state.serviceTitle.isEmpty ? null : state.serviceTitle,
           ageConfirmed: true,
           termsVersion: kLegalVersion);
       final AuthUser user = v.user ??
@@ -265,6 +268,36 @@ class AuthController extends Notifier<AuthState> {
     } on ApiException catch (e) {
       state = state.copyWith(
           busy: false, error: e.message, supportNeeded: e.isOtpLocked);
+    }
+  }
+
+  /// Sign in with Apple: server nonce -> Apple sheet (with its SHA-256) ->
+  /// api/apple_login.php. Closing the Apple sheet is not an error.
+  Future<void> signInWithApple({required bool ageConfirmed}) async {
+    if (state.busy) return;
+    if (!ageConfirmed) {
+      state = state.copyWith(error: kConsentAgeMessage);
+      return;
+    }
+    state = state.copyWith(busy: true, clearMessages: true);
+    try {
+      final AppleAuthRepository apple = ref.read(appleAuthRepositoryProvider);
+      final String nonce = await apple.requestNonce();
+      final AppleCredential? credential = await ref
+          .read(appleSignInGatewayProvider)
+          .signIn(hashedNonce: appleHashedNonce(nonce));
+      if (credential == null) {
+        state = state.copyWith(busy: false);
+        return;
+      }
+      final AuthUser user =
+          await apple.signIn(credential: credential, ageConfirmed: true);
+      await _persist(user, null, null);
+      state = state.copyWith(step: OtpStep.verified, busy: false, user: user);
+    } on ApiException catch (e) {
+      state = state.copyWith(busy: false, error: e.message);
+    } on Object {
+      state = state.copyWith(busy: false, error: kAppleSignInFailedMessage);
     }
   }
 

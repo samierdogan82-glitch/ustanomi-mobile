@@ -78,6 +78,9 @@ function account_deletion_statements(int $userId, string $anonEmail, string $ano
         ['UPDATE dm_messages SET message_body = "" WHERE sender_user_id = :uid', $u],
         // Identity documents.
         ['DELETE FROM user_kyc_identities WHERE user_id = :uid', $u],
+        // Apple/Google sign-in links: a leftover row would log the person
+        // back into this anonymised account.
+        ['DELETE FROM user_identities WHERE user_id = :uid', $u],
         // The account itself: anonymised, deactivated, stamped. Escrow and
         // ledger rows keep pointing at this id.
         ['UPDATE users

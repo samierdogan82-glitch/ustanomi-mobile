@@ -68,10 +68,17 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
         builder: (BuildContext context, GoRouterState state) => OtpLoginScreen(
           initialServiceTitle:
               state.extra is String ? state.extra! as String : null,
-          onVerified: (_) {
-            // verify_otp.php already created the lead; reload the list and show it.
-            ProviderScope.containerOf(context).invalidate(leadsProvider);
-            context.go('/requests');
+          onVerified: (int leadId) {
+            if (leadId > 0) {
+              // Quote flow: verify_otp.php created the lead; show it.
+              ProviderScope.containerOf(context).invalidate(leadsProvider);
+              context.go('/requests');
+            } else if (context.canPop()) {
+              // Plain sign-in: back to where "Giriş yap" was tapped.
+              context.pop();
+            } else {
+              context.go('/feed');
+            }
           },
         ),
       ),

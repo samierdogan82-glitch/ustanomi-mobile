@@ -210,9 +210,13 @@ class ApiAuthRepository implements AuthRepository {
       {required String phone,
       required String serviceTitle,
       String? category}) async {
+    // No title = plain sign-in: send_otp.php purpose=login, verify opens no lead.
     final Object? r = await _api.post(kSendOtpPath, <String, Object?>{
       'phone': phone,
-      'serviceTitle': serviceTitle,
+      if (serviceTitle.isEmpty)
+        'purpose': 'login'
+      else
+        'serviceTitle': serviceTitle,
       if (category != null) 'category': category,
     });
     return r is Map && r['message'] is String
@@ -351,10 +355,11 @@ class DemoAuthRepository implements AuthRepository {
               isVerifiedMaster: true,
               kycStatus: KycStatus.approved));
     }
-    return const OtpVerification(
-        leadId: 1,
+    return OtpVerification(
+        // Like verify_otp.php: a lead only in the quote flow (with a title).
+        leadId: (serviceTitle ?? '').isEmpty ? 0 : 1,
         message: 'Doğrulandı.',
-        user: AuthUser(id: 1, displayName: 'Siz', role: 'CUSTOMER'));
+        user: const AuthUser(id: 1, displayName: 'Siz', role: 'CUSTOMER'));
   }
 
   /// True when a "YYYY-MM-DD" birth date is at least 18 years before [today].

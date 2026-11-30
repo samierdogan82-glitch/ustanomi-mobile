@@ -59,6 +59,7 @@ check('table order', $tables === [
     'pro_social_profiles',
     'dm_messages',
     'user_kyc_identities',
+    'user_identities',
     'users',
 ]);
 check('users row is last', end($tables) === 'users');
@@ -93,6 +94,9 @@ check('dm bodies blanked, rows kept', str_starts_with($sqlFor('dm_messages'), 'U
 check('only own messages blanked', str_contains($sqlFor('dm_messages'), 'sender_user_id = :uid')
     && !str_contains($sqlFor('dm_messages'), 'recipient_user_id'));
 check('pro profile deleted (handle freed)', str_starts_with($sqlFor('pro_social_profiles', 1), 'DELETE FROM pro_social_profiles'));
+// An Apple/Google identity left behind would sign the person straight back
+// into the anonymised account.
+check('sign-in identities deleted', str_starts_with($sqlFor('user_identities'), 'DELETE FROM user_identities WHERE user_id = :uid'));
 check('push tokens deleted', str_starts_with($sqlFor('device_push_tokens'), 'DELETE FROM device_push_tokens'));
 
 // Anonymisation of the users row.

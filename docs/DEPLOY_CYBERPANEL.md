@@ -48,6 +48,9 @@ Yayılma 5 dk – 24 sa. Kontrol: `nslookup ustanomi.com 1.1.1.1`.
    # ayarlanmamalıdır. Gerçek ödeme sağlayıcısı implement edilene kadar
    # checkout bilinçli olarak 503 döner.
    ESCROW_WEBHOOK_SECRET=degistir-webhook-hmac-sirri
+   # Apple ile giriş (api/apple_login.php). Uygulamanın bundle ID'si; tanımsızsa
+   # uç 503 döner (fail-closed). Uygulama da USTANOMI_APPLE_SIGNIN=true ile derlenmeli.
+   APPLE_CLIENT_ID=com.ustanomi.app
    ```
 5. **Security → Secure SSH:** "Add Keys" ile dağıtım açık anahtarını (`ssh-ed25519 …`) ekleyin.
    SSH portu değiştirildiyse (varsayılan 22) notunu alın. **Security → Firewall**'da port açık olsun.

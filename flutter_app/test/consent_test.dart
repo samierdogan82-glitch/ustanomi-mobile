@@ -157,9 +157,11 @@ void main() {
         throwsA(isA<ApiException>().having(
             (ApiException e) => e.message, 'message', kConsentUnderageMessage)),
       );
+      // Quote flow (with a job title): the demo opens a lead like the server.
       final OtpVerification v = await repo.verifyOtp(
           phone: '+905321234567',
           code: kDemoOtp,
+          serviceTitle: 'Boya',
           ageConfirmed: true,
           birthDate: '1990-06-06');
       expect(v.leadId, 1);
