@@ -26,9 +26,8 @@ abstract interface class NotificationPrefsRepository {
   Future<List<String>> save(List<String> muted);
 }
 
-List<String> _known(Object? v) => v is List
-    ? kMutableNotifTypes.keys.where(v.contains).toList()
-    : <String>[];
+List<String> _known(Object? v) =>
+    v is List ? kMutableNotifTypes.keys.where(v.contains).toList() : <String>[];
 
 class ApiNotificationPrefsRepository implements NotificationPrefsRepository {
   ApiNotificationPrefsRepository(this._api);
@@ -57,8 +56,7 @@ class DemoNotificationPrefsRepository implements NotificationPrefsRepository {
   Future<List<String>> load() async => List<String>.of(_muted);
 
   @override
-  Future<List<String>> save(List<String> muted) async =>
-      _muted = _known(muted);
+  Future<List<String>> save(List<String> muted) async => _muted = _known(muted);
 }
 
 final Provider<NotificationPrefsRepository>
