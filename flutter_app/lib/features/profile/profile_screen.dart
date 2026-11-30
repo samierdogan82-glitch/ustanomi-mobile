@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
+import '../auth/account_sheets.dart';
 import '../auth/auth_controller.dart';
 import '../legal/legal_texts.dart';
 import '../auth/phone.dart';
@@ -190,12 +191,15 @@ class ProfileScreen extends ConsumerWidget {
               onTap: () => context.push('/profile/blocked'),
             ),
             ListTile(
+              leading: const Icon(Icons.switch_account_outlined),
+              title: const Text('Hesap değiştir'),
+              trailing: const Icon(Icons.chevron_right, size: 18),
+              onTap: () => showAccountSwitcher(context, ref),
+            ),
+            ListTile(
               leading: const Icon(Icons.logout),
               title: const Text('Çıkış yap'),
-              onTap: () {
-                ref.read(authControllerProvider.notifier).logout();
-                ref.invalidate(leadsProvider);
-              },
+              onTap: () => showLogoutSheet(context, ref),
             ),
             ListTile(
               leading: const Icon(Icons.delete_forever_outlined,

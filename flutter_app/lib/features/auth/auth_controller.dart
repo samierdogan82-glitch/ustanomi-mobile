@@ -9,6 +9,10 @@ import '../pro_onboarding/pro_application.dart';
 import 'apple_sign_in.dart';
 import 'auth_repository.dart';
 import 'phone.dart';
+import 'saved_accounts.dart';
+
+const String kSwitchExpiredMessage =
+    'Bu hesabın oturumu sona ermiş; lütfen tekrar giriş yap.';
 
 enum OtpStep { enterPhone, enterCode, verified }
 
@@ -135,10 +139,14 @@ class AuthController extends Notifier<AuthState> {
         await _store.delete(_kAuthKey);
         return;
       }
+      final String? phone = saved['phone'] as String?;
+      final int? leadId = int.tryParse('${saved['leadId'] ?? ''}');
+      // Also lists accounts signed in before "Hesap değiştir" existed.
+      await _persist(user, phone, leadId);
       state = state.copyWith(
         step: OtpStep.verified,
-        phone: saved['phone'] as String?,
-        leadId: int.tryParse('${saved['leadId'] ?? ''}'),
+        phone: phone,
+        leadId: leadId,
         user: user,
       );
     } on Object {
@@ -148,14 +156,72 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
-  Future<void> _persist(AuthUser user, String? phone, int? leadId) =>
-      _store.write(
-          _kAuthKey,
-          jsonEncode(<String, Object?>{
-            ...user.toJson(),
-            'phone': phone,
-            'leadId': leadId,
-          }));
+  /// Saves the signed-in account (and, for "Hesap değiştir", its current
+  /// server session in the device's account list).
+  Future<void> _persist(AuthUser user, String? phone, int? leadId) async {
+    final ApiClient api = ref.read(apiClientProvider);
+    final SavedAccountsStore accounts = _accounts;
+    final SavedAccount account = SavedAccount(
+        user: user,
+        phone: phone,
+        cookies: Map<String, String>.of(api.sessionCookies),
+        csrfToken: api.csrfToken);
+    await _store.write(
+        _kAuthKey,
+        jsonEncode(<String, Object?>{
+          ...user.toJson(),
+          'phone': phone,
+          'leadId': leadId,
+        }));
+    await accounts.upsert(account);
+    if (ref.mounted) ref.invalidate(savedAccountsProvider);
+  }
+
+  SavedAccountsStore get _accounts => SavedAccountsStore(_store);
+
+  /// "Hesap ekle": keeps the current account (its server session stays valid
+  /// for switching back) and opens a fresh, signed-out session.
+  Future<void> addAccount() async {
+    final AuthUser? current = state.user;
+    if (current != null) await _persist(current, state.phone, state.leadId);
+    ref.read(apiClientProvider).resetSession();
+    await _store.delete(_kAuthKey);
+    state = const AuthState();
+  }
+
+  /// "Hesap değiştir": puts the saved account's session back. When the server
+  /// no longer knows that session, the account is dropped from the list.
+  Future<void> switchAccount(int userId) async {
+    if (state.busy || state.user?.id == userId) return;
+    final List<SavedAccount> saved = await _accounts.read();
+    final Iterable<SavedAccount> match =
+        saved.where((SavedAccount a) => a.user.id == userId);
+    if (match.isEmpty) return;
+    final SavedAccount target = match.first;
+    final AuthUser? current = state.user;
+    if (current != null) await _persist(current, state.phone, state.leadId);
+
+    final ApiClient api = ref.read(apiClientProvider);
+    await api.useSession(target.cookies, target.csrfToken);
+    AuthUser? user = target.user;
+    if (api.isConfigured) {
+      try {
+        user = await _repo.currentUser(); // null = that session expired
+      } on ApiException {
+        // Offline: trust the saved copy until the server says otherwise.
+      }
+    }
+    if (user == null) {
+      await _accounts.remove(userId);
+      ref.invalidate(savedAccountsProvider);
+      api.resetSession();
+      await _store.delete(_kAuthKey);
+      state = const AuthState(error: kSwitchExpiredMessage);
+      return;
+    }
+    await _persist(user, target.phone, null);
+    state = AuthState(step: OtpStep.verified, phone: target.phone, user: user);
+  }
 
   /// Saves the profile on the server (or demo) and updates the signed-in user.
   Future<void> updateProfile(ProfileUpdate update) async {
@@ -319,9 +385,12 @@ class AuthController extends Notifier<AuthState> {
   /// the `/suspended` page. Idempotent: repeated 403s change nothing.
   Future<void> handleSuspended(ApiException error) async {
     if (!error.isAccountSuspended || state.isSuspended) return;
+    final int? userId = state.user?.id;
     state = AuthState(suspendedReason: error.message);
+    // ApiClient calls this without awaiting: sign-out must happen first.
     ref.read(apiClientProvider).resetSession();
     await _store.delete(_kAuthKey);
+    if (userId != null) await _forget(userId);
   }
 
   /// Leaves the suspension page as a signed-out visitor.
@@ -329,11 +398,19 @@ class AuthController extends Notifier<AuthState> {
     if (state.isSuspended) state = const AuthState();
   }
 
+  /// Ends this account's session; other saved accounts stay on the device.
   Future<void> logout() async {
+    final int? userId = state.user?.id;
     state = const AuthState();
+    if (userId != null) await _forget(userId);
     await _store.delete(_kAuthKey);
     await _repo.signOut();
     ref.read(apiClientProvider).resetSession();
+  }
+
+  Future<void> _forget(int userId) async {
+    await _accounts.remove(userId);
+    if (ref.mounted) ref.invalidate(savedAccountsProvider);
   }
 }
 

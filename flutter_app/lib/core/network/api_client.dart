@@ -63,6 +63,17 @@ class ApiClient {
   /// True once a cookie jar exists (restored or received).
   bool get hasSession => _session.hasSession;
 
+  /// The current cookie jar / CSRF token, saved per account for switching.
+  Map<String, String> get sessionCookies => _session.cookies;
+  String? get csrfToken => _session.csrfToken;
+
+  /// Puts another account's saved session in place (and persists it).
+  Future<void> useSession(
+      Map<String, String> cookies, String? csrfToken) async {
+    _session.restore(cookies, csrfToken);
+    _persist();
+  }
+
   /// Loads the persisted cookie jar + CSRF token. Call once at startup,
   /// before the first authenticated request.
   Future<void> restoreSession() async {
