@@ -175,15 +175,21 @@ void main() {
     final ProviderContainer c = ProviderContainer();
     addTearDown(c.dispose);
     c.read(myUploadsProvider.notifier).add(_local);
-    await c.read(remoteFeedProvider.future);
-    expect(c.read(feedProvider).value!.length, demoFeed.length + 1);
+    await c.read(remoteFeedProvider(FeedScope.forYou).future);
+    expect(c.read(feedProvider(FeedScope.forYou)).value!.length,
+        demoFeed.length + 1);
 
     c.read(postOverridesProvider.notifier).edited(
         demoFeed.first.copyWith(title: 'Pano', description: 'Yeni açıklama'));
-    expect(c.read(feedProvider).value![1].caption, 'Yeni açıklama');
+    expect(c.read(feedProvider(FeedScope.forYou)).value![1].caption,
+        'Yeni açıklama');
 
     c.read(postOverridesProvider.notifier).deleted(_local.id);
-    expect(c.read(feedProvider).value!.map((FeedVideo v) => v.id),
+    expect(
+        c
+            .read(feedProvider(FeedScope.forYou))
+            .value!
+            .map((FeedVideo v) => v.id),
         isNot(contains(_local.id)));
   });
 

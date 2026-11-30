@@ -1,0 +1,64 @@
+<?php
+declare(strict_types=1);
+
+// Pure helpers for api/talent_feed.php GET: scope ("Senin için" / "Takip")
+// and offset-cursor paging. No DB access, tested in tests/php/feed_paging_test.php.
+
+const FEED_PAGE_SIZE  = 20;
+const FEED_MAX_OFFSET = 1000; // deeper than any real scroll; bounds OFFSET cost
+
+/** "foryou" (default) or "following"; null for anything else. */
+function feed_scope(string $raw): ?string
+{
+    $raw = strtolower(trim($raw));
+    if ($raw === '' || $raw === 'foryou') {
+        return 'foryou';
+    }
+    return $raw === 'following' ? 'following' : null;
+}
+
+/** Offset encoded in the opaque cursor; '' is the first page, null if invalid. */
+function feed_cursor_offset(string $raw): ?int
+{
+    $raw = trim($raw);
+    if ($raw === '') {
+        return 0;
+    }
+    if (!preg_match('/^\d{1,5}$/', $raw)) {
+        return null;
+    }
+    $offset = (int)$raw;
+    return $offset <= FEED_MAX_OFFSET ? $offset : null;
+}
+
+/**
+ * Cursor for the next page. Callers fetch FEED_PAGE_SIZE + 1 rows: when the
+ * extra row came back there is more, otherwise this was the last page.
+ */
+function feed_next_cursor(int $offset, int $fetched, int $pageSize = FEED_PAGE_SIZE): ?string
+{
+    if ($fetched <= $pageSize) {
+        return null;
+    }
+    $next = $offset + $pageSize;
+    return $next <= FEED_MAX_OFFSET ? (string)$next : null;
+}
+
+/** ORDER BY for a scope: trending for "Senin için", newest first for "Takip". */
+function feed_order_sql(string $scope): string
+{
+    return $scope === 'following'
+        ? ' ORDER BY created_at DESC, id DESC'
+        : ' ORDER BY trending_score DESC, likes_count DESC, created_at DESC, id DESC';
+}
+
+/** Restricts talent_posts to authors the viewer follows (viewer bound to $param). */
+function feed_following_filter_sql(string $param): string
+{
+    if (!preg_match('/^:[a-z_]+$/', $param)) {
+        throw new InvalidArgumentException('Invalid placeholder.');
+    }
+    return 'EXISTS (SELECT 1 FROM pro_follows pf
+                    WHERE pf.follower_user_id = ' . $param . '
+                      AND pf.pro_user_id = talent_posts.pro_user_id)';
+}

@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/video-upload.php';
 require_once __DIR__ . '/../includes/social.php';
+require_once __DIR__ . '/../includes/feed.php';
 
 init_secure_session();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -10,6 +11,15 @@ $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 if ($method === 'GET') {
     $cluster = trim((string)($_GET['cluster'] ?? ''));
     $viewer  = (int)($_SESSION['user_id'] ?? 0);
+    $scope   = feed_scope((string)($_GET['scope'] ?? ''));
+    $offset  = feed_cursor_offset((string)($_GET['cursor'] ?? ''));
+
+    if ($scope === null || $offset === null) {
+        json_response(['status' => 'error', 'message' => 'Geçersiz akış isteği.'], 400);
+    }
+    if ($scope === 'following' && $viewer <= 0) {
+        json_response(['status' => 'error', 'errorCode' => 'LOGIN_REQUIRED', 'message' => 'Takip akışı için giriş yapın.'], 401);
+    }
 
     $sql    = 'SELECT id, pro_user_id, pro_handle, cluster_code, skill_title, description,
                       starting_price_kurus, video_filename, poster_filename, likes_count, work_requests_count, trending_score, created_at
@@ -26,14 +36,22 @@ if ($method === 'GET') {
         $sql .= ' AND ' . blocked_filter_sql('pro_user_id', ':me');
         $params[':me'] = $viewer;
     }
+    if ($scope === 'following') {
+        $sql .= ' AND ' . feed_following_filter_sql(':fol');
+        $params[':fol'] = $viewer;
+    }
 
-    $sql .= ' ORDER BY trending_score DESC, likes_count DESC, created_at DESC LIMIT 50';
+    // One extra row tells whether another page exists. Both are validated ints.
+    $sql .= feed_order_sql($scope) . ' LIMIT ' . (FEED_PAGE_SIZE + 1) . ' OFFSET ' . $offset;
     $stmt = db()->prepare($sql);
     $stmt->execute($params);
+    $rows       = $stmt->fetchAll();
+    $nextCursor = feed_next_cursor($offset, count($rows));
+    $rows       = array_slice($rows, 0, FEED_PAGE_SIZE);
 
     $talents = [];
-    $rank    = 1;
-    foreach ($stmt->fetchAll() as $row) {
+    $rank    = $offset + 1;
+    foreach ($rows as $row) {
         $talents[] = [
             'id'                => (int)$row['id'],
             'proUserId'         => (int)$row['pro_user_id'],
@@ -48,12 +66,12 @@ if ($method === 'GET') {
             'workRequestsCount' => (int)$row['work_requests_count'],
             'trendingScore'     => (int)$row['trending_score'],
             'trendingRank'      => $rank,
-            'isFeaturedTop'     => $rank === 1,
+            'isFeaturedTop'     => $scope === 'foryou' && $rank === 1,
         ];
         $rank++;
     }
 
-    json_response(['status' => 'ok', 'talents' => $talents]);
+    json_response(['status' => 'ok', 'talents' => $talents, 'nextCursor' => $nextCursor]);
 }
 
 if ($method !== 'POST') {

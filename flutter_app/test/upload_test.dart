@@ -68,8 +68,8 @@ void main() {
 
     c.read(myUploadsProvider.notifier).add(v);
     final List<FeedVideo> feed = await c
-        .read(remoteFeedProvider.future)
-        .then((_) => c.read(feedProvider).value!);
+        .read(remoteFeedProvider(FeedScope.forYou).future)
+        .then((_) => c.read(feedProvider(FeedScope.forYou)).value!);
     expect(feed.first.id, v.id);
     expect(feed.length, demoFeed.length + 1);
   });

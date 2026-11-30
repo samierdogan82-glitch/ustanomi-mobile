@@ -22,26 +22,55 @@ import 'poster_image.dart';
 import 'feed_repository.dart';
 import 'video_pool.dart';
 
-class FeedScreen extends ConsumerWidget {
+/// Videos left before the end of the loaded list when the next page is fetched.
+const int kFeedPrefetchThreshold = 3;
+
+class FeedScreen extends ConsumerStatefulWidget {
   const FeedScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final AsyncValue<List<FeedVideo>> feed = ref.watch(feedProvider);
+  ConsumerState<FeedScreen> createState() => _FeedScreenState();
+}
+
+class _FeedScreenState extends ConsumerState<FeedScreen> {
+  FeedScope _scope = FeedScope.forYou;
+
+  /// Tapping the open tab again refreshes it, as on TikTok.
+  void _select(FeedScope scope) {
+    if (scope == _scope) {
+      ref.invalidate(remoteFeedProvider(scope));
+    } else {
+      setState(() => _scope = scope);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool needsLogin = _scope == FeedScope.following &&
+        !ref.watch(
+            authControllerProvider.select((AuthState a) => a.isLoggedIn));
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: ColoredBox(
         color: Colors.black,
         child: Stack(children: <Widget>[
           Positioned.fill(
-            child: feed.when(
-              data: (List<FeedVideo> videos) => videos.isEmpty
-                  ? const _FeedMessage(text: 'Henüz video yok.')
-                  : FeedPager(videos: videos),
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (Object e, _) => _FeedMessage(
-                text: 'Akış yüklenemedi.',
-                onRetry: () => ref.invalidate(remoteFeedProvider),
+            child: needsLogin
+                ? _FeedMessage(
+                    text: 'Takip ettiğin ustaların videolarını görmek için '
+                        'giriş yap.',
+                    actionLabel: 'Giriş yap',
+                    onAction: () => context.push('/login'),
+                  )
+                : _ScopeFeed(key: ValueKey<FeedScope>(_scope), scope: _scope),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              child: Center(
+                child: FeedScopeTabs(selected: _scope, onSelect: _select),
               ),
             ),
           ),
@@ -56,11 +85,107 @@ class FeedScreen extends ConsumerWidget {
   }
 }
 
+/// One tab's list: loading / error / empty states and the paged pager.
+class _ScopeFeed extends ConsumerWidget {
+  const _ScopeFeed({super.key, required this.scope});
+  final FeedScope scope;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<List<FeedVideo>> feed = ref.watch(feedProvider(scope));
+    return feed.when(
+      data: (List<FeedVideo> videos) => videos.isEmpty
+          ? (scope == FeedScope.following
+              ? _FeedMessage(
+                  text: 'Henüz kimseyi takip etmiyorsun.\n'
+                      'Beğendiğin ustaları takip et, videoları burada çıksın.',
+                  actionLabel: 'Keşfet\'te usta bul',
+                  onAction: () => context.go('/explore'),
+                )
+              : const _FeedMessage(text: 'Henüz video yok.'))
+          : FeedPager(
+              videos: videos,
+              onNearEnd: () =>
+                  ref.read(remoteFeedProvider(scope).notifier).loadMore(),
+            ),
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (Object e, _) => _FeedMessage(
+        text: 'Akış yüklenemedi.',
+        actionLabel: 'Tekrar dene',
+        onAction: () => ref.invalidate(remoteFeedProvider(scope)),
+      ),
+    );
+  }
+}
+
+/// "Takip | Senin için" switch over the video, TikTok style.
+class FeedScopeTabs extends StatelessWidget {
+  const FeedScopeTabs(
+      {super.key, required this.selected, required this.onSelect});
+  final FeedScope selected;
+  final ValueChanged<FeedScope> onSelect;
+
+  static const Map<FeedScope, String> labels = <FeedScope, String>{
+    FeedScope.following: 'Takip',
+    FeedScope.forYou: 'Senin için',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (final FeedScope s in labels.keys)
+            Semantics(
+              button: true,
+              selected: s == selected,
+              child: GestureDetector(
+                onTap: () => onSelect(s),
+                behavior: HitTestBehavior.opaque,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child:
+                      Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                    Text(
+                      labels[s]!,
+                      style: TextStyle(
+                        color: s == selected ? Colors.white : Colors.white60,
+                        fontSize: 16,
+                        fontWeight:
+                            s == selected ? FontWeight.w800 : FontWeight.w600,
+                        shadows: const <Shadow>[Shadow(blurRadius: 6)],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      height: 2,
+                      width: s == selected ? 24 : 0,
+                      color: Colors.white,
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Vertical full-screen video pager; also used for a pro's videos and saved items.
 class FeedPager extends ConsumerStatefulWidget {
-  const FeedPager({super.key, required this.videos, this.initialIndex = 0});
+  const FeedPager(
+      {super.key, required this.videos, this.initialIndex = 0, this.onNearEnd});
   final List<FeedVideo> videos;
   final int initialIndex;
+
+  /// Called when the user is within [kFeedPrefetchThreshold] videos of the
+  /// end, so the owner can append the next page.
+  final VoidCallback? onNearEnd;
 
   @override
   ConsumerState<FeedPager> createState() => _FeedPagerState();
@@ -135,7 +260,12 @@ class _FeedPagerState extends ConsumerState<FeedPager>
         controller: _page,
         scrollDirection: Axis.vertical,
         itemCount: widget.videos.length,
-        onPageChanged: _pool.focus,
+        onPageChanged: (int i) {
+          _pool.focus(i);
+          if (i >= widget.videos.length - kFeedPrefetchThreshold) {
+            widget.onNearEnd?.call();
+          }
+        },
         itemBuilder: (BuildContext context, int i) => FeedVideoPage(
           video: widget.videos[i],
           controller: _pool.controllerFor(i),
@@ -568,18 +698,24 @@ class _RailButton extends StatelessWidget {
 }
 
 class _FeedMessage extends StatelessWidget {
-  const _FeedMessage({required this.text, this.onRetry});
+  const _FeedMessage({required this.text, this.actionLabel, this.onAction});
   final String text;
-  final VoidCallback? onRetry;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-        Text(text, style: const TextStyle(color: Colors.white70)),
-        if (onRetry != null)
-          TextButton(onPressed: onRetry, child: const Text('Tekrar dene')),
-      ]),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          Text(text,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70)),
+          if (onAction != null && actionLabel != null)
+            TextButton(onPressed: onAction, child: Text(actionLabel!)),
+        ]),
+      ),
     );
   }
 }
