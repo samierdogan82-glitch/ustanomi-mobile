@@ -8,7 +8,7 @@ const String kReportPath = String.fromEnvironment('USTANOMI_REPORT_PATH',
 /// Reasons accepted by `moderation_reports.reason_code`, with the text users see.
 const Map<String, String> kReportReasons = <String, String>{
   'OFF_PLATFORM_PAYMENT': 'Uygulama dışında ödeme istiyor',
-  'FRAUD': 'Dolandırıcılık / sahte usta',
+  'FRAUD': 'Dolandırıcılık / sahte uzman',
   'INAPPROPRIATE': 'Uygunsuz içerik',
   'ABUSE': 'Hakaret veya taciz',
   'SPAM': 'Spam / reklam',

@@ -80,7 +80,7 @@ void main() {
   test('ChatPerson.fromJson: deleted flag wins over stale fields', () {
     final ChatPerson p = ChatPerson.fromJson(<String, Object?>{
       'userId': '3',
-      'name': 'Usta Ali',
+      'name': 'Ali Çelik',
       'handle': '@ali',
       'isPro': true,
       'isVerified': true,
@@ -94,7 +94,7 @@ void main() {
     expect(p.userId, 3);
 
     final ChatPerson live = ChatPerson.fromJson(
-        <String, Object?>{'userId': 2, 'name': 'Usta Mehmet', 'handle': '@m'});
+        <String, Object?>{'userId': 2, 'name': 'Mehmet Kaya', 'handle': '@m'});
     expect(live.isDeleted, isFalse);
     expect(live.handle, '@m');
   });

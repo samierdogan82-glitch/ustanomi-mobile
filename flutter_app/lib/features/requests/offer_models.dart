@@ -33,7 +33,7 @@ class Offer {
         offerId: int.tryParse('${j['offerId'] ?? 0}') ?? 0,
         leadId: int.tryParse('${j['leadId'] ?? 0}') ?? 0,
         subMerchantId: '${j['subMerchantId'] ?? ''}',
-        proDisplayName: '${j['proDisplayName'] ?? 'Usta'}',
+        proDisplayName: '${j['proDisplayName'] ?? 'Uzman'}',
         category: '${j['category'] ?? ''}',
         priceKurus:
             ((double.tryParse('${j['priceTl'] ?? 0}') ?? 0) * 100).round(),

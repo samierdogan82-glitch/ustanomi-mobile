@@ -40,7 +40,7 @@ class InboxScreen extends ConsumerWidget {
                   SizedBox(height: 120),
                   Center(
                       child: Text(
-                          'Henüz mesajın yok. Bir ustanın profilinden yazabilirsin.',
+                          'Henüz mesajın yok. Bir uzmanın profilinden yazabilirsin.',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: UstanomiTokens.textMuted))),
                 ])

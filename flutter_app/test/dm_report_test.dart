@@ -43,7 +43,7 @@ void main() {
       (WidgetTester tester) async {
     final DemoReportRepository reports = await pumpChat(tester);
 
-    // Demo thread: id 3 is from Usta Mehmet (not mine).
+    // Demo thread: id 3 is from Mehmet Kaya (not mine).
     await tester
         .longPress(find.text('Evet, sigortalar ve kaçak akım rölesi dahil.'));
     await tester.pumpAndSettle();

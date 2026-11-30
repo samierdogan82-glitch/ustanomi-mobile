@@ -68,7 +68,7 @@ void main() {
             fullName: 'Mehmet Usta',
             city: 'Ankara',
             handle: 'mehmet_elektrik',
-            professionTitle: 'Elektrik ustası'));
+            professionTitle: 'Örn. Elektrikçi, Fotoğrafçı'));
     final AuthUser u = c.read(authControllerProvider).user!;
     expect(u.displayName, 'Mehmet Usta');
     expect(u.handle, '@mehmet_elektrik');
@@ -77,7 +77,7 @@ void main() {
     final Map<String, Object?> saved =
         (jsonDecode((await store.read('auth.user'))!) as Map)
             .cast<String, Object?>();
-    expect(saved['professionTitle'], 'Elektrik ustası');
+    expect(saved['professionTitle'], 'Örn. Elektrikçi, Fotoğrafçı');
   });
 
   testWidgets('edit screen validates, saves and reports',

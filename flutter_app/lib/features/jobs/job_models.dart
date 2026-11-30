@@ -169,7 +169,7 @@ String disputeStatusLabel(String status) => switch (status) {
       'OPEN' => 'İtiraz açık',
       'PRO_REPLIED' => 'Destek ekibi inceliyor',
       'RESOLVED_CUSTOMER' => 'Müşteri lehine sonuçlandı',
-      'RESOLVED_PRO' => 'Usta lehine sonuçlandı',
+      'RESOLVED_PRO' => 'Uzman lehine sonuçlandı',
       'RESOLVED_SPLIT' => 'Kısmi uzlaşma ile sonuçlandı',
       _ => status,
     };
@@ -295,10 +295,10 @@ class DisputeDecision {
   final DateTime? createdAt;
 
   String get label => switch (finalDecision) {
-        'RELEASE_FULL_TO_PRO' => 'Ödemenin tamamı ustaya aktarıldı.',
+        'RELEASE_FULL_TO_PRO' => 'Ödemenin tamamı uzmana aktarıldı.',
         'FULL_REFUND_TO_CUSTOMER' => 'Ödemenin tamamı müşteriye iade edildi.',
         'PARTIAL_SETTLEMENT' =>
-          'Kısmi uzlaşma: ödeme usta ve müşteri arasında bölündü.',
+          'Kısmi uzlaşma: ödeme uzman ve müşteri arasında bölündü.',
         _ => finalDecision,
       };
 
@@ -386,7 +386,7 @@ List<DisputeTimelineEntry> disputeTimeline(DisputeDetail d) {
     ),
     DisputeTimelineEntry(
       key: 'pro_reply',
-      title: c.hasReply ? 'Usta yanıtladı' : 'Usta yanıtı bekleniyor',
+      title: c.hasReply ? 'Uzman yanıtladı' : 'Uzman yanıtı bekleniyor',
       body: c.proReply ?? '',
       done: c.hasReply,
       at: c.hasReply ? c.repliedAt : null,

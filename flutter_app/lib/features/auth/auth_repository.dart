@@ -346,10 +346,10 @@ class DemoAuthRepository implements AuthRepository {
     if (isDemoProPhone(phone)) {
       return const OtpVerification(
           leadId: 0,
-          message: 'Doğrulandı (usta).',
+          message: 'Doğrulandı (uzman).',
           user: AuthUser(
               id: 2,
-              displayName: 'Usta Demo',
+              displayName: 'Uzman Demo',
               role: 'MASTER',
               handle: '@demo.usta',
               isVerifiedMaster: true,

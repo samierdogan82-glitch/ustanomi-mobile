@@ -122,7 +122,7 @@ class ApiSocialRepository implements SocialRepository {
     final Object? r = await _api.get(kSocialPath,
         query: <String, Object?>{'action': 'profile', 'handle': handle});
     if (r is! Map || r['profile'] is! Map) {
-      throw ApiException('Usta bulunamadı.');
+      throw ApiException('Uzman bulunamadı.');
     }
     return ProProfile.fromJson(
         (r['profile'] as Map<Object?, Object?>).cast<String, Object?>(),
@@ -269,7 +269,7 @@ class DemoSocialRepository implements SocialRepository {
   Future<ProProfile> profile(String handle) async {
     final List<FeedVideo> posts =
         _visible(demoFeed.where((FeedVideo v) => v.handle == handle));
-    if (posts.isEmpty) throw ApiException('Usta bulunamadı.');
+    if (posts.isEmpty) throw ApiException('Uzman bulunamadı.');
     final FeedVideo first = posts.first;
     final int userId = _demoUserId(first);
     final ({double avg, int count}) rating = demoReviewStats(userId);

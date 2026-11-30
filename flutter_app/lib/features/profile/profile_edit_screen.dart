@@ -136,7 +136,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
               controller: _title,
               decoration: InputDecoration(
                   labelText: 'Meslek başlığı',
-                  hintText: 'Elektrik ustası',
+                  hintText: 'Örn. Elektrikçi, Fotoğrafçı',
                   errorText: _errors['professionTitle']),
             ),
           ],

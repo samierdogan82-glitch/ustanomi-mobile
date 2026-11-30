@@ -79,7 +79,7 @@ void main() {
 
     test('falls back on missing fields', () {
       final FeedVideo v = FeedVideo.fromJson(<String, Object?>{});
-      expect(v.proName, 'Usta');
+      expect(v.proName, 'Uzman');
       expect(v.likesCount, 0);
       expect(v.verifiedKyc, isFalse);
       expect(v.posterUrl, isNull, reason: 'empty poster is null, not ""');
@@ -132,7 +132,7 @@ void main() {
     });
     expect(v.handle, 'ali_tesisat');
     expect(v.proName, 'ali_tesisat');
-    expect(v.category, 'Teknik Servis');
+    expect(v.category, 'Ev');
     expect(v.caption, 'Kombi bakımı');
     expect(v.likesCount, 12);
   });

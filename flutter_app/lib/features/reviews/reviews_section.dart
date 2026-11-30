@@ -139,7 +139,7 @@ class ReviewTile extends ConsumerWidget {
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        const Text('Ustanın yanıtı',
+                        const Text('Uzmanın yanıtı',
                             style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,

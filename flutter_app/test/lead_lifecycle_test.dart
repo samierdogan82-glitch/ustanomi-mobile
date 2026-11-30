@@ -244,7 +244,7 @@ void main() {
     await tester.pumpWidget(UncontrolledProviderScope(
         container: c, child: const MaterialApp(home: RequestsScreen())));
     await _settle(tester);
-    expect(find.text('Usta paneli'), findsOneWidget);
+    expect(find.text('Uzman paneli'), findsOneWidget);
     expect(find.text('Açık ve fotoğraflı'), findsOneWidget);
     expect(find.text('İptal edilmiş'), findsNothing);
     expect(find.text('Süresi dolmuş'), findsNothing);

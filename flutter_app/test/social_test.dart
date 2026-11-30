@@ -116,7 +116,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Usta Mehmet'), findsOneWidget);
+    expect(find.text('Mehmet Kaya'), findsOneWidget);
     expect(find.text('157'), findsOneWidget); // 120 + 1 * 37 followers
     await tester.tap(find.text('Takip et'));
     await tester.pump();
@@ -139,6 +139,6 @@ void main() {
       child: const MaterialApp(home: ProProfileScreen(handle: 'yok_boyle')),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Usta bulunamadı.'), findsOneWidget);
+    expect(find.text('Uzman bulunamadı.'), findsOneWidget);
   });
 }

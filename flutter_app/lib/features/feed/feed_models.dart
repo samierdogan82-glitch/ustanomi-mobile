@@ -1,3 +1,5 @@
+import '../../core/professions.dart';
+
 /// One short video in the feed: a pro showing their work.
 class FeedVideo {
   const FeedVideo({
@@ -92,7 +94,7 @@ class FeedVideo {
       id: s(<String>['id', 'talent_id']),
       videoUrl: s(<String>['video_url', 'videoUrl', 'media_url']),
       proName: s(<String>['pro_name', 'proName', 'name'],
-          handle.isEmpty ? 'Usta' : handle.replaceFirst('@', '')),
+          handle.isEmpty ? 'Uzman' : handle.replaceFirst('@', '')),
       handle: handle.replaceFirst('@', ''),
       category: s(<String>['category'],
           clusterLabel(s(<String>['clusterCode', 'cluster_code']))),
@@ -118,12 +120,7 @@ class FeedVideo {
 }
 
 /// Backend cluster code -> label shown on the video.
-String clusterLabel(String code) => switch (code) {
-      'HOME_TECH' => 'Teknik Servis',
-      'RENOVATION' => 'Tadilat',
-      'HOME_SERVICES' => 'Ev Hizmetleri',
-      _ => '',
-    };
+String clusterLabel(String code) => professionClusterLabel(code);
 
 /// Compact Turkish count: 1240 -> 1,2B, 2_300_000 -> 2,3M.
 String formatCompactCount(int n) {

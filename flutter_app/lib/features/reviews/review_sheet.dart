@@ -120,7 +120,7 @@ class _ReviewSheetState extends State<ReviewSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            const Text('Ustayı değerlendir',
+            const Text('Uzmanı değerlendir',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             Text(

@@ -38,7 +38,7 @@ final FutureProvider<List<FeedVideo>> myPostsProvider =
           (await ref.watch(socialRepositoryProvider).profile(handle)).posts;
     } on ApiException {
       // No social profile yet (customers, or a pro who never set one up):
-      // the endpoint answers "Usta bulunamadı." — show session uploads only.
+      // the endpoint answers "Uzman bulunamadı." — show session uploads only.
     }
     final Set<String> known = server.map((FeedVideo v) => v.id).toSet();
     posts = <FeedVideo>[

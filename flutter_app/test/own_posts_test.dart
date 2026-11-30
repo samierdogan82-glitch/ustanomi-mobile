@@ -34,7 +34,7 @@ const FeedVideo _local = FeedVideo(
 class _NoProfileRepository extends DemoSocialRepository {
   @override
   Future<ProProfile> profile(String handle) async =>
-      throw ApiException('Usta bulunamadı.', statusCode: 404);
+      throw ApiException('Uzman bulunamadı.', statusCode: 404);
 }
 
 void main() {

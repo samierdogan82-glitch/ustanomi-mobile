@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/nav.dart';
+import '../../app/profession_picker.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import 'lead_models.dart';
@@ -43,8 +44,8 @@ class RequestFormScreen extends ConsumerStatefulWidget {
   static String directChipLabel(String? handle) {
     final String h = (handle ?? '').trim().replaceFirst('@', '');
     return h.isEmpty
-        ? 'Bu talep seçtiğin ustaya gidecek'
-        : 'Bu talep @$h ustaya gidecek';
+        ? 'Bu talep seçtiğin uzmana gidecek'
+        : 'Bu talep @$h hesabına gidecek';
   }
 
   @override
@@ -162,17 +163,9 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
             ],
             Text('Kategori', style: t.titleSmall),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                for (final String c in kLeadCategories)
-                  ChoiceChip(
-                    label: Text(c),
-                    selected: _category == c,
-                    onSelected: (_) => setState(() => _category = c),
-                  ),
-              ],
+            ProfessionPicker(
+              value: _category,
+              onChanged: (String c) => setState(() => _category = c),
             ),
             if (_errors['category'] != null) _FieldError(_errors['category']!),
             const SizedBox(height: 20),
@@ -232,7 +225,7 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
                 style: t.titleSmall),
             const SizedBox(height: 4),
             const Text(
-              'Ustaların doğru fiyat verebilmesi için 1-5 fotoğraf ekleyin.',
+              'Uzmanların doğru fiyat verebilmesi için 1-5 fotoğraf ekleyin.',
               style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 12),
             ),
             const SizedBox(height: 8),
@@ -261,12 +254,12 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
                       height: 22,
                       child: CircularProgressIndicator(
                           strokeWidth: 2.5, color: UstanomiTokens.bgPrimary))
-                  : Text(widget.isDirect ? 'Ustaya gönder' : 'Talebi yayınla'),
+                  : Text(widget.isDirect ? 'Uzmana gönder' : 'Talebi yayınla'),
             ),
             const SizedBox(height: 8),
             Text(
               widget.isDirect
-                  ? 'Talebi yalnızca bu usta görür; ödeme iş onaylanana kadar '
+                  ? 'Talebi yalnızca bu uzman görür; ödeme iş onaylanana kadar '
                       'güvenli havuzda tutulur.'
                   : 'Ödeme, iş onaylanana kadar güvenli havuzda tutulur.',
               textAlign: TextAlign.center,

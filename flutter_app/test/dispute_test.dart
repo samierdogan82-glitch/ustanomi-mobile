@@ -112,7 +112,7 @@ void main() {
     expect(tl.map((DisputeTimelineEntry e) => e.key),
         <String>['opened', 'pro_reply', 'decision']);
     expect(tl[0].body, 'Hasar oluştu · Boru patladı.');
-    expect(tl[1].title, 'Usta yanıtladı');
+    expect(tl[1].title, 'Uzman yanıtladı');
     expect(tl[1].body, 'Boru zaten çürüktü.');
     expect(tl[2].done, isTrue);
     expect(tl[2].body, startsWith('Kısmi uzlaşma'));
@@ -147,7 +147,7 @@ void main() {
     expect(d.escrowStatus, 'DISPUTED');
     expect(d.disputeCase?.status, 'OPEN');
     expect(d.disputeCase?.openedByUserId, 1);
-    expect(disputeTimeline(d)[1].title, 'Usta yanıtı bekleniyor');
+    expect(disputeTimeline(d)[1].title, 'Uzman yanıtı bekleniyor');
 
     await expectLater(repo.disputeReply(1, ''), throwsA(isA<ApiException>()));
     await repo.disputeReply(1, 'Yarın tamamlıyorum.');
@@ -215,7 +215,7 @@ void main() {
     expect(find.text('Zaman çizelgesi'), findsOneWidget);
     expect(find.text('İtiraz açıldı'), findsOneWidget);
     expect(find.text('Hasar oluştu · $kLongText'), findsOneWidget);
-    expect(find.text('Usta yanıtı bekleniyor'), findsOneWidget);
+    expect(find.text('Uzman yanıtı bekleniyor'), findsOneWidget);
     expect(find.text('Kanıtlar (2/5)'), findsOneWidget);
     expect(find.text('Yanıtı gönder'), findsNothing, reason: 'customer view');
 
@@ -238,7 +238,7 @@ void main() {
         container: pro,
         child: const MaterialApp(home: DisputeScreen(jobId: 1))));
     await _settle(tester, 300);
-    expect(find.text('Usta yanıtı bekleniyor'), findsOneWidget);
+    expect(find.text('Uzman yanıtı bekleniyor'), findsOneWidget);
     expect(find.text('Yanıtı gönder'), findsOneWidget);
 
     await tester.tap(find.text('Yanıtı gönder'));
@@ -249,7 +249,7 @@ void main() {
     await _settle(tester, 300);
     await _settle(tester, 300);
     expect(find.text('Yanıtın müşteriye iletildi.'), findsOneWidget);
-    expect(find.text('Usta yanıtladı'), findsOneWidget);
+    expect(find.text('Uzman yanıtladı'), findsOneWidget);
     expect(find.text('Kapağı yarın takıyorum.'), findsOneWidget);
     expect(find.text('Destek ekibi inceliyor'), findsOneWidget);
     expect(find.text('Yanıtı gönder'), findsNothing, reason: 'one reply only');

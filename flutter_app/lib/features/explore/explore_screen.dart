@@ -71,7 +71,7 @@ class ExploreScreen extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           sliver: SliverToBoxAdapter(
             child: SearchBar(
-              hintText: 'Usta, hizmet veya şehir ara',
+              hintText: 'Uzman, hizmet veya şehir ara',
               leading: const Icon(Icons.search),
               trailing: <Widget>[
                 if (results.isLoading)
@@ -134,20 +134,7 @@ class _FilterRow extends StatelessWidget {
             selected: search.hasFilters,
             onTap: () => _openFilterSheet(context, search, ctl),
           ),
-          for (final (String?, String) c in kMarketplaceClusters)
-            _Chip(
-              label: c.$2,
-              selected: search.cluster == c.$1,
-              onTap: () => ctl.setCluster(c.$1),
-            ),
-          _Chip(
-              label: 'Şu an açık',
-              selected: search.onlyOpen,
-              onTap: ctl.toggleOpen),
-          _Chip(
-              label: 'Onaylı usta',
-              selected: search.onlyKyc,
-              onTap: ctl.toggleKyc),
+          // Next to "Filtre": with six clusters the row runs off-screen.
           PopupMenuButton<MarketplaceSort>(
             tooltip: 'Sırala',
             initialValue: search.sort,
@@ -161,6 +148,20 @@ class _FilterRow extends StatelessWidget {
                 icon: Icons.swap_vert,
                 selected: search.sort != MarketplaceSort.trending),
           ),
+          for (final (String?, String) c in kMarketplaceClusters)
+            _Chip(
+              label: c.$2,
+              selected: search.cluster == c.$1,
+              onTap: () => ctl.setCluster(c.$1),
+            ),
+          _Chip(
+              label: 'Şu an açık',
+              selected: search.onlyOpen,
+              onTap: ctl.toggleOpen),
+          _Chip(
+              label: 'Onaylı uzman',
+              selected: search.onlyKyc,
+              onTap: ctl.toggleKyc),
         ],
       ),
     );

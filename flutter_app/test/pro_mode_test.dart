@@ -111,7 +111,7 @@ void main() {
         container: c, child: const MaterialApp(home: RequestsScreen())));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
-    expect(find.text('Usta paneli'), findsOneWidget);
+    expect(find.text('Uzman paneli'), findsOneWidget);
     expect(find.text('Banyo bataryası değişimi'), findsOneWidget);
     expect(find.text('Kombi bakımı'), findsNothing);
 

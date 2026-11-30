@@ -1,3 +1,4 @@
+import '../../core/professions.dart';
 import '../messages/messages_models.dart' show parseServerTime;
 
 /// A customer's service request ("talep") as returned by `api/leads.php`.
@@ -155,7 +156,7 @@ class Lead {
   String get stateLabel => switch (effectiveState()) {
         'DRAFT' => 'Taslak',
         'OPEN_FOR_OFFERS' => 'Teklif bekleniyor',
-        'OFFER_ACCEPTED' || 'ASSIGNED' => 'Usta atandı',
+        'OFFER_ACCEPTED' || 'ASSIGNED' => 'Uzman atandı',
         'IN_PROGRESS' => 'Devam ediyor',
         'COMPLETED' => 'Tamamlandı',
         'CANCELLED' => 'İptal edildi',
@@ -221,16 +222,8 @@ class LeadDraft {
       };
 }
 
-const List<String> kLeadCategories = <String>[
-  'Elektrik',
-  'Tesisat',
-  'Boya & Badana',
-  'Mobilya Montaj',
-  'Temizlik',
-  'Klima & Kombi',
-  'Nakliyat',
-  'Genel Tadilat',
-];
+/// Request categories: every profession (`core/professions.dart`).
+final List<String> kLeadCategories = kAllProfessions;
 
 const List<String> kLeadUrgencies = <String>[
   'Acil (Bugün)',

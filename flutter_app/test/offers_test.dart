@@ -100,7 +100,7 @@ void main() {
     await tester.tap(find.text('Teklifi kabul et').first);
     await tester.pumpAndSettle();
     expect(find.text('Onay'), findsOneWidget);
-    expect(find.text('Ustaya aktarılacak (%88)'), findsOneWidget);
+    expect(find.text('Uzmana aktarılacak (%88)'), findsOneWidget);
 
     // Both legal ticks are required before the pay button wakes up.
     await tester.tap(find.byKey(const Key('consent-pre-info')));
