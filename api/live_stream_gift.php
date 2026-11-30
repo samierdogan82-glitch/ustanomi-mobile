@@ -1,30 +1,12 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/live_gifts.php';
 
 init_secure_session();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 
-$giftCatalog = [
-    'GOLDEN_WRENCH'     => ['cluster' => 'HOME_TECH',         'title' => 'Altın Anahtar',   'tier' => 'STANDARD', 'coins' => 50],
-    'THERMAL_LENS'      => ['cluster' => 'HOME_TECH',         'title' => 'Termal Kamera',   'tier' => 'PRO',      'coins' => 200],
-    'MASTER_TOOLBOX'    => ['cluster' => 'HOME_TECH',         'title' => 'Takım Sandığı',   'tier' => 'LEGEND',   'coins' => 500],
-    'CERAMIC_ROTOR'     => ['cluster' => 'AUTO_LOGISTICS',    'title' => 'Seramik Disk',    'tier' => 'STANDARD', 'coins' => 100],
-    'TWIN_TURBO'        => ['cluster' => 'AUTO_LOGISTICS',    'title' => 'Twin Turbo',      'tier' => 'PRO',      'coins' => 400],
-    'GOLDEN_PISTON'     => ['cluster' => 'AUTO_LOGISTICS',    'title' => 'Altın Piston',    'tier' => 'LEGEND',   'coins' => 1000],
-    'CINEMA_CLAPPER'    => ['cluster' => 'EVENTS_MEDIA',      'title' => 'Sinema Klaketi',  'tier' => 'STANDARD', 'coins' => 100],
-    'GIMBAL_8K'         => ['cluster' => 'EVENTS_MEDIA',      'title' => '8K Gimbal Lens',  'tier' => 'PRO',      'coins' => 350],
-    'PRO_DRONE'         => ['cluster' => 'EVENTS_MEDIA',      'title' => '4K Pro Drone',    'tier' => 'LEGEND',   'coins' => 800],
-    'MECH_KEY'          => ['cluster' => 'DIGITAL_AI',        'title' => 'Mekanik Tuş',     'tier' => 'STANDARD', 'coins' => 80],
-    'NEURAL_GPU'        => ['cluster' => 'DIGITAL_AI',        'title' => 'Nöral GPU Çipi',  'tier' => 'PRO',      'coins' => 300],
-    'QUANTUM_RACK'      => ['cluster' => 'DIGITAL_AI',        'title' => 'Kuantum Kabin',   'tier' => 'LEGEND',   'coins' => 900],
-    'TITANIUM_SHEARS'   => ['cluster' => 'PERSONAL_WELLNESS', 'title' => 'Titanyum Makas',  'tier' => 'STANDARD', 'coins' => 80],
-    'SAPPHIRE_ELIXIR'   => ['cluster' => 'PERSONAL_WELLNESS', 'title' => 'Safir Bakım',     'tier' => 'PRO',      'coins' => 250],
-    'VIP_CROWN'         => ['cluster' => 'PERSONAL_WELLNESS', 'title' => 'Stil Tacı',       'tier' => 'LEGEND',   'coins' => 750],
-    'ARCH_COMPASS'      => ['cluster' => 'EDUCATION_CONSULT', 'title' => 'Mimari Pergel',   'tier' => 'STANDARD', 'coins' => 80],
-    'GOLD_FOUNTAIN_PEN' => ['cluster' => 'EDUCATION_CONSULT', 'title' => 'Dolma Kalem',     'tier' => 'PRO',      'coins' => 250],
-    'MASTER_CHARTER'    => ['cluster' => 'EDUCATION_CONSULT', 'title' => 'Başusta Beratı',  'tier' => 'LEGEND',   'coins' => 700],
-];
+$giftCatalog = LIVE_GIFT_CATALOG;
 
 if ($method === 'GET') {
     $cluster = strtoupper(trim((string)($_GET['clusterCode'] ?? 'ALL')));
@@ -72,6 +54,12 @@ if ($method !== 'POST') {
 }
 
 $user    = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
+
+// Fail closed until gifts are paid from a jeton wallet (see live_gifts_sending_enabled()).
+if (!live_gifts_sending_enabled()) {
+    json_response(['status' => 'error', 'errorCode' => 'LIVE_GIFTS_UNAVAILABLE',
+        'message' => 'Canlı yayın hediyeleri henüz kullanılamıyor.'], 503);
+}
 $payload = read_json_body();
 require_valid_csrf($payload);
 
