@@ -11,6 +11,7 @@ import '../legal/legal_texts.dart';
 import '../pro_onboarding/payout_profile_screen.dart';
 import '../profile/account_repository.dart';
 import '../requests/leads_repository.dart';
+import 'notification_prefs.dart';
 
 const String kSettingsTitle = 'Ayarlar ve gizlilik';
 const String kSettingsPath = '/settings';
@@ -48,6 +49,8 @@ class SettingsScreen extends ConsumerWidget {
             const _Header('Aktivite'),
             _Item(Icons.notifications_none, 'Bildirimler',
                 onTap: () => context.push('/notifications')),
+            _Item(Icons.tune, kNotifPrefsTitle,
+                onTap: () => context.push(kNotifPrefsPath)),
           ],
           const _Header('Destek ve hakkında'),
           _Item(Icons.support_agent, 'Destek ekibine yaz',

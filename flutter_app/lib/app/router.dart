@@ -24,6 +24,7 @@ import '../features/messages/chat_screen.dart';
 import '../features/messages/inbox_screen.dart';
 import '../features/messages/messages_models.dart';
 import '../features/messages/notifications_screen.dart';
+import '../features/settings/notification_prefs.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/social/blocked_users_screen.dart';
 import '../features/social/pro_profile_screen.dart';
@@ -138,6 +139,9 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
           path: '/profile/blocked',
           builder: (_, __) => const BlockedUsersScreen()),
       GoRoute(path: kSettingsPath, builder: (_, __) => const SettingsScreen()),
+      GoRoute(
+          path: kNotifPrefsPath,
+          builder: (_, __) => const NotificationPrefsScreen()),
       GoRoute(
         path: '/legal/:slug',
         builder: (BuildContext context, GoRouterState state) =>
