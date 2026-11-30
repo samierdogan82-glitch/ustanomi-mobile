@@ -42,5 +42,22 @@ check('payload prefixes handle', $payload['handle'] === '@ali_can' && $payload['
 check('payload without profile', me_user_payload(['id' => 1, 'full_name' => 'X Y', 'role' => 'CUSTOMER'], [])['handle'] === null);
 check('short phone fully masked', mask_phone_for_owner('12345') === '*****');
 
+// --- bio (TikTok/Instagram style profile line) -------------------------------
+$bio = validate_profile_update(['fullName' => 'Ali Can', 'bio' => "  Düğün fotoğrafçısı\n İstanbul  "], 'CUSTOMER');
+check('bio accepted for any role, trimmed', ($bio['values']['bio'] ?? null) === "Düğün fotoğrafçısı\n İstanbul" && $bio['errors'] === []);
+$cleared = validate_profile_update(['fullName' => 'Ali Can', 'bio' => '   '], 'CUSTOMER');
+check('empty bio clears it (null)', array_key_exists('bio', $cleared['values']) && $cleared['values']['bio'] === null);
+check('no bio key -> bio untouched', !array_key_exists('bio', validate_profile_update(['fullName' => 'Ali Can'], 'CUSTOMER')['values']));
+check('bio over 300 chars refused', isset(validate_profile_update(['fullName' => 'Ali Can', 'bio' => str_repeat('a', 301)], 'CUSTOMER')['errors']['bio']));
+check('bio with markup refused', isset(validate_profile_update(['fullName' => 'Ali Can', 'bio' => 'merhaba <script>'], 'CUSTOMER')['errors']['bio']));
+
+$stats = me_user_payload(['id' => 1, 'full_name' => 'X Y', 'role' => 'CUSTOMER'],
+    ['bio' => 'Merhaba & hoş geldin', 'followers_count' => '3', 'following_count' => 4, 'likes_count' => '12', 'posts_count' => 2]);
+check('payload carries escaped bio', $stats['bio'] === 'Merhaba &amp; hoş geldin');
+check('payload carries counts as ints', $stats['followersCount'] === 3 && $stats['followingCount'] === 4
+    && $stats['likesCount'] === 12 && $stats['postsCount'] === 2);
+$none = me_user_payload(['id' => 1, 'full_name' => 'X Y', 'role' => 'CUSTOMER'], []);
+check('payload without stats: zeros and null bio', $none['bio'] === null && $none['followersCount'] === 0 && $none['likesCount'] === 0);
+
 echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);

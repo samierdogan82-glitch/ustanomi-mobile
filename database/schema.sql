@@ -956,3 +956,9 @@ CREATE TABLE IF NOT EXISTS user_identities (
   INDEX idx_identity_user (user_id),
   CONSTRAINT fk_identity_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Profile bio (TikTok/Instagram style line under the name), any role.
+-- Set through api/me.php action=update_profile; cleared on account deletion.
+
+ALTER TABLE users
+  ADD COLUMN bio VARCHAR(300) NULL AFTER full_name;

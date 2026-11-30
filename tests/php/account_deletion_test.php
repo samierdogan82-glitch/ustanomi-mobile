@@ -107,6 +107,7 @@ check('users: email/phone params', $usersParams[':email'] === $email && $usersPa
 check('users: deactivated', str_contains($usersFlat, 'is_active = 0'));
 check('users: deleted_at stamped', str_contains($usersFlat, 'deleted_at = UTC_TIMESTAMP()'));
 check('users: password cleared', str_contains($usersFlat, 'password_hash = ""'));
+check('users: bio cleared', str_contains($usersFlat, 'bio = NULL'));
 check('users: scoped to the id', str_contains($usersFlat, 'WHERE id = :uid') && $usersParams[':uid'] === $uid);
 check('users: no DELETE', !str_contains($usersFlat, 'DELETE'));
 

@@ -84,7 +84,7 @@ function account_deletion_statements(int $userId, string $anonEmail, string $ano
         // The account itself: anonymised, deactivated, stamped. Escrow and
         // ledger rows keep pointing at this id.
         ['UPDATE users
-          SET email = :email, phone = :phone, full_name = :name, password_hash = "",
+          SET email = :email, phone = :phone, full_name = :name, password_hash = "", bio = NULL,
               is_active = 0, deleted_at = UTC_TIMESTAMP(),
               deletion_requested_at = COALESCE(deletion_requested_at, UTC_TIMESTAMP())
           WHERE id = :uid',

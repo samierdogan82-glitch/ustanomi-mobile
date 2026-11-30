@@ -41,6 +41,18 @@ function validate_profile_update(array $payload, string $role): array
         }
     }
 
+    // Bio for every role; sent empty it is cleared (null), absent it is left as is.
+    if (array_key_exists('bio', $payload)) {
+        $bio = trim((string)$payload['bio']);
+        if (mb_strlen($bio) > 300) {
+            $errors['bio'] = 'Biyografi en fazla 300 karakter olabilir.';
+        } elseif (preg_match('/[<>{}]/u', $bio) === 1) {
+            $errors['bio'] = 'Biyografi geçersiz karakter içeriyor.';
+        } else {
+            $values['bio'] = $bio === '' ? null : $bio;
+        }
+    }
+
     if ($role === 'MASTER') {
         $rawHandle = trim((string)($payload['handle'] ?? ''));
         if ($rawHandle !== '') {
@@ -92,6 +104,11 @@ function me_user_payload(array $user, array $extra): array
         'kycStatus'        => kyc_status_for_app(isset($extra['kyc_status']) ? (string)$extra['kyc_status'] : null),
         'rejectionReason'  => isset($extra['rejection_reason']) && (string)$extra['rejection_reason'] !== ''
             ? e((string)$extra['rejection_reason']) : null,
+        'bio'              => isset($extra['bio']) && (string)$extra['bio'] !== '' ? e((string)$extra['bio']) : null,
+        'followersCount'   => (int)($extra['followers_count'] ?? 0),
+        'followingCount'   => (int)($extra['following_count'] ?? 0),
+        'likesCount'       => (int)($extra['likes_count'] ?? 0),
+        'postsCount'       => (int)($extra['posts_count'] ?? 0),
     ];
 }
 

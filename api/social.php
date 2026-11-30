@@ -183,6 +183,17 @@ if ($method === 'GET') {
         json_response(['status' => 'ok', 'posts' => array_map('social_post_row', $stmt->fetchAll())]);
     }
 
+    if ($action === 'liked') {
+        // "Beğenilenler" tab: only the user sees it (requires their session).
+        $stmt = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . ' FROM talent_likes l
+             JOIN talent_posts p ON p.id = l.talent_post_id
+             WHERE l.user_id = :u AND p.moderation_state = "VISIBLE"
+               AND ' . blocked_filter_sql('p.pro_user_id', ':me') . '
+             ORDER BY l.created_at DESC LIMIT 100');
+        $stmt->execute([':u' => $user['id'], ':me' => $user['id']]);
+        json_response(['status' => 'ok', 'posts' => array_map('social_post_row', $stmt->fetchAll())]);
+    }
+
     if ($action === 'blocked') {
         $stmt = $pdo->prepare(
             'SELECT b.blocked_user_id, u.full_name, sp.handle
