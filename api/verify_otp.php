@@ -114,6 +114,21 @@ if (empty($_SESSION['user_id'])) {
 $user = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
 record_user_consent($pdo, (int)$user['id'], consent_client_ip($_SERVER), $consent['values']['birthDate']);
 log_security_audit('CONSENT_RECORDED', 'USER', (string)$user['id'], ['version' => USTANOMI_TERMS_VERSION]);
+
+// send_otp.php purpose=login: a plain sign-in, no service request.
+if (!empty($pending['login_only'])) {
+    json_response([
+        'leadId'       => 0,
+        'verified'     => true,
+        'userId'       => (int)$user['id'],
+        'role'         => (string)$user['role'],
+        'fullName'     => e((string)$user['full_name']),
+        'needsConsent' => false,
+        'lead'         => null,
+        'message'      => 'Giriş yapıldı.',
+    ]);
+}
+
 $category = (string)($pending['category'] ?? 'Genel Tadilat');
 $title    = $serviceTitle !== '' ? $serviceTitle : (string)($pending['service_title'] ?? 'Tadilat Talebi');
 

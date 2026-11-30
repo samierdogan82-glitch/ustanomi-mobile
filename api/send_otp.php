@@ -18,11 +18,16 @@ enforce_waf_rate_limit('send_otp', 5, 300);
 $phone        = preg_replace('/[^0-9+]/', '', (string)($payload['phone'] ?? ''));
 $serviceTitle = trim((string)($payload['serviceTitle'] ?? ''));
 $category     = trim((string)($payload['category'] ?? 'Genel Tadilat'));
+// purpose=login: plain sign-in, no job title and no lead on verify. Without it
+// this is the quote flow (verify_otp.php opens a lead with the title).
+$loginOnly    = ($payload['purpose'] ?? '') === 'login';
 
-if (mb_strlen($phone) < 10 || mb_strlen($serviceTitle) < 3) {
+if (mb_strlen($phone) < 10 || (!$loginOnly && mb_strlen($serviceTitle) < 3)) {
     json_response([
         'status'  => 'error',
-        'message' => 'Geçerli bir telefon numarası (+90 5XX...) ve iş başlığı giriniz.',
+        'message' => $loginOnly
+            ? 'Geçerli bir telefon numarası (+90 5XX...) giriniz.'
+            : 'Geçerli bir telefon numarası (+90 5XX...) ve iş başlığı giriniz.',
     ], 400);
 }
 
@@ -34,7 +39,8 @@ $_SESSION['_pending_otp'] = [
     'phone_hash'    => hash('sha256', $phone),
     'code_hash'     => hash('sha256', $otpCode),
     'review'        => $reviewCode !== null,
-    'service_title' => mb_substr($serviceTitle, 0, 180),
+    'login_only'    => $loginOnly,
+    'service_title' => $loginOnly ? '' : mb_substr($serviceTitle, 0, 180),
     'category'      => mb_substr($category, 0, 80),
     'expires_at'    => time() + 300,
     'attempts'      => 0,
