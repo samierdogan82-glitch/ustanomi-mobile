@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/motion.dart';
 import '../../app/theme.dart';
 import '../../core/ustanomi_domain.dart';
+import '../requests/lead_models.dart' show kLeadCities;
 import '../reviews/review_models.dart' show formatRating;
 import '../stories/stories_bar.dart';
 import 'marketplace_repository.dart';
@@ -45,6 +46,14 @@ class ExploreSearch extends Notifier<MarketplaceSearch> {
       state = state.copyWith(maxPriceKurus: kurus);
   void setMinRating(double? rating) =>
       state = state.copyWith(minRating: rating);
+
+  /// The "Açık / Onaylı / e-Fatura" switches of the filter sheet at once.
+  void setFlags(
+          {required bool onlyOpen,
+          required bool onlyKyc,
+          required bool onlyEfatura}) =>
+      state = state.copyWith(
+          onlyOpen: onlyOpen, onlyKyc: onlyKyc, onlyEfatura: onlyEfatura);
   void clearFilters() =>
       state = MarketplaceSearch(query: state.query, sort: state.sort);
 }
@@ -200,13 +209,20 @@ class _Chip extends StatelessWidget {
 
 Future<void> _openFilterSheet(
     BuildContext context, MarketplaceSearch search, ExploreSearch ctl) {
-  final TextEditingController city =
-      TextEditingController(text: search.city ?? '');
+  String? city = search.city;
   final TextEditingController maxPrice = TextEditingController(
       text: search.maxPriceKurus == null
           ? ''
           : '${search.maxPriceKurus! ~/ 100}');
   double? minRating = search.minRating;
+  MarketplaceSort sort = search.sort;
+  bool onlyOpen = search.onlyOpen;
+  bool onlyKyc = search.onlyKyc;
+  bool onlyEfatura = search.onlyEfatura;
+  const TextStyle label = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      color: UstanomiTokens.textMuted);
   return showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
@@ -216,18 +232,56 @@ Future<void> _openFilterSheet(
       builder: (BuildContext ctx, StateSetter setSheetState) => Padding(
         padding: EdgeInsets.fromLTRB(
             20, 16, 20, 20 + MediaQuery.viewInsetsOf(ctx).bottom),
-        child: Column(
+        child: SingleChildScrollView(
+            child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             const Text('Filtrele',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 12),
-            TextField(
-              controller: city,
-              decoration: const InputDecoration(
-                  labelText: 'Şehir', hintText: 'İstanbul'),
+            DropdownButtonFormField<String?>(
+              key: const Key('filter-city'),
+              initialValue: kLeadCities.contains(city) ? city : null,
+              decoration: const InputDecoration(labelText: 'Şehir'),
+              items: <DropdownMenuItem<String?>>[
+                const DropdownMenuItem<String?>(
+                    value: null, child: Text('Tüm şehirler')),
+                for (final String c in kLeadCities)
+                  DropdownMenuItem<String?>(value: c, child: Text(c)),
+              ],
+              onChanged: (String? v) => setSheetState(() => city = v),
             ),
+            const SizedBox(height: 16),
+            const Text('Sırala', style: label),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
+              for (final MarketplaceSort s in MarketplaceSort.values)
+                ChoiceChip(
+                  key: Key('filter-sort-${s.code}'),
+                  label: Text(s.label),
+                  selected: sort == s,
+                  onSelected: (_) => setSheetState(() => sort = s),
+                ),
+            ]),
+            const SizedBox(height: 16),
+            Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
+              FilterChip(
+                label: const Text('Şu an açık'),
+                selected: onlyOpen,
+                onSelected: (bool v) => setSheetState(() => onlyOpen = v),
+              ),
+              FilterChip(
+                label: const Text('Onaylı'),
+                selected: onlyKyc,
+                onSelected: (bool v) => setSheetState(() => onlyKyc = v),
+              ),
+              FilterChip(
+                label: const Text('e-Fatura'),
+                selected: onlyEfatura,
+                onSelected: (bool v) => setSheetState(() => onlyEfatura = v),
+              ),
+            ]),
             const SizedBox(height: 12),
             TextField(
               controller: maxPrice,
@@ -236,11 +290,7 @@ Future<void> _openFilterSheet(
                   labelText: 'En fazla fiyat (TL)', hintText: '2500'),
             ),
             const SizedBox(height: 16),
-            const Text('En az puan',
-                style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: UstanomiTokens.textMuted)),
+            const Text('En az puan', style: label),
             const SizedBox(height: 8),
             Row(children: <Widget>[
               for (final (double, String) r in kMarketplaceMinRatings)
@@ -265,17 +315,22 @@ Future<void> _openFilterSheet(
               const Spacer(),
               FilledButton(
                 onPressed: () {
-                  ctl.setCity(city.text);
+                  ctl.setCity(city);
                   final int? tl = int.tryParse(maxPrice.text.trim());
                   ctl.setMaxPriceKurus(tl == null || tl <= 0 ? null : tl * 100);
                   ctl.setMinRating(minRating);
+                  ctl.setSort(sort);
+                  ctl.setFlags(
+                      onlyOpen: onlyOpen,
+                      onlyKyc: onlyKyc,
+                      onlyEfatura: onlyEfatura);
                   Navigator.of(ctx).pop();
                 },
                 child: const Text('Uygula'),
               ),
             ]),
           ],
-        ),
+        )),
       ),
     ),
   );

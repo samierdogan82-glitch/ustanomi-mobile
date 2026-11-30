@@ -40,6 +40,7 @@ class MarketplaceSearch {
     this.city,
     this.onlyOpen = false,
     this.onlyKyc = false,
+    this.onlyEfatura = false,
     this.maxPriceKurus,
     this.minRating,
     this.sort = MarketplaceSort.trending,
@@ -50,6 +51,9 @@ class MarketplaceSearch {
   final String? city;
   final bool onlyOpen;
   final bool onlyKyc;
+
+  /// Only pros who issue e-invoices (`users.efatura_badge`).
+  final bool onlyEfatura;
   final int? maxPriceKurus;
 
   /// Lowest `rating_avg` (0..5) a pro must have; `null` = no rating filter.
@@ -61,6 +65,7 @@ class MarketplaceSearch {
       (city ?? '').isNotEmpty ||
       onlyOpen ||
       onlyKyc ||
+      onlyEfatura ||
       maxPriceKurus != null ||
       minRating != null;
 
@@ -70,6 +75,7 @@ class MarketplaceSearch {
     Object? city = _unset,
     bool? onlyOpen,
     bool? onlyKyc,
+    bool? onlyEfatura,
     Object? maxPriceKurus = _unset,
     Object? minRating = _unset,
     MarketplaceSort? sort,
@@ -80,6 +86,7 @@ class MarketplaceSearch {
         city: city == _unset ? this.city : city as String?,
         onlyOpen: onlyOpen ?? this.onlyOpen,
         onlyKyc: onlyKyc ?? this.onlyKyc,
+        onlyEfatura: onlyEfatura ?? this.onlyEfatura,
         maxPriceKurus: maxPriceKurus == _unset
             ? this.maxPriceKurus
             : maxPriceKurus as int?,
@@ -94,6 +101,7 @@ class MarketplaceSearch {
         if ((city ?? '').isNotEmpty) 'city': city,
         if (onlyOpen) 'onlyOpen': '1',
         if (onlyKyc) 'onlyKyc': '1',
+        if (onlyEfatura) 'onlyEfatura': '1',
         if (maxPriceKurus != null) 'maxPriceTl': maxPriceKurus! ~/ 100,
         if (minRating != null) 'minRating': minRating,
         'sortBy': sort.code,
@@ -125,13 +133,14 @@ class MarketplaceSearch {
       other.city == city &&
       other.onlyOpen == onlyOpen &&
       other.onlyKyc == onlyKyc &&
+      other.onlyEfatura == onlyEfatura &&
       other.maxPriceKurus == maxPriceKurus &&
       other.minRating == minRating &&
       other.sort == sort;
 
   @override
-  int get hashCode => Object.hash(
-      query, cluster, city, onlyOpen, onlyKyc, maxPriceKurus, minRating, sort);
+  int get hashCode => Object.hash(query, cluster, city, onlyOpen, onlyKyc,
+      onlyEfatura, maxPriceKurus, minRating, sort);
 }
 
 const Object _unset = Object();
@@ -192,7 +201,7 @@ MarketplaceItem marketplaceItemFromJson(Map<String, Object?> j) {
     },
     verifiedKyc: j['isKycVerified'] == true || s('isKycVerified') == '1',
     escrowEligible: true,
-    corporateInvoice: false,
+    corporateInvoice: j['hasEfatura'] == true,
     warrantyMonths: 0,
     likesCount: i('likesCount'),
     hiresCount: i('workRequestsCount'),
@@ -213,10 +222,12 @@ class DemoMarketplaceRepository implements MarketplaceRepository {
   @override
   Future<List<MarketplaceItem>> search(MarketplaceSearch search) async {
     await Future<void>.delayed(const Duration(milliseconds: 120));
-    final Iterable<MarketplaceItem> pool = search.cluster == null
-        ? items
-        : items.where((MarketplaceItem m) =>
-            clusterOfProfession(m.category) == search.cluster);
+    final Iterable<MarketplaceItem> pool = items
+        .where((MarketplaceItem m) =>
+            search.cluster == null ||
+            clusterOfProfession(m.category) == search.cluster)
+        .where(
+            (MarketplaceItem m) => !search.onlyEfatura || m.corporateInvoice);
     return UstanomiDomain.filterMarketplaceListings(
         pool.toList(growable: false), search.toCriteria());
   }
