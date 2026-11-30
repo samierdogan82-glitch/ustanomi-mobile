@@ -109,4 +109,24 @@ void main() {
     expect(find.text('Profil güncellendi.'), findsOneWidget);
     expect(c.read(authControllerProvider).user!.displayName, 'Ayşe Yılmaz');
   });
+
+  testWidgets('bio is edited and saved for any account',
+      (WidgetTester tester) async {
+    final ProviderContainer c = (await tester
+        .runAsync(() => _signedIn(MemorySessionStore(), '5321234567')))!;
+    addTearDown(c.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: c,
+      child: MaterialApp(home: ProfileEditScreen(onSaved: () {})),
+    ));
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Ad soyad'), 'Ayşe Yılmaz');
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Biyografi'), 'Düğün fotoğrafçısıyım.');
+    await tester.tap(find.text('Kaydet'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(c.read(authControllerProvider).user!.bio, 'Düğün fotoğrafçısıyım.');
+  });
 }

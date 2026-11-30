@@ -234,9 +234,26 @@ class AuthController extends Notifier<AuthState> {
       handle: saved.handle ?? current.handle,
       city: saved.city,
       professionTitle: saved.professionTitle,
+      // Only a form that sent a bio changes it (an empty one clears it).
+      bio: update.bio == null ? current.bio : saved.bio,
+      clearBio: update.bio != null && saved.bio == null,
     );
     state = state.copyWith(user: merged);
     await _persist(merged, state.phone, state.leadId);
+  }
+
+  /// Fresh counts / bio from the server (profile header). Silent offline.
+  Future<void> refreshUser() async {
+    final AuthUser? current = state.user;
+    if (current == null || !ref.read(apiClientProvider).isConfigured) return;
+    try {
+      final AuthUser? fresh = await _repo.currentUser();
+      if (fresh == null || !ref.mounted || state.user?.id != fresh.id) return;
+      state = state.copyWith(user: fresh);
+      await _persist(fresh, state.phone, state.leadId);
+    } on ApiException {
+      // Keep what is shown; the next refresh retries.
+    }
   }
 
   /// Submits the pro application; on success the signed-in user becomes a

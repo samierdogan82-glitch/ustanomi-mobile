@@ -21,6 +21,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   late final TextEditingController _name;
   late final TextEditingController _handle;
   late final TextEditingController _title;
+  late final TextEditingController _bio;
   late String _city;
   Map<String, String> _errors = const <String, String>{};
   bool _saving = false;
@@ -32,6 +33,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _name = TextEditingController();
     _handle = TextEditingController();
     _title = TextEditingController();
+    _bio = TextEditingController();
     _city = '';
     _seed(ref.read(authControllerProvider).user);
   }
@@ -45,6 +47,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _name.text = u.displayName == 'Kullanıcı' ? '' : u.displayName;
     _handle.text = (u.handle ?? '').replaceFirst('@', '');
     _title.text = u.professionTitle;
+    _bio.text = u.bio ?? '';
     _city = u.city;
   }
 
@@ -53,6 +56,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _name.dispose();
     _handle.dispose();
     _title.dispose();
+    _bio.dispose();
     super.dispose();
   }
 
@@ -61,6 +65,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
         city: _city,
         handle: pro ? _handle.text : null,
         professionTitle: pro ? _title.text : null,
+        bio: _bio.text,
       );
 
   Future<void> _save(bool pro) async {
@@ -140,6 +145,18 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                   errorText: _errors['professionTitle']),
             ),
           ],
+          const SizedBox(height: 12),
+          TextField(
+            controller: _bio,
+            maxLength: 300,
+            minLines: 2,
+            maxLines: 4,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(
+                labelText: 'Biyografi',
+                hintText: 'Kendini ve işini birkaç cümleyle anlat',
+                errorText: _errors['bio']),
+          ),
           if (_errors['form'] != null) ...<Widget>[
             const SizedBox(height: 12),
             Text(_errors['form']!,

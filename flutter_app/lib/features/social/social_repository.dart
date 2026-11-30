@@ -19,6 +19,9 @@ abstract interface class SocialRepository {
   Future<ProProfile> profile(String handle);
   Future<List<FeedVideo>> saved();
 
+  /// Posts the user liked ("Beğenilenler", visible only to them).
+  Future<List<FeedVideo>> liked();
+
   /// Which of [ids] the signed-in user already liked / saved on the server.
   Future<({Set<String> liked, Set<String> saved})> state(List<String> ids);
 
@@ -153,6 +156,13 @@ class ApiSocialRepository implements SocialRepository {
   }
 
   @override
+  Future<List<FeedVideo>> liked() async {
+    final Object? r = await _api
+        .get(kSocialPath, query: <String, Object?>{'action': 'liked'});
+    return _posts(r is Map ? r['posts'] : null);
+  }
+
+  @override
   Future<void> block(int userId) => _api.post(
       kSocialPath, <String, Object?>{'action': 'block', 'targetId': userId});
 
@@ -205,6 +215,7 @@ class DemoSocialRepository implements SocialRepository {
     ],
   };
   final Set<String> _saved = <String>{};
+  final Set<String> _liked = <String>{};
   final Set<int> _following = <int>{};
   final Set<int> _blocked = <int>{};
   int _nextId = 100;
@@ -232,7 +243,8 @@ class DemoSocialRepository implements SocialRepository {
   static int _demoUserId(FeedVideo first) => demoFeed.indexOf(first) + 1;
 
   @override
-  Future<void> setLike(String postId, {required bool on}) async {}
+  Future<void> setLike(String postId, {required bool on}) async =>
+      on ? _liked.add(postId) : _liked.remove(postId);
 
   @override
   Future<void> setSave(String postId, {required bool on}) async =>
@@ -314,6 +326,10 @@ class DemoSocialRepository implements SocialRepository {
   @override
   Future<List<FeedVideo>> saved() async =>
       _visible(demoFeed.where((FeedVideo v) => _saved.contains(v.id)));
+
+  @override
+  Future<List<FeedVideo>> liked() async =>
+      _visible(demoFeed.where((FeedVideo v) => _liked.contains(v.id)));
 
   @override
   Future<void> deletePost(String postId) async {

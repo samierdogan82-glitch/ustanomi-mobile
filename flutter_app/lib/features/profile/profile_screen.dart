@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../app/theme.dart';
 import '../auth/auth_controller.dart';
+import '../auth/auth_repository.dart';
 import '../auth/phone.dart';
 import '../requests/lead_models.dart';
 import '../requests/leads_repository.dart';
@@ -69,11 +71,123 @@ class _SavedVideos extends ConsumerWidget {
   }
 }
 
-class ProfileScreen extends ConsumerWidget {
-  const ProfileScreen({super.key});
+/// The signed-in user's liked videos ("Beğenilenler", private).
+final FutureProvider<List<FeedVideo>> likedVideosProvider =
+    FutureProvider<List<FeedVideo>>((Ref ref) async {
+  ref.watch(likedPostsProvider);
+  final Map<String, FeedVideo?> overrides = ref.watch(postOverridesProvider);
+  return PostOverrides.apply(
+      overrides, await ref.watch(socialRepositoryProvider).liked());
+});
+
+const String kTabPosts = 'Paylaşımlar';
+const String kTabSaved = 'Kaydedilenler';
+const String kTabLiked = 'Beğenilenler';
+
+class _LikedVideos extends ConsumerWidget {
+  const _LikedVideos();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    return ref.watch(likedVideosProvider).when(
+          loading: () => const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator())),
+          error: (Object e, _) => const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Beğenilenler yüklenemedi.',
+                  style: TextStyle(color: UstanomiTokens.textMuted))),
+          data: (List<FeedVideo> v) => VideoGrid(
+              videos: v,
+              emptyText: 'Beğendiğin videoları yalnızca sen görürsün.'),
+        );
+  }
+}
+
+/// TikTok-style tabs under the header: own posts, saved, liked.
+class _ProfileTabs extends StatefulWidget {
+  const _ProfileTabs();
+
+  @override
+  State<_ProfileTabs> createState() => _ProfileTabsState();
+}
+
+class _ProfileTabsState extends State<_ProfileTabs> {
+  int _tab = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(children: <Widget>[
+      DefaultTabController(
+        length: 3,
+        child: TabBar(
+          onTap: (int i) => setState(() => _tab = i),
+          indicatorColor: UstanomiTokens.accentAmber,
+          tabs: const <Widget>[
+            Tab(icon: Icon(Icons.grid_on, size: 20), text: kTabPosts),
+            Tab(icon: Icon(Icons.bookmark_border, size: 20), text: kTabSaved),
+            Tab(icon: Icon(Icons.favorite_border, size: 20), text: kTabLiked),
+          ],
+        ),
+      ),
+      switch (_tab) {
+        0 => const _MyPosts(),
+        1 => const _SavedVideos(),
+        _ => const _LikedVideos(),
+      },
+    ]);
+  }
+}
+
+/// Followers / following / likes, TikTok order.
+class _CountsRow extends StatelessWidget {
+  const _CountsRow({required this.user});
+  final AuthUser user;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget cell(int n, String label) => Expanded(
+          child: Column(children: <Widget>[
+            Text(formatCompactCount(n),
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            Text(label,
+                style: const TextStyle(
+                    color: UstanomiTokens.textMuted, fontSize: 12)),
+          ]),
+        );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+      child: Row(children: <Widget>[
+        cell(user.followingCount, 'Takip'),
+        cell(user.followersCount, 'Takipçi'),
+        cell(user.likesCount, 'Beğeni'),
+      ]),
+    );
+  }
+}
+
+class ProfileScreen extends ConsumerStatefulWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Counts change elsewhere (follows, likes); fetch them on every visit.
+    Future<void>.microtask(
+        () => ref.read(authControllerProvider.notifier).refreshUser());
+  }
+
+  void _share(AuthUser user) => SharePlus.instance.share(
+      ShareParams(text: '${user.displayName} (${user.handle}) Ustanomi\'de'));
+
+  @override
+  Widget build(BuildContext context) {
     final AuthState auth = ref.watch(authControllerProvider);
 
     return Scaffold(
@@ -132,13 +246,36 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-            const SizedBox(height: 10),
-            Center(
-              child: OutlinedButton.icon(
-                onPressed: () => context.push('/profile/edit'),
-                icon: const Icon(Icons.edit_outlined, size: 16),
-                label: const Text('Profili düzenle'),
+            _CountsRow(user: auth.user!),
+            if ((auth.user!.bio ?? '').isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(32, 0, 32, 10),
+                child: Text(auth.user!.bio!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(height: 1.35)),
               ),
+            // Equal-width buttons (TikTok): two side by side fit narrow phones.
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Row(children: <Widget>[
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => context.push('/profile/edit'),
+                    child: const Text('Profili düzenle',
+                        overflow: TextOverflow.ellipsis),
+                  ),
+                ),
+                if ((auth.user!.handle ?? '').isNotEmpty) ...<Widget>[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => _share(auth.user!),
+                      child: const Text('Profili paylaş',
+                          overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+                ],
+              ]),
             ),
             // Customers are invited to apply; pros see their KYC state.
             if (!auth.user!.isPro)
@@ -164,13 +301,8 @@ class ProfileScreen extends ConsumerWidget {
                   child: const Text('Giriş yap')),
             ),
           ],
-          const SizedBox(height: 24),
-          if (auth.isLoggedIn) ...<Widget>[
-            const _SectionTitle('PAYLAŞIMLARIM'),
-            const _MyPosts(),
-            const _SectionTitle('KAYDEDİLENLER'),
-            const _SavedVideos(),
-          ],
+          const SizedBox(height: 16),
+          if (auth.isLoggedIn) const _ProfileTabs(),
         ],
       ),
     );
@@ -210,20 +342,4 @@ class _Stat extends StatelessWidget {
             style:
                 const TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
       ]);
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-        child: Text(text,
-            style: const TextStyle(
-                color: UstanomiTokens.textMuted,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.8)),
-      );
 }

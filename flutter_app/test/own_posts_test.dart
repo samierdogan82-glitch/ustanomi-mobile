@@ -219,7 +219,7 @@ void main() {
     testWidgets('delete asks for confirmation and removes the tile',
         (WidgetTester tester) async {
       final ProviderContainer c = await signedIn(tester);
-      expect(find.text('PAYLAŞIMLARIM'), findsOneWidget);
+      expect(find.text(kTabPosts), findsOneWidget); // default tab
       expect(find.text(_local.caption), findsOneWidget);
 
       await tester.tap(find.byTooltip('Seçenekler'));
