@@ -207,12 +207,12 @@ void main() {
     expect(
         find.text('Teşekkürler, değerlendirmen kaydedildi.'), findsOneWidget);
     expect(find.text('Değerlendirmen · 5/5'), findsOneWidget);
-    expect(find.text('Ustayı değerlendir'), findsNothing);
+    expect(find.text('Uzmanı değerlendir'), findsNothing);
     final Map<int, JobReview> mine = c.read(myReviewsProvider).value!;
     expect(mine[1]!.comment, 'Çok temiz iş.');
   });
 
-  testWidgets('skipping the sheet leaves a "Ustayı değerlendir" button',
+  testWidgets('skipping the sheet leaves a "Uzmanı değerlendir" button',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1;
@@ -235,7 +235,7 @@ void main() {
     await tester.tap(find.text('Şimdi değil'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.widgetWithText(OutlinedButton, 'Ustayı değerlendir'),
+    expect(find.widgetWithText(OutlinedButton, 'Uzmanı değerlendir'),
         findsOneWidget);
     expect(find.text('Değerlendirmen · 5/5'), findsNothing);
   });
@@ -257,7 +257,7 @@ void main() {
     expect(find.text(' (2)'), findsOneWidget);
     expect(find.text('Yorumlar'), findsOneWidget);
     expect(find.text('Zeynep K.'), findsOneWidget);
-    expect(find.text('Ustanın yanıtı'), findsOneWidget);
+    expect(find.text('Uzmanın yanıtı'), findsOneWidget);
     expect(find.text('Teşekkürler, tekrar bekleriz.'), findsOneWidget);
     expect(find.text('Yanıtla'), findsNothing, reason: 'not the owner');
   });

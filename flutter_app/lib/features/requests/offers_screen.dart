@@ -59,7 +59,7 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
       ref.read(leadsProvider.notifier).markOfferAccepted(widget.leadId);
       messenger.showSnackBar(SnackBar(
         content: Text(
-            '${_tl(r.totalKurus)} güvenli havuza alındı. Usta işi bitirince onaylayın.'),
+            '${_tl(r.totalKurus)} güvenli havuza alındı. Uzman işi bitirince onaylayın.'),
         action: SnackBarAction(
             label: 'İşlerim',
             onPressed: () {
@@ -103,7 +103,7 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
               child: Padding(
                 padding: EdgeInsets.all(32),
                 child: Text(
-                    'Henüz teklif yok. Ustalar talebinizi görünce burada listelenecek.',
+                    'Henüz teklif yok. Uzmanlar talebinizi görünce burada listelenecek.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: UstanomiTokens.textMuted)),
               ),
@@ -300,15 +300,15 @@ class _CheckoutConsentSheetState extends State<CheckoutConsentSheet> {
               const SizedBox(height: 16),
               _Row(label: 'Toplam', value: _tl(s.totalKurus), strong: true),
               _Row(
-                  label: 'Ustaya aktarılacak (%88)',
+                  label: 'Uzmana aktarılacak (%88)',
                   value: _tl(s.proPayoutKurus)),
               _Row(
                   label: 'Ustanomi hizmet bedeli (%12)',
                   value: _tl(s.platformFeeKurus)),
               const SizedBox(height: 12),
               const Text(
-                'Ödeme güvenli havuzda tutulur; iş bitip onaylayana kadar ustaya geçmez. '
-                'Usta işe başlamadan iptal ederseniz tutarın tamamı iade edilir.',
+                'Ödeme güvenli havuzda tutulur; iş bitip onaylayana kadar uzmana geçmez. '
+                'Uzman işe başlamadan iptal ederseniz tutarın tamamı iade edilir.',
                 style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 13),
               ),
               const SizedBox(height: 12),

@@ -123,7 +123,7 @@ class PayoutProfileDraft {
 
 /// A READY sample for demos and tests (published example IBAN, masked).
 const PayoutProfile kDemoReadyPayoutProfile = PayoutProfile(
-  legalName: 'Usta Demo',
+  legalName: 'Uzman Demo',
   ibanMasked: 'TR33******************1326',
   ibanLast4: '1326',
 );

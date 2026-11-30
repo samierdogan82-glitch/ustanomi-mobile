@@ -68,7 +68,7 @@ void main() {
             fullName: 'Mehmet Usta',
             city: 'Ankara',
             handle: 'mehmet_elektrik',
-            professionTitle: 'Elektrik ustası'));
+            professionTitle: 'Örn. Elektrikçi, Fotoğrafçı'));
     final AuthUser u = c.read(authControllerProvider).user!;
     expect(u.displayName, 'Mehmet Usta');
     expect(u.handle, '@mehmet_elektrik');
@@ -77,7 +77,7 @@ void main() {
     final Map<String, Object?> saved =
         (jsonDecode((await store.read('auth.user'))!) as Map)
             .cast<String, Object?>();
-    expect(saved['professionTitle'], 'Elektrik ustası');
+    expect(saved['professionTitle'], 'Örn. Elektrikçi, Fotoğrafçı');
   });
 
   testWidgets('edit screen validates, saves and reports',
@@ -108,5 +108,25 @@ void main() {
     expect(saved, isTrue);
     expect(find.text('Profil güncellendi.'), findsOneWidget);
     expect(c.read(authControllerProvider).user!.displayName, 'Ayşe Yılmaz');
+  });
+
+  testWidgets('bio is edited and saved for any account',
+      (WidgetTester tester) async {
+    final ProviderContainer c = (await tester
+        .runAsync(() => _signedIn(MemorySessionStore(), '5321234567')))!;
+    addTearDown(c.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: c,
+      child: MaterialApp(home: ProfileEditScreen(onSaved: () {})),
+    ));
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Ad soyad'), 'Ayşe Yılmaz');
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Biyografi'), 'Düğün fotoğrafçısıyım.');
+    await tester.tap(find.text('Kaydet'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(c.read(authControllerProvider).user!.bio, 'Düğün fotoğrafçısıyım.');
   });
 }

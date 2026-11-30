@@ -114,7 +114,7 @@ void main() {
     await c.read(leadsProvider.notifier).markOfferAccepted(before.first.leadId);
     final Lead after = c.read(leadsProvider).value!.first;
     expect(after.state, 'OFFER_ACCEPTED');
-    expect(after.stateLabel, 'Usta atandı');
+    expect(after.stateLabel, 'Uzman atandı');
   });
 
   test('every urgency has a short label', () {

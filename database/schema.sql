@@ -956,3 +956,20 @@ CREATE TABLE IF NOT EXISTS user_identities (
   INDEX idx_identity_user (user_id),
   CONSTRAINT fk_identity_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Profile bio (TikTok/Instagram style line under the name), any role.
+-- Set through api/me.php action=update_profile; cleared on account deletion.
+
+ALTER TABLE users
+  ADD COLUMN bio VARCHAR(300) NULL AFTER full_name;
+
+-- Profile photo: the stored file name under uploads/avatars/ (random hex .jpg,
+-- re-encoded by includes/avatar.php so no EXIF/GPS survives). NULL = none.
+
+ALTER TABLE users
+  ADD COLUMN avatar_path VARCHAR(64) NULL AFTER bio;
+-- Notification preferences: comma list of muted notif_type values (only the
+-- social ones in USTANOMI_NOTIF_MUTABLE; offers, jobs and SYSTEM always arrive).
+
+ALTER TABLE users
+  ADD COLUMN notif_muted VARCHAR(120) NULL AFTER avatar_path;

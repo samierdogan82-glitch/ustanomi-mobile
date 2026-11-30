@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../app/nav.dart';
+import '../../app/profession_picker.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../feed/feed_models.dart';
@@ -353,14 +354,11 @@ class _UploadDetailsFormState extends ConsumerState<UploadDetailsForm> {
           ),
         ),
         const SizedBox(height: 4),
-        Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
-          for (final String c in kShowcaseClusters.keys)
-            ChoiceChip(
-              label: Text(c),
-              selected: _category == c,
-              onSelected: busy ? null : (_) => setState(() => _category = c),
-            ),
-        ]),
+        ProfessionPicker(
+          value: _category,
+          enabled: !busy,
+          onChanged: (String c) => setState(() => _category = c),
+        ),
         if (_errors['category'] != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),

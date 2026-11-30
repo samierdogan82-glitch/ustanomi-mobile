@@ -176,7 +176,7 @@ class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
             onPressed: () => Navigator.of(context).canPop()
                 ? context.pop()
                 : context.go('/profile')),
-        title: const Text('Usta ol'),
+        title: const Text('Profesyonel hesaba geç'),
         backgroundColor: UstanomiTokens.bgPrimary,
       ),
       body: !auth.isLoggedIn
@@ -250,7 +250,7 @@ class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
           controller: _title,
           decoration: InputDecoration(
               labelText: 'Meslek başlığı',
-              hintText: 'Elektrik ustası',
+              hintText: 'Örn. Elektrikçi, Fotoğrafçı',
               errorText: _errors['professionTitle']),
         ),
         const SizedBox(height: 12),
@@ -285,7 +285,7 @@ class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
     final bool canAddMore = _app.documents.length < kKycMaxDocuments;
     return <Widget>[
       const Text(
-          'Kimliğinin ön yüzünün fotoğrafı zorunlu; ustalık, MEB/MYK ya da oda belgesi onayı hızlandırır.',
+          'Kimliğinin ön yüzünün fotoğrafı zorunlu; meslek, MEB/MYK ya da oda belgesi onayı hızlandırır.',
           style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 13)),
       const SizedBox(height: 16),
       _DocumentTile(
@@ -325,7 +325,7 @@ class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
         contentPadding: EdgeInsets.zero,
         controlAffinity: ListTileControlAffinity.leading,
         title: const Text(
-            'KVKK aydınlatma metnini okudum; Güvenli Havuz sözleşmesini (%88 usta / %12 platform) kabul ediyorum.',
+            'KVKK aydınlatma metnini okudum; Güvenli Havuz sözleşmesini (%88 uzman / %12 platform) kabul ediyorum.',
             style: TextStyle(fontSize: 13)),
         subtitle: _errors['escrowConsent'] != null
             ? Text(_errors['escrowConsent']!,

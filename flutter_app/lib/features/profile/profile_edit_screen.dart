@@ -7,6 +7,7 @@ import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_repository.dart';
 import '../requests/lead_models.dart';
+import 'avatar_repository.dart';
 
 /// Edit name, city and (for pros) handle + profession title (`/profile/edit`).
 class ProfileEditScreen extends ConsumerStatefulWidget {
@@ -21,6 +22,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   late final TextEditingController _name;
   late final TextEditingController _handle;
   late final TextEditingController _title;
+  late final TextEditingController _bio;
   late String _city;
   Map<String, String> _errors = const <String, String>{};
   bool _saving = false;
@@ -32,6 +34,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _name = TextEditingController();
     _handle = TextEditingController();
     _title = TextEditingController();
+    _bio = TextEditingController();
     _city = '';
     _seed(ref.read(authControllerProvider).user);
   }
@@ -45,6 +48,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _name.text = u.displayName == 'Kullanıcı' ? '' : u.displayName;
     _handle.text = (u.handle ?? '').replaceFirst('@', '');
     _title.text = u.professionTitle;
+    _bio.text = u.bio ?? '';
     _city = u.city;
   }
 
@@ -53,6 +57,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _name.dispose();
     _handle.dispose();
     _title.dispose();
+    _bio.dispose();
     super.dispose();
   }
 
@@ -61,6 +66,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
         city: _city,
         handle: pro ? _handle.text : null,
         professionTitle: pro ? _title.text : null,
+        bio: _bio.text,
       );
 
   Future<void> _save(bool pro) async {
@@ -87,6 +93,32 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     }
   }
 
+  bool _photoBusy = false;
+
+  Future<void> _changePhoto() async {
+    final String? path = await ref.read(avatarPickerProvider)();
+    if (path == null) return;
+    await _photoAction(
+        () => ref.read(authControllerProvider.notifier).changeAvatar(path));
+  }
+
+  Future<void> _removePhoto() => _photoAction(
+      () => ref.read(authControllerProvider.notifier).removeAvatar());
+
+  Future<void> _photoAction(Future<void> Function() run) async {
+    setState(() => _photoBusy = true);
+    try {
+      await run();
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _photoBusy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final AuthState auth = ref.watch(authControllerProvider);
@@ -103,6 +135,20 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: <Widget>[
+          Center(child: UserAvatar(url: auth.user?.avatarUrl, radius: 44)),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: <Widget>[
+            TextButton(
+              onPressed: _photoBusy ? null : _changePhoto,
+              child: const Text('Fotoğrafı değiştir'),
+            ),
+            if ((auth.user?.avatarUrl ?? '').isNotEmpty)
+              TextButton(
+                onPressed: _photoBusy ? null : _removePhoto,
+                child: const Text('Fotoğrafı kaldır',
+                    style: TextStyle(color: UstanomiTokens.accentCoral)),
+              ),
+          ]),
+          const SizedBox(height: 8),
           TextField(
             controller: _name,
             textCapitalization: TextCapitalization.words,
@@ -136,10 +182,22 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
               controller: _title,
               decoration: InputDecoration(
                   labelText: 'Meslek başlığı',
-                  hintText: 'Elektrik ustası',
+                  hintText: 'Örn. Elektrikçi, Fotoğrafçı',
                   errorText: _errors['professionTitle']),
             ),
           ],
+          const SizedBox(height: 12),
+          TextField(
+            controller: _bio,
+            maxLength: 300,
+            minLines: 2,
+            maxLines: 4,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(
+                labelText: 'Biyografi',
+                hintText: 'Kendini ve işini birkaç cümleyle anlat',
+                errorText: _errors['bio']),
+          ),
           if (_errors['form'] != null) ...<Widget>[
             const SizedBox(height: 12),
             Text(_errors['form']!,

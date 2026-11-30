@@ -89,7 +89,7 @@ const List<FeedVideo> demoFeed = <FeedVideo>[
   FeedVideo(
       id: 'd1',
       videoUrl: '$_tv/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4',
-      proName: 'Usta Mehmet',
+      proName: 'Mehmet Kaya',
       handle: 'mehmet.elektrik',
       category: 'Elektrik',
       caption: 'Sigorta panosu yenileme, 2 saatte teslim.',
@@ -101,7 +101,7 @@ const List<FeedVideo> demoFeed = <FeedVideo>[
   FeedVideo(
       id: 'd2',
       videoUrl: '$_tv/sintel/mp4/h264/360/Sintel_360_10s_1MB.mp4',
-      proName: 'Usta Ayşe',
+      proName: 'Ayşe Demir',
       handle: 'ayse.boya',
       category: 'Boya & Badana',
       caption: 'Salon boyası: önce / sonra.',
@@ -112,7 +112,7 @@ const List<FeedVideo> demoFeed = <FeedVideo>[
   FeedVideo(
       id: 'd3',
       videoUrl: '$_tv/jellyfish/mp4/h264/360/Jellyfish_360_10s_1MB.mp4',
-      proName: 'Usta Ali',
+      proName: 'Ali Çelik',
       handle: 'ali.tesisat',
       category: 'Tesisat',
       caption: 'Kaçak tespiti kırmadan, kameralı.',
@@ -123,7 +123,7 @@ const List<FeedVideo> demoFeed = <FeedVideo>[
   FeedVideo(
       id: 'd4',
       videoUrl: 'https://download.samplelib.com/mp4/sample-5s.mp4',
-      proName: 'Usta Zeynep',
+      proName: 'Zeynep Arslan',
       handle: 'zeynep.montaj',
       category: 'Mobilya Montaj',
       caption: 'Gardırop montajı hızlandırılmış.',

@@ -230,7 +230,7 @@ Future<void> _confirmCancel(
       title: const Text('Talebi iptal et'),
       content: Text(
           '"${lead.serviceTitle}" talebi kapanacak; gelen teklifler reddedilecek '
-          've ustalar bilgilendirilecek. Bu işlem geri alınamaz.'),
+          've uzmanlar bilgilendirilecek. Bu işlem geri alınamaz.'),
       actions: <Widget>[
         TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -265,7 +265,7 @@ class _ProHome extends ConsumerWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Usta paneli'),
+          title: const Text('Uzman paneli'),
           backgroundColor: UstanomiTokens.bgPrimary,
           bottom: const TabBar(tabs: <Widget>[
             Tab(text: 'Açık talepler'),

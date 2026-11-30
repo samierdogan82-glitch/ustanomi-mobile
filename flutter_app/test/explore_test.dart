@@ -141,7 +141,7 @@ void main() {
     final MarketplaceItem m = marketplaceItemFromJson(_row);
     expect(m.id, '17');
     expect(m.handle, 'mehmet.elektrik', reason: '@ stripped for /pro/:handle');
-    expect(m.category, 'Ev Teknik');
+    expect(m.category, 'Ev');
     expect(m.priceKurus, 150050);
     expect(m.scheduleState, 'DUTY_24_7');
     expect(m.verifiedKyc, isTrue);
@@ -185,7 +185,7 @@ void main() {
         .search(const MarketplaceSearch(sort: MarketplaceSort.rating));
     expect(best.first.ratingAvg, 5.0);
     expect(best.map((MarketplaceItem m) => m.ratingAvg).toList(),
-        <double>[5.0, 4.9, 4.7, 4.4]);
+        <double>[5.0, 4.9, 4.8, 4.7, 4.6, 4.4]);
 
     final List<MarketplaceItem> four =
         await repo.search(const MarketplaceSearch(minRating: 4.0));
@@ -206,7 +206,11 @@ void main() {
     final List<MarketplaceItem> tech =
         await repo.search(const MarketplaceSearch(cluster: 'HOME_TECH'));
     expect(tech.map((MarketplaceItem m) => m.category).toSet(),
-        <String>{'Elektrik', 'Tesisat'});
+        <String>{'Elektrik', 'Tesisat', 'Boya & Badana', 'Mobilya Montaj'});
+    final List<MarketplaceItem> events =
+        await repo.search(const MarketplaceSearch(cluster: 'EVENTS_MEDIA'));
+    expect(events.map((MarketplaceItem m) => m.category),
+        <String>['Fotoğraf & Video']);
     final List<MarketplaceItem> cheap =
         await repo.search(const MarketplaceSearch(sort: MarketplaceSort.price));
     expect(cheap.first.priceKurus, 60000);
@@ -243,7 +247,7 @@ void main() {
     expect(find.text('Salon boya badana'), findsOneWidget);
     expect(find.text('Sigorta panosu yenileme'), findsNothing);
 
-    await tester.tap(find.text('Ev Teknik'));
+    await tester.tap(find.text('Dijital'));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
     expect(find.text('Sonuç bulunamadı'), findsOneWidget);
@@ -291,8 +295,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
     expect(find.text('Salon boya badana'), findsOneWidget);
-    // Tiles show the star only for rated pros (all demo pros are rated).
-    expect(find.byIcon(Icons.star_rounded), findsNWidgets(4));
+    // Tiles show the star only for rated pros (all six demo pros are rated).
+    expect(find.byIcon(Icons.star_rounded), findsNWidgets(6));
     expect(find.text('4,4'), findsOneWidget);
 
     await tester.tap(find.text('Filtre'));

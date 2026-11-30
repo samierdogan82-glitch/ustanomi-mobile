@@ -8,6 +8,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/social.php';
 require_once __DIR__ . '/consent.php';
 require_once __DIR__ . '/kyc.php';
+require_once __DIR__ . '/avatar.php';
 
 const PROFILE_CITIES = ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Kocaeli', 'Konya', 'Adana', 'Gaziantep', 'Kayseri'];
 
@@ -38,6 +39,18 @@ function validate_profile_update(array $payload, string $role): array
             $errors['city'] = 'Şehir en fazla 80 karakter olabilir.';
         } else {
             $values['city'] = $city;
+        }
+    }
+
+    // Bio for every role; sent empty it is cleared (null), absent it is left as is.
+    if (array_key_exists('bio', $payload)) {
+        $bio = trim((string)$payload['bio']);
+        if (mb_strlen($bio) > 300) {
+            $errors['bio'] = 'Biyografi en fazla 300 karakter olabilir.';
+        } elseif (preg_match('/[<>{}]/u', $bio) === 1) {
+            $errors['bio'] = 'Biyografi geçersiz karakter içeriyor.';
+        } else {
+            $values['bio'] = $bio === '' ? null : $bio;
         }
     }
 
@@ -92,6 +105,12 @@ function me_user_payload(array $user, array $extra): array
         'kycStatus'        => kyc_status_for_app(isset($extra['kyc_status']) ? (string)$extra['kyc_status'] : null),
         'rejectionReason'  => isset($extra['rejection_reason']) && (string)$extra['rejection_reason'] !== ''
             ? e((string)$extra['rejection_reason']) : null,
+        'bio'              => isset($extra['bio']) && (string)$extra['bio'] !== '' ? e((string)$extra['bio']) : null,
+        'followersCount'   => (int)($extra['followers_count'] ?? 0),
+        'followingCount'   => (int)($extra['following_count'] ?? 0),
+        'likesCount'       => (int)($extra['likes_count'] ?? 0),
+        'postsCount'       => (int)($extra['posts_count'] ?? 0),
+        'avatarUrl'        => avatar_public_url(isset($extra['avatar_path']) ? (string)$extra['avatar_path'] : null),
     ];
 }
 

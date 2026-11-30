@@ -11,6 +11,19 @@ const USTANOMI_NOTIF_TYPES = [
     'NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'JOB_STATUS', 'SYSTEM', 'NEW_LEAD',
 ];
 
+/**
+ * Types a user may turn off (Ayarlar > Bildirimler). Offers, jobs, payments and
+ * SYSTEM are not in the list: they always arrive. Order = how they are listed.
+ */
+const USTANOMI_NOTIF_MUTABLE = ['NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_LEAD'];
+
+/** users.notif_muted (comma list) -> the known mutable types, in canonical order. */
+function notif_muted_parse(?string $raw): array
+{
+    $given = array_map('trim', explode(',', (string)$raw));
+    return array_values(array_filter(USTANOMI_NOTIF_MUTABLE, static fn(string $t): bool => in_array($t, $given, true)));
+}
+
 /** Marketplace events marketplace_notification() knows how to phrase. */
 const USTANOMI_MARKETPLACE_EVENTS = [
     'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'LEAD_CANCELLED', 'NEW_LEAD_FOR_YOU',
@@ -222,6 +235,14 @@ function notify_user(PDO $pdo, int $userId, string $type, string $title, string 
         return;
     }
     try {
+        if (in_array($type, USTANOMI_NOTIF_MUTABLE, true)) {
+            $m = $pdo->prepare('SELECT notif_muted FROM users WHERE id = :u');
+            $m->execute([':u' => $userId]);
+            $raw = $m->fetchColumn();
+            if (in_array($type, notif_muted_parse(is_string($raw) ? $raw : null), true)) {
+                return;
+            }
+        }
         $pdo->prepare(
             'INSERT INTO user_notifications (user_id, notif_type, title, body, deep_link) VALUES (:u, :t, :ti, :b, :l)'
         )->execute([

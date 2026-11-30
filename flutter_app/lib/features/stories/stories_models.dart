@@ -85,7 +85,7 @@ class StoryGroup {
   factory StoryGroup.fromJson(Map<String, Object?> j) => StoryGroup(
         proUserId: int.tryParse('${j['proUserId'] ?? 0}') ?? 0,
         handle: j['handle'] as String?,
-        displayName: '${j['displayName'] ?? 'Usta'}',
+        displayName: '${j['displayName'] ?? 'Uzman'}',
         isVerified: j['isVerified'] == true,
         isMe: j['isMe'] == true,
         stories: (j['stories'] as List<Object?>? ?? const <Object?>[])

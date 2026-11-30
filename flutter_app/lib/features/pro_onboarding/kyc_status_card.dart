@@ -28,7 +28,7 @@ class BecomeProCard extends StatelessWidget {
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text('Usta olmak istiyorum',
+                        Text('Hizmet vermek istiyorum',
                             style: TextStyle(
                                 fontWeight: FontWeight.w700, fontSize: 15)),
                         SizedBox(height: 2),
@@ -61,7 +61,7 @@ class KycStatusCard extends StatelessWidget {
       KycStatus.approved => (
           Icons.verified,
           UstanomiTokens.accentSecondary,
-          'Doğrulanmış usta rozetin profilinde görünür; taleplere teklif verebilirsin.'
+          'Doğrulanmış uzman rozetin profilinde görünür; taleplere teklif verebilirsin.'
         ),
       KycStatus.rejected => (
           Icons.cancel_outlined,
@@ -78,7 +78,7 @@ class KycStatusCard extends StatelessWidget {
       _ => (
           Icons.badge_outlined,
           UstanomiTokens.textMuted,
-          'Usta doğrulaman için henüz başvuru yok.'
+          'Uzman doğrulaman için henüz başvuru yok.'
         ),
     };
     return Padding(
@@ -97,7 +97,7 @@ class KycStatusCard extends StatelessWidget {
                 Icon(icon, color: color, size: 22),
                 const SizedBox(width: 8),
                 const Expanded(
-                  child: Text('Usta doğrulaması',
+                  child: Text('Uzman doğrulaması',
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontWeight: FontWeight.w700)),
                 ),

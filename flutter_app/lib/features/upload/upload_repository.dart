@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/professions.dart';
 import '../feed/feed_models.dart';
 
 /// Multipart endpoint for showcase videos (field `video` + metadata).
@@ -14,16 +15,10 @@ const String kVideoUploadPath = String.fromEnvironment(
 const Duration kMaxVideoDuration = Duration(seconds: 60);
 const int kMaxVideoBytes = 100 * 1024 * 1024; // 100 MB
 
-/// Showcase category -> backend cluster code (`talent_feed.php`).
-const Map<String, String> kShowcaseClusters = <String, String>{
-  'Elektrik': 'HOME_TECH',
-  'Tesisat': 'HOME_TECH',
-  'Klima & Kombi': 'HOME_TECH',
-  'Boya & Badana': 'RENOVATION',
-  'Mobilya Montaj': 'RENOVATION',
-  'Genel Tadilat': 'RENOVATION',
-  'Temizlik': 'HOME_SERVICES',
-  'Nakliyat': 'HOME_SERVICES',
+/// Showcase category (profession) -> backend cluster code (`talent_feed.php`).
+final Map<String, String> kShowcaseClusters = <String, String>{
+  for (final ProfessionCluster c in kProfessionClusters)
+    for (final String p in c.professions) p: c.code,
 };
 
 class VideoUploadDraft {

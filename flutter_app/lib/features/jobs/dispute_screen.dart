@@ -192,7 +192,7 @@ class _DisputeFormState extends ConsumerState<_DisputeForm> {
       await jobs.openDispute(widget.job.id,
           reasonCode: _reason!.code, description: _description.text);
       HapticFeedback.mediumImpact();
-      String note = 'İtiraz açıldı; usta ve destek ekibi bilgilendirildi.';
+      String note = 'İtiraz açıldı; uzman ve destek ekibi bilgilendirildi.';
       if (_photos.isNotEmpty) {
         try {
           final int n = await jobs.uploadEvidence(widget.job.id, _photos);
@@ -277,7 +277,7 @@ class _DisputeFormState extends ConsumerState<_DisputeForm> {
         ),
         const SizedBox(height: 8),
         const Text(
-            'Ödeme güvenli havuzda dondurulur; usta gerekçeni görür ve yanıtlar, karar destek ekibinde.',
+            'Ödeme güvenli havuzda dondurulur; uzman gerekçeni görür ve yanıtlar, karar destek ekibinde.',
             style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
         const SizedBox(height: 16),
         FilledButton.icon(
@@ -628,7 +628,7 @@ class _DecisionCard extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
               row('Müşteriye iade', decision.refundKurus),
-              row('Ustaya ödeme', decision.payoutKurus),
+              row('Uzmana ödeme', decision.payoutKurus),
               row('Platform payı', decision.feeKurus),
             ]),
       ),

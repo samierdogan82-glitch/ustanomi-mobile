@@ -109,7 +109,7 @@ void main() {
   group('QuoteTarget', () {
     test('location carries the pro, post and prefill as query params', () {
       final Uri u = Uri.parse(const QuoteTarget(
-        title: 'Boya & Badana – Usta Ayşe',
+        title: 'Boya & Badana – Ayşe Demir',
         category: 'Boya & Badana',
         city: 'Ankara',
         proUserId: 2,
@@ -122,7 +122,7 @@ void main() {
       expect(u.queryParameters['handle'], 'ayse.boya');
       expect(u.queryParameters['category'], 'Boya & Badana');
       expect(u.queryParameters['city'], 'Ankara');
-      expect(u.queryParameters['title'], 'Boya & Badana – Usta Ayşe');
+      expect(u.queryParameters['title'], 'Boya & Badana – Ayşe Demir');
     });
 
     test('without a pro the post and handle are dropped', () {
@@ -154,7 +154,7 @@ void main() {
     await tester.pump();
     final GoRouter router = c.read(routerProvider);
     router.go(const QuoteTarget(
-      title: 'Boya & Badana – Usta Ayşe',
+      title: 'Boya & Badana – Ayşe Demir',
       category: 'Boya & Badana',
       city: 'Ankara',
       proUserId: 2,
@@ -165,18 +165,18 @@ void main() {
 
     expect(router.state.uri.path, '/requests/new');
     expect(router.state.uri.queryParameters['proUserId'], '2');
-    expect(find.text('Bu talep @ayse.boya ustaya gidecek'), findsOneWidget);
+    expect(find.text('Bu talep @ayse.boya hesabına gidecek'), findsOneWidget);
     expect(
         tester
-            .widget<ChoiceChip>(
-                find.widgetWithText(ChoiceChip, 'Boya & Badana'))
+            .widget<FilterChip>(
+                find.widgetWithText(FilterChip, 'Boya & Badana'))
             .selected,
         isTrue);
     expect(find.text('Ankara'), findsWidgets, reason: 'city prefilled');
-    expect(find.text('Boya & Badana – Usta Ayşe'), findsOneWidget);
-    await tester.dragUntilVisible(find.text('Ustaya gönder'),
+    expect(find.text('Boya & Badana – Ayşe Demir'), findsOneWidget);
+    await tester.dragUntilVisible(find.text('Uzmana gönder'),
         find.byType(ListView).first, const Offset(0, -200));
-    expect(find.text('Ustaya gönder'), findsOneWidget);
+    expect(find.text('Uzmana gönder'), findsOneWidget);
     expect(find.text('Talebi yayınla'), findsNothing);
   });
 
@@ -196,12 +196,12 @@ void main() {
     await tester.pump();
     c.read(routerProvider).go('/requests/new?postId=12&handle=ayse.boya');
     await _settle(tester);
-    expect(find.textContaining('ustaya gidecek'), findsNothing,
+    expect(find.textContaining('hesabına gidecek'), findsNothing,
         reason: 'post/handle without proUserId is not a direct hire');
     await tester.dragUntilVisible(find.text('Talebi yayınla'),
         find.byType(ListView).first, const Offset(0, -200));
     expect(find.text('Talebi yayınla'), findsOneWidget);
-    expect(find.text('Ustaya gönder'), findsNothing);
+    expect(find.text('Uzmana gönder'), findsNothing);
   });
 
   testWidgets('pro profile "Teklif al" opens a direct-hire form for that pro',
@@ -266,12 +266,12 @@ void main() {
       ),
     ));
     await tester.pump();
-    expect(find.text('Bu talep @ayse.boya ustaya gidecek'), findsOneWidget);
+    expect(find.text('Bu talep @ayse.boya hesabına gidecek'), findsOneWidget);
     await tester.enterText(
         find.widgetWithText(TextField, 'Ayrıntılar'), 'Salon ve koridor.');
-    await tester.dragUntilVisible(find.text('Ustaya gönder'),
-        find.byType(ListView), const Offset(0, -200));
-    await tester.tap(find.text('Ustaya gönder'));
+    await tester.dragUntilVisible(find.text('Uzmana gönder'),
+        find.byType(ListView).first, const Offset(0, -200));
+    await tester.tap(find.text('Uzmana gönder'));
     await _settle(tester, 500);
 
     expect(created, isNotNull);
@@ -315,7 +315,7 @@ void main() {
     await tester.pumpWidget(UncontrolledProviderScope(
         container: c, child: const MaterialApp(home: RequestsScreen())));
     await _settle(tester);
-    expect(find.text('Usta paneli'), findsOneWidget);
+    expect(find.text('Uzman paneli'), findsOneWidget);
     expect(find.text('Salon boyası'), findsOneWidget);
     expect(find.text('Sana özel'), findsOneWidget);
     expect(find.text('Başkasına özel iş'), findsNothing,

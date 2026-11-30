@@ -107,7 +107,7 @@ class DemoOffersRepository implements OffersRepository {
       leadId: draft.leadId,
       proUserId: demoProUserId,
       subMerchantId: 'demo_sm_me',
-      proDisplayName: 'Usta Demo',
+      proDisplayName: 'Uzman Demo',
       category: 'Elektrik',
       priceKurus: draft.priceKurus,
       estimatedDuration: draft.estimatedDuration,
@@ -137,11 +137,11 @@ class DemoOffersRepository implements OffersRepository {
           state: _accepted.contains(leadId * 10 + id) ? 'ACCEPTED' : 'PENDING',
         );
     return <Offer>[
-      o(1, 'Usta Mehmet', 1650, '1 İş Günü', '12 Ay Ustanomi İşçilik Garantisi',
+      o(1, 'Mehmet Kaya', 1650, '1 İş Günü', '12 Ay Ustanomi İşçilik Garantisi',
           'Malzeme dahil, aynı gün keşif.'),
-      o(2, 'Usta Kemal', 1400, '2-3 İş Günü', '6 Ay İşçilik Garantisi',
+      o(2, 'Kemal Öztürk', 1400, '2-3 İş Günü', '6 Ay İşçilik Garantisi',
           'Malzeme müşteriden.'),
-      o(3, 'Usta Ayşe', 1890, 'Bugün', '24 Ay Ustanomi İşçilik Garantisi',
+      o(3, 'Ayşe Demir', 1890, 'Bugün', '24 Ay Ustanomi İşçilik Garantisi',
           'Acil müdahale, faturalı.'),
       ..._submitted.where((Offer s) => s.leadId == leadId),
     ];

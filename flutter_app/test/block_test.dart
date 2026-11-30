@@ -23,7 +23,7 @@ void main() {
     expect(p.copyWith(isBlocked: false).isBlocked, isFalse);
     final BlockedUser b = BlockedUser.fromJson(<String, Object?>{
       'userId': '9',
-      'displayName': 'Usta Ali',
+      'displayName': 'Ali Çelik',
       'handle': '@ali_tesisat',
     });
     expect(b.userId, 9);
@@ -40,7 +40,7 @@ void main() {
     expect(p.isBlocked, isTrue);
     expect(p.isFollowing, isFalse);
     final List<BlockedUser> list = await repo.blocked();
-    expect(list.map((BlockedUser u) => u.displayName), <String>['Usta Mehmet']);
+    expect(list.map((BlockedUser u) => u.displayName), <String>['Mehmet Kaya']);
     expect(list.single.handle, '@mehmet.elektrik');
 
     await repo.unblock(1);
@@ -69,7 +69,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Engelle'));
     await tester.pumpAndSettle();
-    expect(find.text('Usta Mehmet engellensin mi?'), findsOneWidget);
+    expect(find.text('Mehmet Kaya engellensin mi?'), findsOneWidget);
     // Confirmation button inside the dialog.
     await tester.tap(find.widgetWithText(FilledButton, 'Engelle'));
     await tester.pumpAndSettle();
@@ -93,11 +93,11 @@ void main() {
       child: const MaterialApp(home: BlockedUsersScreen()),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Usta Mehmet'), findsOneWidget);
+    expect(find.text('Mehmet Kaya'), findsOneWidget);
     expect(find.text('@mehmet.elektrik'), findsOneWidget);
     await tester.tap(find.text('Engeli kaldır'));
     await tester.pumpAndSettle();
-    expect(find.text('Usta Mehmet'), findsNothing);
+    expect(find.text('Mehmet Kaya'), findsNothing);
     expect(find.textContaining('Engellediğin hesap yok'), findsOneWidget);
   });
 
@@ -114,7 +114,7 @@ void main() {
           home: ChatScreen(threadCode: 'DM-1-2', pollInterval: null)),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Usta Mehmet'), findsOneWidget);
+    expect(find.text('Mehmet Kaya'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Daha fazla'));
     await tester.pumpAndSettle();

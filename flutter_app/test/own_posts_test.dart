@@ -34,7 +34,7 @@ const FeedVideo _local = FeedVideo(
 class _NoProfileRepository extends DemoSocialRepository {
   @override
   Future<ProProfile> profile(String handle) async =>
-      throw ApiException('Usta bulunamadı.', statusCode: 404);
+      throw ApiException('Uzman bulunamadı.', statusCode: 404);
 }
 
 void main() {
@@ -219,7 +219,7 @@ void main() {
     testWidgets('delete asks for confirmation and removes the tile',
         (WidgetTester tester) async {
       final ProviderContainer c = await signedIn(tester);
-      expect(find.text('PAYLAŞIMLARIM'), findsOneWidget);
+      expect(find.text(kTabPosts), findsOneWidget); // default tab
       expect(find.text(_local.caption), findsOneWidget);
 
       await tester.tap(find.byTooltip('Seçenekler'));

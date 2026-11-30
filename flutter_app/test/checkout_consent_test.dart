@@ -51,7 +51,7 @@ const Offer _offer = Offer(
   offerId: 11,
   leadId: 1,
   subMerchantId: 'sm_1',
-  proDisplayName: 'Usta Mehmet',
+  proDisplayName: 'Mehmet Kaya',
   category: 'Elektrik',
   priceKurus: 165000,
   estimatedDuration: '1 İş Günü',
@@ -147,8 +147,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Onay'), findsOneWidget);
-      expect(find.textContaining('Usta Mehmet'), findsOneWidget);
-      expect(find.text('Ustaya aktarılacak (%88)'), findsOneWidget);
+      expect(find.textContaining('Mehmet Kaya'), findsOneWidget);
+      expect(find.text('Uzmana aktarılacak (%88)'), findsOneWidget);
       expect(find.text('Ustanomi hizmet bedeli (%12)'), findsOneWidget);
       expect(find.text('Ön Bilgilendirme Formu\'nu'), findsOneWidget);
       expect(find.text('Mesafeli Hizmet Sözleşmesi\'ni'), findsOneWidget);
@@ -253,7 +253,7 @@ class _OffersAndCheckoutServer implements HttpClientAdapter {
             'offerId': 11,
             'leadId': 1,
             'subMerchantId': 'sm_1',
-            'proDisplayName': 'Usta Mehmet',
+            'proDisplayName': 'Mehmet Kaya',
             'category': 'Elektrik',
             'priceTl': 1650,
             'estimatedDuration': '1 İş Günü',

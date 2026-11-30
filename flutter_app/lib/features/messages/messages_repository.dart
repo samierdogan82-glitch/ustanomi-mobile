@@ -147,7 +147,7 @@ class DemoMessagesRepository implements MessagesRepository {
 
   static const ChatPerson _pro = ChatPerson(
       userId: 2,
-      name: 'Usta Mehmet',
+      name: 'Mehmet Kaya',
       handle: '@mehmet.elektrik',
       isPro: true,
       isVerified: true);
@@ -208,7 +208,7 @@ class DemoNotificationsRepository implements NotificationsRepository {
     AppNotification(
         id: 1,
         type: 'NEW_MESSAGE',
-        title: 'Usta Mehmet sana mesaj gönderdi',
+        title: 'Mehmet Kaya sana mesaj gönderdi',
         body: 'Evet, sigortalar ve kaçak akım rölesi dahil.',
         deepLink: '/messages/DM-1-2',
         isRead: false,
@@ -217,7 +217,7 @@ class DemoNotificationsRepository implements NotificationsRepository {
         id: 2,
         type: 'NEW_OFFER',
         title: 'Talebine yeni teklif geldi',
-        body: 'Usta Mehmet · Sigorta panosu yenileme · 1.400,00 ₺',
+        body: 'Mehmet Kaya · Sigorta panosu yenileme · 1.400,00 ₺',
         deepLink: '/requests/1/offers',
         isRead: false,
         createdAt: DateTime.now().subtract(const Duration(hours: 2))),
@@ -233,7 +233,7 @@ class DemoNotificationsRepository implements NotificationsRepository {
     AppNotification(
         id: 4,
         type: 'OFFER_REJECTED',
-        title: 'Talep başka bir ustaya verildi',
+        title: 'Talep başka bir uzmana verildi',
         body:
             'Banyo tadilatı için teklifin seçilmedi. Yeni talepler seni bekliyor.',
         deepLink: '/requests/3/offer',
@@ -244,7 +244,7 @@ class DemoNotificationsRepository implements NotificationsRepository {
         type: 'JOB_STATUS',
         title: 'İtiraz sonuçlandı',
         body:
-            'Mutfak dolabı montajı · Kısmi uzlaşma: usta 528,00 ₺, müşteri iadesi 400,00 ₺.',
+            'Mutfak dolabı montajı · Kısmi uzlaşma: uzman 528,00 ₺, müşteri iadesi 400,00 ₺.',
         deepLink: '/jobs',
         isRead: true,
         createdAt: DateTime.now().subtract(const Duration(days: 2))),

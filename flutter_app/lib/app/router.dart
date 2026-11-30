@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'create_sheet.dart';
 
 import '../features/auth/auth_controller.dart';
 import '../features/auth/otp_login_screen.dart';
@@ -24,6 +25,8 @@ import '../features/messages/chat_screen.dart';
 import '../features/messages/inbox_screen.dart';
 import '../features/messages/messages_models.dart';
 import '../features/messages/notifications_screen.dart';
+import '../features/live/live_gifts.dart';
+import '../features/settings/notification_prefs.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/social/blocked_users_screen.dart';
 import '../features/social/pro_profile_screen.dart';
@@ -139,6 +142,12 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
           builder: (_, __) => const BlockedUsersScreen()),
       GoRoute(path: kSettingsPath, builder: (_, __) => const SettingsScreen()),
       GoRoute(
+          path: kLiveGiftsPath,
+          builder: (_, __) => const LiveGiftCatalogScreen()),
+      GoRoute(
+          path: kNotifPrefsPath,
+          builder: (_, __) => const NotificationPrefsScreen()),
+      GoRoute(
         path: '/legal/:slug',
         builder: (BuildContext context, GoRouterState state) =>
             LegalScreen(slug: state.pathParameters['slug'] ?? ''),
@@ -186,7 +195,12 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
             GoRoute(
                 path: '/explore', builder: (_, __) => const ExploreScreen()),
           ]),
+          // "Gelen kutusu": messages, notifications and the requests list share
+          // one tab (TikTok inbox); /requests keeps the bar when opened from it.
           StatefulShellBranch(routes: <RouteBase>[
+            GoRoute(
+                path: kInboxPath,
+                builder: (_, __) => const InboxScreen(inTab: true)),
             GoRoute(
                 path: '/requests', builder: (_, __) => const RequestsScreen()),
           ]),
@@ -214,9 +228,9 @@ class UstanomiShell extends StatelessWidget {
     FloatingNavItem(
         icon: Icons.search, selectedIcon: Icons.manage_search, label: 'Keşfet'),
     FloatingNavItem(
-        icon: Icons.assignment_outlined,
-        selectedIcon: Icons.assignment,
-        label: 'Taleplerim'),
+        icon: Icons.inbox_outlined,
+        selectedIcon: Icons.inbox,
+        label: kInboxTabLabel),
     FloatingNavItem(
         icon: Icons.person_outline,
         selectedIcon: Icons.person,
@@ -232,7 +246,8 @@ class UstanomiShell extends StatelessWidget {
         items: _tabs,
         selectedIndex: branch,
         onSelect: (int b) => shell.goBranch(b, initialLocation: b == branch),
-        onAction: () => context.push('/upload'),
+        onAction: () => showCreateSheet(context),
+        actionTooltip: 'Oluştur',
       ),
     );
   }

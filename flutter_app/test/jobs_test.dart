@@ -86,7 +86,7 @@ void main() {
     await tester.tap(find.text('İşi onayla, ödemeyi serbest bırak'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Ustaya (%88)'), findsOneWidget);
+    expect(find.text('Uzmana (%88)'), findsOneWidget);
     expect(find.text('1.452,00 ₺'), findsOneWidget, reason: '88% of 1650');
 
     await tester.tap(find.text('Onayla ve öde'));

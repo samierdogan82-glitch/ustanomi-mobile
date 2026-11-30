@@ -94,7 +94,7 @@ void main() {
     await tester.pumpWidget(UncontrolledProviderScope(
         container: c, child: const MaterialApp(home: ProfileScreen())));
     await tester.pumpAndSettle();
-    expect(find.text('Usta olmak istiyorum'), findsOneWidget);
+    expect(find.text('Hizmet vermek istiyorum'), findsOneWidget);
     expect(find.byType(KycStatusCard), findsNothing);
 
     final ProviderContainer pro =
@@ -103,7 +103,7 @@ void main() {
     await tester.pumpWidget(UncontrolledProviderScope(
         container: pro, child: const MaterialApp(home: ProfileScreen())));
     await tester.pumpAndSettle();
-    expect(find.text('Usta olmak istiyorum'), findsNothing);
+    expect(find.text('Hizmet vermek istiyorum'), findsNothing);
     expect(find.text('Onaylı'), findsOneWidget);
   });
 
@@ -172,6 +172,6 @@ void main() {
         container: c, child: const MaterialApp(home: ProfileScreen())));
     await tester.pumpAndSettle();
     expect(find.text('Bekliyor'), findsOneWidget);
-    expect(find.text('Usta olmak istiyorum'), findsNothing);
+    expect(find.text('Hizmet vermek istiyorum'), findsNothing);
   });
 }

@@ -223,7 +223,7 @@ class _JobCard extends ConsumerWidget {
                     child: OutlinedButton.icon(
                       onPressed: () => _review(context, ref),
                       icon: const Icon(Icons.star_outline_rounded, size: 18),
-                      label: const Text('Ustayı değerlendir'),
+                      label: const Text('Uzmanı değerlendir'),
                     ),
                   ),
                 ),
@@ -267,7 +267,7 @@ Future<bool> _confirmRelease(BuildContext context, EscrowJob job) async {
                 style: const TextStyle(color: UstanomiTokens.textMuted)),
             const SizedBox(height: 12),
             _row('Toplam', _tl(s.totalKurus)),
-            _row('Ustaya (%88)', _tl(s.proPayoutKurus)),
+            _row('Uzmana (%88)', _tl(s.proPayoutKurus)),
             _row('Platform (%12)', _tl(s.platformFeeKurus)),
             const SizedBox(height: 16),
             FilledButton(

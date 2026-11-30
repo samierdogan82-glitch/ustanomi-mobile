@@ -25,8 +25,14 @@ init_secure_session();
 function me_load_user(PDO $pdo, array $user): array
 {
     $q = $pdo->prepare(
-        'SELECT u.phone, u.terms_version, u.role, u.is_verified_master,
-                sp.handle, sp.profession_title, sp.city, k.kyc_status, k.rejection_reason
+        'SELECT u.phone, u.terms_version, u.role, u.is_verified_master, u.bio, u.avatar_path,
+                sp.handle, sp.profession_title, sp.city, k.kyc_status, k.rejection_reason,
+                (SELECT COUNT(*) FROM pro_follows f WHERE f.pro_user_id = u.id) AS followers_count,
+                (SELECT COUNT(*) FROM pro_follows f WHERE f.follower_user_id = u.id) AS following_count,
+                (SELECT COALESCE(SUM(t.likes_count), 0) FROM talent_posts t
+                  WHERE t.pro_user_id = u.id AND t.moderation_state = "VISIBLE") AS likes_count,
+                (SELECT COUNT(*) FROM talent_posts t
+                  WHERE t.pro_user_id = u.id AND t.moderation_state = "VISIBLE") AS posts_count
          FROM users u
          LEFT JOIN pro_social_profiles sp ON sp.user_id = u.id
          LEFT JOIN user_kyc_identities k ON k.user_id = u.id
@@ -82,6 +88,10 @@ if ($method === 'POST') {
         try {
             $pdo->prepare('UPDATE users SET full_name = :name WHERE id = :id')
                 ->execute([':name' => $values['fullName'], ':id' => $user['id']]);
+            if (array_key_exists('bio', $values)) {
+                $pdo->prepare('UPDATE users SET bio = :bio WHERE id = :id')
+                    ->execute([':bio' => $values['bio'], ':id' => $user['id']]);
+            }
 
             if ((string)$user['role'] === 'MASTER') {
                 if (isset($values['handle'])) {

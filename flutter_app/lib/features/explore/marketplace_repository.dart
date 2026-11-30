@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/professions.dart';
 import '../../core/ustanomi_domain.dart';
-import '../upload/upload_repository.dart' show kShowcaseClusters;
 
 const String kSearchMarketplacePath = String.fromEnvironment(
     'USTANOMI_SEARCH_PATH',
@@ -26,12 +26,10 @@ const List<(double, String)> kMarketplaceMinRatings = <(double, String)>[
   (4.5, '4,5+'),
 ];
 
-/// Backend cluster codes shown as chips. `null` cluster = all.
-const List<(String?, String)> kMarketplaceClusters = <(String?, String)>[
+/// Backend cluster codes shown as chips (`core/professions.dart`). `null` = all.
+final List<(String?, String)> kMarketplaceClusters = <(String?, String)>[
   (null, 'Tümü'),
-  ('HOME_TECH', 'Ev Teknik'),
-  ('RENOVATION', 'Tadilat'),
-  ('HOME_SERVICES', 'Ev Hizmetleri'),
+  for (final ProfessionCluster c in kProfessionClusters) (c.code, c.label),
 ];
 
 /// One marketplace search: everything the server filters on.
@@ -42,6 +40,7 @@ class MarketplaceSearch {
     this.city,
     this.onlyOpen = false,
     this.onlyKyc = false,
+    this.onlyEfatura = false,
     this.maxPriceKurus,
     this.minRating,
     this.sort = MarketplaceSort.trending,
@@ -52,6 +51,9 @@ class MarketplaceSearch {
   final String? city;
   final bool onlyOpen;
   final bool onlyKyc;
+
+  /// Only pros who issue e-invoices (`users.efatura_badge`).
+  final bool onlyEfatura;
   final int? maxPriceKurus;
 
   /// Lowest `rating_avg` (0..5) a pro must have; `null` = no rating filter.
@@ -63,6 +65,7 @@ class MarketplaceSearch {
       (city ?? '').isNotEmpty ||
       onlyOpen ||
       onlyKyc ||
+      onlyEfatura ||
       maxPriceKurus != null ||
       minRating != null;
 
@@ -72,6 +75,7 @@ class MarketplaceSearch {
     Object? city = _unset,
     bool? onlyOpen,
     bool? onlyKyc,
+    bool? onlyEfatura,
     Object? maxPriceKurus = _unset,
     Object? minRating = _unset,
     MarketplaceSort? sort,
@@ -82,6 +86,7 @@ class MarketplaceSearch {
         city: city == _unset ? this.city : city as String?,
         onlyOpen: onlyOpen ?? this.onlyOpen,
         onlyKyc: onlyKyc ?? this.onlyKyc,
+        onlyEfatura: onlyEfatura ?? this.onlyEfatura,
         maxPriceKurus: maxPriceKurus == _unset
             ? this.maxPriceKurus
             : maxPriceKurus as int?,
@@ -96,6 +101,7 @@ class MarketplaceSearch {
         if ((city ?? '').isNotEmpty) 'city': city,
         if (onlyOpen) 'onlyOpen': '1',
         if (onlyKyc) 'onlyKyc': '1',
+        if (onlyEfatura) 'onlyEfatura': '1',
         if (maxPriceKurus != null) 'maxPriceTl': maxPriceKurus! ~/ 100,
         if (minRating != null) 'minRating': minRating,
         'sortBy': sort.code,
@@ -127,13 +133,14 @@ class MarketplaceSearch {
       other.city == city &&
       other.onlyOpen == onlyOpen &&
       other.onlyKyc == onlyKyc &&
+      other.onlyEfatura == onlyEfatura &&
       other.maxPriceKurus == maxPriceKurus &&
       other.minRating == minRating &&
       other.sort == sort;
 
   @override
-  int get hashCode => Object.hash(
-      query, cluster, city, onlyOpen, onlyKyc, maxPriceKurus, minRating, sort);
+  int get hashCode => Object.hash(query, cluster, city, onlyOpen, onlyKyc,
+      onlyEfatura, maxPriceKurus, minRating, sort);
 }
 
 const Object _unset = Object();
@@ -175,7 +182,7 @@ MarketplaceItem marketplaceItemFromJson(Map<String, Object?> j) {
   return MarketplaceItem(
     id: s('id'),
     title: s('skillTitle'),
-    proName: handle.isEmpty ? 'Usta' : handle,
+    proName: handle.isEmpty ? 'Uzman' : handle,
     handle: handle,
     category: _clusterLabel(cluster),
     city: s('city'),
@@ -194,7 +201,7 @@ MarketplaceItem marketplaceItemFromJson(Map<String, Object?> j) {
     },
     verifiedKyc: j['isKycVerified'] == true || s('isKycVerified') == '1',
     escrowEligible: true,
-    corporateInvoice: false,
+    corporateInvoice: j['hasEfatura'] == true,
     warrantyMonths: 0,
     likesCount: i('likesCount'),
     hiresCount: i('workRequestsCount'),
@@ -202,10 +209,8 @@ MarketplaceItem marketplaceItemFromJson(Map<String, Object?> j) {
 }
 
 String _clusterLabel(String code) {
-  for (final (String?, String) c in kMarketplaceClusters) {
-    if (c.$1 == code) return c.$2;
-  }
-  return code.isEmpty ? 'Hizmet' : code;
+  final String label = professionClusterLabel(code);
+  return label.isNotEmpty ? label : (code.isEmpty ? 'Hizmet' : code);
 }
 
 /// Demo: filters and sorts the bundled listings offline (cluster chip,
@@ -217,10 +222,12 @@ class DemoMarketplaceRepository implements MarketplaceRepository {
   @override
   Future<List<MarketplaceItem>> search(MarketplaceSearch search) async {
     await Future<void>.delayed(const Duration(milliseconds: 120));
-    final Iterable<MarketplaceItem> pool = search.cluster == null
-        ? items
-        : items.where((MarketplaceItem m) =>
-            kShowcaseClusters[m.category] == search.cluster);
+    final Iterable<MarketplaceItem> pool = items
+        .where((MarketplaceItem m) =>
+            search.cluster == null ||
+            clusterOfProfession(m.category) == search.cluster)
+        .where(
+            (MarketplaceItem m) => !search.onlyEfatura || m.corporateInvoice);
     return UstanomiDomain.filterMarketplaceListings(
         pool.toList(growable: false), search.toCriteria());
   }
@@ -238,7 +245,7 @@ const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
   MarketplaceItem(
       id: 'm1',
       title: 'Sigorta panosu yenileme',
-      proName: 'Usta Mehmet',
+      proName: 'Mehmet Kaya',
       handle: 'mehmet.elektrik',
       category: 'Elektrik',
       city: 'İstanbul',
@@ -259,7 +266,7 @@ const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
   MarketplaceItem(
       id: 'm2',
       title: 'Salon boya badana',
-      proName: 'Usta Ayşe',
+      proName: 'Ayşe Demir',
       handle: 'ayse.boya',
       category: 'Boya & Badana',
       city: 'Ankara',
@@ -280,7 +287,7 @@ const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
   MarketplaceItem(
       id: 'm3',
       title: 'Kırmadan su kaçağı tespiti',
-      proName: 'Usta Ali',
+      proName: 'Ali Çelik',
       handle: 'ali.tesisat',
       category: 'Tesisat',
       city: 'İzmir',
@@ -301,7 +308,7 @@ const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
   MarketplaceItem(
       id: 'm4',
       title: 'Gardırop ve mutfak montajı',
-      proName: 'Usta Zeynep',
+      proName: 'Zeynep Arslan',
       handle: 'zeynep.montaj',
       category: 'Mobilya Montaj',
       city: 'Bursa',
@@ -319,4 +326,47 @@ const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
       warrantyMonths: 12,
       likesCount: 3105,
       hiresCount: 802),
+  // Not only home services: events and education.
+  MarketplaceItem(
+      id: 'm5',
+      title: 'Düğün fotoğraf ve video çekimi',
+      proName: 'Elif Yıldız',
+      handle: 'elif.foto',
+      category: 'Fotoğraf & Video',
+      city: 'İstanbul',
+      district: 'Beşiktaş',
+      distanceKm: 4.2,
+      priceKurus: 750000,
+      rating: 4.8,
+      ratingCount: 64,
+      urgencyCode: 'P3_NORMAL',
+      workMode: 'ONSITE',
+      scheduleState: 'OPEN_NOW',
+      verifiedKyc: true,
+      escrowEligible: true,
+      corporateInvoice: true,
+      warrantyMonths: 0,
+      likesCount: 1870,
+      hiresCount: 95),
+  MarketplaceItem(
+      id: 'm6',
+      title: 'LGS matematik özel ders',
+      proName: 'Burak Aydın',
+      handle: 'burak.ders',
+      category: 'Özel Ders',
+      city: 'Ankara',
+      district: 'Kızılay',
+      distanceKm: 6.0,
+      priceKurus: 80000,
+      rating: 4.6,
+      ratingCount: 37,
+      urgencyCode: 'P3_NORMAL',
+      workMode: 'ONSITE',
+      scheduleState: 'OPEN_NOW',
+      verifiedKyc: true,
+      escrowEligible: true,
+      corporateInvoice: false,
+      warrantyMonths: 0,
+      likesCount: 640,
+      hiresCount: 58),
 ];

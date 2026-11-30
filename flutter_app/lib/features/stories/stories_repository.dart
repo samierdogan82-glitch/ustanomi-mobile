@@ -95,7 +95,7 @@ class DemoStoriesRepository implements StoriesRepository {
       StoryGroup(
         proUserId: 2,
         handle: '@mehmet.elektrik',
-        displayName: 'Usta Mehmet',
+        displayName: 'Mehmet Kaya',
         isVerified: true,
         isMe: false,
         stories: <StoryItem>[
@@ -116,7 +116,7 @@ class DemoStoriesRepository implements StoriesRepository {
       StoryGroup(
         proUserId: 4,
         handle: '@zeynep.montaj',
-        displayName: 'Usta Zeynep',
+        displayName: 'Zeynep Arslan',
         isVerified: true,
         isMe: false,
         stories: <StoryItem>[img(201, 'montaj1', 'Mutfak montajı bitti', 5)],

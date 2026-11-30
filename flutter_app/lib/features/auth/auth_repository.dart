@@ -28,6 +28,12 @@ class AuthUser {
     this.needsConsent = false,
     this.kycStatus = KycStatus.none,
     this.kycRejectionReason,
+    this.bio,
+    this.followersCount = 0,
+    this.followingCount = 0,
+    this.likesCount = 0,
+    this.postsCount = 0,
+    this.avatarUrl,
   });
   final int id;
   final String displayName;
@@ -45,6 +51,16 @@ class AuthUser {
   /// REJECTED) and the admin's reason after a rejection.
   final String kycStatus;
   final String? kycRejectionReason;
+
+  /// Profile header (me.php): bio line and TikTok-style counts.
+  final String? bio;
+  final int followersCount;
+  final int followingCount;
+  final int likesCount;
+  final int postsCount;
+
+  /// Public profile photo URL (api/avatar_upload.php); null = none.
+  final String? avatarUrl;
 
   bool get isPro => role == 'MASTER';
   bool get kycPending => kycStatus == KycStatus.pending;
@@ -68,7 +84,20 @@ class AuthUser {
             (j['rejectionReason'] ?? j['kycRejectionReason']) is String
                 ? '${j['rejectionReason'] ?? j['kycRejectionReason']}'
                 : null,
+        bio: j['bio'] is String && (j['bio'] as String).isNotEmpty
+            ? j['bio'] as String
+            : null,
+        followersCount: _count(j['followersCount']),
+        followingCount: _count(j['followingCount']),
+        likesCount: _count(j['likesCount']),
+        postsCount: _count(j['postsCount']),
+        avatarUrl:
+            j['avatarUrl'] is String && (j['avatarUrl'] as String).isNotEmpty
+                ? j['avatarUrl'] as String
+                : null,
       );
+
+  static int _count(Object? v) => int.tryParse('${v ?? 0}') ?? 0;
 
   Map<String, Object?> toJson() => <String, Object?>{
         'id': id,
@@ -81,6 +110,12 @@ class AuthUser {
         'needsConsent': needsConsent,
         'kycStatus': kycStatus,
         'rejectionReason': kycRejectionReason,
+        'bio': bio,
+        'followersCount': followersCount,
+        'followingCount': followingCount,
+        'likesCount': likesCount,
+        'postsCount': postsCount,
+        'avatarUrl': avatarUrl,
       };
 
   AuthUser copyWith(
@@ -93,7 +128,15 @@ class AuthUser {
           bool? needsConsent,
           String? kycStatus,
           String? kycRejectionReason,
-          bool clearRejectionReason = false}) =>
+          bool clearRejectionReason = false,
+          String? bio,
+          bool clearBio = false,
+          int? followersCount,
+          int? followingCount,
+          int? likesCount,
+          int? postsCount,
+          String? avatarUrl,
+          bool clearAvatar = false}) =>
       AuthUser(
         id: id,
         displayName: displayName ?? this.displayName,
@@ -107,14 +150,27 @@ class AuthUser {
         kycRejectionReason: clearRejectionReason
             ? null
             : (kycRejectionReason ?? this.kycRejectionReason),
+        bio: clearBio ? null : (bio ?? this.bio),
+        followersCount: followersCount ?? this.followersCount,
+        followingCount: followingCount ?? this.followingCount,
+        likesCount: likesCount ?? this.likesCount,
+        postsCount: postsCount ?? this.postsCount,
+        avatarUrl: clearAvatar ? null : (avatarUrl ?? this.avatarUrl),
       );
 }
 
 /// What the profile form sends (`me.php` action update_profile).
 class ProfileUpdate {
   const ProfileUpdate(
-      {required this.fullName, this.city, this.handle, this.professionTitle});
+      {required this.fullName,
+      this.city,
+      this.handle,
+      this.professionTitle,
+      this.bio});
   final String fullName;
+
+  /// Sent as is (trimmed); empty clears it on the server. null = not sent.
+  final String? bio;
   final String? city;
   final String? handle; // without '@'
   final String? professionTitle;
@@ -136,6 +192,8 @@ class ProfileUpdate {
         'handle': 'Kullanıcı adı 2-64 karakter; harf, rakam ve alt çizgi.',
       if (isPro && (professionTitle ?? '').trim().length > 140)
         'professionTitle': 'Meslek başlığı en fazla 140 karakter olabilir.',
+      if ((bio ?? '').trim().length > 300)
+        'bio': 'Biyografi en fazla 300 karakter olabilir.',
     };
   }
 
@@ -146,6 +204,7 @@ class ProfileUpdate {
         if (normalizedHandle.isNotEmpty) 'handle': normalizedHandle,
         if ((professionTitle ?? '').trim().isNotEmpty)
           'professionTitle': professionTitle!.trim(),
+        if (bio != null) 'bio': bio!.trim(),
       };
 }
 
@@ -346,10 +405,10 @@ class DemoAuthRepository implements AuthRepository {
     if (isDemoProPhone(phone)) {
       return const OtpVerification(
           leadId: 0,
-          message: 'Doğrulandı (usta).',
+          message: 'Doğrulandı (uzman).',
           user: AuthUser(
               id: 2,
-              displayName: 'Usta Demo',
+              displayName: 'Uzman Demo',
               role: 'MASTER',
               handle: '@demo.usta',
               isVerifiedMaster: true,
@@ -396,6 +455,7 @@ class DemoAuthRepository implements AuthRepository {
       isVerifiedMaster: pro,
       city: update.city ?? '',
       professionTitle: update.professionTitle?.trim() ?? '',
+      bio: (update.bio ?? '').trim().isEmpty ? null : update.bio!.trim(),
     );
   }
 
