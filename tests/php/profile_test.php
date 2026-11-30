@@ -58,6 +58,12 @@ check('payload carries counts as ints', $stats['followersCount'] === 3 && $stats
     && $stats['likesCount'] === 12 && $stats['postsCount'] === 2);
 $none = me_user_payload(['id' => 1, 'full_name' => 'X Y', 'role' => 'CUSTOMER'], []);
 check('payload without stats: zeros and null bio', $none['bio'] === null && $none['followersCount'] === 0 && $none['likesCount'] === 0);
+check('no avatar -> avatarUrl null', array_key_exists('avatarUrl', $none) && $none['avatarUrl'] === null);
+$withAvatar = me_user_payload(['id' => 1, 'full_name' => 'X Y', 'role' => 'CUSTOMER'],
+    ['avatar_path' => str_repeat('a', 32) . '.jpg']);
+check('avatar -> public /uploads/avatars URL', str_ends_with((string)$withAvatar['avatarUrl'], '/uploads/avatars/' . str_repeat('a', 32) . '.jpg'));
+check('odd stored name is never turned into a URL', me_user_payload(['id' => 1, 'full_name' => 'X Y', 'role' => 'CUSTOMER'],
+    ['avatar_path' => '../etc/passwd'])['avatarUrl'] === null);
 
 echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);

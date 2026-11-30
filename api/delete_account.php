@@ -40,6 +40,11 @@ try {
         throw new RuntimeException('Güvenli Havuzda devam eden veya bloke edilmiş bir işleminiz bulunuyor. Lütfen önce aktif iş/teslim sürecini tamamlayınız.');
     }
 
+    // The photo file goes too, once the row no longer points at it (after commit).
+    $avatarStmt = $pdo->prepare('SELECT avatar_path FROM users WHERE id = :id');
+    $avatarStmt->execute([':id' => $uid]);
+    $avatarFile = $avatarStmt->fetchColumn();
+
     // 2. Content cleanup + PII anonymisation (financial ledger rows are kept).
     $statements = account_deletion_statements(
         $uid,
@@ -49,6 +54,9 @@ try {
     run_account_deletion($pdo, $statements);
 
     $pdo->commit();
+    if (is_string($avatarFile) && preg_match('/^[a-f0-9]{32}\.jpg$/', $avatarFile) === 1) {
+        @unlink(dirname(__DIR__) . '/uploads/avatars/' . $avatarFile);
+    }
 
     log_security_audit('KVKK_ACCOUNT_DELETED_ANONYMIZED', 'USER', (string)$uid,
         ['tables' => array_values(array_unique(account_deletion_tables($statements)))]);

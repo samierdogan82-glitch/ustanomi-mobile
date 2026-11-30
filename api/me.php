@@ -25,7 +25,7 @@ init_secure_session();
 function me_load_user(PDO $pdo, array $user): array
 {
     $q = $pdo->prepare(
-        'SELECT u.phone, u.terms_version, u.role, u.is_verified_master, u.bio,
+        'SELECT u.phone, u.terms_version, u.role, u.is_verified_master, u.bio, u.avatar_path,
                 sp.handle, sp.profession_title, sp.city, k.kyc_status, k.rejection_reason,
                 (SELECT COUNT(*) FROM pro_follows f WHERE f.pro_user_id = u.id) AS followers_count,
                 (SELECT COUNT(*) FROM pro_follows f WHERE f.follower_user_id = u.id) AS following_count,

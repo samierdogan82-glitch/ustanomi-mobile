@@ -8,6 +8,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/social.php';
 require_once __DIR__ . '/consent.php';
 require_once __DIR__ . '/kyc.php';
+require_once __DIR__ . '/avatar.php';
 
 const PROFILE_CITIES = ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Kocaeli', 'Konya', 'Adana', 'Gaziantep', 'Kayseri'];
 
@@ -109,6 +110,7 @@ function me_user_payload(array $user, array $extra): array
         'followingCount'   => (int)($extra['following_count'] ?? 0),
         'likesCount'       => (int)($extra['likes_count'] ?? 0),
         'postsCount'       => (int)($extra['posts_count'] ?? 0),
+        'avatarUrl'        => avatar_public_url(isset($extra['avatar_path']) ? (string)$extra['avatar_path'] : null),
     ];
 }
 
