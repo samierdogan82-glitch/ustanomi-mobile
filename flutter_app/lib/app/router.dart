@@ -190,7 +190,12 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
             GoRoute(
                 path: '/explore', builder: (_, __) => const ExploreScreen()),
           ]),
+          // "Gelen kutusu": messages, notifications and the requests list share
+          // one tab (TikTok inbox); /requests keeps the bar when opened from it.
           StatefulShellBranch(routes: <RouteBase>[
+            GoRoute(
+                path: kInboxPath,
+                builder: (_, __) => const InboxScreen(inTab: true)),
             GoRoute(
                 path: '/requests', builder: (_, __) => const RequestsScreen()),
           ]),
@@ -218,9 +223,9 @@ class UstanomiShell extends StatelessWidget {
     FloatingNavItem(
         icon: Icons.search, selectedIcon: Icons.manage_search, label: 'Keşfet'),
     FloatingNavItem(
-        icon: Icons.assignment_outlined,
-        selectedIcon: Icons.assignment,
-        label: 'Taleplerim'),
+        icon: Icons.inbox_outlined,
+        selectedIcon: Icons.inbox,
+        label: kInboxTabLabel),
     FloatingNavItem(
         icon: Icons.person_outline,
         selectedIcon: Icons.person,
