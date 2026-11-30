@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../../app/motion.dart';
 import '../../app/brand_mark.dart';
@@ -12,6 +13,7 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../legal/consent_widgets.dart';
 import '../legal/legal_texts.dart';
+import 'apple_sign_in.dart';
 import 'auth_controller.dart';
 import 'auth_repository.dart';
 import 'phone.dart';
@@ -252,7 +254,92 @@ class _PhoneStepState extends ConsumerState<_PhoneStep> {
                 label: 'Kod gönder',
                 busy: widget.state.busy,
                 onPressed: _submit),
+            if (ref.watch(appleSignInVisibleProvider).value ?? false)
+              _AppleSignInSection(busy: widget.state.busy),
           ]),
+    );
+  }
+}
+
+/// "veya" + Apple button; the 18+ / terms consent is asked in a sheet first.
+class _AppleSignInSection extends ConsumerWidget {
+  const _AppleSignInSection({required this.busy});
+  final bool busy;
+
+  Future<void> _start(BuildContext context, WidgetRef ref) async {
+    final bool? accepted = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (_) => const _AppleConsentSheet(),
+    );
+    if (accepted != true) return;
+    await ref
+        .read(authControllerProvider.notifier)
+        .signInWithApple(ageConfirmed: true);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const SizedBox(height: 18),
+        const Row(children: <Widget>[
+          Expanded(child: Divider()),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12),
+            child:
+                Text('veya', style: TextStyle(color: UstanomiTokens.textMuted)),
+          ),
+          Expanded(child: Divider()),
+        ]),
+        const SizedBox(height: 18),
+        SizedBox(
+          height: 52,
+          child: SignInWithAppleButton(
+            text: kAppleButtonLabel,
+            style: SignInWithAppleButtonStyle.white,
+            borderRadius: const BorderRadius.all(Radius.circular(26)),
+            onPressed: busy ? () {} : () => _start(context, ref),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AppleConsentSheet extends StatefulWidget {
+  const _AppleConsentSheet();
+
+  @override
+  State<_AppleConsentSheet> createState() => _AppleConsentSheetState();
+}
+
+class _AppleConsentSheetState extends State<_AppleConsentSheet> {
+  bool _accepted = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            ConsentCheckbox(
+              value: _accepted,
+              onChanged: (bool v) => setState(() => _accepted = v),
+            ),
+            const SizedBox(height: 16),
+            _PrimaryButton(
+              label: 'Devam',
+              busy: false,
+              onPressed:
+                  _accepted ? () => Navigator.of(context).pop(true) : null,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

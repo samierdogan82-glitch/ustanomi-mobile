@@ -7,6 +7,7 @@ environment:
   sdk: '>=3.2.0 <4.0.0'
 
 dependencies:
+  crypto: ^3.0.8
   dio: ^5.11.1
   flutter:
     sdk: flutter
@@ -16,6 +17,7 @@ dependencies:
   image_picker: ^1.2.4
   material_ui: ^1.11.1
   share_plus: ^13.3.1
+  sign_in_with_apple: ^8.2.0
   video_player: ^2.14.1
   video_thumbnail: # vendored copy of 0.5.6 (jcenter fix), see third_party/video_thumbnail/README.md
     path: third_party/video_thumbnail
