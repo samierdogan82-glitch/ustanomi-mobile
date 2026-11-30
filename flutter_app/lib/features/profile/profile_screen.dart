@@ -3,9 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
-import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
-import '../legal/legal_texts.dart';
 import '../auth/phone.dart';
 import '../requests/lead_models.dart';
 import '../requests/leads_repository.dart';
@@ -17,7 +15,7 @@ import '../social/own_posts.dart';
 import '../social/social_controller.dart';
 import '../social/social_repository.dart';
 import '../social/video_grid.dart';
-import 'account_repository.dart';
+import '../settings/settings_screen.dart';
 
 /// The signed-in user's saved videos; refetches when the saved set changes.
 final FutureProvider<List<FeedVideo>> savedVideosProvider =
@@ -77,12 +75,18 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AuthState auth = ref.watch(authControllerProvider);
-    final bool demo = !ref.read(apiClientProvider).isConfigured;
 
     return Scaffold(
       appBar: AppBar(
           title: const Text('Profil'),
-          backgroundColor: UstanomiTokens.bgPrimary),
+          backgroundColor: UstanomiTokens.bgPrimary,
+          actions: <Widget>[
+            IconButton(
+              tooltip: kSettingsTitle,
+              icon: const Icon(Icons.menu),
+              onPressed: () => context.push(kSettingsPath),
+            ),
+          ]),
       body: ListView(
         children: <Widget>[
           const SizedBox(height: 24),
@@ -167,68 +171,9 @@ class ProfileScreen extends ConsumerWidget {
             const _SectionTitle('KAYDEDİLENLER'),
             const _SavedVideos(),
           ],
-          const _SectionTitle('UYGULAMA'),
-          ListTile(
-            leading: const Icon(Icons.cloud_outlined),
-            title: const Text('Sunucu'),
-            subtitle: Text(demo ? 'Demo modu (çevrimdışı içerik)' : kApiBase),
-          ),
-          const _SectionTitle('YASAL'),
-          for (final LegalDoc d in kLegalDocs)
-            ListTile(
-              leading: const Icon(Icons.description_outlined),
-              title: Text(d.title),
-              trailing: const Icon(Icons.chevron_right, size: 18),
-              onTap: () => context.push('/legal/${d.slug}'),
-            ),
-          if (auth.isLoggedIn) ...<Widget>[
-            const _SectionTitle('HESAP'),
-            ListTile(
-              leading: const Icon(Icons.block),
-              title: const Text('Engellenen hesaplar'),
-              trailing: const Icon(Icons.chevron_right, size: 18),
-              onTap: () => context.push('/profile/blocked'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.logout),
-              title: const Text('Çıkış yap'),
-              onTap: () {
-                ref.read(authControllerProvider.notifier).logout();
-                ref.invalidate(leadsProvider);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_forever_outlined,
-                  color: UstanomiTokens.accentCoral),
-              title: const Text('Hesabımı sil',
-                  style: TextStyle(color: UstanomiTokens.accentCoral)),
-              subtitle: const Text('Kalıcıdır, geri alınamaz.'),
-              onTap: () => _deleteAccount(context, ref),
-            ),
-          ],
         ],
       ),
     );
-  }
-
-  Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
-    final bool? ok = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext context) => const _DeleteAccountDialog(),
-    );
-    if (ok != true || !context.mounted) return;
-    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    try {
-      final String msg =
-          await ref.read(accountRepositoryProvider).deleteAccount();
-      ref.read(authControllerProvider.notifier).logout();
-      ref.invalidate(leadsProvider);
-      messenger.showSnackBar(SnackBar(content: Text(msg)));
-    } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(e.message),
-          backgroundColor: UstanomiTokens.accentCoral));
-    }
   }
 }
 
@@ -281,50 +226,4 @@ class _SectionTitle extends StatelessWidget {
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.8)),
       );
-}
-
-/// Explicit confirmation: the user must tick the checkbox before deleting.
-class _DeleteAccountDialog extends StatefulWidget {
-  const _DeleteAccountDialog();
-
-  @override
-  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
-}
-
-class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
-  bool _understood = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Hesabınız silinsin mi?'),
-      content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            const Text(
-                'Profiliniz, talepleriniz ve kimlik verileriniz kalıcı olarak silinir. '
-                'Güvenli havuzda bekleyen ödemeniz varsa önce iş tamamlanmalıdır.'),
-            const SizedBox(height: 12),
-            CheckboxListTile(
-              value: _understood,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: const Text('Bu işlemin geri alınamayacağını anladım.'),
-              onChanged: (bool? v) => setState(() => _understood = v ?? false),
-            ),
-          ]),
-      actions: <Widget>[
-        TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Vazgeç')),
-        FilledButton(
-          onPressed: _understood ? () => Navigator.of(context).pop(true) : null,
-          style: FilledButton.styleFrom(
-              backgroundColor: UstanomiTokens.accentCoral),
-          child: const Text('Kalıcı olarak sil'),
-        ),
-      ],
-    );
-  }
 }

@@ -8,6 +8,7 @@ import 'package:ustanomi_flutter/features/auth/auth_repository.dart';
 import 'package:ustanomi_flutter/features/profile/account_repository.dart';
 import 'package:ustanomi_flutter/features/profile/profile_screen.dart';
 import 'package:ustanomi_flutter/features/requests/leads_repository.dart';
+import 'package:ustanomi_flutter/features/settings/settings_screen.dart';
 
 class _BlockedAccountRepository implements AccountRepository {
   @override
@@ -17,7 +18,8 @@ class _BlockedAccountRepository implements AccountRepository {
 }
 
 Future<ProviderContainer> _signedIn(
-    WidgetTester tester, AccountRepository account) async {
+    WidgetTester tester, AccountRepository account,
+    {Widget home = const SettingsScreen()}) async {
   // Tall phone: the profile list (saved grid + six legal rows + account
   // section) is lazy and must fit so the taps below land.
   tester.view.physicalSize = const Size(1080, 4400);
@@ -40,7 +42,7 @@ Future<ProviderContainer> _signedIn(
   });
   await tester.pumpWidget(UncontrolledProviderScope(
     container: c,
-    child: const MaterialApp(home: ProfileScreen()),
+    child: MaterialApp(home: home),
   ));
   await tester.pumpAndSettle();
   return c;
@@ -55,13 +57,21 @@ void main() {
     expect(find.text('Hesabımı sil'), findsNothing);
   });
 
+  testWidgets('profile shows the account name, not the phone',
+      (WidgetTester tester) async {
+    final ProviderContainer c = await _signedIn(tester, DemoAccountRepository(),
+        home: const ProfileScreen());
+    addTearDown(c.dispose);
+    expect(find.text('Siz'), findsOneWidget);
+  });
+
+  // "Hesabımı sil" lives in Ayarlar ve gizlilik (☰ on the profile).
   testWidgets('delete requires confirmation and signs out',
       (WidgetTester tester) async {
     final ProviderContainer c =
         await _signedIn(tester, DemoAccountRepository());
     addTearDown(c.dispose);
 
-    expect(find.text('Siz'), findsOneWidget); // account name, not the phone
     await tester.tap(find.text('Hesabımı sil'));
     await tester.pumpAndSettle();
 
@@ -75,7 +85,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(c.read(authControllerProvider).isLoggedIn, isFalse);
-    expect(find.text('Misafir'), findsOneWidget);
+    expect(find.text('Hesabımı sil'), findsNothing); // guest view now
   });
 
   testWidgets('escrow block keeps user signed in and shows reason',
