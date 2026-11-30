@@ -44,6 +44,7 @@ Legend: ✅ in use · 🟢 recommended, add when the feature lands · ⚪ not ne
 | — | aboutyou/dart_packages (sign_in_with_apple) | ✅ (MIT) Sign in with Apple sheet (`features/auth/apple_sign_in.dart`); hidden unless built with `USTANOMI_APPLE_SIGNIN=true`, token verified server-side (`api/apple_login.php`) |
 | — | dart-lang/core (crypto) | ✅ (BSD-3-Clause) SHA-256 of the Apple sign-in nonce (`features/auth/apple_sign_in.dart`); already a transitive dependency |
 | — | flutter/packages (webview_flutter) | ✅ (BSD-3-Clause) 3DS checkout webview (`features/payments/three_d_secure_screen.dart`) once a payment provider answers `requiresAction` (docs/ROADMAP.md:727); FakeGateway never does, so it ships untested-by-widget-test, verified instead by the Android/iOS build CI jobs actually compiling it |
+| — | dnfield/flutter_svg | ✅ (MIT; pulls flutter/packages vector_graphics, BSD-3-Clause) live-gift icons drawn in-house as SVG (`flutter_app/assets/gifts/`, `features/live/live_gifts.dart`) |
 | 2 063 | fluttercandies/extended_image | 🟢 avatars/thumbnails with cache, zoom and crop (one dep for three needs) |
 | 79 | humblerookie/optimized_cached_image | ⚪ last push 2023 |
 | 31 | CHRISTOPANANJICKAL/fast_cached_network_image | ⚪ low adoption |

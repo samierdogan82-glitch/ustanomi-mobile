@@ -8,6 +8,7 @@ import '../../core/network/api_client.dart';
 import '../auth/account_sheets.dart';
 import '../auth/auth_controller.dart';
 import '../legal/legal_texts.dart';
+import '../live/live_gifts.dart';
 import '../pro_onboarding/payout_profile_screen.dart';
 import '../profile/account_repository.dart';
 import '../requests/leads_repository.dart';
@@ -51,6 +52,8 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => context.push('/notifications')),
             _Item(Icons.tune, kNotifPrefsTitle,
                 onTap: () => context.push(kNotifPrefsPath)),
+            _Item(Icons.card_giftcard, kLiveGiftsTitle,
+                onTap: () => context.push(kLiveGiftsPath)),
           ],
           const _Header('Destek ve hakkında'),
           _Item(Icons.support_agent, 'Destek ekibine yaz',

@@ -13,6 +13,7 @@ dependencies:
     sdk: flutter
   flutter_riverpod: ^3.5.0
   flutter_secure_storage: ^11.2.0
+  flutter_svg: ^2.5.1
   go_router: ^18.1.4
   image_picker: ^1.2.4
   material_ui: ^1.11.1
@@ -32,6 +33,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/gifts/
 
 # Brand assets come from tool/brand/gen_brand_assets.dart (run as a flutter test).
 flutter_launcher_icons:

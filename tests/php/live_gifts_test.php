@@ -48,6 +48,18 @@ check('cluster gift allowed on its own cluster', live_gift_allowed_on('GOLDEN_PI
 check('cluster gift refused on another cluster', !live_gift_allowed_on('GOLDEN_PISTON', 'HOME_TECH'));
 check('unknown gift refused', !live_gift_allowed_on('NOPE', 'HOME_TECH'));
 
+// The app's copy (flutter_app/lib/features/live/live_gifts.dart) and icons agree.
+$dart = (string)file_get_contents(__DIR__ . '/../../flutter_app/lib/features/live/live_gifts.dart');
+preg_match_all("/LiveGift\\('([A-Z0-9_]+)', '([A-Z_]+)', '([^']+)', _([spl]), (\\d+)\\)/u", $dart, $m, PREG_SET_ORDER);
+$tierOf = ['s' => 'STANDARD', 'p' => 'PRO', 'l' => 'LEGEND'];
+$app = [];
+foreach ($m as $r) {
+    $app[$r[1]] = ['cluster' => $r[2], 'title' => $r[3], 'tier' => $tierOf[$r[4]], 'coins' => (int)$r[5]];
+}
+check('app gift catalog matches the server one', $app == LIVE_GIFT_CATALOG);
+check('every gift has an icon file', array_reduce(array_keys(LIVE_GIFT_CATALOG), static fn(bool $ok, string $c): bool =>
+    $ok && is_file(__DIR__ . '/../../flutter_app/assets/gifts/' . strtolower($c) . '.svg'), true));
+
 check('sending stays closed without a coin wallet', live_gifts_sending_enabled() === false);
 $src = (string)file_get_contents(__DIR__ . '/../../api/live_stream_gift.php');
 check('endpoint checks the guard before writing to the ledger',
