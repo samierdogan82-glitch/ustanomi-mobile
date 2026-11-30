@@ -194,8 +194,10 @@ class AuthController extends Notifier<AuthState> {
     await _persist(merged, state.phone, state.leadId);
   }
 
+  /// An empty [serviceTitle] is a plain sign-in (no lead); a title is the
+  /// quote flow, where verify also opens the service request.
   Future<void> requestCode(
-      {required String rawPhone, required String serviceTitle}) async {
+      {required String rawPhone, String serviceTitle = ''}) async {
     if (state.busy) return;
     final String? phone = normalizeTrMobile(rawPhone);
     final String title = serviceTitle.trim();
@@ -204,7 +206,7 @@ class AuthController extends Notifier<AuthState> {
           error: 'Geçerli bir cep telefonu girin (5XX XXX XX XX).');
       return;
     }
-    if (title.length < 3) {
+    if (title.isNotEmpty && title.length < 3) {
       state = state.copyWith(
           error: 'Ne yaptırmak istediğinizi kısaca yazın (en az 3 harf).');
       return;
@@ -251,7 +253,7 @@ class AuthController extends Notifier<AuthState> {
       final OtpVerification v = await _repo.verifyOtp(
           phone: state.phone!,
           code: code,
-          serviceTitle: state.serviceTitle,
+          serviceTitle: state.serviceTitle.isEmpty ? null : state.serviceTitle,
           ageConfirmed: true,
           termsVersion: kLegalVersion);
       final AuthUser user = v.user ??

@@ -18,25 +18,53 @@ import 'auth_controller.dart';
 import 'auth_repository.dart';
 import 'phone.dart';
 
-/// Two-step SMS login: phone + what you need, then the 6-digit code.
-class OtpLoginScreen extends ConsumerWidget {
+const String kLoginHeading = 'Ustanomi\'ye giriş yap';
+const String kSignUpHeading = 'Hesap oluştur';
+const String kQuoteHeading = 'Uzmanlardan teklif alın';
+
+/// Two-step SMS sign-in: phone, then the 6-digit code. Opened with a job title
+/// (the "Teklif al" flow) it also asks what is needed and verify opens a lead;
+/// opened without one it is a plain sign-in / sign-up.
+class OtpLoginScreen extends ConsumerStatefulWidget {
   const OtpLoginScreen({super.key, this.initialServiceTitle, this.onVerified});
 
   final String? initialServiceTitle;
   final void Function(int leadId)? onVerified;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OtpLoginScreen> createState() => _OtpLoginScreenState();
+}
+
+class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen> {
+  /// Sign-up wording; the flow is the same (a verified phone creates the account).
+  bool _signUp = false;
+
+  @override
+  Widget build(BuildContext context) {
     ref.listen<AuthState>(authControllerProvider,
         (AuthState? prev, AuthState next) {
       if (prev?.step != OtpStep.verified && next.step == OtpStep.verified) {
-        onVerified?.call(next.leadId ?? 0);
+        widget.onVerified?.call(next.leadId ?? 0);
       }
     });
     final AuthState s = ref.watch(authControllerProvider);
 
     final bool codeStep = s.step == OtpStep.enterCode;
+    final bool quote = (widget.initialServiceTitle ?? '').isNotEmpty ||
+        s.serviceTitle.isNotEmpty;
     final TextTheme t = Theme.of(context).textTheme;
+    final String heading = codeStep
+        ? 'Kodu girin'
+        : quote
+            ? kQuoteHeading
+            : (_signUp ? kSignUpHeading : kLoginHeading);
+    final String subtitle = codeStep
+        ? '${maskTrMobile(s.phone ?? '')} numarasına 6 haneli kod gönderdik.'
+        : quote
+            ? 'Telefonunuzu doğrulayın, dakikalar içinde teklifler gelsin.'
+            : (_signUp
+                ? 'Telefonuna bir kod göndereceğiz; hesabın birkaç saniyede hazır.'
+                : 'Telefonuna gelen kodla giriş yap.');
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -67,7 +95,7 @@ class OtpLoginScreen extends ConsumerWidget {
                   EntranceAnimation(
                     index: 1,
                     child: Text(
-                      codeStep ? 'Kodu girin' : 'Ustalardan teklif alın',
+                      heading,
                       textAlign: TextAlign.center,
                       style: t.headlineMedium,
                     ),
@@ -76,9 +104,7 @@ class OtpLoginScreen extends ConsumerWidget {
                   EntranceAnimation(
                     index: 2,
                     child: Text(
-                      codeStep
-                          ? '${maskTrMobile(s.phone ?? '')} numarasına 6 haneli kod gönderdik.'
-                          : 'Telefonunuzu doğrulayın, dakikalar içinde teklifler gelsin.',
+                      subtitle,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                           color: UstanomiTokens.textMuted, height: 1.4),
@@ -107,7 +133,9 @@ class OtpLoginScreen extends ConsumerWidget {
                           : _PhoneStep(
                               key: const ValueKey<String>('phone'),
                               state: s,
-                              initialServiceTitle: initialServiceTitle,
+                              quote: quote,
+                              signUp: _signUp,
+                              initialServiceTitle: widget.initialServiceTitle,
                             ),
                     ),
                   ),
@@ -124,6 +152,25 @@ class OtpLoginScreen extends ConsumerWidget {
                   if (s.supportNeeded) ...<Widget>[
                     const SizedBox(height: 12),
                     const _SupportLink(),
+                  ],
+                  if (!codeStep && !quote) ...<Widget>[
+                    const SizedBox(height: 20),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        Text(_signUp ? 'Hesabın var mı?' : 'Hesabın yok mu?',
+                            style: const TextStyle(
+                                color: UstanomiTokens.textMuted)),
+                        TextButton(
+                          onPressed: () => setState(() => _signUp = !_signUp),
+                          child: Text(_signUp ? 'Giriş yap' : 'Hesap oluştur',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  decoration: TextDecoration.underline)),
+                        ),
+                      ],
+                    ),
                   ],
                   if (!codeStep) ...<Widget>[
                     const SizedBox(height: 16),
@@ -189,8 +236,15 @@ class _BrandBadge extends StatelessWidget {
 }
 
 class _PhoneStep extends ConsumerStatefulWidget {
-  const _PhoneStep({super.key, required this.state, this.initialServiceTitle});
+  const _PhoneStep(
+      {super.key,
+      required this.state,
+      required this.quote,
+      required this.signUp,
+      this.initialServiceTitle});
   final AuthState state;
+  final bool quote; // ask what is needed; verify opens a lead
+  final bool signUp;
   final String? initialServiceTitle;
 
   @override
@@ -211,9 +265,8 @@ class _PhoneStepState extends ConsumerState<_PhoneStep> {
     super.dispose();
   }
 
-  void _submit() => ref
-      .read(authControllerProvider.notifier)
-      .requestCode(rawPhone: _phone.text, serviceTitle: _title.text);
+  void _submit() => ref.read(authControllerProvider.notifier).requestCode(
+      rawPhone: _phone.text, serviceTitle: widget.quote ? _title.text : '');
 
   @override
   Widget build(BuildContext context) {
@@ -221,17 +274,19 @@ class _PhoneStepState extends ConsumerState<_PhoneStep> {
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            TextField(
-              controller: _title,
-              textInputAction: TextInputAction.next,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'Ne yaptırmak istiyorsunuz?',
-                hintText: 'Örn. Banyo tesisatı yenileme',
-                border: OutlineInputBorder(),
+            if (widget.quote) ...<Widget>[
+              TextField(
+                controller: _title,
+                textInputAction: TextInputAction.next,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  labelText: 'Ne yaptırmak istiyorsunuz?',
+                  hintText: 'Örn. Banyo tesisatı yenileme',
+                  border: OutlineInputBorder(),
+                ),
               ),
-            ),
-            const SizedBox(height: 14),
+              const SizedBox(height: 14),
+            ],
             TextField(
               controller: _phone,
               keyboardType: TextInputType.phone,
@@ -245,13 +300,15 @@ class _PhoneStepState extends ConsumerState<_PhoneStep> {
               decoration: const InputDecoration(
                 labelText: 'Cep telefonu',
                 hintText: '5XX XXX XX XX',
-                prefixText: '+90 ',
+                prefixText: 'TR +90 ',
                 border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 20),
             _PrimaryButton(
-                label: 'Kod gönder',
+                label: widget.quote
+                    ? 'Kod gönder'
+                    : (widget.signUp ? 'Devam' : 'Giriş yap'),
                 busy: widget.state.busy,
                 onPressed: _submit),
             if (ref.watch(appleSignInVisibleProvider).value ?? false)
