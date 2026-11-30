@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'create_sheet.dart';
 
 import '../features/auth/auth_controller.dart';
 import '../features/auth/otp_login_screen.dart';
@@ -241,7 +242,8 @@ class UstanomiShell extends StatelessWidget {
         items: _tabs,
         selectedIndex: branch,
         onSelect: (int b) => shell.goBranch(b, initialLocation: b == branch),
-        onAction: () => context.push('/upload'),
+        onAction: () => showCreateSheet(context),
+        actionTooltip: 'Oluştur',
       ),
     );
   }
