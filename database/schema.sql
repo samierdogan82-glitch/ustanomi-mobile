@@ -3,11 +3,8 @@
 -- InnoDB, UTF8MB4, Foreign Keys, Escrow State Machine & Document Upload Audit
 -- ============================================================================
 
-CREATE DATABASE IF NOT EXISTS ustanomi_db
-  CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
-
-USE ustanomi_db;
+-- Veritabanı burada oluşturulmaz/seçilmez: scripts/migrate.php DB_NAME ile bağlanır.
+-- Elle yüklerken: mysql -u USER -p DB_NAME < database/schema.sql (DB utf8mb4_unicode_ci ile oluşturulmuş olmalı).
 
 CREATE TABLE IF NOT EXISTS users (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

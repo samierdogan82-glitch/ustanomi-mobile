@@ -60,6 +60,8 @@ $pdo->exec('SET NAMES utf8mb4');
 // Start from a clean slate so this is a true "does schema.sql load as-is"
 // test, not "does it load on top of whatever was there before".
 $pdo->exec("DROP DATABASE IF EXISTS `$name`");
+$pdo->exec("CREATE DATABASE `$name` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+$pdo->exec("USE `$name`");
 
 $schemaPath = __DIR__ . '/../../database/schema.sql';
 $sql = file_get_contents($schemaPath);
