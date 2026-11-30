@@ -8,7 +8,7 @@ import 'package:ustanomi_flutter/features/auth/account_sheets.dart';
 import 'package:ustanomi_flutter/features/auth/auth_controller.dart';
 import 'package:ustanomi_flutter/features/auth/auth_repository.dart';
 import 'package:ustanomi_flutter/features/auth/saved_accounts.dart';
-import 'package:ustanomi_flutter/features/profile/profile_screen.dart';
+import 'package:ustanomi_flutter/features/settings/settings_screen.dart';
 
 Future<void> _signIn(AuthController a, String phone) async {
   await a.requestCode(rawPhone: phone);
@@ -98,7 +98,7 @@ void main() {
     });
   });
 
-  group('profile: logout confirmation', () {
+  group('settings: logout confirmation', () {
     Future<ProviderContainer> signedInProfile(WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 2400);
       tester.view.devicePixelRatio = 1;
@@ -113,7 +113,7 @@ void main() {
       await tester.runAsync(() =>
           _signIn(c.read(authControllerProvider.notifier), '0532 123 45 67'));
       await tester.pumpWidget(UncontrolledProviderScope(
-          container: c, child: const MaterialApp(home: ProfileScreen())));
+          container: c, child: const MaterialApp(home: SettingsScreen())));
       await tester.pumpAndSettle();
       return c;
     }
