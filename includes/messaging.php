@@ -270,3 +270,44 @@ function dm_request_facts(PDO $pdo, int $me, array $threadOf): array
     }
     return $out;
 }
+
+/**
+ * Inbox badge: unread messages in the main box. Message requests are
+ * counted on their own and muted threads ("Sessize al") do not count.
+ *
+ * @param list<array{isRequest: bool, muted: bool, unread: int}> $threads
+ */
+function dm_badge_unread(array $threads): int
+{
+    $n = 0;
+    foreach ($threads as $t) {
+        if (empty($t['isRequest']) && empty($t['muted'])) {
+            $n += (int)($t['unread'] ?? 0);
+        }
+    }
+    return $n;
+}
+
+/** Thread codes (of the given ones) this user muted, as a set. */
+function dm_muted_threads(PDO $pdo, int $userId, array $threadCodes): array
+{
+    $codes = array_values(array_unique(array_map('strval', $threadCodes)));
+    if ($codes === []) {
+        return [];
+    }
+    $in = implode(',', array_fill(0, count($codes), '?'));
+    $q = $pdo->prepare("SELECT thread_code FROM dm_thread_mutes WHERE user_id = ? AND thread_code IN ($in)");
+    $q->execute([$userId, ...$codes]);
+    return array_fill_keys($q->fetchAll(PDO::FETCH_COLUMN), true);
+}
+
+function dm_set_muted(PDO $pdo, int $userId, string $threadCode, bool $muted): void
+{
+    if ($muted) {
+        $pdo->prepare('INSERT IGNORE INTO dm_thread_mutes (user_id, thread_code) VALUES (:u, :t)')
+            ->execute([':u' => $userId, ':t' => $threadCode]);
+    } else {
+        $pdo->prepare('DELETE FROM dm_thread_mutes WHERE user_id = :u AND thread_code = :t')
+            ->execute([':u' => $userId, ':t' => $threadCode]);
+    }
+}

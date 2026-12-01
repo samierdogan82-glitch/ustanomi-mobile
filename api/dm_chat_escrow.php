@@ -10,6 +10,7 @@ declare(strict_types=1);
  * POST {action: "read", threadCode, lastMessageId}                    -> mark read
  * POST {action: "react", messageId, emoji|null}                       -> set / clear my reaction
  * POST {action: "request", threadCode, decision: accept|decline}     -> message request answer
+ * POST {action: "mute", threadCode, muted: bool}                      -> "Sessize al": no notification, no badge
  * Send also takes replyToMessageId, and messageType PHOTO + mediaToken (from
  * api/dm_media_upload.php).
  *
@@ -182,6 +183,7 @@ if ($method === 'GET') {
             $declined = array_column($d->fetchAll(), 'message_id', 'thread_code');
         }
 
+        $mutedSet = dm_muted_threads($pdo, $uid, array_values($threadOf));
         $threads = [];
         $requestCount = 0;
         foreach ($rows as $i => $r) {
@@ -193,6 +195,7 @@ if ($method === 'GET') {
             $requestCount += $req ? 1 : 0;
             $threads[] = [
                 'isRequest'   => $req,
+                'muted'       => isset($mutedSet[$code]),
                 'threadCode'  => e($code),
                 'other'       => $people[$others[$i]] ?? dm_person_from_row(null, $others[$i]),
                 'lastMessage' => e(dm_preview((string)$r['message_body'])),
@@ -201,12 +204,8 @@ if ($method === 'GET') {
                 'unread'      => (int)($unreadBy[$code] ?? 0),
             ];
         }
-        // The badge counts the main box; requests are counted on their own.
-        $mainUnread = 0;
-        foreach ($threads as $t) {
-            $mainUnread += $t['isRequest'] ? 0 : $t['unread'];
-        }
-        json_response(['status' => 'ok', 'threads' => $threads, 'totalUnread' => $mainUnread, 'requestCount' => $requestCount]);
+        // The badge counts the main box; requests are counted on their own, muted threads not at all.
+        json_response(['status' => 'ok', 'threads' => $threads, 'totalUnread' => dm_badge_unread($threads), 'requestCount' => $requestCount]);
     }
 
     $threadCode = trim((string)($_GET['threadCode'] ?? ''));
@@ -231,6 +230,7 @@ if ($method === 'GET') {
         'other'           => $people[$otherId] ?? dm_person_from_row(null, $otherId),
         'contactRevealed' => dm_contact_revealed($pdo, $uid, $otherId),
         'isRequest'       => dm_requests_for($pdo, $user, [$otherId => $threadCode], $people)[$otherId] ?? false,
+        'muted'           => isset(dm_muted_threads($pdo, $uid, [$threadCode])[$threadCode]),
     ]);
 }
 
@@ -301,6 +301,17 @@ if ($action === 'request') {
         ->execute([':u' => $uid, ':t' => $threadCode, ':s' => $decision === 'accept' ? 'ACCEPTED' : 'DECLINED', ':m' => (int)$last->fetchColumn()]);
     log_security_audit($decision === 'accept' ? 'DM_REQUEST_ACCEPTED' : 'DM_REQUEST_DECLINED', 'DM_THREAD', $threadCode);
     json_response(['status' => 'ok', 'threadCode' => $threadCode, 'decision' => $decision]);
+}
+
+if ($action === 'mute') {
+    $threadCode = trim((string)($payload['threadCode'] ?? ''));
+    $parts      = dm_thread_participants($threadCode);
+    if ($parts === null || !in_array($uid, $parts, true)) {
+        json_response(['status' => 'error', 'message' => 'Sohbet bulunamadı.'], 404);
+    }
+    $muted = ($payload['muted'] ?? null) === true;
+    dm_set_muted($pdo, $uid, $threadCode, $muted);
+    json_response(['status' => 'ok', 'threadCode' => $threadCode, 'muted' => $muted]);
 }
 
 if ($action !== 'send') {
@@ -406,8 +417,11 @@ $pdo->prepare(
 $rcptUser   = ['id' => $recipientId, 'role' => (string)($recipient['role'] ?? '')];
 $rcptPeople = dm_people($pdo, [$uid]);
 $asRequest  = dm_requests_for($pdo, $rcptUser, [$uid => $threadCode], $rcptPeople)[$uid] ?? false;
-notify_user($pdo, $recipientId, 'NEW_MESSAGE', ($user['full_name'] ?? 'Bir kullanıcı') . ($asRequest ? ' sana mesaj isteği gönderdi' : ' sana mesaj gönderdi'),
-    dm_preview($safeBody), '/messages/' . $threadCode);
+// A muted thread stays quiet: the message is delivered, nobody is pinged.
+if (!isset(dm_muted_threads($pdo, $recipientId, [$threadCode])[$threadCode])) {
+    notify_user($pdo, $recipientId, 'NEW_MESSAGE', ($user['full_name'] ?? 'Bir kullanıcı') . ($asRequest ? ' sana mesaj isteği gönderdi' : ' sana mesaj gönderdi'),
+        dm_preview($safeBody), '/messages/' . $threadCode);
+}
 
 $row = $pdo->prepare(DM_MESSAGE_SELECT . ' WHERE m.id = :id');
 $row->execute([':id' => $msgId]);
