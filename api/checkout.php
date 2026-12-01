@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/escrow-jobs.php';
+require_once __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/consent.php';
+require_once __DIR__ . '/../includes/payments/gateway_factory.php';
+require_once __DIR__ . '/../includes/payments/checkout_intent.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -19,6 +24,14 @@ $idempotencyKey = trim((string)($payload['idempotencyKey'] ?? ('chk_' . $leadId 
 if ($leadId <= 0 || $offerId <= 0 || $subMerchantId === '') {
     json_response(['status' => 'error', 'message' => 'Geçersiz ödeme veya teklif parametresi.'], 400);
 }
+
+// Ön bilgilendirme + mesafeli sözleşme: the customer must have ticked both
+// boxes for the current text version before any money moves.
+$consentErrors = checkout_consent_errors($payload['consents'] ?? null);
+if ($consentErrors !== []) {
+    json_response(consent_error_payload($consentErrors), 400);
+}
+$consentIp = consent_client_ip($_SERVER);
 
 $pdo = db();
 $pdo->beginTransaction();
@@ -48,7 +61,7 @@ try {
 
     // 2. Lock lead and verify ownership & OPEN_FOR_OFFERS state
     $leadStmt = $pdo->prepare(
-        'SELECT id, owner_customer_id, state
+        'SELECT id, owner_customer_id, state, service_title, category, city, details
          FROM leads
          WHERE id = :lead_id
          LIMIT 1
@@ -89,9 +102,33 @@ try {
     $transactionId   = 'UST-TX-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(4)));
     $assignedJobId   = 'JOB-' . $leadId . '-' . $offerId;
 
+    // Stage 1 of the two-stage checkout (docs/ROADMAP.md:726): ask the
+    // provider to start the charge. FakeGateway always answers immediately
+    // (no 3DS redirect, no real money moves), so every branch below this
+    // point is unchanged. A real provider that answers requiresAction
+    // instead leaves the job at PENDING_PAYMENT and hands back paymentUrl;
+    // api/payment_webhook.php (stage 2) moves it to FUNDS_HELD_IN_POOL once
+    // the provider confirms.
+    try {
+        $gateway = payment_gateway_from_env();
+    } catch (RuntimeException $e) {
+        $pdo->rollBack();
+        log_security_audit('PAYMENT_GATEWAY_NOT_CONFIGURED', 'SERVICE_REQUEST', null);
+        json_response(['status' => 'error', 'message' => 'Ödeme sistemi şu anda kullanılamıyor.'], 503);
+    }
+    $intent  = $gateway->initializeCheckout($transactionId, $totalKurus);
+    if (!$intent->ok) {
+        throw new RuntimeException('Ödeme başlatılamadı: ' . ($intent->error ?? 'bilinmeyen hata'));
+    }
+
     // 5. Transition winning offer -> ACCEPTED, sibling offers -> REJECTED, lead -> OFFER_ACCEPTED
     $accStmt = $pdo->prepare('UPDATE pro_offers SET state = "ACCEPTED" WHERE id = :id');
     $accStmt->execute([':id' => $offerId]);
+
+    // Remember who loses before the UPDATE so they can be told afterwards.
+    $losersStmt = $pdo->prepare('SELECT DISTINCT pro_user_id FROM pro_offers WHERE lead_id = :lead_id AND id != :id AND state = "PENDING"');
+    $losersStmt->execute([':lead_id' => $leadId, ':id' => $offerId]);
+    $rejectedProIds = array_map('intval', array_column($losersStmt->fetchAll(), 'pro_user_id'));
 
     $rejStmt = $pdo->prepare('UPDATE pro_offers SET state = "REJECTED" WHERE lead_id = :lead_id AND id != :id AND state = "PENDING"');
     $rejStmt->execute([':lead_id' => $leadId, ':id' => $offerId]);
@@ -111,6 +148,51 @@ try {
         ':job_id'   => $assignedJobId,
         ':lead_id'  => $leadId,
     ]);
+
+    // 5b. Create the escrow job the customer and pro will drive through escrow_jobs.php
+    $job = checkout_job_row($lead, $offer, $totalKurus, $assignedJobId);
+    $job['escrow_status'] = checkout_escrow_status_for_intent($intent->requiresAction);
+    $jobStmt = $pdo->prepare(
+        'INSERT INTO service_requests (request_code, customer_id, master_id, category, city, district, title, description, agreed_amount_cents, escrow_status, created_at)
+         VALUES (:request_code, :customer_id, :master_id, :category, :city, :district, :title, :description, :amount, :status, NOW())'
+    );
+    $jobStmt->execute([
+        ':request_code' => $job['request_code'],
+        ':customer_id'  => $job['customer_id'],
+        ':master_id'    => $job['master_id'],
+        ':category'     => $job['category'],
+        ':city'         => $job['city'],
+        ':district'     => $job['district'],
+        ':title'        => $job['title'],
+        ':description'  => $job['description'],
+        ':amount'       => $job['agreed_amount_cents'],
+        ':status'       => $job['escrow_status'],
+    ]);
+    $jobId = (int)$pdo->lastInsertId();
+
+    // 5c. Keep the two checkout consents with the job they were given for.
+    record_checkout_consent($pdo, (int)$user['id'], $consentIp, $jobId);
+
+    if ($intent->requiresAction) {
+        // 3DS required (never true with FakeGateway): the ledger entry and
+        // escrow_transactions HELD row wait for api/payment_webhook.php
+        // (stage 2) to confirm the charge; notifications wait too, so no one
+        // is told "accepted" before payment actually succeeds.
+        $pdo->commit();
+        log_security_audit('SPLIT_PAYMENT_CHECKOUT_PENDING', 'SERVICE_REQUEST', (string)$jobId, [
+            'lead_id'     => $leadId,
+            'offer_id'    => $offerId,
+            'total_kurus' => $totalKurus,
+        ]);
+        json_response([
+            'status'         => 'ok',
+            'escrowStatus'   => 'PENDING_PAYMENT',
+            'requiresAction' => true,
+            'paymentUrl'     => e((string)$intent->paymentUrl),
+            'jobId'          => $jobId,
+            'jobCode'        => e($assignedJobId),
+        ]);
+    }
 
     // 6. Insert ledger transaction
     $txStmt = $pdo->prepare(
@@ -134,7 +216,37 @@ try {
         ':comm'     => $commissionKurus,
     ]);
 
+    // 6b. escrow_transactions HELD row (docs/s0-durum.md G2): same
+    // transaction as the ledger insert above, so admin refund
+    // (api/admin/escrow.php, api/admin/disputes.php) has a
+    // provider_reference to act on. Never skipped on this (the only
+    // reachable) path.
+    $escrowTx = escrow_transaction_row($intent->providerReference, $totalKurus);
+    $escrowTxStmt = $pdo->prepare(
+        'INSERT INTO escrow_transactions (service_request_id, provider, provider_reference, amount_cents, status, webhook_verified, created_at)
+         VALUES (:req_id, :provider, :ref, :amount, :status, :verified, NOW())'
+    );
+    $escrowTxStmt->execute([
+        ':req_id'   => $jobId,
+        ':provider' => $escrowTx['provider'],
+        ':ref'      => $escrowTx['provider_reference'],
+        ':amount'   => $escrowTx['amount_cents'],
+        ':status'   => $escrowTx['status'],
+        ':verified' => $escrowTx['webhook_verified'],
+    ]);
+
     $pdo->commit();
+
+    // Winner -> /jobs, every other bidder -> their view of the lead. The customer acted, so is never notified.
+    $notifCtx = [
+        'leadId'       => $leadId,
+        'leadTitle'    => (string)($lead['service_title'] ?? ''),
+        'customerName' => (string)($user['full_name'] ?? ''),
+        'priceKurus'   => $totalKurus,
+        'jobCode'      => $assignedJobId,
+    ];
+    notify_marketplace($pdo, [(int)$offer['pro_user_id']], (int)$user['id'], 'OFFER_ACCEPTED', $notifCtx);
+    notify_marketplace($pdo, array_diff($rejectedProIds, [(int)$offer['pro_user_id']]), (int)$user['id'], 'OFFER_REJECTED', $notifCtx);
 
     log_security_audit('SPLIT_PAYMENT_CHECKOUT_LOCKED', 'LEDGER_TX', $transactionId, [
         'lead_id'          => $leadId,
@@ -151,6 +263,9 @@ try {
         'subMerchantShare'   => round($masterKurus / 100, 2),
         'platformCommission' => round($commissionKurus / 100, 2),
         'escrowStatus'       => 'HAVUZ_HESAPTA',
+        'requiresAction'     => false,
+        'jobId'              => $jobId,
+        'jobCode'            => e($assignedJobId),
     ]);
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) {

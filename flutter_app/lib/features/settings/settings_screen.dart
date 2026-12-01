@@ -1,0 +1,196 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/theme.dart';
+import '../../core/network/api_client.dart';
+import '../auth/account_sheets.dart';
+import '../auth/auth_controller.dart';
+import '../legal/legal_texts.dart';
+import '../live/live_gifts.dart';
+import '../pro_onboarding/payout_profile_screen.dart';
+import '../profile/account_repository.dart';
+import '../requests/leads_repository.dart';
+import 'notification_prefs.dart';
+
+const String kSettingsTitle = 'Ayarlar ve gizlilik';
+const String kSettingsPath = '/settings';
+
+/// "Ayarlar ve gizlilik" (☰ on the profile). Only entries that work are
+/// listed; guests still reach the legal texts and support.
+class SettingsScreen extends ConsumerWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AuthState auth = ref.watch(authControllerProvider);
+    final bool demo = !ref.read(apiClientProvider).isConfigured;
+
+    return Scaffold(
+      appBar: AppBar(
+          title: const Text(kSettingsTitle),
+          backgroundColor: UstanomiTokens.bgPrimary),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 32),
+        children: <Widget>[
+          if (auth.isLoggedIn && auth.user != null) ...<Widget>[
+            const _Header('Hesap'),
+            _Item(Icons.person_outline, 'Profili düzenle',
+                onTap: () => context.push('/profile/edit')),
+            if (auth.user!.isPro)
+              _Item(Icons.account_balance_outlined, 'Ödeme bilgileri',
+                  onTap: () => context.push(kPayoutProfilePathRoute))
+            else if (auth.user!.canApplyForPro)
+              _Item(Icons.workspace_premium_outlined, 'Profesyonel hesaba geç',
+                  onTap: () => context.push('/become-pro')),
+            const _Header('Gizlilik'),
+            _Item(Icons.block, 'Engellenen hesaplar',
+                onTap: () => context.push('/profile/blocked')),
+            const _Header('Aktivite'),
+            _Item(Icons.notifications_none, 'Bildirimler',
+                onTap: () => context.push('/notifications')),
+            _Item(Icons.tune, kNotifPrefsTitle,
+                onTap: () => context.push(kNotifPrefsPath)),
+            _Item(Icons.card_giftcard, kLiveGiftsTitle,
+                onTap: () => context.push(kLiveGiftsPath)),
+          ],
+          const _Header('Destek ve hakkında'),
+          _Item(Icons.support_agent, 'Destek ekibine yaz',
+              subtitle: kSupportEmail, onTap: () => _copySupport(context)),
+          for (final LegalDoc d in kLegalDocs)
+            _Item(Icons.description_outlined, d.title,
+                onTap: () => context.push('/legal/${d.slug}')),
+          ListTile(
+            leading: const Icon(Icons.cloud_outlined),
+            title: const Text('Sunucu'),
+            subtitle: Text(demo ? 'Demo modu (çevrimdışı içerik)' : kApiBase),
+          ),
+          if (auth.isLoggedIn) ...<Widget>[
+            const _Header('Giriş'),
+            _Item(Icons.switch_account_outlined, 'Hesap değiştir',
+                onTap: () => showAccountSwitcher(context, ref)),
+            ListTile(
+              leading: const Icon(Icons.logout),
+              title: const Text('Çıkış yap'),
+              onTap: () => showLogoutSheet(context, ref),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_forever_outlined,
+                  color: UstanomiTokens.accentCoral),
+              title: const Text('Hesabımı sil',
+                  style: TextStyle(color: UstanomiTokens.accentCoral)),
+              subtitle: const Text('Kalıcıdır, geri alınamaz.'),
+              onTap: () => _deleteAccount(context, ref),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _copySupport(BuildContext context) async {
+    await Clipboard.setData(ClipboardData(text: kSupportEmail));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Destek e-posta adresi kopyalandı: $kSupportEmail')));
+  }
+
+  Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => const _DeleteAccountDialog(),
+    );
+    if (ok != true || !context.mounted) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      final String msg =
+          await ref.read(accountRepositoryProvider).deleteAccount();
+      ref.read(authControllerProvider.notifier).logout();
+      ref.invalidate(leadsProvider);
+      messenger.showSnackBar(SnackBar(content: Text(msg)));
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(e.message),
+          backgroundColor: UstanomiTokens.accentCoral));
+    }
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+        child: Text(text,
+            style: const TextStyle(
+                color: UstanomiTokens.textMuted,
+                fontSize: 13,
+                fontWeight: FontWeight.w700)),
+      );
+}
+
+class _Item extends StatelessWidget {
+  const _Item(this.icon, this.label, {required this.onTap, this.subtitle});
+  final IconData icon;
+  final String label;
+  final String? subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        leading: Icon(icon),
+        title: Text(label),
+        subtitle: subtitle == null ? null : Text(subtitle!),
+        trailing: const Icon(Icons.chevron_right, size: 18),
+        onTap: onTap,
+      );
+}
+
+/// Explicit confirmation: the user must tick the checkbox before deleting.
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  bool _understood = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Hesabınız silinsin mi?'),
+      content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text(
+                'Profiliniz, talepleriniz ve kimlik verileriniz kalıcı olarak silinir. '
+                'Güvenli havuzda bekleyen ödemeniz varsa önce iş tamamlanmalıdır.'),
+            const SizedBox(height: 12),
+            CheckboxListTile(
+              value: _understood,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text('Bu işlemin geri alınamayacağını anladım.'),
+              onChanged: (bool? v) => setState(() => _understood = v ?? false),
+            ),
+          ]),
+      actions: <Widget>[
+        TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Vazgeç')),
+        FilledButton(
+          onPressed: _understood ? () => Navigator.of(context).pop(true) : null,
+          style: FilledButton.styleFrom(
+              backgroundColor: UstanomiTokens.accentCoral),
+          child: const Text('Kalıcı olarak sil'),
+        ),
+      ],
+    );
+  }
+}

@@ -1,15 +1,22 @@
 import 'dart:io' show File;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../app/nav.dart';
+import '../../app/profession_picker.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../feed/feed_models.dart';
+import '../feed/poster_image.dart';
+import 'clip_edit_screen.dart';
+import 'drafts.dart';
+import 'recorder_screen.dart';
 import 'upload_repository.dart';
 
 /// A video chosen from camera or gallery, with what we know about it.
@@ -17,10 +24,44 @@ class PickedVideo {
   const PickedVideo(
       {required this.path,
       required this.sizeBytes,
-      this.duration = Duration.zero});
+      this.duration = Duration.zero,
+      this.posterPath});
   final String path;
   final int sizeBytes;
   final Duration duration;
+
+  /// JPEG frame made on the device; shown in grids and sent with the upload.
+  final String? posterPath;
+}
+
+/// Makes a cover frame for a picked video; null when the platform cannot
+/// (web) or the file is unreadable. Overridable in tests.
+final Provider<Future<String?> Function(String videoPath)>
+    posterGeneratorProvider =
+    Provider<Future<String?> Function(String videoPath)>((Ref ref) {
+  return (String videoPath) => _thumbnail(videoPath, 500);
+});
+
+/// A JPEG of the frame at [ms] (the chosen cover). Overridable in tests.
+final Provider<Future<String?> Function(String videoPath, int ms)>
+    coverFrameProvider =
+    Provider<Future<String?> Function(String videoPath, int ms)>(
+        (Ref ref) => _thumbnail);
+
+Future<String?> _thumbnail(String videoPath, int ms) async {
+  if (kIsWeb) return null;
+  try {
+    return await VideoThumbnail.thumbnailFile(
+      video: videoPath,
+      imageFormat: ImageFormat.JPEG,
+      maxWidth: 720,
+      quality: 80,
+      timeMs: ms,
+    ).timeout(const Duration(seconds: 8), onTimeout: () => null);
+  } on Object catch (e) {
+    debugPrint('poster generation failed: $e');
+    return null;
+  }
 }
 
 /// Opens the system camera / gallery. Overridable in tests.
@@ -35,9 +76,20 @@ final Provider<Future<PickedVideo?> Function(ImageSource)> videoPickerProvider =
 });
 
 class UploadScreen extends ConsumerStatefulWidget {
-  const UploadScreen({super.key, this.onPublished, this.showPreview = true});
+  const UploadScreen(
+      {super.key,
+      this.onPublished,
+      this.showPreview = true,
+      this.draft,
+      this.onDraftSaved});
 
   final void Function(FeedVideo video)? onPublished;
+
+  /// Opens with this draft's video and form filled in.
+  final VideoDraft? draft;
+
+  /// Called after "Taslak olarak kaydet".
+  final VoidCallback? onDraftSaved;
 
   /// Off in widget tests (no native video player there).
   final bool showPreview;
@@ -61,7 +113,14 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
     setState(() => _pickError = null);
     PickedVideo? v;
     try {
-      v = await ref.read(videoPickerProvider)(source);
+      // "Kamerayla çek" opens the in-app recorder (flip, torch, countdown);
+      // its own "Yükle" button still reaches the gallery.
+      v = source == ImageSource.camera
+          ? await Navigator.of(context, rootNavigator: true).push<PickedVideo>(
+              MaterialPageRoute<PickedVideo>(
+                  fullscreenDialog: true,
+                  builder: (_) => const RecorderScreen()))
+          : await ref.read(videoPickerProvider)(source);
     } on PlatformException catch (e) {
       setState(() => _pickError =
           e.code == 'camera_access_denied' || e.code == 'photo_access_denied'
@@ -71,6 +130,29 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
     }
     if (v == null || !mounted) return;
 
+    final String? poster = await ref.read(posterGeneratorProvider)(v.path);
+    if (!mounted) return;
+    await _attach(PickedVideo(
+        path: v.path,
+        sizeBytes: v.sizeBytes,
+        duration: v.duration,
+        posterPath: poster));
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final VideoDraft? d = widget.draft;
+    if (d != null) {
+      _video = d.picked;
+      Future<void>.microtask(() => _attach(d.picked));
+    }
+  }
+
+  /// Shows [v]: starts the muted looping preview (when enabled) and reads the
+  /// real duration from it.
+  Future<void> _attach(PickedVideo picked) async {
+    PickedVideo v = picked;
     _preview?.dispose();
     _preview = null;
     if (widget.showPreview) {
@@ -82,7 +164,10 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
         await c.play();
         _preview = c;
         v = PickedVideo(
-            path: v.path, sizeBytes: v.sizeBytes, duration: c.value.duration);
+            path: v.path,
+            sizeBytes: v.sizeBytes,
+            duration: c.value.duration,
+            posterPath: v.posterPath);
       } on Object {
         await c.dispose();
       }
@@ -118,6 +203,8 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
                 video: v,
                 preview: _preview,
                 onPublished: widget.onPublished,
+                draft: widget.draft,
+                onDraftSaved: widget.onDraftSaved,
               ),
       ),
     );
@@ -189,7 +276,16 @@ class _SourcePicker extends StatelessWidget {
 /// Title, category, price and publish with progress.
 class UploadDetailsForm extends ConsumerStatefulWidget {
   const UploadDetailsForm(
-      {super.key, required this.video, this.preview, this.onPublished});
+      {super.key,
+      required this.video,
+      this.preview,
+      this.onPublished,
+      this.draft,
+      this.onDraftSaved});
+
+  /// Prefills the form; publishing deletes it, saving updates it.
+  final VideoDraft? draft;
+  final VoidCallback? onDraftSaved;
 
   final PickedVideo video;
   final VideoPlayerController? preview;
@@ -208,6 +304,55 @@ class _UploadDetailsFormState extends ConsumerState<UploadDetailsForm> {
   String? _submitError;
   double? _progress; // null = idle
 
+  /// Trim / cover from the clip editor, and the cover image it made.
+  ClipEdit? _edit;
+  String? _coverPath;
+  bool _savingDraft = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final VideoDraft? d = widget.draft;
+    if (d != null) {
+      _title.text = d.title;
+      _desc.text = d.description;
+      if (d.priceKurus > 0) _price.text = '${d.priceKurus ~/ 100}';
+      _category = d.category;
+      _edit = d.edit;
+    }
+  }
+
+  Future<void> _saveDraft() async {
+    if (_savingDraft || _progress != null) return;
+    setState(() => _savingDraft = true);
+    final VideoUploadDraft f = _draft;
+    try {
+      await ref.read(draftsProvider.notifier).save(VideoDraft(
+            id: widget.draft?.id ?? newDraftId(),
+            videoPath: f.filePath,
+            posterPath: f.posterPath,
+            title: f.title.trim(),
+            category: f.category,
+            description: f.description.trim(),
+            priceKurus: f.startingPriceKurus,
+            duration: f.duration,
+            sizeBytes: f.sizeBytes,
+            edit: f.edit,
+            savedAt: DateTime.now(),
+          ));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Taslak kaydedildi. Profilinde "Taslaklar"da.')));
+      widget.onDraftSaved?.call();
+    } on Object {
+      if (mounted) {
+        setState(() => _submitError = 'Taslak kaydedilemedi, tekrar deneyin.');
+      }
+    } finally {
+      if (mounted) setState(() => _savingDraft = false);
+    }
+  }
+
   @override
   void dispose() {
     _title.dispose();
@@ -224,7 +369,25 @@ class _UploadDetailsFormState extends ConsumerState<UploadDetailsForm> {
         startingPriceKurus: (int.tryParse(_price.text) ?? 0) * 100,
         duration: widget.video.duration,
         sizeBytes: widget.video.sizeBytes,
+        posterPath: _coverPath ?? widget.video.posterPath,
+        edit: _edit,
       );
+
+  Future<void> _editClip() async {
+    final ClipEditResult? r = await Navigator.of(context, rootNavigator: true)
+        .push<ClipEditResult>(MaterialPageRoute<ClipEditResult>(
+      builder: (_) => ClipEditScreen(
+          video: widget.video,
+          initial: _edit,
+          showPreview: widget.preview != null),
+    ));
+    if (r == null || !mounted) return;
+    setState(() {
+      _edit = r.edit;
+      _coverPath = r.posterPath ?? _coverPath;
+      _errors = Map<String, String>.of(_errors)..remove('video');
+    });
+  }
 
   Future<void> _publish() async {
     if (_progress != null) return;
@@ -244,6 +407,11 @@ class _UploadDetailsFormState extends ConsumerState<UploadDetailsForm> {
         },
       );
       ref.read(myUploadsProvider.notifier).add(v);
+      // A published draft is done.
+      final String? draftId = widget.draft?.id;
+      if (draftId != null) {
+        await ref.read(draftsProvider.notifier).delete(draftId);
+      }
       HapticFeedback.mediumImpact();
       if (mounted) widget.onPublished?.call(v);
     } on ApiException catch (e) {
@@ -277,8 +445,10 @@ class _UploadDetailsFormState extends ConsumerState<UploadDetailsForm> {
                           height: p.value.size.height,
                           child: VideoPlayer(p)),
                     )
-                  : const Icon(Icons.movie_outlined,
-                      size: 48, color: Colors.white38),
+                  : PosterImage(
+                      url: widget.video.posterPath,
+                      fallback: const Icon(Icons.movie_outlined,
+                          size: 48, color: Colors.white38)),
             ),
           ),
         ),
@@ -289,6 +459,25 @@ class _UploadDetailsFormState extends ConsumerState<UploadDetailsForm> {
           textAlign: TextAlign.center,
           style: const TextStyle(color: UstanomiTokens.textMuted, fontSize: 12),
         ),
+        if (_edit != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Kırpıldı: ${formatClipTime(_edit!.start)} – '
+              '${formatClipTime(_edit!.end)} (${_edit!.length.inSeconds} sn)',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                  color: UstanomiTokens.accentAmber, fontSize: 12),
+            ),
+          ),
+        if (widget.video.duration > Duration.zero)
+          Center(
+            child: TextButton.icon(
+              onPressed: busy ? null : _editClip,
+              icon: const Icon(Icons.content_cut, size: 18),
+              label: const Text('Kırp ve kapak seç'),
+            ),
+          ),
         if (_errors['video'] != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -310,14 +499,11 @@ class _UploadDetailsFormState extends ConsumerState<UploadDetailsForm> {
           ),
         ),
         const SizedBox(height: 4),
-        Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
-          for (final String c in kShowcaseClusters.keys)
-            ChoiceChip(
-              label: Text(c),
-              selected: _category == c,
-              onSelected: busy ? null : (_) => setState(() => _category = c),
-            ),
-        ]),
+        ProfessionPicker(
+          value: _category,
+          enabled: !busy,
+          onChanged: (String c) => setState(() => _category = c),
+        ),
         if (_errors['category'] != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -373,17 +559,32 @@ class _UploadDetailsFormState extends ConsumerState<UploadDetailsForm> {
               textAlign: TextAlign.center,
               style: const TextStyle(color: UstanomiTokens.textMuted)),
         ] else
-          FilledButton(
-            onPressed: _publish,
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-              backgroundColor: UstanomiTokens.accentAmber,
-              foregroundColor: UstanomiTokens.bgPrimary,
-              textStyle:
-                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          Row(children: <Widget>[
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _savingDraft ? null : _saveDraft,
+                icon: const Icon(Icons.drafts_outlined),
+                label: const Text('Taslak'),
+                style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52)),
+              ),
             ),
-            child: const Text('Paylaş'),
-          ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 2,
+              child: FilledButton(
+                onPressed: _publish,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  backgroundColor: UstanomiTokens.accentAmber,
+                  foregroundColor: UstanomiTokens.bgPrimary,
+                  textStyle: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 16),
+                ),
+                child: const Text('Paylaş'),
+              ),
+            ),
+          ]),
       ],
     );
   }

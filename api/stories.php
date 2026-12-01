@@ -9,24 +9,90 @@ declare(strict_types=1);
  * POST multipart {action: create, media (file), caption, durationMs}   pros only
  * POST JSON {action: view, storyId}     -> mark seen (auth)
  * POST JSON {action: delete, storyId}   -> own story only
+ * POST JSON {action: vote, storyId, option: 0|1}   -> poll sticker, once
+ * POST JSON {action: answer, storyId, body}        -> question sticker
+ * GET  ?action=answers&storyId=N        -> question answers, owner only
+ * create also takes `sticker` (JSON, see normalize_story_sticker).
  */
 
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/stories.php';
+require_once __DIR__ . '/../includes/social.php';
+require_once __DIR__ . '/../includes/notifications.php';
 init_secure_session();
 
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $pdo    = db();
 $viewer = (int)($_SESSION['user_id'] ?? 0);
 
-const STORY_FEED_SQL = 'SELECT s.id, s.pro_user_id, s.media_type, s.media_filename, s.duration_ms, s.caption,
+const STORY_FEED_SQL = 'SELECT s.id, s.pro_user_id, s.media_type, s.media_filename, s.duration_ms, s.caption, s.sticker_json,
             s.created_at, s.expires_at, u.full_name, u.is_verified_master, sp.handle,
             CASE WHEN v.story_id IS NULL THEN 0 ELSE 1 END AS seen
      FROM pro_stories s
-     JOIN users u ON u.id = s.pro_user_id
+     JOIN users u ON u.id = s.pro_user_id AND u.is_suspended = 0
      LEFT JOIN pro_social_profiles sp ON sp.user_id = s.pro_user_id
      LEFT JOIN story_views v ON v.story_id = s.id AND v.viewer_user_id = :viewer
      WHERE s.moderation_state = "VISIBLE" AND s.expires_at > UTC_TIMESTAMP()';
+
+/**
+ * Poll totals (and my vote) on POLL stickers; answer counts on my own
+ * QUESTION stickers. Two queries for the whole feed.
+ */
+function story_with_interactions(PDO $pdo, array $groups, int $viewer): array
+{
+    $polls = [];
+    $mineQ = [];
+    foreach ($groups as $g) {
+        foreach ($g['stories'] as $s) {
+            $type = $s['sticker']['type'] ?? null;
+            if ($type === 'POLL') {
+                $polls[] = (int)$s['id'];
+            } elseif ($type === 'QUESTION' && $g['isMe']) {
+                $mineQ[] = (int)$s['id'];
+            }
+        }
+    }
+    $results = [];
+    if ($polls !== []) {
+        $in = implode(',', array_fill(0, count($polls), '?'));
+        $q  = $pdo->prepare("SELECT story_id, option_index, user_id FROM story_poll_votes WHERE story_id IN ($in)");
+        $q->execute($polls);
+        $results = story_poll_results($q->fetchAll(), $viewer);
+    }
+    $answers = [];
+    if ($mineQ !== []) {
+        $in = implode(',', array_fill(0, count($mineQ), '?'));
+        $q  = $pdo->prepare("SELECT story_id, COUNT(*) AS c FROM story_question_answers WHERE story_id IN ($in) GROUP BY story_id");
+        $q->execute($mineQ);
+        $answers = array_column($q->fetchAll(), 'c', 'story_id');
+    }
+    foreach ($groups as &$g) {
+        foreach ($g['stories'] as &$s) {
+            $type = $s['sticker']['type'] ?? null;
+            if ($type === 'POLL') {
+                $s['poll'] = $results[(int)$s['id']] ?? ['counts' => [0, 0], 'myVote' => null];
+            } elseif ($type === 'QUESTION' && $g['isMe']) {
+                $s['answerCount'] = (int)($answers[(int)$s['id']] ?? 0);
+            }
+        }
+        unset($s);
+    }
+    unset($g);
+    return $groups;
+}
+
+/** A visible, unexpired story with a sticker of $type; null otherwise. */
+function story_with_sticker(PDO $pdo, int $storyId, string $type): ?array
+{
+    $q = $pdo->prepare('SELECT id, pro_user_id, sticker_json FROM pro_stories
+         WHERE id = :id AND moderation_state = "VISIBLE" AND expires_at > UTC_TIMESTAMP()');
+    $q->execute([':id' => $storyId]);
+    $row = $q->fetch();
+    if (!$row || (story_sticker_out((string)($row['sticker_json'] ?? ''))['type'] ?? null) !== $type) {
+        return null;
+    }
+    return $row;
+}
 
 function story_rows_with_urls(array $rows): array
 {
@@ -39,11 +105,15 @@ function story_rows_with_urls(array $rows): array
 
 if ($method === 'GET') {
     $action = (string)($_GET['action'] ?? 'feed');
+    // Signed-in viewers never see stories of pros they blocked or who blocked them.
+    $blockSql    = $viewer > 0 ? ' AND ' . blocked_filter_sql('s.pro_user_id', ':me') : '';
+    $blockParams = $viewer > 0 ? [':me' => $viewer] : [];
 
     if ($action === 'feed') {
-        $stmt = $pdo->prepare(STORY_FEED_SQL . ' ORDER BY s.created_at ASC LIMIT 500');
-        $stmt->execute([':viewer' => $viewer]);
-        json_response(['status' => 'ok', 'groups' => story_groups(story_rows_with_urls($stmt->fetchAll()), $viewer)]);
+        $stmt = $pdo->prepare(STORY_FEED_SQL . $blockSql . ' ORDER BY s.created_at ASC LIMIT 500');
+        $stmt->execute([':viewer' => $viewer] + $blockParams);
+        $groups = story_groups(story_rows_with_urls($stmt->fetchAll()), $viewer);
+        json_response(['status' => 'ok', 'groups' => story_with_interactions($pdo, $groups, $viewer)]);
     }
 
     if ($action === 'pro') {
@@ -51,10 +121,34 @@ if ($method === 'GET') {
         if ($proId === false || $proId === null) {
             json_response(['status' => 'error', 'message' => 'Geçersiz usta.'], 400);
         }
-        $stmt = $pdo->prepare(STORY_FEED_SQL . ' AND s.pro_user_id = :pro ORDER BY s.created_at ASC LIMIT 50');
-        $stmt->execute([':viewer' => $viewer, ':pro' => (int)$proId]);
-        $groups = story_groups(story_rows_with_urls($stmt->fetchAll()), $viewer);
+        $stmt = $pdo->prepare(STORY_FEED_SQL . $blockSql . ' AND s.pro_user_id = :pro ORDER BY s.created_at ASC LIMIT 50');
+        $stmt->execute([':viewer' => $viewer, ':pro' => (int)$proId] + $blockParams);
+        $groups = story_with_interactions($pdo, story_groups(story_rows_with_urls($stmt->fetchAll()), $viewer), $viewer);
         json_response(['status' => 'ok', 'group' => $groups[0] ?? null]);
+    }
+
+    if ($action === 'answers') {
+        // Owner only; same 404 for "missing" and "not your story".
+        $storyId = (int)($_GET['storyId'] ?? 0);
+        $q = $pdo->prepare('SELECT 1 FROM pro_stories WHERE id = :id AND pro_user_id = :u AND moderation_state = "VISIBLE"');
+        $q->execute([':id' => $storyId, ':u' => $viewer]);
+        if ($viewer <= 0 || !$q->fetchColumn()) {
+            json_response(['status' => 'error', 'message' => 'Hikâye bulunamadı.'], 404);
+        }
+        $a = $pdo->prepare('SELECT a.id, a.body, a.created_at, u.full_name, sp.handle
+             FROM story_question_answers a JOIN users u ON u.id = a.user_id AND u.is_suspended = 0
+             LEFT JOIN pro_social_profiles sp ON sp.user_id = a.user_id
+             WHERE a.story_id = :id AND ' . blocked_filter_sql('a.user_id', ':me') . '
+             ORDER BY a.id DESC LIMIT 200');
+        $a->execute([':id' => $storyId, ':me' => $viewer]);
+        $answers = array_map(static fn(array $r): array => [
+            'id'         => (int)$r['id'],
+            'body'       => e((string)$r['body']),
+            'authorName' => e((string)$r['full_name']),
+            'handle'     => $r['handle'] !== null ? '@' . e((string)$r['handle']) : null,
+            'createdAt'  => (string)$r['created_at'],
+        ], $a->fetchAll());
+        json_response(['status' => 'ok', 'answers' => $answers]);
     }
 
     json_response(['status' => 'error', 'message' => 'Bilinmeyen işlem.'], 400);
@@ -86,6 +180,47 @@ if ($action === 'view') {
     json_response(['status' => 'ok']);
 }
 
+if ($action === 'vote') {
+    enforce_waf_rate_limit('story_vote', 60, 60);
+    $storyId = (int)($payload['storyId'] ?? 0);
+    $option  = filter_var($payload['option'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 1]]);
+    $story   = story_with_sticker($pdo, $storyId, 'POLL');
+    if ($story === null || is_blocked_between($pdo, $uid, (int)$story['pro_user_id'])) {
+        json_response(['status' => 'error', 'message' => 'Anket bulunamadı.'], 404);
+    }
+    if ($option === false || $option === null || (int)$story['pro_user_id'] === $uid) {
+        json_response(['status' => 'error', 'message' => 'Geçersiz oy.'], 400);
+    }
+    // One vote per person; a second one is ignored, not changed.
+    $pdo->prepare('INSERT IGNORE INTO story_poll_votes (story_id, user_id, option_index) VALUES (:s, :u, :o)')
+        ->execute([':s' => $storyId, ':u' => $uid, ':o' => (int)$option]);
+    $q = $pdo->prepare('SELECT story_id, option_index, user_id FROM story_poll_votes WHERE story_id = :s');
+    $q->execute([':s' => $storyId]);
+    json_response(['status' => 'ok', 'poll' => story_poll_results($q->fetchAll(), $uid)[$storyId] ?? ['counts' => [0, 0], 'myVote' => null]]);
+}
+
+if ($action === 'answer') {
+    enforce_waf_rate_limit('story_answer', 20, 600);
+    $storyId = (int)($payload['storyId'] ?? 0);
+    $story   = story_with_sticker($pdo, $storyId, 'QUESTION');
+    if ($story === null || is_blocked_between($pdo, $uid, (int)$story['pro_user_id'])) {
+        json_response(['status' => 'error', 'message' => 'Soru bulunamadı.'], 404);
+    }
+    if ((int)$story['pro_user_id'] === $uid) {
+        json_response(['status' => 'error', 'message' => 'Kendi sorunu yanıtlayamazsın.'], 400);
+    }
+    try {
+        $body = story_sticker_text($payload['body'] ?? '', USTANOMI_STORY_ANSWER_MAX);
+    } catch (InvalidArgumentException $ex) {
+        json_response(['status' => 'error', 'message' => 'Yanıt 1-' . USTANOMI_STORY_ANSWER_MAX . ' karakter olmalı.'], 400);
+    }
+    $pdo->prepare('INSERT INTO story_question_answers (story_id, user_id, body) VALUES (:s, :u, :b)')
+        ->execute([':s' => $storyId, ':u' => $uid, ':b' => $body]);
+    notify_user($pdo, (int)$story['pro_user_id'], 'NEW_COMMENT',
+        ($user['full_name'] ?? 'Bir kullanıcı') . ' hikâyendeki soruyu yanıtladı', mb_substr($body, 0, 120));
+    json_response(['status' => 'ok'], 201);
+}
+
 if ($action === 'delete') {
     $storyId = filter_var($payload['storyId'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     $upd = $pdo->prepare(
@@ -115,6 +250,11 @@ if (empty($_FILES['media']) || !is_array($_FILES['media']) || is_array($_FILES['
     json_response(['status' => 'error', 'message' => 'Lütfen bir fotoğraf veya video seçin.'], 400);
 }
 $caption    = normalize_story_caption((string)($payload['caption'] ?? ''));
+try {
+    $sticker = normalize_story_sticker(isset($payload['sticker']) ? (string)$payload['sticker'] : null);
+} catch (InvalidArgumentException $ex) {
+    json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
+}
 $durationMs = filter_var($payload['durationMs'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
 
 // Decide image vs video from the bytes, never from the extension.
@@ -157,8 +297,8 @@ try {
     $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
     $pdo->prepare(
         'INSERT INTO pro_stories (pro_user_id, media_type, media_filename, media_mime, media_size_bytes,
-                                  duration_ms, caption, created_at, expires_at)
-         VALUES (:u, :type, :file, :mime, :size, :dur, :cap, :created, :expires)'
+                                  duration_ms, caption, sticker_json, created_at, expires_at)
+         VALUES (:u, :type, :file, :mime, :size, :dur, :cap, :sticker, :created, :expires)'
     )->execute([
         ':u'       => $uid,
         ':type'    => $mediaType,
@@ -167,6 +307,7 @@ try {
         ':size'    => $media['size'],
         ':dur'     => $shownMs,
         ':cap'     => $caption,
+        ':sticker' => $sticker === null ? null : json_encode($sticker, JSON_UNESCAPED_UNICODE),
         ':created' => $now->format('Y-m-d H:i:s'),
         ':expires' => story_expires_at($now),
     ]);
@@ -186,6 +327,7 @@ json_response([
         'mediaUrl'   => story_media_url($media['stored_filename']),
         'durationMs' => $shownMs,
         'caption'    => e($caption),
+        'sticker'    => $sticker,
         'createdAt'  => $now->format('Y-m-d H:i:s'),
         'expiresAt'  => story_expires_at($now),
         'seen'       => true,

@@ -51,7 +51,7 @@ void main() {
           home: ChatScreen(threadCode: 'DM-1-2', pollInterval: null)),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Usta Mehmet'), findsOneWidget);
+    expect(find.text('Mehmet Kaya'), findsOneWidget);
     expect(find.text('Malzeme dahil mi?'), findsOneWidget);
     expect(find.textContaining('ödeme havuza alınana kadar'), findsOneWidget);
 
@@ -82,7 +82,7 @@ void main() {
       child: const MaterialApp(home: InboxScreen()),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Usta Mehmet'), findsOneWidget);
+    expect(find.text('Mehmet Kaya'), findsOneWidget);
     expect(c.read(inboxProvider).value!.totalUnread, 1);
 
     await tester.pumpWidget(UncontrolledProviderScope(
@@ -106,8 +106,8 @@ void main() {
       child: const MaterialApp(home: NotificationsScreen()),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Usta Mehmet sana mesaj gönderdi'), findsOneWidget);
-    expect(c.read(notificationsProvider).value!.unread, 2);
+    expect(find.text('Mehmet Kaya sana mesaj gönderdi'), findsOneWidget);
+    expect(c.read(notificationsProvider).value!.unread, 3);
 
     await tester.tap(find.text('Tümünü okundu say'));
     await tester.pumpAndSettle();

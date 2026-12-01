@@ -2,35 +2,69 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../../app/motion.dart';
+import '../../app/brand_mark.dart';
 import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
+import '../legal/consent_widgets.dart';
+import '../legal/legal_texts.dart';
+import 'apple_sign_in.dart';
 import 'auth_controller.dart';
 import 'auth_repository.dart';
 import 'phone.dart';
 
-/// Two-step SMS login: phone + what you need, then the 6-digit code.
-class OtpLoginScreen extends ConsumerWidget {
+const String kLoginHeading = 'Ustanomi\'ye giriş yap';
+const String kSignUpHeading = 'Hesap oluştur';
+const String kQuoteHeading = 'Uzmanlardan teklif alın';
+
+/// Two-step SMS sign-in: phone, then the 6-digit code. Opened with a job title
+/// (the "Teklif al" flow) it also asks what is needed and verify opens a lead;
+/// opened without one it is a plain sign-in / sign-up.
+class OtpLoginScreen extends ConsumerStatefulWidget {
   const OtpLoginScreen({super.key, this.initialServiceTitle, this.onVerified});
 
   final String? initialServiceTitle;
   final void Function(int leadId)? onVerified;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OtpLoginScreen> createState() => _OtpLoginScreenState();
+}
+
+class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen> {
+  /// Sign-up wording; the flow is the same (a verified phone creates the account).
+  bool _signUp = false;
+
+  @override
+  Widget build(BuildContext context) {
     ref.listen<AuthState>(authControllerProvider,
         (AuthState? prev, AuthState next) {
       if (prev?.step != OtpStep.verified && next.step == OtpStep.verified) {
-        onVerified?.call(next.leadId ?? 0);
+        widget.onVerified?.call(next.leadId ?? 0);
       }
     });
     final AuthState s = ref.watch(authControllerProvider);
 
     final bool codeStep = s.step == OtpStep.enterCode;
+    final bool quote = (widget.initialServiceTitle ?? '').isNotEmpty ||
+        s.serviceTitle.isNotEmpty;
     final TextTheme t = Theme.of(context).textTheme;
+    final String heading = codeStep
+        ? 'Kodu girin'
+        : quote
+            ? kQuoteHeading
+            : (_signUp ? kSignUpHeading : kLoginHeading);
+    final String subtitle = codeStep
+        ? '${maskTrMobile(s.phone ?? '')} numarasına 6 haneli kod gönderdik.'
+        : quote
+            ? 'Telefonunuzu doğrulayın, dakikalar içinde teklifler gelsin.'
+            : (_signUp
+                ? 'Telefonuna bir kod göndereceğiz; hesabın birkaç saniyede hazır.'
+                : 'Telefonuna gelen kodla giriş yap.');
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -61,7 +95,7 @@ class OtpLoginScreen extends ConsumerWidget {
                   EntranceAnimation(
                     index: 1,
                     child: Text(
-                      codeStep ? 'Kodu girin' : 'Ustalardan teklif alın',
+                      heading,
                       textAlign: TextAlign.center,
                       style: t.headlineMedium,
                     ),
@@ -70,9 +104,7 @@ class OtpLoginScreen extends ConsumerWidget {
                   EntranceAnimation(
                     index: 2,
                     child: Text(
-                      codeStep
-                          ? '${maskTrMobile(s.phone ?? '')} numarasına 6 haneli kod gönderdik.'
-                          : 'Telefonunuzu doğrulayın, dakikalar içinde teklifler gelsin.',
+                      subtitle,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                           color: UstanomiTokens.textMuted, height: 1.4),
@@ -101,7 +133,9 @@ class OtpLoginScreen extends ConsumerWidget {
                           : _PhoneStep(
                               key: const ValueKey<String>('phone'),
                               state: s,
-                              initialServiceTitle: initialServiceTitle,
+                              quote: quote,
+                              signUp: _signUp,
+                              initialServiceTitle: widget.initialServiceTitle,
                             ),
                     ),
                   ),
@@ -114,6 +148,33 @@ class OtpLoginScreen extends ConsumerWidget {
                           style: const TextStyle(
                               color: UstanomiTokens.accentCoral)),
                     ),
+                  ],
+                  if (s.supportNeeded) ...<Widget>[
+                    const SizedBox(height: 12),
+                    const _SupportLink(),
+                  ],
+                  if (!codeStep && !quote) ...<Widget>[
+                    const SizedBox(height: 20),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        Text(_signUp ? 'Hesabın var mı?' : 'Hesabın yok mu?',
+                            style: const TextStyle(
+                                color: UstanomiTokens.textMuted)),
+                        TextButton(
+                          onPressed: () => setState(() => _signUp = !_signUp),
+                          child: Text(_signUp ? 'Giriş yap' : 'Hesap oluştur',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  decoration: TextDecoration.underline)),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (!codeStep) ...<Widget>[
+                    const SizedBox(height: 16),
+                    const _ConsentLine(),
                   ],
                   if (!ref.read(apiClientProvider).isConfigured) ...<Widget>[
                     const SizedBox(height: 24),
@@ -163,12 +224,11 @@ class _BrandBadge extends StatelessWidget {
           duration: Motion.of(context, Motion.base),
           transitionBuilder: (Widget child, Animation<double> a) =>
               ScaleTransition(scale: a, child: child),
-          child: Icon(
-            codeStep ? Icons.sms_rounded : Icons.handshake_rounded,
-            key: ValueKey<bool>(codeStep),
-            size: 44,
-            color: Colors.white,
-          ),
+          child: codeStep
+              ? const Icon(Icons.sms_rounded,
+                  key: ValueKey<bool>(true), size: 44, color: Colors.white)
+              : const UstanomiMark(
+                  key: ValueKey<bool>(false), size: 64, color: Colors.white),
         ),
       ),
     );
@@ -176,8 +236,15 @@ class _BrandBadge extends StatelessWidget {
 }
 
 class _PhoneStep extends ConsumerStatefulWidget {
-  const _PhoneStep({super.key, required this.state, this.initialServiceTitle});
+  const _PhoneStep(
+      {super.key,
+      required this.state,
+      required this.quote,
+      required this.signUp,
+      this.initialServiceTitle});
   final AuthState state;
+  final bool quote; // ask what is needed; verify opens a lead
+  final bool signUp;
   final String? initialServiceTitle;
 
   @override
@@ -198,9 +265,8 @@ class _PhoneStepState extends ConsumerState<_PhoneStep> {
     super.dispose();
   }
 
-  void _submit() => ref
-      .read(authControllerProvider.notifier)
-      .requestCode(rawPhone: _phone.text, serviceTitle: _title.text);
+  void _submit() => ref.read(authControllerProvider.notifier).requestCode(
+      rawPhone: _phone.text, serviceTitle: widget.quote ? _title.text : '');
 
   @override
   Widget build(BuildContext context) {
@@ -208,17 +274,19 @@ class _PhoneStepState extends ConsumerState<_PhoneStep> {
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            TextField(
-              controller: _title,
-              textInputAction: TextInputAction.next,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'Ne yaptırmak istiyorsunuz?',
-                hintText: 'Örn. Banyo tesisatı yenileme',
-                border: OutlineInputBorder(),
+            if (widget.quote) ...<Widget>[
+              TextField(
+                controller: _title,
+                textInputAction: TextInputAction.next,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  labelText: 'Ne yaptırmak istiyorsunuz?',
+                  hintText: 'Örn. Banyo tesisatı yenileme',
+                  border: OutlineInputBorder(),
+                ),
               ),
-            ),
-            const SizedBox(height: 14),
+              const SizedBox(height: 14),
+            ],
             TextField(
               controller: _phone,
               keyboardType: TextInputType.phone,
@@ -232,16 +300,103 @@ class _PhoneStepState extends ConsumerState<_PhoneStep> {
               decoration: const InputDecoration(
                 labelText: 'Cep telefonu',
                 hintText: '5XX XXX XX XX',
-                prefixText: '+90 ',
+                prefixText: 'TR +90 ',
                 border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 20),
             _PrimaryButton(
-                label: 'Kod gönder',
+                label: widget.quote
+                    ? 'Kod gönder'
+                    : (widget.signUp ? 'Devam' : 'Giriş yap'),
                 busy: widget.state.busy,
                 onPressed: _submit),
+            if (ref.watch(appleSignInVisibleProvider).value ?? false)
+              _AppleSignInSection(busy: widget.state.busy),
           ]),
+    );
+  }
+}
+
+/// "veya" + Apple button; the 18+ / terms consent is asked in a sheet first.
+class _AppleSignInSection extends ConsumerWidget {
+  const _AppleSignInSection({required this.busy});
+  final bool busy;
+
+  Future<void> _start(BuildContext context, WidgetRef ref) async {
+    final bool? accepted = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (_) => const _AppleConsentSheet(),
+    );
+    if (accepted != true) return;
+    await ref
+        .read(authControllerProvider.notifier)
+        .signInWithApple(ageConfirmed: true);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const SizedBox(height: 18),
+        const Row(children: <Widget>[
+          Expanded(child: Divider()),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12),
+            child:
+                Text('veya', style: TextStyle(color: UstanomiTokens.textMuted)),
+          ),
+          Expanded(child: Divider()),
+        ]),
+        const SizedBox(height: 18),
+        SizedBox(
+          height: 52,
+          child: SignInWithAppleButton(
+            text: kAppleButtonLabel,
+            style: SignInWithAppleButtonStyle.white,
+            borderRadius: const BorderRadius.all(Radius.circular(26)),
+            onPressed: busy ? () {} : () => _start(context, ref),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AppleConsentSheet extends StatefulWidget {
+  const _AppleConsentSheet();
+
+  @override
+  State<_AppleConsentSheet> createState() => _AppleConsentSheetState();
+}
+
+class _AppleConsentSheetState extends State<_AppleConsentSheet> {
+  bool _accepted = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            ConsentCheckbox(
+              value: _accepted,
+              onChanged: (bool v) => setState(() => _accepted = v),
+            ),
+            const SizedBox(height: 16),
+            _PrimaryButton(
+              label: 'Devam',
+              busy: false,
+              onPressed:
+                  _accepted ? () => Navigator.of(context).pop(true) : null,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -258,6 +413,9 @@ class _CodeStepState extends ConsumerState<_CodeStep> {
   final TextEditingController _code = TextEditingController();
   Timer? _ticker;
 
+  /// 18+ and legal texts checkbox; "Doğrula" stays disabled until it is set.
+  bool _accepted = false;
+
   @override
   void initState() {
     super.initState();
@@ -273,8 +431,9 @@ class _CodeStepState extends ConsumerState<_CodeStep> {
     super.dispose();
   }
 
-  void _verify() =>
-      ref.read(authControllerProvider.notifier).verify(_code.text);
+  void _verify() => ref
+      .read(authControllerProvider.notifier)
+      .verify(_code.text, ageConfirmed: _accepted);
 
   @override
   Widget build(BuildContext context) {
@@ -298,16 +457,25 @@ class _CodeStepState extends ConsumerState<_CodeStep> {
               LengthLimitingTextInputFormatter(6),
             ],
             onChanged: (String v) {
-              if (v.length == 6) _verify();
+              // Auto-submit only once the consent box is ticked; otherwise
+              // the user taps "Doğrula" after ticking it.
+              if (v.length == 6 && _accepted) _verify();
             },
             decoration: const InputDecoration(
                 counterText: '',
                 hintText: '••••••',
                 border: OutlineInputBorder()),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
+          ConsentCheckbox(
+            value: _accepted,
+            onChanged: (bool v) => setState(() => _accepted = v),
+          ),
+          const SizedBox(height: 12),
           _PrimaryButton(
-              label: 'Doğrula', busy: widget.state.busy, onPressed: _verify),
+              label: 'Doğrula',
+              busy: widget.state.busy,
+              onPressed: _accepted ? _verify : null),
           const SizedBox(height: 8),
           TextButton(
             onPressed: wait > 0 || widget.state.busy
@@ -319,12 +487,35 @@ class _CodeStepState extends ConsumerState<_CodeStep> {
   }
 }
 
+/// Shown once the backend locks the phone/pending code (OTP_PHONE_LOCKED /
+/// OTP_LOCKED): same "copy the address" action as suspended_screen.dart,
+/// no mail launcher dependency yet.
+class _SupportLink extends StatelessWidget {
+  const _SupportLink();
+
+  Future<void> _copySupportAddress(BuildContext context) async {
+    await Clipboard.setData(ClipboardData(text: kSupportEmail));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Destek e-posta adresi kopyalandı: $kSupportEmail')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      onPressed: () => _copySupportAddress(context),
+      icon: const Icon(Icons.mail_outline, size: 18),
+      label: Text('Destek: $kSupportEmail'),
+    );
+  }
+}
+
 class _PrimaryButton extends StatelessWidget {
   const _PrimaryButton(
       {required this.label, required this.busy, required this.onPressed});
   final String label;
   final bool busy;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed; // null = disabled
 
   @override
   Widget build(BuildContext context) {
@@ -343,6 +534,39 @@ class _PrimaryButton extends StatelessWidget {
               child: CircularProgressIndicator(
                   strokeWidth: 2.5, color: UstanomiTokens.bgPrimary))
           : Text(label),
+    );
+  }
+}
+
+/// "Devam ederek kabul edersiniz" line with links to the legal documents.
+class _ConsentLine extends StatelessWidget {
+  const _ConsentLine();
+
+  @override
+  Widget build(BuildContext context) {
+    const TextStyle base =
+        TextStyle(color: UstanomiTokens.textMuted, fontSize: 12, height: 1.4);
+    const TextStyle link = TextStyle(
+        color: UstanomiTokens.accentAmber,
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        decoration: TextDecoration.underline,
+        decorationColor: UstanomiTokens.accentAmber);
+    Widget doc(String slug, String label) => GestureDetector(
+          onTap: () => context.push('/legal/$slug'),
+          child: Text(label, style: link),
+        );
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 4,
+      children: <Widget>[
+        const Text('Devam ederek', style: base),
+        doc('kullanim-kosullari', 'Kullanım Koşulları'),
+        const Text('kabul etmiş,', style: base),
+        doc('kvkk', 'KVKK Aydınlatma Metni'),
+        const Text('okumuş sayılırsınız.', style: base),
+      ],
     );
   }
 }

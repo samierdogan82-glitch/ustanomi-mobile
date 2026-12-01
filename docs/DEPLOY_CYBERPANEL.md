@@ -24,6 +24,33 @@ Yayılma 5 dk – 24 sa. Kontrol: `nslookup ustanomi.com 1.1.1.1`.
    DB_USER=usta_user
    DB_PASS=panelin-urettigi-sifre
    PUBLIC_BASE_URL=https://ustanomi.com
+   # Mağaza incelemesi (isteğe bağlı, bkz. docs/STORE_REVIEW_NOTES.md)
+   USTANOMI_REVIEW_PHONES=+905550000001,+905550000002
+   USTANOMI_REVIEW_OTP=degistir-6-hane
+   # Usta IBAN'larını şifreleyen AES-256-GCM anahtarı (zorunlu; yoksa ödeme bilgisi kaydı 503 verir).
+   # Üretmek için: php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'  (ya da: openssl rand -base64 32)
+   # Anahtarı değiştirmek eski kayıtları okunamaz yapar; yedekleyin.
+   USTANOMI_PAYOUT_KEY=base64-32-bayt-anahtar
+   # OTP SMS sağlayıcısı (includes/sms/). Tanımsızsa FakeSender kullanılır
+   # (hiçbir SMS gönderilmez) — bu yüzden varsayılan olarak hiçbir ortam
+   # yanlışlıkla gerçek SMS göndermez. Hesap/sender ID onayı sonrası:
+   USTANOMI_SMS_PROVIDER=netgsm
+   NETGSM_USERCODE=...
+   NETGSM_PASSWORD=...
+   NETGSM_SENDER_ID=...
+   # veya USTANOMI_SMS_PROVIDER=iletimerkezi ile:
+   # ILETIMERKEZI_API_KEY=...
+   # ILETIMERKEZI_API_HASH=...
+   # ILETIMERKEZI_SENDER_ID=...
+   # Ödeme sağlayıcısı (includes/payments/). Gerçek bir sağlayıcı (iyzico/PayTR)
+   # henüz implement edilmedi; USTANOMI_PAYMENT_PROVIDER + ilgili *Gateway
+   # sınıfı eklenince kullanılır. Production'da ALLOW_FAKE_GATEWAY
+   # ayarlanmamalıdır. Gerçek ödeme sağlayıcısı implement edilene kadar
+   # checkout bilinçli olarak 503 döner.
+   ESCROW_WEBHOOK_SECRET=degistir-webhook-hmac-sirri
+   # Apple ile giriş (api/apple_login.php). Uygulamanın bundle ID'si; tanımsızsa
+   # uç 503 döner (fail-closed). Uygulama da USTANOMI_APPLE_SIGNIN=true ile derlenmeli.
+   APPLE_CLIENT_ID=com.ustanomi.app
    ```
 5. **Security → Secure SSH:** "Add Keys" ile dağıtım açık anahtarını (`ssh-ed25519 …`) ekleyin.
    SSH portu değiştirildiyse (varsayılan 22) notunu alın. **Security → Firewall**'da port açık olsun.

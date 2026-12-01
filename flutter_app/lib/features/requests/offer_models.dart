@@ -1,3 +1,5 @@
+import '../legal/legal_texts.dart';
+
 /// A pro's offer on a lead (`api/pro_offers.php`).
 class Offer {
   const Offer({
@@ -11,9 +13,11 @@ class Offer {
     required this.warrantyLabel,
     required this.proposalNote,
     required this.state,
+    this.proUserId = 0,
   });
 
   final int offerId;
+  final int proUserId;
   final int leadId;
   final String subMerchantId;
   final String proDisplayName;
@@ -29,7 +33,7 @@ class Offer {
         offerId: int.tryParse('${j['offerId'] ?? 0}') ?? 0,
         leadId: int.tryParse('${j['leadId'] ?? 0}') ?? 0,
         subMerchantId: '${j['subMerchantId'] ?? ''}',
-        proDisplayName: '${j['proDisplayName'] ?? 'Usta'}',
+        proDisplayName: '${j['proDisplayName'] ?? 'Uzman'}',
         category: '${j['category'] ?? ''}',
         priceKurus:
             ((double.tryParse('${j['priceTl'] ?? 0}') ?? 0) * 100).round(),
@@ -37,6 +41,7 @@ class Offer {
         warrantyLabel: '${j['warrantyLabel'] ?? ''}',
         proposalNote: '${j['proposalNote'] ?? ''}',
         state: '${j['state'] ?? 'PENDING'}',
+        proUserId: int.tryParse('${j['proUserId'] ?? 0}') ?? 0,
       );
 
   /// First number in the warranty label ("12 Ay ..." -> 12); 0 when none.
@@ -47,6 +52,103 @@ class Offer {
   bool get isAccepted => state == 'ACCEPTED';
 }
 
+/// What a pro sends to `pro_offers.php` (POST); validation mirrors the server.
+class OfferDraft {
+  const OfferDraft({
+    required this.leadId,
+    required this.priceKurus,
+    required this.estimatedDuration,
+    required this.warrantyLabel,
+    required this.proposalNote,
+  });
+
+  final int leadId;
+  final int priceKurus;
+  final String estimatedDuration;
+  final String warrantyLabel;
+  final String proposalNote;
+
+  static const int minNote = 5;
+  static const int maxNote = 1500;
+
+  /// Field -> message; empty when valid.
+  Map<String, String> validate() => <String, String>{
+        if (leadId <= 0) 'lead': 'Talep bulunamadı.',
+        if (priceKurus <= 0) 'price': 'Geçerli bir fiyat girin.',
+        if (proposalNote.trim().length < minNote)
+          'note': 'Teklif açıklaması en az $minNote karakter olmalı.',
+        if (proposalNote.trim().length > maxNote)
+          'note': 'En fazla $maxNote karakter.',
+      };
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'leadId': leadId,
+        'priceTl': priceKurus / 100,
+        'estimatedDuration': estimatedDuration,
+        'warrantyLabel': warrantyLabel,
+        'proposalNote': proposalNote.trim(),
+        'claimedRole': 'MASTER',
+      };
+}
+
+const List<String> kOfferDurations = <String>[
+  'Bugün',
+  '1 İş Günü',
+  '1-2 İş Günü',
+  '2-3 İş Günü',
+  '1 Hafta',
+];
+
+const List<String> kOfferWarranties = <String>[
+  '6 Ay İşçilik Garantisi',
+  '12 Ay Ustanomi İşçilik Garantisi',
+  '24 Ay Ustanomi İşçilik Garantisi',
+];
+
+/// The two documents a customer confirms before paying for an offer
+/// (Ön Bilgilendirme Formu + Mesafeli Hizmet Sözleşmesi). Sent to
+/// checkout.php as `consents`; the server answers 400 CONSENT_REQUIRED
+/// with field errors unless both flags are true and the version is current.
+class CheckoutConsent {
+  const CheckoutConsent({
+    required this.preInfoAccepted,
+    required this.distanceContractAccepted,
+    this.termsVersion = kLegalVersion,
+  });
+
+  /// Both boxes ticked, current texts.
+  static const CheckoutConsent accepted =
+      CheckoutConsent(preInfoAccepted: true, distanceContractAccepted: true);
+
+  final bool preInfoAccepted;
+  final bool distanceContractAccepted;
+  final String termsVersion;
+
+  bool get isComplete =>
+      preInfoAccepted &&
+      distanceContractAccepted &&
+      termsVersion == kLegalVersion;
+
+  /// Field errors the way checkout.php reports them; empty when complete.
+  Map<String, String> validate() => <String, String>{
+        if (!preInfoAccepted)
+          'preInfoAccepted':
+              'Ön Bilgilendirme Formu\'nu okuyup onaylamanız gerekir.',
+        if (!distanceContractAccepted)
+          'distanceContractAccepted':
+              'Mesafeli Hizmet Sözleşmesi\'ni okuyup onaylamanız gerekir.',
+        if (termsVersion != kLegalVersion)
+          'termsVersion':
+              'Kullanım Koşulları güncellendi; lütfen güncel metni kabul edin.',
+      };
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'preInfoAccepted': preInfoAccepted,
+        'distanceContractAccepted': distanceContractAccepted,
+        'termsVersion': termsVersion,
+      };
+}
+
 class CheckoutResult {
   const CheckoutResult({
     required this.transactionId,
@@ -54,6 +156,8 @@ class CheckoutResult {
     required this.proShareKurus,
     required this.platformFeeKurus,
     required this.escrowStatus,
+    this.requiresAction = false,
+    this.paymentUrl,
   });
 
   final String transactionId;
@@ -61,6 +165,13 @@ class CheckoutResult {
   final int proShareKurus;
   final int platformFeeKurus;
   final String escrowStatus;
+
+  /// True only when a payment provider answered with a 3DS redirect
+  /// (api/checkout.php, docs/ROADMAP.md:726); FakeGateway never sets this.
+  final bool requiresAction;
+
+  /// Set only when [requiresAction] is true: where the 3DS webview opens.
+  final String? paymentUrl;
 
   static int _kurus(Object? tl) =>
       ((double.tryParse('${tl ?? 0}') ?? 0) * 100).round();
@@ -71,6 +182,10 @@ class CheckoutResult {
         proShareKurus: _kurus(j['subMerchantShare']),
         platformFeeKurus: _kurus(j['platformCommission']),
         escrowStatus: '${j['escrowStatus'] ?? ''}',
+        requiresAction: j['requiresAction'] == true,
+        paymentUrl: (j['paymentUrl'] as String?)?.isNotEmpty == true
+            ? j['paymentUrl'] as String
+            : null,
       );
 }
 

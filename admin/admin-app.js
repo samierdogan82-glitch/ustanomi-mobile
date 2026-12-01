@@ -497,7 +497,11 @@ function renderDashboard() {
 		["Günlük Ciro", formatTl(k.revenue_today_kurus), "Son 24 saat"],
 		["Haftalık Ciro", formatTl(k.revenue_week_kurus), "Son 7 gün"],
 		["Havuzda Bekleyen", formatTl(k.held_in_pool_kurus), "Güvenli emanet"],
-		["Ustaya Aktarılan", formatTl(k.released_to_pro_kurus), "Net hak ediş"],
+		// G9: "Ustaya Aktarılan" gerçek bir ödeme transferini ima ediyordu;
+		// payout_batches.status='PAID' hiçbir kodda set edilmiyor (gerçek
+		// ödeme icrası yok, bkz. docs/ILERLEME.md G10) — bu KPI yalnızca
+		// iki admin onayını (APPROVED) sayıyor, "onaylandı" demek daha doğru.
+		["Onaylanan Ödeme", formatTl(k.released_to_pro_kurus), "Net hak ediş (onaylı)"],
 		[
 			"Platform Geliri",
 			formatTl(k.platform_revenue_kurus),
@@ -789,7 +793,7 @@ function renderEscrow() {
 		{ title: "Toplam", field: "totalFmt", width: 110 },
 		{ title: "Usta Net (%88)", field: "proNetFmt", width: 120 },
 		{ title: "Etap (%30/%40/%30)", field: "milestonesFmt", minWidth: 180 },
-		{ title: "Durum", field: "escrowStatus", width: 175 },
+		{ title: "Durum", field: "escrowStatus", width: 230, tooltip: true },
 		{
 			title: "Çift İmza Talebi",
 			headerSort: false,

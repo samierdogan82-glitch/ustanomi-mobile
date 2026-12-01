@@ -12,11 +12,14 @@ import '../auth/auth_controller.dart';
 import '../feed/feed_models.dart';
 import '../messages/messages_models.dart';
 import '../moderation/report_sheet.dart';
+import '../reviews/review_models.dart' show formatRating;
+import '../reviews/reviews_section.dart';
 import 'social_models.dart';
 import '../stories/stories_models.dart';
 import '../stories/stories_repository.dart';
 import '../stories/story_ring.dart';
 import '../stories/story_viewer_screen.dart';
+import 'social_controller.dart';
 import 'social_repository.dart';
 import 'video_grid.dart';
 
@@ -41,6 +44,61 @@ class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
   int _followerDelta = 0;
   bool _busy = false;
 
+  /// Local block state; null = use server value.
+  bool? _blocked;
+
+  Future<void> _setBlocked(ProProfile p, {required bool on}) async {
+    if (_busy) return;
+    if (on) {
+      final bool? ok = await showDialog<bool>(
+        context: context,
+        useRootNavigator: true,
+        builder: (BuildContext context) => AlertDialog(
+          title: Text('${p.displayName} engellensin mi?'),
+          content:
+              const Text('Videolarını, hikâyelerini ve yorumlarını görmezsin; '
+                  'birbirinize mesaj gönderemezsiniz. Takip varsa kaldırılır.'),
+          actions: <Widget>[
+            TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Vazgeç')),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              style: FilledButton.styleFrom(
+                  backgroundColor: UstanomiTokens.accentCoral),
+              child: const Text('Engelle'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    setState(() => _busy = true);
+    try {
+      final SocialRepository repo = ref.read(socialRepositoryProvider);
+      await (on ? repo.block(p.userId) : repo.unblock(p.userId));
+      if (!mounted) return;
+      setState(() {
+        _blocked = on;
+        if (on && (_following ?? p.isFollowing)) {
+          _following = false;
+          _followerDelta -= 1;
+        }
+      });
+      if (on) {
+        ref.read(followedProsProvider.notifier).mark('${p.userId}', on: false);
+      }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(on ? 'Hesap engellendi.' : 'Engel kaldırıldı.')));
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _toggleFollow(ProProfile p) async {
     if (_busy) return;
     final bool was = _following ?? p.isFollowing;
@@ -52,6 +110,8 @@ class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
     HapticFeedback.selectionClick();
     try {
       await ref.read(socialRepositoryProvider).setFollow(p.userId, on: !was);
+      // The feed's + badge on this pro's videos follows along.
+      ref.read(followedProsProvider.notifier).mark('${p.userId}', on: !was);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -82,6 +142,20 @@ class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
               onPressed: () => showReportSheet(context,
                   targetType: 'PROFILE', targetId: '${p.userId}'),
             ),
+          if (profile.value case final ProProfile p when !p.isMe)
+            PopupMenuButton<String>(
+              tooltip: 'Daha fazla',
+              icon: const Icon(Icons.more_vert),
+              onSelected: (String v) => _setBlocked(p, on: v == 'block'),
+              itemBuilder: (_) => <PopupMenuEntry<String>>[
+                if (_blocked ?? p.isBlocked)
+                  const PopupMenuItem<String>(
+                      value: 'unblock', child: Text('Engeli kaldır'))
+                else
+                  const PopupMenuItem<String>(
+                      value: 'block', child: Text('Engelle')),
+              ],
+            ),
         ],
       ),
       body: profile.when(
@@ -102,8 +176,10 @@ class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
           heroTag: widget.heroTag ?? 'pro-avatar-${p.handle}',
           following: _following ?? p.isFollowing,
           followers: p.followersCount + _followerDelta,
+          blocked: _blocked ?? p.isBlocked,
           busy: _busy,
           onFollow: () => _toggleFollow(p),
+          onUnblock: () => _setBlocked(p, on: false),
         ),
       ),
     );
@@ -116,16 +192,20 @@ class _ProfileBody extends ConsumerWidget {
     required this.heroTag,
     required this.following,
     required this.followers,
+    required this.blocked,
     required this.busy,
     required this.onFollow,
+    required this.onUnblock,
   });
 
   final ProProfile profile;
   final String heroTag;
   final bool following;
   final int followers;
+  final bool blocked;
   final bool busy;
   final VoidCallback onFollow;
+  final VoidCallback onUnblock;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -172,6 +252,28 @@ class _ProfileBody extends ConsumerWidget {
         textAlign: TextAlign.center,
         style: const TextStyle(color: UstanomiTokens.accentAmber),
       ),
+      if (p.ratingCount > 0) ...<Widget>[
+        const SizedBox(height: 4),
+        Semantics(
+          label:
+              '${formatRating(p.ratingAvg)} puan, ${p.ratingCount} değerlendirme',
+          child: ExcludeSemantics(
+            child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  const Icon(Icons.star_rounded,
+                      size: 18, color: UstanomiTokens.accentAmber),
+                  const SizedBox(width: 2),
+                  Text(formatRating(p.ratingAvg),
+                      style: UstanomiTokens.tabularMono
+                          .copyWith(fontSize: 14, fontWeight: FontWeight.w800)),
+                  Text(' (${p.ratingCount})',
+                      style: const TextStyle(
+                          color: UstanomiTokens.textMuted, fontSize: 13)),
+                ]),
+          ),
+        ),
+      ],
       const SizedBox(height: 16),
       Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: <Widget>[
         _Stat(value: p.postsCount, label: 'Video'),
@@ -179,7 +281,26 @@ class _ProfileBody extends ConsumerWidget {
         _Stat(value: p.likesTotal, label: 'Beğeni'),
       ]),
       const SizedBox(height: 16),
-      if (!p.isMe)
+      if (!p.isMe && blocked)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(children: <Widget>[
+            const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Icon(Icons.block, size: 18, color: UstanomiTokens.textMuted),
+                  SizedBox(width: 6),
+                  Text('Bu hesabı engellediniz',
+                      style: TextStyle(color: UstanomiTokens.textMuted)),
+                ]),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: busy ? null : onUnblock,
+              child: const Text('Engeli kaldır'),
+            ),
+          ]),
+        )
+      else if (!p.isMe)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(children: <Widget>[
@@ -214,6 +335,10 @@ class _ProfileBody extends ConsumerWidget {
                   loggedIn: ref.read(authControllerProvider).isLoggedIn,
                   serviceTitle: '${p.professionTitle} – ${p.displayName}',
                   category: p.professionTitle,
+                  city: p.city,
+                  // Direct hire: the lead goes to this pro alone.
+                  proUserId: p.userId > 0 ? p.userId : null,
+                  handle: p.handle,
                 ),
                 icon: const Icon(Icons.handshake_outlined, size: 18),
                 label: const Text('Teklif al'),
@@ -228,6 +353,7 @@ class _ProfileBody extends ConsumerWidget {
         child: Icon(Icons.grid_on, color: UstanomiTokens.textMuted),
       ),
       VideoGrid(videos: p.posts),
+      ReviewsSection(proUserId: p.userId),
     ]);
   }
 }

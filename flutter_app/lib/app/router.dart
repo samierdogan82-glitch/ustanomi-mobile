@@ -1,52 +1,118 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'create_sheet.dart';
 
+import '../features/auth/auth_controller.dart';
 import '../features/auth/otp_login_screen.dart';
+import '../features/auth/suspended_screen.dart';
 import '../features/explore/explore_screen.dart';
 import '../features/feed/feed_screen.dart';
+import '../features/jobs/dispute_screen.dart';
+import '../features/jobs/jobs_screen.dart';
+import '../features/legal/legal_screen.dart';
+import '../features/pro_onboarding/become_pro_screen.dart';
+import '../features/pro_onboarding/payout_profile_screen.dart';
+import '../features/profile/profile_edit_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/requests/leads_repository.dart';
+import '../features/requests/lead_models.dart';
 import '../features/requests/offers_screen.dart';
+import '../features/requests/pro_offer_screen.dart';
 import '../features/requests/request_form_screen.dart';
 import '../features/requests/requests_screen.dart';
 import '../features/messages/chat_screen.dart';
 import '../features/messages/inbox_screen.dart';
 import '../features/messages/messages_models.dart';
 import '../features/messages/notifications_screen.dart';
+import '../features/live/live_gifts.dart';
+import '../features/settings/notification_prefs.dart';
+import '../features/settings/settings_screen.dart';
+import '../features/social/blocked_users_screen.dart';
+import '../features/social/follow_list_screen.dart';
+import '../features/social/hashtag_screen.dart';
+import '../features/social/linked_text.dart';
 import '../features/social/pro_profile_screen.dart';
 import '../features/stories/story_upload_screen.dart';
+import '../features/upload/drafts.dart';
+import '../features/upload/drafts_screen.dart';
+import '../features/upload/photo_upload_screen.dart';
 import '../features/upload/upload_screen.dart';
 import 'floating_nav.dart';
 
+/// Route of the full-screen "account suspended" notice.
+const String kSuspendedPath = '/suspended';
+
+/// Where a suspended account is sent, or null to stay. Pure so it can be
+/// tested without a router: the notice page wins over everything else, and
+/// once the flag is cleared the notice page bounces back to the feed. Driving
+/// both directions from the redirect keeps navigation to a single pass per
+/// state change (calling `go` next to the state flip rebuilt the shell twice).
+String? suspensionRedirect(AuthState auth, String location) {
+  if (auth.isSuspended) {
+    return location == kSuspendedPath ? null : kSuspendedPath;
+  }
+  return location == kSuspendedPath ? '/feed' : null;
+}
+
 final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
+  // Re-run the redirect whenever the suspension flag flips.
+  final ValueNotifier<int> authTick = ValueNotifier<int>(0);
+  ref.onDispose(authTick.dispose);
+  ref.listen<bool>(
+    authControllerProvider.select((AuthState s) => s.isSuspended),
+    (bool? _, bool __) => authTick.value++,
+  );
   return GoRouter(
     initialLocation: '/feed',
+    refreshListenable: authTick,
+    redirect: (BuildContext context, GoRouterState state) => suspensionRedirect(
+        ref.read(authControllerProvider), state.matchedLocation),
     routes: <RouteBase>[
+      GoRoute(
+        path: kSuspendedPath,
+        builder: (_, __) => const SuspendedScreen(),
+      ),
       GoRoute(
         path: '/login',
         builder: (BuildContext context, GoRouterState state) => OtpLoginScreen(
           initialServiceTitle:
               state.extra is String ? state.extra! as String : null,
-          onVerified: (_) {
-            // verify_otp.php already created the lead; reload the list and show it.
-            ProviderScope.containerOf(context).invalidate(leadsProvider);
-            context.go('/requests');
+          onVerified: (int leadId) {
+            if (leadId > 0) {
+              // Quote flow: verify_otp.php created the lead; show it.
+              ProviderScope.containerOf(context).invalidate(leadsProvider);
+              context.go('/requests');
+            } else if (context.canPop()) {
+              // Plain sign-in: back to where "Giriş yap" was tapped.
+              context.pop();
+            } else {
+              context.go('/feed');
+            }
           },
         ),
       ),
       GoRoute(
         path: '/requests/new',
         builder: (BuildContext context, GoRouterState state) {
-          final Map<String, String> extra = state.extra is Map<String, String>
-              ? state.extra! as Map<String, String>
-              : const <String, String>{};
+          final QuoteTarget q = QuoteTarget.fromRoute(state);
           return RequestFormScreen(
-            initialTitle: extra['title'],
-            initialCategory: extra['category'],
+            initialTitle: q.title,
+            initialCategory: q.category,
+            initialCity: q.city,
+            targetProUserId: q.proUserId,
+            targetProHandle: q.handle,
+            sourceTalentPostId: q.postId,
             onCreated: (_) => context.go('/requests'),
           );
         },
+      ),
+      GoRoute(
+        path: '/requests/:leadId/offer',
+        builder: (BuildContext context, GoRouterState state) => ProOfferScreen(
+          leadId: int.tryParse(state.pathParameters['leadId'] ?? '') ?? 0,
+          lead: state.extra is Lead ? state.extra! as Lead : null,
+        ),
       ),
       GoRoute(
         path: '/requests/:leadId/offers',
@@ -58,10 +124,66 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
       GoRoute(
         path: '/upload',
         builder: (BuildContext context, GoRouterState state) => UploadScreen(
+          draft: state.extra is VideoDraft ? state.extra! as VideoDraft : null,
           onPublished: (_) => context.go('/feed'),
+          onDraftSaved: () => context.go('/profile'),
         ),
       ),
+      GoRoute(
+        path: kPhotoUploadRoute,
+        builder: (BuildContext context, GoRouterState state) =>
+            PhotoUploadScreen(onPublished: (_) => context.go('/feed')),
+      ),
+      GoRoute(
+        path: kDraftsPath,
+        builder: (_, __) => const DraftsScreen(),
+      ),
+      GoRoute(path: '/jobs', builder: (_, __) => const JobsScreen()),
+      GoRoute(
+        path: '/jobs/:jobId/dispute',
+        builder: (BuildContext context, GoRouterState state) => DisputeScreen(
+            jobId: int.tryParse(state.pathParameters['jobId'] ?? '') ?? 0),
+      ),
+      GoRoute(
+          path: '/profile/edit', builder: (_, __) => const ProfileEditScreen()),
+      GoRoute(
+        path: '/become-pro',
+        builder: (BuildContext context, GoRouterState state) =>
+            BecomeProScreen(onSubmitted: () => context.go('/profile')),
+      ),
+      GoRoute(
+          path: kPayoutProfilePathRoute,
+          builder: (_, __) => const PayoutProfileScreen()),
+      GoRoute(
+          path: '/profile/blocked',
+          builder: (_, __) => const BlockedUsersScreen()),
+      GoRoute(
+          path: '$kTagPath/:tag',
+          builder: (_, GoRouterState st) =>
+              HashtagScreen(tag: st.pathParameters['tag'] ?? '')),
+      GoRoute(
+          path: kFollowListPath,
+          builder: (_, GoRouterState st) => FollowListScreen(
+              initial: st.uri.queryParameters['tab'] == 'followers'
+                  ? FollowListKind.followers
+                  : FollowListKind.following)),
+      GoRoute(path: kSettingsPath, builder: (_, __) => const SettingsScreen()),
+      GoRoute(
+          path: kLiveGiftsPath,
+          builder: (_, __) => const LiveGiftCatalogScreen()),
+      GoRoute(
+          path: kNotifPrefsPath,
+          builder: (_, __) => const NotificationPrefsScreen()),
+      GoRoute(
+        path: '/legal/:slug',
+        builder: (BuildContext context, GoRouterState state) =>
+            LegalScreen(slug: state.pathParameters['slug'] ?? ''),
+      ),
       GoRoute(path: '/messages', builder: (_, __) => const InboxScreen()),
+      // Before /messages/:code, which would otherwise take "requests".
+      GoRoute(
+          path: kMessageRequestsPath,
+          builder: (_, __) => const MessageRequestsScreen()),
       GoRoute(
         path: '/messages/new/:userId',
         builder: (BuildContext context, GoRouterState state) => ChatScreen(
@@ -104,7 +226,12 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
             GoRoute(
                 path: '/explore', builder: (_, __) => const ExploreScreen()),
           ]),
+          // "Gelen kutusu": messages, notifications and the requests list share
+          // one tab (TikTok inbox); /requests keeps the bar when opened from it.
           StatefulShellBranch(routes: <RouteBase>[
+            GoRoute(
+                path: kInboxPath,
+                builder: (_, __) => const InboxScreen(inTab: true)),
             GoRoute(
                 path: '/requests', builder: (_, __) => const RequestsScreen()),
           ]),
@@ -132,9 +259,9 @@ class UstanomiShell extends StatelessWidget {
     FloatingNavItem(
         icon: Icons.search, selectedIcon: Icons.manage_search, label: 'Keşfet'),
     FloatingNavItem(
-        icon: Icons.assignment_outlined,
-        selectedIcon: Icons.assignment,
-        label: 'Taleplerim'),
+        icon: Icons.inbox_outlined,
+        selectedIcon: Icons.inbox,
+        label: kInboxTabLabel),
     FloatingNavItem(
         icon: Icons.person_outline,
         selectedIcon: Icons.person,
@@ -150,22 +277,112 @@ class UstanomiShell extends StatelessWidget {
         items: _tabs,
         selectedIndex: branch,
         onSelect: (int b) => shell.goBranch(b, initialLocation: b == branch),
-        onAction: () => context.push('/upload'),
+        onAction: () => showCreateSheet(context),
+        actionTooltip: 'Oluştur',
       ),
     );
   }
 }
 
+/// What "Teklif al" hands the request form: the prefilled text and, for a
+/// direct hire from a video or a pro profile, the pro the lead is addressed
+/// to. Travels as query parameters (`/requests/new?proUserId=..&postId=..`)
+/// so a notification or a shared link can open the same prefilled form; the
+/// legacy `extra` map (`title`, `category`) is still read.
+class QuoteTarget {
+  const QuoteTarget({
+    this.title,
+    this.category,
+    this.city,
+    this.proUserId,
+    this.handle,
+    this.postId,
+  });
+
+  final String? title;
+  final String? category;
+  final String? city;
+
+  /// Target pro (direct hire); null for an ordinary open request.
+  final int? proUserId;
+
+  /// Target pro's handle without '@', for the "Bu talep @handle ustaya
+  /// gidecek" chip.
+  final String? handle;
+
+  /// The video the request started from (numeric server id only).
+  final int? postId;
+
+  bool get isDirect => proUserId != null && proUserId! > 0;
+
+  /// `/requests/new?...` for this target; omits empty fields.
+  String get location {
+    final Map<String, String> q = <String, String>{
+      if ((title ?? '').isNotEmpty) 'title': title!,
+      if ((category ?? '').isNotEmpty) 'category': category!,
+      if ((city ?? '').isNotEmpty) 'city': city!,
+      if (isDirect) 'proUserId': '${proUserId!}',
+      if (isDirect && (handle ?? '').isNotEmpty)
+        'handle': handle!.replaceFirst('@', ''),
+      if (isDirect && postId != null && postId! > 0) 'postId': '${postId!}',
+    };
+    return Uri(path: '/requests/new', queryParameters: q.isEmpty ? null : q)
+        .toString();
+  }
+
+  factory QuoteTarget.fromRoute(GoRouterState state) {
+    final Map<String, String> extra = state.extra is Map<String, String>
+        ? state.extra! as Map<String, String>
+        : const <String, String>{};
+    final Map<String, String> q = state.uri.queryParameters;
+    String? s(String key) {
+      final String v = (q[key] ?? extra[key] ?? '').trim();
+      return v.isEmpty ? null : v;
+    }
+
+    int? n(String key) {
+      final int? v = int.tryParse(s(key) ?? '');
+      return v != null && v > 0 ? v : null;
+    }
+
+    final int? pro = n('proUserId');
+    return QuoteTarget(
+      title: s('title'),
+      category: s('category'),
+      city: s('city'),
+      proUserId: pro,
+      handle: pro == null ? null : s('handle')?.replaceFirst('@', ''),
+      postId: pro == null ? null : n('postId'),
+    );
+  }
+}
+
 /// "Teklif al": signed-in users open the request form, others verify by SMS first
-/// (the backend creates the request during OTP verification).
-void startQuoteFlow(BuildContext context,
-    {required bool loggedIn, required String serviceTitle, String? category}) {
+/// (the backend creates the request during OTP verification). With [proUserId]
+/// the form becomes a direct hire addressed to that pro; [postId] is the video
+/// it started from and [handle]/[city] prefill the chip and the city field.
+void startQuoteFlow(
+  BuildContext context, {
+  required bool loggedIn,
+  required String serviceTitle,
+  String? category,
+  String? city,
+  int? proUserId,
+  String? handle,
+  int? postId,
+}) {
   if (loggedIn) {
-    context.push('/requests/new', extra: <String, String>{
-      'title': serviceTitle,
-      if (category != null) 'category': category
-    });
+    context.push(QuoteTarget(
+      title: serviceTitle,
+      category: category,
+      city: city,
+      proUserId: proUserId,
+      handle: handle,
+      postId: postId,
+    ).location);
   } else {
+    // The OTP flow creates an untargeted lead on the server; the direct-hire
+    // target is not carried through sign-in yet.
     context.push('/login', extra: serviceTitle);
   }
 }

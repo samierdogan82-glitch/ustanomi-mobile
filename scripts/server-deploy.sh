@@ -43,7 +43,7 @@ git fetch --prune origin
 git checkout -q "$BRANCH"
 git pull --ff-only origin "$BRANCH"
 
-mkdir -p uploads/documents uploads/videos uploads/stories
+mkdir -p uploads/documents uploads/videos uploads/stories uploads/posters
 
 if [ ! -f "$ENV_FILE" ]; then
   echo "!! $ENV_FILE is missing. Create it (see docs/DEPLOY_CYBERPANEL.md) and rerun." >&2

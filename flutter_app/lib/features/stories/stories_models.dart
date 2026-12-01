@@ -1,5 +1,119 @@
 import '../messages/messages_models.dart' show parseServerTime;
 
+enum StickerType { text, poll, question }
+
+/// Colours a text sticker may use (server: USTANOMI_STORY_STICKER_COLORS).
+const List<String> kStickerColors = <String>[
+  '#FFFFFF',
+  '#FFB020',
+  '#FF5A5F',
+  '#2EC4B6',
+  '#111827'
+];
+
+/// One sticker on a story: text, a two-option poll or a question box.
+class StorySticker {
+  const StorySticker({
+    required this.type,
+    required this.text,
+    this.options = const <String>[],
+    this.y = 0.7,
+    this.color = '#FFFFFF',
+  });
+
+  final StickerType type;
+
+  /// The text, the poll question or the question prompt.
+  final String text;
+
+  /// Poll only: exactly two.
+  final List<String> options;
+
+  /// Vertical position, 0.1 (top) .. 0.9 (bottom).
+  final double y;
+  final String color;
+
+  StorySticker copyWith({double? y, String? color}) => StorySticker(
+      type: type,
+      text: text,
+      options: options,
+      y: y ?? this.y,
+      color: color ?? this.color);
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'type': switch (type) {
+          StickerType.text => 'TEXT',
+          StickerType.poll => 'POLL',
+          StickerType.question => 'QUESTION',
+        },
+        'text': text,
+        if (type == StickerType.poll) 'options': options,
+        'y': y,
+        if (type == StickerType.text) 'color': color,
+      };
+
+  static StorySticker? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final StickerType? type = switch ('${j['type']}') {
+      'TEXT' => StickerType.text,
+      'POLL' => StickerType.poll,
+      'QUESTION' => StickerType.question,
+      _ => null,
+    };
+    if (type == null) return null;
+    final Object? opts = j['options'];
+    return StorySticker(
+      type: type,
+      text: '${j['text'] ?? ''}',
+      options: opts is List
+          ? <String>[for (final Object? o in opts) '$o']
+          : const <String>[],
+      y: (double.tryParse('${j['y']}') ?? 0.7).clamp(0.1, 0.9),
+      color: kStickerColors.contains('${j['color']}')
+          ? '${j['color']}'
+          : '#FFFFFF',
+    );
+  }
+}
+
+/// Poll totals and my vote (null = not voted).
+class StoryPoll {
+  const StoryPoll({this.counts = const <int>[0, 0], this.myVote});
+  final List<int> counts;
+  final int? myVote;
+
+  int get total => counts.fold<int>(0, (int a, int b) => a + b);
+
+  /// Whole percent for option [i] (0 when nobody voted).
+  int percent(int i) => total == 0 ? 0 : (counts[i] * 100 / total).round();
+
+  static StoryPoll? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final Object? c = j['counts'];
+    return StoryPoll(
+      counts: c is List && c.length == 2
+          ? <int>[for (final Object? v in c) int.tryParse('$v') ?? 0]
+          : const <int>[0, 0],
+      myVote: int.tryParse('${j['myVote']}'),
+    );
+  }
+}
+
+/// A reply to a question sticker (only the story owner sees them).
+class StoryAnswer {
+  const StoryAnswer(
+      {required this.body, required this.authorName, this.handle});
+  final String body;
+  final String authorName;
+  final String? handle;
+
+  factory StoryAnswer.fromJson(Map<String, Object?> j) => StoryAnswer(
+        body: '${j['body'] ?? ''}',
+        authorName: '${j['authorName'] ?? 'Kullanıcı'}',
+        handle: j['handle'] as String?,
+      );
+}
+
 class StoryItem {
   const StoryItem({
     required this.id,
@@ -9,7 +123,18 @@ class StoryItem {
     required this.caption,
     required this.createdAt,
     required this.seen,
+    this.sticker,
+    this.poll,
+    this.answerCount = 0,
   });
+
+  final StorySticker? sticker;
+
+  /// Poll sticker results; null for other stories.
+  final StoryPoll? poll;
+
+  /// My own question sticker: how many answers came in.
+  final int answerCount;
 
   final int id;
   final bool isVideo;
@@ -23,6 +148,20 @@ class StoryItem {
 
   bool get isRemote => mediaUrl.startsWith('http');
 
+  /// Same story with [sticker] and [poll] (demo data, local updates).
+  StoryItem withSticker(StorySticker? sticker, StoryPoll? poll) => StoryItem(
+        id: id,
+        isVideo: isVideo,
+        mediaUrl: mediaUrl,
+        duration: duration,
+        caption: caption,
+        createdAt: createdAt,
+        seen: seen,
+        sticker: sticker,
+        poll: poll,
+        answerCount: answerCount,
+      );
+
   StoryItem copyWith({bool? seen}) => StoryItem(
         id: id,
         isVideo: isVideo,
@@ -31,6 +170,9 @@ class StoryItem {
         caption: caption,
         createdAt: createdAt,
         seen: seen ?? this.seen,
+        sticker: sticker,
+        poll: poll,
+        answerCount: answerCount,
       );
 
   factory StoryItem.fromJson(Map<String, Object?> j) => StoryItem(
@@ -42,6 +184,9 @@ class StoryItem {
         caption: '${j['caption'] ?? ''}',
         createdAt: parseServerTime(j['createdAt']),
         seen: j['seen'] == true,
+        sticker: StorySticker.fromJson(j['sticker']),
+        poll: StoryPoll.fromJson(j['poll']),
+        answerCount: int.tryParse('${j['answerCount'] ?? 0}') ?? 0,
       );
 }
 
@@ -70,6 +215,16 @@ class StoryGroup {
     return i < 0 ? 0 : i;
   }
 
+  /// Same group with every story passed through [f].
+  StoryGroup mapStories(StoryItem Function(StoryItem) f) => StoryGroup(
+        proUserId: proUserId,
+        handle: handle,
+        displayName: displayName,
+        isVerified: isVerified,
+        isMe: isMe,
+        stories: <StoryItem>[for (final StoryItem s in stories) f(s)],
+      );
+
   StoryGroup markSeen(int storyId) => StoryGroup(
         proUserId: proUserId,
         handle: handle,
@@ -85,7 +240,7 @@ class StoryGroup {
   factory StoryGroup.fromJson(Map<String, Object?> j) => StoryGroup(
         proUserId: int.tryParse('${j['proUserId'] ?? 0}') ?? 0,
         handle: j['handle'] as String?,
-        displayName: '${j['displayName'] ?? 'Usta'}',
+        displayName: '${j['displayName'] ?? 'Uzman'}',
         isVerified: j['isVerified'] == true,
         isMe: j['isMe'] == true,
         stories: (j['stories'] as List<Object?>? ?? const <Object?>[])

@@ -18,12 +18,15 @@ if ($method === 'GET' && $action === 'list') {
     $stmt = $pdo->prepare(
         'SELECT r.id, r.target_type, r.target_id, r.target_owner_user_id, r.reason_code, r.details, r.status, r.created_at,
                 u.full_name AS reporter_name,
-                COALESCE(tp.skill_title, tc.body, ps.caption) AS target_title, COALESCE(tp.video_filename, ps.media_filename) AS target_video, tp.moderation_state AS target_state
+                COALESCE(tp.skill_title, tc.body, ps.caption, dm.message_body, jr.comment) AS target_title, COALESCE(tp.video_filename, ps.media_filename) AS target_video,
+                COALESCE(tp.moderation_state, tc.moderation_state, ps.moderation_state, dm.moderation_state, jr.moderation_state) AS target_state
          FROM moderation_reports r
          JOIN users u ON u.id = r.reporter_user_id
          LEFT JOIN talent_posts tp ON r.target_type = "TALENT_POST" AND tp.id = r.target_id
          LEFT JOIN talent_comments tc ON r.target_type = "COMMENT" AND tc.id = r.target_id
          LEFT JOIN pro_stories ps ON r.target_type = "STORY" AND ps.id = r.target_id
+         LEFT JOIN dm_messages dm ON r.target_type = "DM_MESSAGE" AND dm.id = r.target_id
+         LEFT JOIN job_reviews jr ON r.target_type = "JOB_REVIEW" AND jr.id = r.target_id
          WHERE r.status = :s ORDER BY r.id ASC LIMIT 200'
     );
     $stmt->execute([':s' => $status]);
@@ -82,6 +85,17 @@ try {
         } elseif ($rep['target_type'] === 'DM_MESSAGE') {
             $u = $pdo->prepare('UPDATE dm_messages SET moderation_state = :s WHERE id = :id');
             $u->execute([':s' => $state, ':id' => $targetId]);
+        } elseif ($rep['target_type'] === 'JOB_REVIEW') {
+            // A hidden review leaves the pro's average at once.
+            $u = $pdo->prepare('UPDATE job_reviews SET moderation_state = :s WHERE id = :id');
+            $u->execute([':s' => $state, ':id' => $targetId]);
+            $pdo->prepare('UPDATE pro_social_profiles p
+                           SET p.rating_avg = (SELECT COALESCE(ROUND(AVG(r.stars), 2), 0) FROM job_reviews r
+                                               WHERE r.pro_user_id = p.user_id AND r.moderation_state = "VISIBLE"),
+                               p.rating_count = (SELECT COUNT(*) FROM job_reviews r
+                                                 WHERE r.pro_user_id = p.user_id AND r.moderation_state = "VISIBLE")
+                           WHERE p.user_id = (SELECT pro_user_id FROM job_reviews WHERE id = :id)')
+                ->execute([':id' => $targetId]);
         } elseif ($rep['target_type'] === 'LIVE_STREAM') {
             $u = $pdo->prepare("UPDATE live_work_streams SET stream_status = 'SUSPENDED', suspended_by_admin_id = :a, suspended_reason = :r WHERE id = :id AND stream_status = 'LIVE'");
             $u->execute([':a' => $admin['id'], ':r' => $reason, ':id' => $targetId]);

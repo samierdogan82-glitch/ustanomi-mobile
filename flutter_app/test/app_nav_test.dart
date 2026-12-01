@@ -21,7 +21,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
-    expect(find.text('Usta Mehmet'), findsWidgets);
+    expect(find.text('Mehmet Kaya'), findsWidgets);
     expect(find.text('Takip et'), findsOneWidget);
   });
 }

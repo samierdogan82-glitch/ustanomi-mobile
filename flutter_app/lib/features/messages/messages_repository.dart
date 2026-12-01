@@ -5,6 +5,10 @@ import 'messages_models.dart';
 
 const String kDmPath = String.fromEnvironment('USTANOMI_DM_PATH',
     defaultValue: '/api/dm_chat_escrow.php');
+
+/// Multipart upload of a chat photo (field `photo`) -> mediaToken.
+const String kDmMediaPath = String.fromEnvironment('USTANOMI_DM_MEDIA_PATH',
+    defaultValue: '/api/dm_media_upload.php');
 const String kNotificationsPath = String.fromEnvironment(
     'USTANOMI_NOTIFICATIONS_PATH',
     defaultValue: '/api/notifications.php');
@@ -13,6 +17,9 @@ typedef ThreadPage = ({
   List<ChatMessage> messages,
   ChatPerson? other,
   bool contactRevealed,
+
+  /// A message request for me: the chat shows accept / delete / block.
+  bool isRequest,
 });
 
 typedef SendResult = ({ChatMessage message, String threadCode, bool masked});
@@ -20,8 +27,22 @@ typedef SendResult = ({ChatMessage message, String threadCode, bool masked});
 abstract interface class MessagesRepository {
   Future<({List<ChatThread> threads, int totalUnread})> inbox();
   Future<ThreadPage> thread(String threadCode, {int afterId = 0});
-  Future<SendResult> send(int recipientUserId, String body);
+
+  /// [replyToId] quotes a message of the thread; [mediaToken] (from
+  /// [uploadPhoto]) makes it a photo message, [body] then being its caption.
+  Future<SendResult> send(int recipientUserId, String body,
+      {int? replyToId, String? mediaToken});
   Future<void> markRead(String threadCode, int lastMessageId);
+
+  /// Sets ([emoji]) or clears (null) my reaction; returns the new totals.
+  Future<List<ChatReaction>> react(int messageId, String? emoji);
+
+  /// Uploads a chat photo; returns the single-use token to send it with.
+  Future<String> uploadPhoto(String path);
+
+  /// Answers a message request: accept moves it to the main box, decline
+  /// hides it until the sender writes again.
+  Future<void> decideRequest(String threadCode, {required bool accept});
 }
 
 abstract interface class NotificationsRepository {
@@ -68,14 +89,21 @@ class ApiMessagesRepository implements MessagesRepository {
           ? ChatPerson.fromJson(other.cast<String, Object?>())
           : null,
       contactRevealed: m['contactRevealed'] == true,
+      isRequest: m['isRequest'] == true,
     );
   }
 
   @override
-  Future<SendResult> send(int recipientUserId, String body) async {
+  Future<SendResult> send(int recipientUserId, String body,
+      {int? replyToId, String? mediaToken}) async {
     final Object? r = await _api.post(kDmPath, <String, Object?>{
       'recipientUserId': recipientUserId,
       'messageBody': body,
+      if (replyToId != null) 'replyToMessageId': replyToId,
+      if (mediaToken != null) ...<String, Object?>{
+        'messageType': 'PHOTO',
+        'mediaToken': mediaToken,
+      },
     });
     if (r is! Map || r['message'] is! Map) {
       throw ApiException('Mesaj gönderilemedi.');
@@ -95,6 +123,35 @@ class ApiMessagesRepository implements MessagesRepository {
         'threadCode': threadCode,
         'lastMessageId': lastMessageId
       });
+
+  @override
+  Future<List<ChatReaction>> react(int messageId, String? emoji) async {
+    final Object? r = await _api.post(kDmPath, <String, Object?>{
+      'action': 'react',
+      'messageId': messageId,
+      'emoji': emoji,
+    });
+    return chatReactionsFrom(r is Map ? r['reactions'] : null);
+  }
+
+  @override
+  Future<void> decideRequest(String threadCode, {required bool accept}) =>
+      _api.post(kDmPath, <String, Object?>{
+        'action': 'request',
+        'threadCode': threadCode,
+        'decision': accept ? 'accept' : 'decline',
+      });
+
+  @override
+  Future<String> uploadPhoto(String path) async {
+    final Object? r = await _api.upload(kDmMediaPath,
+        fileField: 'photo', filePath: path, fields: const <String, Object?>{});
+    final Object? token = r is Map ? r['mediaToken'] : null;
+    if (token is! String || token.isEmpty) {
+      throw ApiException('Fotoğraf gönderilemedi.');
+    }
+    return token;
+  }
 }
 
 class ApiNotificationsRepository implements NotificationsRepository {
@@ -143,11 +200,18 @@ class DemoMessagesRepository implements MessagesRepository {
           mine: false,
           createdAt: now.subtract(const Duration(minutes: 5))),
     ];
+    _threads['DM-1-9'] = <ChatMessage>[
+      ChatMessage(
+          id: 50,
+          body: 'Merhaba, bahçe duvarı için fiyat alabilir miyim?',
+          mine: false,
+          createdAt: now.subtract(const Duration(hours: 2))),
+    ];
   }
 
   static const ChatPerson _pro = ChatPerson(
       userId: 2,
-      name: 'Usta Mehmet',
+      name: 'Mehmet Kaya',
       handle: '@mehmet.elektrik',
       isPro: true,
       isVerified: true);
@@ -155,6 +219,13 @@ class DemoMessagesRepository implements MessagesRepository {
   final Map<String, List<ChatMessage>> _threads = <String, List<ChatMessage>>{};
   int _readUpTo = 2;
   int _nextId = 10;
+
+  /// Demo message request: a stranger writing to the user.
+  static const ChatPerson _stranger =
+      ChatPerson(userId: 9, name: 'Kemal Yıldız', isPro: false);
+  final Set<String> _requests = <String>{'DM-1-9'};
+
+  ChatPerson _personOf(String code) => code == 'DM-1-9' ? _stranger : _pro;
 
   @override
   Future<({List<ChatThread> threads, int totalUnread})> inbox() async {
@@ -164,19 +235,29 @@ class DemoMessagesRepository implements MessagesRepository {
       final ChatMessage last = e.value.last;
       return ChatThread(
         threadCode: e.key,
-        other: _pro,
+        other: _personOf(e.key),
         lastMessage: last.body,
         lastAt: last.createdAt,
         lastMine: last.mine,
         unread: e.value
             .where((ChatMessage m) => !m.mine && m.id > _readUpTo)
             .length,
+        isRequest: _requests.contains(e.key),
       );
     }).toList();
     return (
       threads: t,
-      totalUnread: t.fold<int>(0, (int a, ChatThread x) => a + x.unread)
+      // The badge counts the main box only, like the server.
+      totalUnread: t
+          .where((ChatThread x) => !x.isRequest)
+          .fold<int>(0, (int a, ChatThread x) => a + x.unread)
     );
+  }
+
+  @override
+  Future<void> decideRequest(String threadCode, {required bool accept}) async {
+    _requests.remove(threadCode);
+    if (!accept) _threads.remove(threadCode);
   }
 
   @override
@@ -184,18 +265,63 @@ class DemoMessagesRepository implements MessagesRepository {
         messages: (_threads[threadCode] ?? const <ChatMessage>[])
             .where((ChatMessage m) => m.id > afterId)
             .toList(),
-        other: _pro,
+        other: _personOf(threadCode),
         contactRevealed: false,
+        isRequest: _requests.contains(threadCode),
       );
 
   @override
-  Future<SendResult> send(int recipientUserId, String body) async {
-    final String safe = maskContactInfo(body.trim());
+  Future<SendResult> send(int recipientUserId, String body,
+      {int? replyToId, String? mediaToken}) async {
+    final String text = body.trim().isEmpty && mediaToken != null
+        ? kDmPhotoPlaceholder
+        : body.trim();
+    final String safe = maskContactInfo(text);
+    final List<ChatMessage> thread = _threads['DM-1-2'] ??= <ChatMessage>[];
+    final ChatMessage? quoted =
+        thread.where((ChatMessage m) => m.id == replyToId).firstOrNull;
     final ChatMessage m = ChatMessage(
-        id: _nextId++, body: safe, mine: true, createdAt: DateTime.now());
-    (_threads['DM-1-2'] ??= <ChatMessage>[]).add(m);
-    return (message: m, threadCode: 'DM-1-2', masked: safe != body.trim());
+      id: _nextId++,
+      body: safe,
+      mine: true,
+      createdAt: DateTime.now(),
+      // Demo: the "token" is the local file itself.
+      mediaUrl: mediaToken,
+      replyTo: quoted == null
+          ? null
+          : ChatReplyQuote(
+              id: quoted.id,
+              preview:
+                  quoted.caption.isEmpty ? kDmPhotoPlaceholder : quoted.caption,
+              senderUserId: quoted.mine ? 1 : 2),
+    );
+    thread.add(m);
+    return (message: m, threadCode: 'DM-1-2', masked: safe != text);
   }
+
+  /// Demo: my reaction per message id.
+  final Map<int, String> _myReactions = <int, String>{};
+
+  @override
+  Future<List<ChatReaction>> react(int messageId, String? emoji) async {
+    if (emoji == null) {
+      _myReactions.remove(messageId);
+    } else {
+      _myReactions[messageId] = emoji;
+    }
+    final List<ChatReaction> out = <ChatReaction>[
+      if (emoji != null) ChatReaction(emoji: emoji, count: 1, mine: true),
+    ];
+    for (final List<ChatMessage> t in _threads.values) {
+      for (int i = 0; i < t.length; i++) {
+        if (t[i].id == messageId) t[i] = t[i].withReactions(out);
+      }
+    }
+    return out;
+  }
+
+  @override
+  Future<String> uploadPhoto(String path) async => path;
 
   @override
   Future<void> markRead(String threadCode, int lastMessageId) async {
@@ -208,7 +334,7 @@ class DemoNotificationsRepository implements NotificationsRepository {
     AppNotification(
         id: 1,
         type: 'NEW_MESSAGE',
-        title: 'Usta Mehmet sana mesaj gönderdi',
+        title: 'Mehmet Kaya sana mesaj gönderdi',
         body: 'Evet, sigortalar ve kaçak akım rölesi dahil.',
         deepLink: '/messages/DM-1-2',
         isRead: false,
@@ -217,10 +343,37 @@ class DemoNotificationsRepository implements NotificationsRepository {
         id: 2,
         type: 'NEW_OFFER',
         title: 'Talebine yeni teklif geldi',
-        body: 'Sigorta panosu yenileme · 1.400 ₺',
-        deepLink: '/requests',
+        body: 'Mehmet Kaya · Sigorta panosu yenileme · 1.400,00 ₺',
+        deepLink: '/requests/1/offers',
         isRead: false,
         createdAt: DateTime.now().subtract(const Duration(hours: 2))),
+    AppNotification(
+        id: 3,
+        type: 'OFFER_ACCEPTED',
+        title: 'Teklifin kabul edildi',
+        body:
+            'Kombi bakımı · 850,00 ₺ · Ödeme güvenli havuzda, işi başlatabilirsin.',
+        deepLink: '/jobs',
+        isRead: false,
+        createdAt: DateTime.now().subtract(const Duration(hours: 5))),
+    AppNotification(
+        id: 4,
+        type: 'OFFER_REJECTED',
+        title: 'Talep başka bir uzmana verildi',
+        body:
+            'Banyo tadilatı için teklifin seçilmedi. Yeni talepler seni bekliyor.',
+        deepLink: '/requests/3/offer',
+        isRead: true,
+        createdAt: DateTime.now().subtract(const Duration(days: 1))),
+    AppNotification(
+        id: 5,
+        type: 'JOB_STATUS',
+        title: 'İtiraz sonuçlandı',
+        body:
+            'Mutfak dolabı montajı · Kısmi uzlaşma: uzman 528,00 ₺, müşteri iadesi 400,00 ₺.',
+        deepLink: '/jobs',
+        isRead: true,
+        createdAt: DateTime.now().subtract(const Duration(days: 2))),
   ];
 
   @override

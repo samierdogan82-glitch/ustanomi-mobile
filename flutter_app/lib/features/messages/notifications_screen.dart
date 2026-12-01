@@ -15,9 +15,48 @@ IconData _iconFor(String type) => switch (type) {
       'NEW_COMMENT' => Icons.mode_comment_outlined,
       'NEW_FOLLOWER' => Icons.person_add_alt,
       'NEW_OFFER' => Icons.local_offer_outlined,
+      'OFFER_ACCEPTED' => Icons.handshake_outlined,
+      'OFFER_REJECTED' => Icons.block_outlined,
       'JOB_STATUS' => Icons.engineering_outlined,
+      'NEW_LEAD' => Icons.assignment_ind_outlined,
+      'MENTION' => Icons.alternate_email,
       _ => Icons.notifications_none,
     };
+
+/// In-app routes a notification may open (mirrors USTANOMI_NOTIF_ROUTES in
+/// includes/notifications.php and the routes in app/router.dart). `*` stands
+/// for one path segment.
+const List<String> kNotificationRoutes = <String>[
+  '/feed',
+  '/explore',
+  '/requests',
+  '/requests/*/offers',
+  '/requests/*/offer', // NEW_LEAD (direct hire) and OFFER_REJECTED land here
+  '/jobs',
+  '/jobs/*/dispute',
+  '/profile',
+  '/pro/*',
+  '/messages',
+  '/messages/*',
+  '/notifications',
+];
+
+/// The route to push for a notification deep link, or null when the link is
+/// external, malformed or not one of [kNotificationRoutes]: those are ignored
+/// so a bad row in the server table can never send the user somewhere odd.
+String? notificationRouteFor(String deepLink) {
+  final String link = deepLink.trim();
+  if (!link.startsWith('/') || link.startsWith('//') || link.contains('..')) {
+    return null;
+  }
+  final String path = link.split('?').first;
+  for (final String route in kNotificationRoutes) {
+    final String pattern =
+        RegExp.escape(route).replaceAll(r'\*', r'[A-Za-z0-9_.\-]+');
+    if (RegExp('^$pattern\$').hasMatch(path)) return link;
+  }
+  return null;
+}
 
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
@@ -32,11 +71,11 @@ class NotificationsScreen extends ConsumerWidget {
       }
       ref.invalidate(notificationsProvider);
     }
-    // Only in-app routes, same rule as the server.
-    if (context.mounted &&
-        n.deepLink.startsWith('/') &&
-        !n.deepLink.startsWith('//')) {
-      context.push(n.deepLink);
+    // Only known in-app routes, same rule as the server. go_router pushes on
+    // the root navigator, so the page covers the floating tab bar.
+    final String? route = notificationRouteFor(n.deepLink);
+    if (route != null && context.mounted) {
+      context.push(route);
     }
   }
 

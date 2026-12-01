@@ -68,6 +68,8 @@ class VideoPool extends ChangeNotifier {
   void _ensure(int i) {
     if (_controllers.containsKey(i)) return;
     final String url = _videos[i].videoUrl;
+    // Photo posts have nothing to play.
+    if (url.isEmpty) return;
     final VideoPlayerOptions opts = VideoPlayerOptions(mixWithOthers: true);
     // Own uploads play from the device until the server returns a URL.
     final VideoPlayerController c = isRemoteVideo(url)

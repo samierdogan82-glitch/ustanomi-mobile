@@ -1,20 +1,52 @@
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/nav.dart';
+import '../../app/profession_picker.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import 'lead_models.dart';
+import 'lead_photo_strip.dart';
 import 'leads_repository.dart';
 
-/// New service request: category, title, details, city, urgency.
+/// New service request: category, title, details, city, urgency and up to
+/// five photos, uploaded one by one once the lead exists. With
+/// [targetProUserId] the request is a direct hire ("Teklif al" on a video or
+/// a pro profile): it is addressed to that pro alone and says so in a chip.
 class RequestFormScreen extends ConsumerStatefulWidget {
-  const RequestFormScreen(
-      {super.key, this.initialTitle, this.initialCategory, this.onCreated});
+  const RequestFormScreen({
+    super.key,
+    this.initialTitle,
+    this.initialCategory,
+    this.initialCity,
+    this.targetProUserId,
+    this.targetProHandle,
+    this.sourceTalentPostId,
+    this.onCreated,
+  });
 
   final String? initialTitle;
   final String? initialCategory;
+
+  /// Prefilled city when it is one of [kLeadCities] (the pro's city).
+  final String? initialCity;
+
+  /// Direct hire target; null for an ordinary open request.
+  final int? targetProUserId;
+  final String? targetProHandle;
+  final int? sourceTalentPostId;
   final void Function(Lead lead)? onCreated;
+
+  bool get isDirect => targetProUserId != null && targetProUserId! > 0;
+
+  /// Chip text: "Bu talep @handle ustaya gidecek".
+  static String directChipLabel(String? handle) {
+    final String h = (handle ?? '').trim().replaceFirst('@', '');
+    return h.isEmpty
+        ? 'Bu talep seçtiğin uzmana gidecek'
+        : 'Bu talep @$h hesabına gidecek';
+  }
 
   @override
   ConsumerState<RequestFormScreen> createState() => _RequestFormScreenState();
@@ -27,11 +59,14 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
   late String _category = kLeadCategories.contains(widget.initialCategory)
       ? widget.initialCategory!
       : '';
-  String _city = kLeadCities.first;
+  late String _city = kLeadCities.contains(widget.initialCity)
+      ? widget.initialCity!
+      : kLeadCities.first;
   String _urgency = kLeadUrgencies[1];
   Map<String, String> _errors = const <String, String>{};
   String? _submitError;
   bool _busy = false;
+  List<String> _photos = const <String>[];
 
   @override
   void dispose() {
@@ -46,7 +81,28 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
         city: _city,
         details: _details.text,
         urgency: _urgency,
+        targetProUserId: widget.isDirect ? widget.targetProUserId : null,
+        targetProHandle: widget.isDirect ? widget.targetProHandle : null,
+        sourceTalentPostId: widget.isDirect ? widget.sourceTalentPostId : null,
       );
+
+  Future<void> _addPhotos() async {
+    final int remaining = Lead.maxPhotos - _photos.length;
+    if (remaining <= 0 || _busy) return;
+    List<String> picked;
+    try {
+      picked = await ref.read(leadPhotoPickerProvider)(remaining);
+    } on PlatformException {
+      picked = const <String>[];
+    }
+    if (!mounted || picked.isEmpty) return;
+    setState(() => _photos = <String>[..._photos, ...picked]
+        .take(Lead.maxPhotos)
+        .toList(growable: false));
+  }
+
+  void _removePhoto(int i) =>
+      setState(() => _photos = <String>[..._photos]..removeAt(i));
 
   Future<void> _submit() async {
     if (_busy) return;
@@ -57,8 +113,27 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
     });
     if (errors.isNotEmpty) return;
     setState(() => _busy = true);
+    final ScaffoldMessengerState? messenger =
+        ScaffoldMessenger.maybeOf(context);
     try {
-      final Lead lead = await ref.read(leadsProvider.notifier).create(_draft);
+      final LeadsController leads = ref.read(leadsProvider.notifier);
+      Lead lead = await leads.create(_draft);
+      if (_photos.isNotEmpty) {
+        // The lead exists now; a failed photo must not lose it.
+        try {
+          await leads.addPhotos(lead.leadId, _photos);
+        } on ApiException catch (e) {
+          messenger?.showSnackBar(SnackBar(
+              content: Text('Talep yayınlandı, fotoğraf yüklenemedi: '
+                  '${e.message}')));
+        }
+        lead = ref
+                .read(leadsProvider)
+                .value
+                ?.where((Lead l) => l.leadId == lead.leadId)
+                .firstOrNull ??
+            lead;
+      }
       if (!mounted) return;
       widget.onCreated?.call(lead);
     } on ApiException catch (e) {
@@ -80,19 +155,17 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
           children: <Widget>[
+            if (widget.isDirect) ...<Widget>[
+              _DirectHireChip(
+                  label: RequestFormScreen.directChipLabel(
+                      widget.targetProHandle)),
+              const SizedBox(height: 16),
+            ],
             Text('Kategori', style: t.titleSmall),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                for (final String c in kLeadCategories)
-                  ChoiceChip(
-                    label: Text(c),
-                    selected: _category == c,
-                    onSelected: (_) => setState(() => _category = c),
-                  ),
-              ],
+            ProfessionPicker(
+              value: _category,
+              onChanged: (String c) => setState(() => _category = c),
             ),
             if (_errors['category'] != null) _FieldError(_errors['category']!),
             const SizedBox(height: 20),
@@ -147,6 +220,20 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
               onSelectionChanged: (Set<String> s) =>
                   setState(() => _urgency = s.first),
             ),
+            const SizedBox(height: 20),
+            Text('Fotoğraflar (${_photos.length}/${Lead.maxPhotos})',
+                style: t.titleSmall),
+            const SizedBox(height: 4),
+            const Text(
+              'Uzmanların doğru fiyat verebilmesi için 1-5 fotoğraf ekleyin.',
+              style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 12),
+            ),
+            const SizedBox(height: 8),
+            LeadPhotoStrip(
+              photos: _photos,
+              onAdd: _busy ? null : _addPhotos,
+              onRemove: _busy ? null : _removePhoto,
+            ),
             if (_submitError != null) ...<Widget>[
               const SizedBox(height: 16),
               Semantics(liveRegion: true, child: _FieldError(_submitError!)),
@@ -167,19 +254,54 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
                       height: 22,
                       child: CircularProgressIndicator(
                           strokeWidth: 2.5, color: UstanomiTokens.bgPrimary))
-                  : const Text('Talebi yayınla'),
+                  : Text(widget.isDirect ? 'Uzmana gönder' : 'Talebi yayınla'),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Ödeme, iş onaylanana kadar güvenli havuzda tutulur.',
+            Text(
+              widget.isDirect
+                  ? 'Talebi yalnızca bu uzman görür; ödeme iş onaylanana kadar '
+                      'güvenli havuzda tutulur.'
+                  : 'Ödeme, iş onaylanana kadar güvenli havuzda tutulur.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 12),
+              style: const TextStyle(
+                  color: UstanomiTokens.textMuted, fontSize: 12),
             ),
           ],
         ),
       ),
     );
   }
+}
+
+/// Header chip of a direct-hire request: who the lead is addressed to.
+class _DirectHireChip extends StatelessWidget {
+  const _DirectHireChip({required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: label,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: UstanomiTokens.accentAmber.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(UstanomiTokens.radiusSm),
+            border: Border.all(
+                color: UstanomiTokens.accentAmber.withValues(alpha: 0.5)),
+          ),
+          child: Row(children: <Widget>[
+            const Icon(Icons.assignment_ind_outlined,
+                size: 18, color: UstanomiTokens.accentAmber),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(label,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: UstanomiTokens.accentAmber)),
+            ),
+          ]),
+        ),
+      );
 }
 
 class _FieldError extends StatelessWidget {

@@ -1,3 +1,5 @@
+import '../../core/professions.dart';
+
 /// One short video in the feed: a pro showing their work.
 class FeedVideo {
   const FeedVideo({
@@ -12,7 +14,12 @@ class FeedVideo {
     required this.likesCount,
     required this.verifiedKyc,
     this.commentsCount = 0,
+    this.viewsCount = 0,
+    this.photos = const <String>[],
     this.proUserId,
+    this.posterUrl,
+    this.title = '',
+    this.startingPriceKurus = 0,
   });
 
   final String id;
@@ -27,8 +34,52 @@ class FeedVideo {
   final bool verifiedKyc;
   final int commentsCount;
 
+  /// Counted views (one per viewer per day, server side).
+  final int viewsCount;
+
+  /// Photo post (carousel): its photo URLs (or local paths), in order.
+  /// Empty for a video post.
+  final List<String> photos;
+
+  bool get isPhoto => photos.isNotEmpty;
+
   /// Owner's user id (needed to follow them); null for demo/local items.
   final int? proUserId;
+
+  /// Cover image (server `posterUrl`, or a local file for a fresh upload).
+  final String? posterUrl;
+
+  /// Editable fields (`skillTitle`, `startingPriceKurus`); the feed card shows
+  /// [caption], which is the description or, when empty, the title.
+  final String title;
+  final int startingPriceKurus;
+
+  /// Same video with new text / price (own-post edit).
+  FeedVideo copyWith(
+          {String? title, String? description, int? startingPriceKurus}) =>
+      FeedVideo(
+        id: id,
+        videoUrl: videoUrl,
+        proName: proName,
+        handle: handle,
+        category: category,
+        caption: description == null
+            ? caption
+            : (description.trim().isEmpty
+                ? (title ?? this.title).trim()
+                : description.trim()),
+        city: city,
+        rating: rating,
+        likesCount: likesCount,
+        verifiedKyc: verifiedKyc,
+        commentsCount: commentsCount,
+        viewsCount: viewsCount,
+        photos: photos,
+        proUserId: proUserId,
+        posterUrl: posterUrl,
+        title: title ?? this.title,
+        startingPriceKurus: startingPriceKurus ?? this.startingPriceKurus,
+      );
 
   /// Tolerant parser: accepts snake_case or camelCase keys from the backend.
   factory FeedVideo.fromJson(Map<String, Object?> j) {
@@ -44,11 +95,19 @@ class FeedVideo {
     final String handle =
         s(<String>['handle', 'proHandle', 'pro_handle', 'username']);
     final String title = s(<String>['skillTitle', 'skill_title', 'title']);
+    // social.php sends kuruş; talent_feed.php sends TL with two decimals.
+    final int priceKurus = int.tryParse(
+            s(<String>['startingPriceKurus', 'starting_price_kurus'])) ??
+        (((double.tryParse(
+                        s(<String>['startingPriceTl', 'starting_price_tl'])) ??
+                    0) *
+                100)
+            .round());
     return FeedVideo(
       id: s(<String>['id', 'talent_id']),
       videoUrl: s(<String>['video_url', 'videoUrl', 'media_url']),
       proName: s(<String>['pro_name', 'proName', 'name'],
-          handle.isEmpty ? 'Usta' : handle.replaceFirst('@', '')),
+          handle.isEmpty ? 'Uzman' : handle.replaceFirst('@', '')),
       handle: handle.replaceFirst('@', ''),
       category: s(<String>['category'],
           clusterLabel(s(<String>['clusterCode', 'cluster_code']))),
@@ -63,18 +122,27 @@ class FeedVideo {
       commentsCount:
           int.tryParse(s(<String>['commentsCount', 'comments_count'], '0')) ??
               0,
+      photos: j['photos'] is List
+          ? <String>[
+              for (final Object? p in j['photos']! as List<Object?>)
+                if (p is String && p.isNotEmpty) p
+            ]
+          : const <String>[],
+      viewsCount: int.tryParse(
+              s(<String>['viewsCount', 'views_count', 'views'], '0')) ??
+          0,
       proUserId: int.tryParse(s(<String>['proUserId', 'pro_user_id'])),
+      posterUrl: s(<String>['posterUrl', 'poster_url', 'thumbnail_url']).isEmpty
+          ? null
+          : s(<String>['posterUrl', 'poster_url', 'thumbnail_url']),
+      title: title,
+      startingPriceKurus: priceKurus,
     );
   }
 }
 
 /// Backend cluster code -> label shown on the video.
-String clusterLabel(String code) => switch (code) {
-      'HOME_TECH' => 'Teknik Servis',
-      'RENOVATION' => 'Tadilat',
-      'HOME_SERVICES' => 'Ev Hizmetleri',
-      _ => '',
-    };
+String clusterLabel(String code) => professionClusterLabel(code);
 
 /// Compact Turkish count: 1240 -> 1,2B, 2_300_000 -> 2,3M.
 String formatCompactCount(int n) {

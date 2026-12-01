@@ -1,8 +1,12 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/leads.php';
+require_once __DIR__ . '/../includes/payout.php';
 
 init_secure_session();
+$nowUtc = new DateTimeImmutable('now', new DateTimeZone('UTC'));
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $user   = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
 
@@ -12,7 +16,7 @@ if ($method === 'GET') {
         json_response(['errorCode' => 'INVALID_LEAD_ID', 'message' => 'Geçerli bir leadId belirtilmelidir.'], 400);
     }
 
-    $leadStmt = db()->prepare('SELECT id, owner_customer_id, state, assigned_pro_user_id FROM leads WHERE id = :id LIMIT 1');
+    $leadStmt = db()->prepare('SELECT id, owner_customer_id, state, expires_at, assigned_pro_user_id FROM leads WHERE id = :id LIMIT 1');
     $leadStmt->execute([':id' => $leadId]);
     $lead = $leadStmt->fetch();
 
@@ -65,7 +69,7 @@ if ($method === 'GET') {
     json_response([
         'status'    => 'ok',
         'leadId'    => $leadId,
-        'leadState' => e((string)$lead['state']),
+        'leadState' => e(lead_effective_state($lead, $nowUtc)),
         'offers'    => $offers,
     ]);
 }
@@ -89,6 +93,18 @@ if ($user['role'] !== 'MASTER' || (int)$user['is_verified_master'] !== 1) {
     ], 403);
 }
 
+// Bidding needs a saved payout profile (IBAN, unvan, TCKN/VKN): the escrow
+// release has nowhere to go otherwise. The app opens /profile/payout on this code.
+$payoutStmt = db()->prepare('SELECT provider, sub_merchant_key, status FROM pro_payout_profiles WHERE user_id = :id LIMIT 1');
+$payoutStmt->execute([':id' => $user['id']]);
+$payoutRow = $payoutStmt->fetch() ?: null;
+if (!payout_ready($payoutRow)) {
+    json_response([
+        'errorCode' => 'PAYOUT_PROFILE_REQUIRED',
+        'message'   => 'Teklif vermek için önce ödeme bilgilerinizi (IBAN, unvan, TCKN/VKN) girin.',
+    ], 409);
+}
+
 $leadId            = (int)($payload['leadId'] ?? 0);
 $priceTl           = (float)($payload['priceTl'] ?? 0);
 $priceKurus        = (int)round($priceTl * 100);
@@ -100,7 +116,7 @@ if ($leadId <= 0 || $priceKurus <= 0 || mb_strlen($proposalNote) < 5) {
     json_response(['errorCode' => 'VALIDATION_ERROR', 'message' => 'Geçerli bir fiyat ve teklif açıklaması giriniz.'], 400);
 }
 
-$leadStmt = db()->prepare('SELECT id, owner_customer_id, category, state FROM leads WHERE id = :id LIMIT 1');
+$leadStmt = db()->prepare('SELECT id, owner_customer_id, category, service_title, state, expires_at, target_pro_user_id FROM leads WHERE id = :id LIMIT 1');
 $leadStmt->execute([':id' => $leadId]);
 $lead = $leadStmt->fetch();
 
@@ -110,15 +126,36 @@ if (!$lead) {
 if ((int)$lead['owner_customer_id'] === (int)$user['id']) {
     json_response(['errorCode' => 'SELF_BIDDING_FORBIDDEN', 'message' => 'Kendi açtığınız talebe teklif veremezsiniz.'], 403);
 }
-if ((string)$lead['state'] !== 'OPEN_FOR_OFFERS') {
+// Direct hire: a lead addressed to one pro takes offers from that pro only.
+if (($lead['target_pro_user_id'] ?? null) !== null && (int)$lead['target_pro_user_id'] !== (int)$user['id']) {
+    log_security_audit('IDOR_TARGETED_LEAD_BID_BLOCKED', 'LEAD', (string)$leadId);
+    json_response(['errorCode' => 'LEAD_TARGETED_TO_OTHER_PRO', 'message' => 'Bu talep başka bir ustaya özel; teklif veremezsiniz.'], 403);
+}
+if (lead_is_expired($lead, $nowUtc)) {
+    // No cron: the first pro to bid after the deadline writes EXPIRED back.
+    db()->prepare('UPDATE leads SET state = "EXPIRED", version = version + 1 WHERE id = :id AND state = "OPEN_FOR_OFFERS"')
+        ->execute([':id' => $leadId]);
     json_response([
-        'errorCode'    => 'LEAD_NOT_OPEN',
-        'currentState' => e((string)$lead['state']),
-        'message'      => 'Bu talep yeni tekliflere kapalıdır.',
+        'errorCode'    => 'LEAD_EXPIRED',
+        'currentState' => 'EXPIRED',
+        'message'      => 'Bu talebin süresi doldu; yeni teklif alınmıyor.',
+    ], 409);
+}
+if ((string)$lead['state'] !== 'OPEN_FOR_OFFERS') {
+    $state = (string)$lead['state'];
+    json_response([
+        'errorCode'    => $state === 'CANCELLED' ? 'LEAD_CANCELLED' : ($state === 'EXPIRED' ? 'LEAD_EXPIRED' : 'LEAD_NOT_OPEN'),
+        'currentState' => e($state),
+        'message'      => match ($state) {
+            'CANCELLED' => 'Bu talep müşteri tarafından iptal edildi.',
+            'EXPIRED'   => 'Bu talebin süresi doldu; yeni teklif alınmıyor.',
+            default     => 'Bu talep yeni tekliflere kapalıdır.',
+        },
     ], 409);
 }
 
-$subMerchantId = 'IYZ-SM-' . $user['id'];
+// Provider key from the payout profile; legacy placeholder while provider is NONE (TODO Package 3, see includes/payout.php).
+$subMerchantId = payout_sub_merchant_key($payoutRow, (int)$user['id']);
 $stmt = db()->prepare(
     'INSERT INTO pro_offers (lead_id, pro_user_id, sub_merchant_id, pro_display_name, category, price_kurus, estimated_duration, warranty_label, proposal_note, state, created_at)
      VALUES (:lead_id, :pro_id, :sub_id, :pro_name, :category, :price_kurus, :duration, :warranty, :note, "PENDING", NOW())'
@@ -137,6 +174,14 @@ $stmt->execute([
 
 $offerId = (int)db()->lastInsertId();
 log_security_audit('PRO_OFFER_SUBMITTED', 'PRO_OFFER', (string)$offerId, ['lead_id' => $leadId, 'price_kurus' => $priceKurus]);
+
+// The lead owner hears about the new offer; the bidding pro never does.
+notify_marketplace(db(), [(int)$lead['owner_customer_id']], (int)$user['id'], 'NEW_OFFER', [
+    'leadId'     => $leadId,
+    'leadTitle'  => (string)($lead['service_title'] ?? ''),
+    'proName'    => (string)$user['full_name'],
+    'priceKurus' => $priceKurus,
+]);
 
 json_response([
     'status' => 'ok',

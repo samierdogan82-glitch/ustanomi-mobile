@@ -1,0 +1,277 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:ustanomi_flutter/core/network/api_client.dart';
+import 'package:ustanomi_flutter/core/session/session_store.dart';
+import 'package:ustanomi_flutter/features/legal/legal_texts.dart';
+import 'package:ustanomi_flutter/features/requests/offer_models.dart';
+import 'package:ustanomi_flutter/features/requests/offers_repository.dart';
+import 'package:ustanomi_flutter/features/requests/offers_screen.dart';
+
+/// Canned checkout.php: records the body, answers like a fresh escrow.
+class _CheckoutServer implements HttpClientAdapter {
+  final List<Map<String, Object?>> bodies = <Map<String, Object?>>[];
+  final List<String> paths = <String>[];
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options,
+      Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    paths.add(options.path);
+    Map<String, Object?> body;
+    if (options.path.contains('csrf')) {
+      body = <String, Object?>{'status': 'ok', 'csrf_token': 'tok'};
+    } else {
+      if (options.data is Map) {
+        bodies.add((options.data as Map).cast<String, Object?>());
+      }
+      body = <String, Object?>{
+        'status': 'ok',
+        'transactionId': 'tx_1',
+        'totalAmount': 1650,
+        'subMerchantShare': 1452,
+        'platformCommission': 198,
+        'escrowStatus': 'HAVUZ_HESAPTA',
+      };
+    }
+    return ResponseBody.fromString(jsonEncode(body), 200,
+        headers: <String, List<String>>{
+          Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+        });
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+const Offer _offer = Offer(
+  offerId: 11,
+  leadId: 1,
+  subMerchantId: 'sm_1',
+  proDisplayName: 'Mehmet Kaya',
+  category: 'Elektrik',
+  priceKurus: 165000,
+  estimatedDuration: '1 İş Günü',
+  warrantyLabel: '12 Ay',
+  proposalNote: '',
+  state: 'PENDING',
+);
+
+void main() {
+  group('CheckoutConsent', () {
+    test('complete only when both ticked on the current version', () {
+      expect(CheckoutConsent.accepted.isComplete, isTrue);
+      expect(CheckoutConsent.accepted.validate(), isEmpty);
+      const CheckoutConsent half = CheckoutConsent(
+          preInfoAccepted: true, distanceContractAccepted: false);
+      expect(half.isComplete, isFalse);
+      expect(half.validate().keys, <String>['distanceContractAccepted']);
+      const CheckoutConsent stale = CheckoutConsent(
+          preInfoAccepted: true,
+          distanceContractAccepted: true,
+          termsVersion: '2020-01-01');
+      expect(stale.validate().keys, <String>['termsVersion']);
+      expect(
+          const CheckoutConsent(
+                  preInfoAccepted: false, distanceContractAccepted: false)
+              .validate()
+              .length,
+          2);
+    });
+
+    test('toJson matches the checkout.php field names', () {
+      expect(CheckoutConsent.accepted.toJson(), <String, Object?>{
+        'preInfoAccepted': true,
+        'distanceContractAccepted': true,
+        'termsVersion': kLegalVersion,
+      });
+    });
+  });
+
+  group('repositories', () {
+    test('ApiOffersRepository.accept posts the consents object', () async {
+      final _CheckoutServer server = _CheckoutServer();
+      final ApiOffersRepository repo = ApiOffersRepository(ApiClient(
+          Dio(BaseOptions(baseUrl: 'https://example.invalid'))
+            ..httpClientAdapter = server,
+          store: MemorySessionStore()));
+      final CheckoutResult r = await repo.accept(_offer);
+      expect(server.paths.last, kCheckoutPath);
+      final Map<String, Object?> body = server.bodies.single;
+      expect(body['leadId'], 1);
+      expect(body['offerId'], 11);
+      expect(body['consents'], <String, Object?>{
+        'preInfoAccepted': true,
+        'distanceContractAccepted': true,
+        'termsVersion': kLegalVersion,
+      });
+      expect(r.totalKurus, 165000);
+    });
+
+    test('DemoOffersRepository refuses an incomplete consent', () async {
+      final DemoOffersRepository repo = DemoOffersRepository();
+      await expectLater(
+        repo.accept(_offer,
+            consent: const CheckoutConsent(
+                preInfoAccepted: true, distanceContractAccepted: false)),
+        throwsA(isA<ApiException>()
+            .having((ApiException e) => e.statusCode, 'status', 400)
+            .having(
+                (ApiException e) => e.errorCode, 'code', 'CONSENT_REQUIRED')),
+      );
+      final List<Offer> after = await repo.offersFor(1);
+      expect(after.any((Offer o) => o.isAccepted), isFalse);
+    });
+  });
+
+  group('CheckoutConsentSheet', () {
+    testWidgets('pay button is disabled until both boxes are ticked',
+        (WidgetTester tester) async {
+      CheckoutConsent? popped;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (BuildContext context) => TextButton(
+              onPressed: () async {
+                popped = await showCheckoutConsentSheet(context, _offer);
+              },
+              child: const Text('aç'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('aç'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Onay'), findsOneWidget);
+      expect(find.textContaining('Mehmet Kaya'), findsOneWidget);
+      expect(find.text('Uzmana aktarılacak (%88)'), findsOneWidget);
+      expect(find.text('Ustanomi hizmet bedeli (%12)'), findsOneWidget);
+      expect(find.text('Ön Bilgilendirme Formu\'nu'), findsOneWidget);
+      expect(find.text('Mesafeli Hizmet Sözleşmesi\'ni'), findsOneWidget);
+
+      FilledButton button() => tester
+          .widget<FilledButton>(find.byKey(const Key('checkout-confirm')));
+      expect(button().onPressed, isNull);
+
+      await tester.tap(find.byKey(const Key('consent-pre-info')));
+      await tester.pumpAndSettle();
+      expect(button().onPressed, isNull, reason: 'one tick is not enough');
+
+      await tester.tap(find.byKey(const Key('consent-contract')));
+      await tester.pumpAndSettle();
+      expect(button().onPressed, isNotNull);
+
+      // Unticking disables it again.
+      await tester.tap(find.byKey(const Key('consent-pre-info')));
+      await tester.pumpAndSettle();
+      expect(button().onPressed, isNull);
+
+      await tester.tap(find.byKey(const Key('consent-pre-info')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('checkout-confirm')));
+      await tester.pumpAndSettle();
+      expect(popped, isNotNull);
+      expect(popped!.isComplete, isTrue);
+      expect(find.text('Onay'), findsNothing);
+    });
+
+    testWidgets('Vazgeç pops without a consent', (WidgetTester tester) async {
+      CheckoutConsent? popped = CheckoutConsent.accepted;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (BuildContext context) => TextButton(
+              onPressed: () async {
+                popped = await showCheckoutConsentSheet(context, _offer);
+              },
+              child: const Text('aç'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('aç'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Vazgeç'));
+      await tester.pumpAndSettle();
+      expect(popped, isNull);
+    });
+  });
+
+  testWidgets('OffersScreen sends the ticked consents to the API',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+
+    final _CheckoutServer server = _CheckoutServer();
+    final Dio dio = Dio(BaseOptions(baseUrl: 'https://example.invalid'))
+      ..httpClientAdapter = _OffersAndCheckoutServer(server);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        offersRepositoryProvider.overrideWithValue(
+            ApiOffersRepository(ApiClient(dio, store: MemorySessionStore()))),
+      ],
+      child:
+          const MaterialApp(home: OffersScreen(leadId: 1, leadTitle: 'Pano')),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Teklifi kabul et').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('consent-pre-info')));
+    await tester.tap(find.byKey(const Key('consent-contract')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('checkout-confirm')));
+    await tester.pumpAndSettle();
+
+    final Map<String, Object?> body = server.bodies.single;
+    expect(body['offerId'], 11);
+    expect((body['consents'] as Map)['preInfoAccepted'], isTrue);
+    expect((body['consents'] as Map)['distanceContractAccepted'], isTrue);
+    expect((body['consents'] as Map)['termsVersion'], kLegalVersion);
+    expect(find.textContaining('güvenli havuza alındı'), findsOneWidget);
+  });
+}
+
+/// Serves pro_offers.php with one offer and delegates checkout to [inner].
+class _OffersAndCheckoutServer implements HttpClientAdapter {
+  _OffersAndCheckoutServer(this.inner);
+  final _CheckoutServer inner;
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options,
+      Stream<Uint8List>? requestStream, Future<void>? cancelFuture) {
+    if (options.path.contains('pro_offers')) {
+      final Map<String, Object?> body = <String, Object?>{
+        'status': 'ok',
+        'offers': <Object?>[
+          <String, Object?>{
+            'offerId': 11,
+            'leadId': 1,
+            'subMerchantId': 'sm_1',
+            'proDisplayName': 'Mehmet Kaya',
+            'category': 'Elektrik',
+            'priceTl': 1650,
+            'estimatedDuration': '1 İş Günü',
+            'warrantyLabel': '12 Ay',
+            'proposalNote': '',
+            'state': 'PENDING',
+          },
+        ],
+      };
+      return Future<ResponseBody>.value(ResponseBody.fromString(
+          jsonEncode(body), 200,
+          headers: <String, List<String>>{
+            Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+          }));
+    }
+    return inner.fetch(options, requestStream, cancelFuture);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}

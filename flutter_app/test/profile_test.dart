@@ -2,11 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ustanomi_flutter/core/network/api_client.dart';
+import 'package:ustanomi_flutter/core/session/session_store.dart';
 import 'package:ustanomi_flutter/features/auth/auth_controller.dart';
 import 'package:ustanomi_flutter/features/auth/auth_repository.dart';
 import 'package:ustanomi_flutter/features/profile/account_repository.dart';
 import 'package:ustanomi_flutter/features/profile/profile_screen.dart';
 import 'package:ustanomi_flutter/features/requests/leads_repository.dart';
+import 'package:ustanomi_flutter/features/settings/settings_screen.dart';
 
 class _BlockedAccountRepository implements AccountRepository {
   @override
@@ -16,12 +18,15 @@ class _BlockedAccountRepository implements AccountRepository {
 }
 
 Future<ProviderContainer> _signedIn(
-    WidgetTester tester, AccountRepository account) async {
-  // Tall phone: the profile list (saved grid + account section) is lazy.
-  tester.view.physicalSize = const Size(1080, 3600);
+    WidgetTester tester, AccountRepository account,
+    {Widget home = const SettingsScreen()}) async {
+  // Tall phone: the profile list (saved grid + six legal rows + account
+  // section) is lazy and must fit so the taps below land.
+  tester.view.physicalSize = const Size(1080, 4400);
   tester.view.devicePixelRatio = 2.5;
   addTearDown(tester.view.reset);
   final ProviderContainer c = ProviderContainer(overrides: [
+    sessionStoreProvider.overrideWithValue(MemorySessionStore()),
     authRepositoryProvider.overrideWithValue(DemoAuthRepository()),
     leadsRepositoryProvider.overrideWithValue(DemoLeadsRepository()),
     accountRepositoryProvider.overrideWithValue(account),
@@ -31,11 +36,13 @@ Future<ProviderContainer> _signedIn(
     await c
         .read(authControllerProvider.notifier)
         .requestCode(rawPhone: '5321234567', serviceTitle: 'Boya');
-    await c.read(authControllerProvider.notifier).verify(kDemoOtp);
+    await c
+        .read(authControllerProvider.notifier)
+        .verify(kDemoOtp, ageConfirmed: true);
   });
   await tester.pumpWidget(UncontrolledProviderScope(
     container: c,
-    child: const MaterialApp(home: ProfileScreen()),
+    child: MaterialApp(home: home),
   ));
   await tester.pumpAndSettle();
   return c;
@@ -50,13 +57,21 @@ void main() {
     expect(find.text('Hesabımı sil'), findsNothing);
   });
 
+  testWidgets('profile shows the account name, not the phone',
+      (WidgetTester tester) async {
+    final ProviderContainer c = await _signedIn(tester, DemoAccountRepository(),
+        home: const ProfileScreen());
+    addTearDown(c.dispose);
+    expect(find.text('Siz'), findsOneWidget);
+  });
+
+  // "Hesabımı sil" lives in Ayarlar ve gizlilik (☰ on the profile).
   testWidgets('delete requires confirmation and signs out',
       (WidgetTester tester) async {
     final ProviderContainer c =
         await _signedIn(tester, DemoAccountRepository());
     addTearDown(c.dispose);
 
-    expect(find.text('+90 532 *** ** 67'), findsOneWidget);
     await tester.tap(find.text('Hesabımı sil'));
     await tester.pumpAndSettle();
 
@@ -70,7 +85,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(c.read(authControllerProvider).isLoggedIn, isFalse);
-    expect(find.text('Misafir'), findsOneWidget);
+    expect(find.text('Hesabımı sil'), findsNothing); // guest view now
   });
 
   testWidgets('escrow block keeps user signed in and shows reason',

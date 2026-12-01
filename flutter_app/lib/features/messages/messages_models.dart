@@ -6,6 +6,7 @@ class ChatPerson {
     this.handle,
     this.isPro = false,
     this.isVerified = false,
+    this.isDeleted = false,
   });
 
   final int userId;
@@ -14,14 +15,25 @@ class ChatPerson {
   final bool isPro;
   final bool isVerified;
 
-  factory ChatPerson.fromJson(Map<String, Object?> j) => ChatPerson(
-        userId: int.tryParse('${j['userId'] ?? 0}') ?? 0,
-        name: '${j['name'] ?? 'Kullanıcı'}',
-        handle: j['handle'] as String?,
-        isPro: j['isPro'] == true,
-        isVerified: j['isVerified'] == true,
-      );
+  /// Account deleted: the server renders it as [kDeletedUserName] with no
+  /// handle; the chat shows the history read-only.
+  final bool isDeleted;
+
+  factory ChatPerson.fromJson(Map<String, Object?> j) {
+    final bool deleted = j['isDeleted'] == true;
+    return ChatPerson(
+      userId: int.tryParse('${j['userId'] ?? 0}') ?? 0,
+      name: deleted ? kDeletedUserName : '${j['name'] ?? 'Kullanıcı'}',
+      handle: deleted ? null : j['handle'] as String?,
+      isPro: !deleted && j['isPro'] == true,
+      isVerified: !deleted && j['isVerified'] == true,
+      isDeleted: deleted,
+    );
+  }
 }
+
+/// Same as USTANOMI_DELETED_USER_NAME in includes/account-deletion.php.
+const String kDeletedUserName = 'Silinmiş Kullanıcı';
 
 class ChatThread {
   const ChatThread({
@@ -31,8 +43,11 @@ class ChatThread {
     required this.lastAt,
     required this.lastMine,
     required this.unread,
+    this.isRequest = false,
   });
 
+  /// Waits in "Mesaj istekleri" until accepted (server: dm_is_request).
+  final bool isRequest;
   final String threadCode;
   final ChatPerson other;
   final String lastMessage;
@@ -49,8 +64,51 @@ class ChatThread {
         lastAt: parseServerTime(j['lastAt']),
         lastMine: j['lastMine'] == true,
         unread: int.tryParse('${j['unread'] ?? 0}') ?? 0,
+        isRequest: j['isRequest'] == true,
       );
 }
+
+/// Reactions a chat message can get (server: USTANOMI_DM_REACTIONS).
+const List<String> kDmReactions = <String>['❤️', '😂', '😮', '😢', '👍', '🙏'];
+
+/// Body the server stores for a photo sent without a caption.
+const String kDmPhotoPlaceholder = '📷 Fotoğraf';
+
+class ChatReaction {
+  const ChatReaction(
+      {required this.emoji, required this.count, this.mine = false});
+  final String emoji;
+  final int count;
+  final bool mine;
+
+  factory ChatReaction.fromJson(Map<String, Object?> j) => ChatReaction(
+        emoji: '${j['emoji'] ?? ''}',
+        count: int.tryParse('${j['count'] ?? 0}') ?? 0,
+        mine: j['mine'] == true,
+      );
+}
+
+/// The message a reply answers, as quoted above the reply.
+class ChatReplyQuote {
+  const ChatReplyQuote(
+      {required this.id, required this.preview, required this.senderUserId});
+  final int id;
+  final String preview;
+  final int senderUserId;
+
+  factory ChatReplyQuote.fromJson(Map<String, Object?> j) => ChatReplyQuote(
+        id: int.tryParse('${j['id'] ?? 0}') ?? 0,
+        preview: '${j['preview'] ?? ''}',
+        senderUserId: int.tryParse('${j['senderUserId'] ?? 0}') ?? 0,
+      );
+}
+
+List<ChatReaction> chatReactionsFrom(Object? l) => l is List
+    ? <ChatReaction>[
+        for (final Object? e in l)
+          if (e is Map) ChatReaction.fromJson(e.cast<String, Object?>())
+      ]
+    : const <ChatReaction>[];
 
 class ChatMessage {
   const ChatMessage({
@@ -61,7 +119,35 @@ class ChatMessage {
     this.type = 'TEXT',
     this.proformaTotalKurus = 0,
     this.pending = false,
+    this.replyTo,
+    this.mediaUrl,
+    this.reactions = const <ChatReaction>[],
   });
+
+  /// Quoted message this one answers.
+  final ChatReplyQuote? replyTo;
+
+  /// Photo message: its image (URL, or a local path while sending).
+  final String? mediaUrl;
+  final List<ChatReaction> reactions;
+
+  bool get isPhoto => mediaUrl != null;
+
+  /// The caption to show (a photo sent without one has none).
+  String get caption => isPhoto && body == kDmPhotoPlaceholder ? '' : body;
+
+  ChatMessage withReactions(List<ChatReaction> r) => ChatMessage(
+        id: id,
+        body: body,
+        mine: mine,
+        createdAt: createdAt,
+        type: type,
+        proformaTotalKurus: proformaTotalKurus,
+        pending: pending,
+        replyTo: replyTo,
+        mediaUrl: mediaUrl,
+        reactions: r,
+      );
 
   final int id;
   final String body;
@@ -82,6 +168,14 @@ class ChatMessage {
         proformaTotalKurus:
             ((double.tryParse('${j['proformaTotalTl'] ?? 0}') ?? 0) * 100)
                 .round(),
+        replyTo: j['replyTo'] is Map
+            ? ChatReplyQuote.fromJson((j['replyTo']! as Map<Object?, Object?>)
+                .cast<String, Object?>())
+            : null,
+        mediaUrl: (j['mediaUrl'] is String && '${j['mediaUrl']}'.isNotEmpty)
+            ? j['mediaUrl']! as String
+            : null,
+        reactions: chatReactionsFrom(j['reactions']),
       );
 }
 

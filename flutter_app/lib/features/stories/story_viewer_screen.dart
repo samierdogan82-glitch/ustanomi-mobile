@@ -13,6 +13,7 @@ import '../social/social_models.dart' show relativeTimeTr;
 import 'stories_models.dart';
 import 'stories_repository.dart';
 import 'story_playback.dart';
+import 'story_sticker.dart';
 
 /// Opens the full-screen viewer; refreshes the rail when it closes.
 Future<void> openStoryViewer(
@@ -68,6 +69,9 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
       PageController(initialPage: widget.initialGroup);
   VideoPlayerController? _video;
   bool _paused = false;
+
+  /// Poll results after my vote in this session, by story id.
+  final Map<int, StoryPoll> _polls = <int, StoryPoll>{};
   final Set<int> _viewed = <int>{};
 
   @override
@@ -159,6 +163,82 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
       _video?.play();
       if (widget.autoPlay) _progress.forward();
     }
+  }
+
+  Future<void> _vote(StoryItem s, int option) async {
+    HapticFeedback.selectionClick();
+    try {
+      final StoryPoll p =
+          await ref.read(storiesRepositoryProvider).vote(s.id, option);
+      if (mounted) setState(() => _polls[s.id] = p);
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
+
+  /// Question sticker: the story waits while the answer is typed.
+  Future<void> _answer(StoryItem s) async {
+    _setPaused(true);
+    final String? body = await showDialog<String>(
+      context: context,
+      builder: (_) => _AnswerDialog(prompt: s.sticker?.text ?? 'Yanıt'),
+    );
+    if (body != null && body.isNotEmpty) {
+      try {
+        await ref.read(storiesRepositoryProvider).answer(s.id, body);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Yanıtın gönderildi.')));
+        }
+      } on ApiException catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(e.message)));
+        }
+      }
+    }
+    if (mounted) _setPaused(false);
+  }
+
+  /// My question sticker: who answered what.
+  Future<void> _showAnswers(StoryItem s) async {
+    _setPaused(true);
+    final Future<List<StoryAnswer>> load =
+        ref.read(storiesRepositoryProvider).answers(s.id);
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: UstanomiTokens.bgSurface,
+      builder: (BuildContext sheet) => FutureBuilder<List<StoryAnswer>>(
+        future: load,
+        builder: (BuildContext context, AsyncSnapshot<List<StoryAnswer>> a) {
+          if (!a.hasData) {
+            return const Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(child: CircularProgressIndicator()));
+          }
+          final List<StoryAnswer> list = a.data!;
+          if (list.isEmpty) {
+            return const Padding(
+                padding: EdgeInsets.all(32),
+                child: Text('Henüz yanıt yok.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: UstanomiTokens.textMuted)));
+          }
+          return ListView(shrinkWrap: true, children: <Widget>[
+            for (final StoryAnswer x in list)
+              ListTile(
+                title: Text(x.body),
+                subtitle: Text(x.handle ?? x.authorName),
+              ),
+          ]);
+        },
+      ),
+    );
+    if (mounted) _setPaused(false);
   }
 
   Future<void> _delete() async {
@@ -271,7 +351,7 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
                           },
                   ),
                   const Spacer(),
-                  if (s.caption.isNotEmpty)
+                  if (s.caption.isNotEmpty && current)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
                       child: Text(s.caption,
@@ -284,6 +364,16 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
                     ),
                 ]),
               ),
+              if (current && s.sticker != null)
+                StickerOverlay(
+                  sticker: s.sticker!,
+                  poll: _polls[s.id] ?? s.poll,
+                  isMine: g.isMe,
+                  answerCount: s.answerCount,
+                  onVote: (int i) => _vote(s, i),
+                  onAnswer: () => _answer(s),
+                  onShowAnswers: () => _showAnswers(s),
+                ),
             ]);
           },
         ),
@@ -430,6 +520,50 @@ class _Header extends StatelessWidget {
           icon: const Icon(Icons.close, color: Colors.white),
         ),
       ]),
+    );
+  }
+}
+
+/// Answer box of a question sticker; owns its controller (it must outlive
+/// the dialog's closing animation).
+class _AnswerDialog extends StatefulWidget {
+  const _AnswerDialog({required this.prompt});
+  final String prompt;
+
+  @override
+  State<_AnswerDialog> createState() => _AnswerDialogState();
+}
+
+class _AnswerDialogState extends State<_AnswerDialog> {
+  final TextEditingController _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.prompt),
+      content: TextField(
+        controller: _text,
+        autofocus: true,
+        maxLength: 200,
+        maxLines: 3,
+        minLines: 1,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(hintText: 'Yanıtını yaz…'),
+      ),
+      actions: <Widget>[
+        TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Vazgeç')),
+        FilledButton(
+            onPressed: () => Navigator.of(context).pop(_text.text.trim()),
+            child: const Text('Gönder')),
+      ],
     );
   }
 }

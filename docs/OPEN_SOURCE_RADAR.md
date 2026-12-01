@@ -15,6 +15,9 @@ Legend: ✅ in use · 🟢 recommended, add when the feature lands · ⚪ not ne
 | ★ | Repo | Verdict |
 |---:|---|---|
 | 12 842 | cfug/dio | ✅ HTTP client (`lib/core/network`) |
+| 700 | justsoft/video_thumbnail | ✅ cover frame for uploads — vendored at `flutter_app/third_party/video_thumbnail` (pub release calls `jcenter()`, removed in Gradle 9) (MediaMetadataRetriever / AVAssetImageGenerator); server falls back to ffmpeg (`includes/video-upload.php`) |
+| 1 400 | fluttercommunity/flutter_launcher_icons | ✅ dev-only; launcher icons from `assets/brand` (test: `brand_assets_test.dart`) |
+| 1 200 | jonbhanson/flutter_native_splash | ✅ dev-only; native splash from `assets/brand` (same test) |
 | 7 432 | rrousselGit/riverpod | ✅ state management |
 | 12 490 | felangel/bloc | ⚪ alternative to Riverpod — mixing state libraries adds confusion |
 | 11 192 | jonataslaw/getx | ⚪ alternative to Riverpod + go_router; global singletons, hard to test |
@@ -38,10 +41,16 @@ Legend: ✅ in use · 🟢 recommended, add when the feature lands · ⚪ not ne
 | 1 674 | The-ring-io/flutter_staggered_animations | ⚪ we built `EntranceAnimation` (no dep, reduce-motion aware); last push 2023 |
 | 3 149 | jogboms/flutter_spinkit | ⚪ skeletons replace spinners |
 | 1 587 | NearHuscarl/flutter_login | ⚪ our login is OTP-specific |
+| — | aboutyou/dart_packages (sign_in_with_apple) | ✅ (MIT) Sign in with Apple sheet (`features/auth/apple_sign_in.dart`); hidden unless built with `USTANOMI_APPLE_SIGNIN=true`, token verified server-side (`api/apple_login.php`) |
+| — | dart-lang/core (crypto) | ✅ (BSD-3-Clause) SHA-256 of the Apple sign-in nonce (`features/auth/apple_sign_in.dart`); already a transitive dependency |
+| — | flutter/packages (webview_flutter) | ✅ (BSD-3-Clause) 3DS checkout webview (`features/payments/three_d_secure_screen.dart`) once a payment provider answers `requiresAction` (docs/ROADMAP.md:727); FakeGateway never does, so it ships untested-by-widget-test, verified instead by the Android/iOS build CI jobs actually compiling it |
+| — | dnfield/flutter_svg | ✅ (MIT; pulls flutter/packages vector_graphics, BSD-3-Clause) live-gift icons drawn in-house as SVG (`flutter_app/assets/gifts/`, `features/live/live_gifts.dart`) |
 | 2 063 | fluttercandies/extended_image | 🟢 avatars/thumbnails with cache, zoom and crop (one dep for three needs) |
 | 79 | humblerookie/optimized_cached_image | ⚪ last push 2023 |
 | 31 | CHRISTOPANANJICKAL/fast_cached_network_image | ⚪ low adoption |
-| 1 222 | Apparence-io/CamerAwesome | 🟢 in-app camera with filters for Stories (image_picker opens the system camera) |
+| — | flutter/packages (path_provider) | ✅ (BSD-3-Clause) app documents folder for video drafts (`features/upload/drafts.dart`); was already a transitive dependency |
+| — | flutter/packages (camera) | ✅ (BSD-3-Clause; camera_android_camerax, camera_avfoundation, camera_web, camera_platform_interface, stream_transform all BSD-3-Clause) in-app video recorder (`features/upload/recorder_screen.dart`): flip, torch, countdown, 60 s limit. Chosen over CamerAwesome: first-party, fewer dependencies, no filter engine we do not use yet |
+| 1 222 | Apparence-io/CamerAwesome | ⚪ superseded by flutter/packages camera for recording; revisit only for live filters |
 | 99 | LeGoffMael/insta_assets_picker | 🟢 multi-select gallery picker for Stories |
 | 3 210 | letsar/flutter_staggered_grid_view | 🟢 masonry Explore grid |
 | 4 072 | xuelongqy/flutter_easy_refresh | ⚪ RefreshIndicator is enough |

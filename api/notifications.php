@@ -7,6 +7,8 @@ declare(strict_types=1);
  * GET  ?action=list                         -> latest 50 + unreadCount (+ unread DMs)
  * POST {action: "read", id}                 -> mark one read (own only)
  * POST {action: "read_all"}                 -> mark all read
+ * GET  ?action=prefs                        -> {muted, mutable}
+ * POST {action: "set_prefs", muted: [type]} -> mute only USTANOMI_NOTIF_MUTABLE types
  * POST {action: "register_device", platform: ANDROID|IOS|WEB, token}
  * POST {action: "unregister_device", token}
  */
@@ -20,8 +22,16 @@ $user   = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
 $uid    = (int)$user['id'];
 $pdo    = db();
 
+if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'prefs') {
+    $m = $pdo->prepare('SELECT notif_muted FROM users WHERE id = :u');
+    $m->execute([':u' => $uid]);
+    $raw = $m->fetchColumn();
+    json_response(['status' => 'ok', 'muted' => notif_muted_parse(is_string($raw) ? $raw : null),
+        'mutable' => USTANOMI_NOTIF_MUTABLE]);
+}
+
 if ($method === 'GET') {
-    $q = $pdo->prepare(
+    $q =$pdo->prepare(
         'SELECT id, notif_type, title, body, deep_link, is_read, created_at
          FROM user_notifications WHERE user_id = :u ORDER BY id DESC LIMIT 50'
     );
@@ -61,6 +71,22 @@ if ($action === 'read_all') {
     $pdo->prepare('UPDATE user_notifications SET is_read = 1 WHERE user_id = :u AND is_read = 0')
         ->execute([':u' => $uid]);
     json_response(['status' => 'ok']);
+}
+
+if ($action === 'set_prefs') {
+    $given = $payload['muted'] ?? null;
+    if (!is_array($given)) {
+        json_response(['status' => 'error', 'message' => 'Geçersiz tercih listesi.'], 400);
+    }
+    foreach ($given as $t) {
+        if (!is_string($t) || !in_array($t, USTANOMI_NOTIF_MUTABLE, true)) {
+            json_response(['status' => 'error', 'message' => 'Bu bildirim türü kapatılamaz.'], 400);
+        }
+    }
+    $muted = notif_muted_parse(implode(',', $given));
+    $pdo->prepare('UPDATE users SET notif_muted = :m WHERE id = :u')
+        ->execute([':m' => $muted === [] ? null : implode(',', $muted), ':u' => $uid]);
+    json_response(['status' => 'ok', 'muted' => $muted]);
 }
 
 if ($action === 'register_device' || $action === 'unregister_device') {

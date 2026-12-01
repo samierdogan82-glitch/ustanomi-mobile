@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/ustanomi_domain.dart';
+import '../pro_onboarding/payout_profile.dart';
 import 'offer_models.dart';
 
 const String kOffersPath = String.fromEnvironment('USTANOMI_OFFERS_PATH',
@@ -12,8 +13,17 @@ const String kCheckoutPath = String.fromEnvironment('USTANOMI_CHECKOUT_PATH',
 abstract interface class OffersRepository {
   Future<List<Offer>> offersFor(int leadId);
 
+  /// The signed-in pro's offers on [leadId] (the server filters by pro).
+  Future<List<Offer>> myOffersFor(int leadId);
+
+  /// Pro side: POST a new offer; returns it as stored.
+  Future<Offer> submit(OfferDraft draft);
+
   /// Moves the payment into escrow for [offer]. Idempotent per lead+offer.
-  Future<CheckoutResult> accept(Offer offer);
+  /// [consent] carries the two checkout documents the customer ticked; the
+  /// server refuses (400 CONSENT_REQUIRED) unless both are accepted.
+  Future<CheckoutResult> accept(Offer offer,
+      {CheckoutConsent consent = CheckoutConsent.accepted});
 }
 
 class ApiOffersRepository implements OffersRepository {
@@ -34,12 +44,25 @@ class ApiOffersRepository implements OffersRepository {
   }
 
   @override
-  Future<CheckoutResult> accept(Offer offer) async {
+  Future<List<Offer>> myOffersFor(int leadId) => offersFor(leadId);
+
+  @override
+  Future<Offer> submit(OfferDraft draft) async {
+    final Object? r = await _api.post(kOffersPath, draft.toJson());
+    final Object? o = r is Map ? r['offer'] : null;
+    if (o is! Map) throw ApiException('Teklif gönderilemedi.');
+    return Offer.fromJson(o.cast<String, Object?>());
+  }
+
+  @override
+  Future<CheckoutResult> accept(Offer offer,
+      {CheckoutConsent consent = CheckoutConsent.accepted}) async {
     final Object? r = await _api.post(kCheckoutPath, <String, Object?>{
       'leadId': offer.leadId,
       'offerId': offer.offerId,
       'subMerchantId': offer.subMerchantId,
       'idempotencyKey': 'chk_${offer.leadId}_${offer.offerId}',
+      'consents': consent.toJson(),
     });
     if (r is! Map) throw ApiException('Ödeme başlatılamadı.');
     return CheckoutResult.fromJson(r.cast<String, Object?>());
@@ -47,7 +70,54 @@ class ApiOffersRepository implements OffersRepository {
 }
 
 class DemoOffersRepository implements OffersRepository {
+  /// [payoutReady] mirrors the pro_offers.php gate: when it returns false a
+  /// submit fails with 409 PAYOUT_PROFILE_REQUIRED. Null = no gate.
+  DemoOffersRepository({bool Function()? payoutReady})
+      : _payoutReady = payoutReady;
+
+  final bool Function()? _payoutReady;
   final Set<int> _accepted = <int>{};
+  final List<Offer> _submitted = <Offer>[];
+  static const int demoProUserId = 2;
+
+  @override
+  Future<List<Offer>> myOffersFor(int leadId) async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    return _submitted
+        .where((Offer o) => o.leadId == leadId)
+        .toList(growable: false)
+        .reversed
+        .toList(growable: false);
+  }
+
+  @override
+  Future<Offer> submit(OfferDraft draft) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final Map<String, String> errors = draft.validate();
+    if (errors.isNotEmpty) throw ApiException(errors.values.first);
+    final bool Function()? gate = _payoutReady;
+    if (gate != null && !gate()) {
+      throw ApiException(
+          'Teklif vermek için önce ödeme bilgilerinizi (IBAN, unvan, TCKN/VKN) girin.',
+          statusCode: 409,
+          errorCode: kErrorPayoutProfileRequired);
+    }
+    final Offer offer = Offer(
+      offerId: 1000 + _submitted.length + 1,
+      leadId: draft.leadId,
+      proUserId: demoProUserId,
+      subMerchantId: 'demo_sm_me',
+      proDisplayName: 'Uzman Demo',
+      category: 'Elektrik',
+      priceKurus: draft.priceKurus,
+      estimatedDuration: draft.estimatedDuration,
+      warrantyLabel: draft.warrantyLabel,
+      proposalNote: draft.proposalNote.trim(),
+      state: 'PENDING',
+    );
+    _submitted.add(offer);
+    return offer;
+  }
 
   @override
   Future<List<Offer>> offersFor(int leadId) async {
@@ -67,18 +137,26 @@ class DemoOffersRepository implements OffersRepository {
           state: _accepted.contains(leadId * 10 + id) ? 'ACCEPTED' : 'PENDING',
         );
     return <Offer>[
-      o(1, 'Usta Mehmet', 1650, '1 İş Günü', '12 Ay Ustanomi İşçilik Garantisi',
+      o(1, 'Mehmet Kaya', 1650, '1 İş Günü', '12 Ay Ustanomi İşçilik Garantisi',
           'Malzeme dahil, aynı gün keşif.'),
-      o(2, 'Usta Kemal', 1400, '2-3 İş Günü', '6 Ay İşçilik Garantisi',
+      o(2, 'Kemal Öztürk', 1400, '2-3 İş Günü', '6 Ay İşçilik Garantisi',
           'Malzeme müşteriden.'),
-      o(3, 'Usta Ayşe', 1890, 'Bugün', '24 Ay Ustanomi İşçilik Garantisi',
+      o(3, 'Ayşe Demir', 1890, 'Bugün', '24 Ay Ustanomi İşçilik Garantisi',
           'Acil müdahale, faturalı.'),
+      ..._submitted.where((Offer s) => s.leadId == leadId),
     ];
   }
 
   @override
-  Future<CheckoutResult> accept(Offer offer) async {
+  Future<CheckoutResult> accept(Offer offer,
+      {CheckoutConsent consent = CheckoutConsent.accepted}) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));
+    // Same gate as checkout.php: no money moves without both documents.
+    final Map<String, String> errors = consent.validate();
+    if (errors.isNotEmpty) {
+      throw ApiException(errors.values.first,
+          statusCode: 400, errorCode: 'CONSENT_REQUIRED');
+    }
     _accepted.add(offer.offerId);
     final EscrowSplitResult s =
         UstanomiDomain.calculateEscrowSplitKurus(offer.priceKurus);
@@ -95,8 +173,18 @@ class DemoOffersRepository implements OffersRepository {
 final Provider<OffersRepository> offersRepositoryProvider =
     Provider<OffersRepository>((Ref ref) {
   final ApiClient api = ref.watch(apiClientProvider);
-  return api.isConfigured ? ApiOffersRepository(api) : DemoOffersRepository();
+  if (api.isConfigured) return ApiOffersRepository(api);
+  // Demo pros must save payout details once, like on the server.
+  return DemoOffersRepository(payoutReady: () {
+    final PayoutProfileRepository p = ref.read(payoutProfileRepositoryProvider);
+    return p is! DemoPayoutProfileRepository || p.isReady;
+  });
 });
+
+/// The pro's own offers on a lead; invalidated after a submit.
+final myOffersProvider = FutureProvider.family<List<Offer>, int>(
+    (Ref ref, int leadId) =>
+        ref.watch(offersRepositoryProvider).myOffersFor(leadId));
 
 final offersProvider = FutureProvider.family<List<Offer>, int>(
     (Ref ref, int leadId) =>

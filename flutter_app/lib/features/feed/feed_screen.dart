@@ -10,6 +10,8 @@ import '../moderation/report_sheet.dart';
 import '../auth/auth_controller.dart';
 import '../messages/inbox_badges.dart';
 import '../social/comments_sheet.dart';
+import '../social/linked_text.dart';
+import '../social/own_posts.dart';
 import '../social/social_controller.dart';
 import '../social/social_repository.dart';
 import '../../core/network/api_client.dart';
@@ -17,29 +19,60 @@ import 'package:go_router/go_router.dart';
 import '../../app/motion.dart';
 import 'feed_models.dart';
 import 'like_burst.dart';
+import 'photo_carousel.dart';
+import 'poster_image.dart';
 import 'feed_repository.dart';
 import 'video_pool.dart';
 
-class FeedScreen extends ConsumerWidget {
+/// Videos left before the end of the loaded list when the next page is fetched.
+const int kFeedPrefetchThreshold = 3;
+
+class FeedScreen extends ConsumerStatefulWidget {
   const FeedScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final AsyncValue<List<FeedVideo>> feed = ref.watch(feedProvider);
+  ConsumerState<FeedScreen> createState() => _FeedScreenState();
+}
+
+class _FeedScreenState extends ConsumerState<FeedScreen> {
+  FeedScope _scope = FeedScope.forYou;
+
+  /// Tapping the open tab again refreshes it, as on TikTok.
+  void _select(FeedScope scope) {
+    if (scope == _scope) {
+      ref.invalidate(remoteFeedProvider(scope));
+    } else {
+      setState(() => _scope = scope);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool needsLogin = _scope == FeedScope.following &&
+        !ref.watch(
+            authControllerProvider.select((AuthState a) => a.isLoggedIn));
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: ColoredBox(
         color: Colors.black,
         child: Stack(children: <Widget>[
           Positioned.fill(
-            child: feed.when(
-              data: (List<FeedVideo> videos) => videos.isEmpty
-                  ? const _FeedMessage(text: 'Henüz video yok.')
-                  : FeedPager(videos: videos),
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (Object e, _) => _FeedMessage(
-                text: 'Akış yüklenemedi.',
-                onRetry: () => ref.invalidate(remoteFeedProvider),
+            child: needsLogin
+                ? _FeedMessage(
+                    text: 'Takip ettiğin ustaların videolarını görmek için '
+                        'giriş yap.',
+                    actionLabel: 'Giriş yap',
+                    onAction: () => context.push('/login'),
+                  )
+                : _ScopeFeed(key: ValueKey<FeedScope>(_scope), scope: _scope),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              child: Center(
+                child: FeedScopeTabs(selected: _scope, onSelect: _select),
               ),
             ),
           ),
@@ -54,11 +87,107 @@ class FeedScreen extends ConsumerWidget {
   }
 }
 
+/// One tab's list: loading / error / empty states and the paged pager.
+class _ScopeFeed extends ConsumerWidget {
+  const _ScopeFeed({super.key, required this.scope});
+  final FeedScope scope;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<List<FeedVideo>> feed = ref.watch(feedProvider(scope));
+    return feed.when(
+      data: (List<FeedVideo> videos) => videos.isEmpty
+          ? (scope == FeedScope.following
+              ? _FeedMessage(
+                  text: 'Henüz kimseyi takip etmiyorsun.\n'
+                      'Beğendiğin ustaları takip et, videoları burada çıksın.',
+                  actionLabel: 'Keşfet\'te usta bul',
+                  onAction: () => context.go('/explore'),
+                )
+              : const _FeedMessage(text: 'Henüz video yok.'))
+          : FeedPager(
+              videos: videos,
+              onNearEnd: () =>
+                  ref.read(remoteFeedProvider(scope).notifier).loadMore(),
+            ),
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (Object e, _) => _FeedMessage(
+        text: 'Akış yüklenemedi.',
+        actionLabel: 'Tekrar dene',
+        onAction: () => ref.invalidate(remoteFeedProvider(scope)),
+      ),
+    );
+  }
+}
+
+/// "Takip | Senin için" switch over the video, TikTok style.
+class FeedScopeTabs extends StatelessWidget {
+  const FeedScopeTabs(
+      {super.key, required this.selected, required this.onSelect});
+  final FeedScope selected;
+  final ValueChanged<FeedScope> onSelect;
+
+  static const Map<FeedScope, String> labels = <FeedScope, String>{
+    FeedScope.following: 'Takip',
+    FeedScope.forYou: 'Senin için',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (final FeedScope s in labels.keys)
+            Semantics(
+              button: true,
+              selected: s == selected,
+              child: GestureDetector(
+                onTap: () => onSelect(s),
+                behavior: HitTestBehavior.opaque,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child:
+                      Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                    Text(
+                      labels[s]!,
+                      style: TextStyle(
+                        color: s == selected ? Colors.white : Colors.white60,
+                        fontSize: 16,
+                        fontWeight:
+                            s == selected ? FontWeight.w800 : FontWeight.w600,
+                        shadows: const <Shadow>[Shadow(blurRadius: 6)],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      height: 2,
+                      width: s == selected ? 24 : 0,
+                      color: Colors.white,
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Vertical full-screen video pager; also used for a pro's videos and saved items.
 class FeedPager extends ConsumerStatefulWidget {
-  const FeedPager({super.key, required this.videos, this.initialIndex = 0});
+  const FeedPager(
+      {super.key, required this.videos, this.initialIndex = 0, this.onNearEnd});
   final List<FeedVideo> videos;
   final int initialIndex;
+
+  /// Called when the user is within [kFeedPrefetchThreshold] videos of the
+  /// end, so the owner can append the next page.
+  final VoidCallback? onNearEnd;
 
   @override
   ConsumerState<FeedPager> createState() => _FeedPagerState();
@@ -70,12 +199,25 @@ class _FeedPagerState extends ConsumerState<FeedPager>
   late final PageController _page =
       PageController(initialPage: widget.initialIndex);
 
+  /// Turns a video that stays on screen into a view (see [ViewWatch]).
+  late final ViewWatch _views =
+      ViewWatch((String id) => ref.read(viewRecorderProvider).record(id));
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _pool.focus(widget.initialIndex);
+    _showView(widget.initialIndex);
     Future<void>.microtask(_hydrate);
+  }
+
+  void _showView(int i) =>
+      _views.show(i < widget.videos.length ? widget.videos[i].id : null);
+
+  void _setVisible(bool visible) {
+    _pool.setActive(visible);
+    _views.setVisible(visible);
   }
 
   /// Ask the server which of these videos I already liked / saved.
@@ -84,11 +226,19 @@ class _FeedPagerState extends ConsumerState<FeedPager>
     final List<String> ids =
         widget.videos.map((FeedVideo v) => v.id).toList(growable: false);
     try {
-      final ({Set<String> liked, Set<String> saved}) st =
+      final SocialState st =
           await ref.read(socialRepositoryProvider).state(ids);
       if (!mounted) return;
       ref.read(likedPostsProvider.notifier).hydrate(ids, st.liked);
       ref.read(savedPostsProvider.notifier).hydrate(ids, st.saved);
+      // Authors on these pages: the ones followed lose the + badge.
+      final Set<String> authors = <String>{
+        for (final FeedVideo v in widget.videos)
+          if (v.proUserId != null) '${v.proUserId}'
+      };
+      ref
+          .read(followedProsProvider.notifier)
+          .hydrate(authors, <String>{for (final int id in st.following) '$id'});
     } on ApiException {
       // Counts fall back to the server numbers; toggles still work.
     }
@@ -107,19 +257,20 @@ class _FeedPagerState extends ConsumerState<FeedPager>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _pool.setActive(state == AppLifecycleState.resumed);
+    _setVisible(state == AppLifecycleState.resumed);
   }
 
   /// IndexedStack tabs stay mounted; TickerMode turns false when this tab is hidden.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _pool.setActive(TickerMode.valuesOf(context).enabled);
+    _setVisible(TickerMode.valuesOf(context).enabled);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _views.dispose();
     _page.dispose();
     _pool.dispose();
     super.dispose();
@@ -133,7 +284,13 @@ class _FeedPagerState extends ConsumerState<FeedPager>
         controller: _page,
         scrollDirection: Axis.vertical,
         itemCount: widget.videos.length,
-        onPageChanged: _pool.focus,
+        onPageChanged: (int i) {
+          _pool.focus(i);
+          _showView(i);
+          if (i >= widget.videos.length - kFeedPrefetchThreshold) {
+            widget.onNearEnd?.call();
+          }
+        },
         itemBuilder: (BuildContext context, int i) => FeedVideoPage(
           video: widget.videos[i],
           controller: _pool.controllerFor(i),
@@ -209,6 +366,8 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
         ref.watch(
             commentDeltasProvider.select((Map<String, int> m) => m[v.id] ?? 0));
     final bool isLocal = v.id.startsWith('local_');
+    final bool own = isOwnPost(
+        v, ref.watch(authControllerProvider.select((AuthState a) => a.user)));
     final VideoPlayerController? c = widget.controller;
     final bool ready = c != null && c.value.isInitialized;
 
@@ -218,22 +377,30 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
         GestureDetector(
           onTap: widget.onTogglePlay,
           onDoubleTap: _doubleTapLike,
-          child: ready
-              ? FittedBox(
-                  fit: BoxFit.cover,
-                  clipBehavior: Clip.hardEdge,
-                  child: SizedBox(
-                    width: c.value.size.width,
-                    height: c.value.size.height,
-                    child: VideoPlayer(c),
-                  ),
-                )
-              : Center(
-                  child: c != null && c.value.hasError
-                      ? const Icon(Icons.wifi_off,
-                          color: Colors.white54, size: 48)
-                      : const CircularProgressIndicator(strokeWidth: 2),
-                ),
+          child: v.isPhoto
+              ? PhotoCarousel(photos: v.photos)
+              : ready
+                  ? FittedBox(
+                      fit: BoxFit.cover,
+                      clipBehavior: Clip.hardEdge,
+                      child: SizedBox(
+                        width: c.value.size.width,
+                        height: c.value.size.height,
+                        child: VideoPlayer(c),
+                      ),
+                    )
+                  : Stack(fit: StackFit.expand, children: <Widget>[
+                      if (v.posterUrl != null)
+                        PosterImage(
+                            url: v.posterUrl,
+                            fallback: const ColoredBox(color: Colors.black)),
+                      Center(
+                        child: c != null && c.value.hasError
+                            ? const Icon(Icons.wifi_off,
+                                color: Colors.white54, size: 48)
+                            : const CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ]),
         ),
         if (ready && !c.value.isPlaying)
           const IgnorePointer(
@@ -276,7 +443,7 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: <Widget>[
-                Expanded(child: _VideoInfo(video: v)),
+                Expanded(child: _VideoInfo(video: v, own: own)),
                 const SizedBox(width: 8),
                 _ActionRail(
                   liked: liked,
@@ -288,8 +455,9 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                     HapticFeedback.selectionClick();
                     _guard(ref.read(likedPostsProvider.notifier).toggle(v.id));
                   },
-                  onComment:
-                      isLocal ? null : () => showCommentsSheet(context, v.id),
+                  onComment: isLocal
+                      ? null
+                      : () => showCommentsSheet(context, v.id, isOwner: own),
                   onSave: isLocal
                       ? null
                       : () => _guard(
@@ -300,11 +468,12 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                             '${v.proName} (@${v.handle}) • ${v.caption}\nUstanomi'),
                   ),
                   onMute: widget.onToggleMute,
-                  // Own uploads (not yet on the server) cannot be reported.
-                  onReport: isLocal
+                  // Own posts get edit / delete instead of report.
+                  onReport: own
                       ? null
                       : () => showReportSheet(context,
                           targetType: 'TALENT_POST', targetId: v.id),
+                  onMore: own ? () => showOwnPostSheet(context, ref, v) : null,
                 ),
               ],
             ),
@@ -316,8 +485,11 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
 }
 
 class _VideoInfo extends ConsumerWidget {
-  const _VideoInfo({required this.video});
+  const _VideoInfo({required this.video, required this.own});
   final FeedVideo video;
+
+  /// The signed-in user's own video: no follow badge.
+  final bool own;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -336,25 +508,33 @@ class _VideoInfo extends ConsumerWidget {
             // Known web-preview limitation: over the <video> platform view some
             // overlay taps are not delivered. iOS/Android render video as a
             // texture, where this works (see test/app_nav_test.dart).
-            InkWell(
-              onTap: openProfile,
-              customBorder: const CircleBorder(),
-              child: Hero(
-                tag: 'pro-avatar-${video.id}',
-                child: CircleAvatar(
-                  radius: 16,
-                  backgroundColor: UstanomiTokens.accentAmber,
-                  child: Text(
-                    video.proName.isEmpty
-                        ? '?'
-                        : video.proName.characters.first,
-                    style: const TextStyle(
-                        color: UstanomiTokens.bgPrimary,
-                        fontWeight: FontWeight.w900),
+            Stack(clipBehavior: Clip.none, children: <Widget>[
+              InkWell(
+                onTap: openProfile,
+                customBorder: const CircleBorder(),
+                child: Hero(
+                  tag: 'pro-avatar-${video.id}',
+                  child: CircleAvatar(
+                    radius: 16,
+                    backgroundColor: UstanomiTokens.accentAmber,
+                    child: Text(
+                      video.proName.isEmpty
+                          ? '?'
+                          : video.proName.characters.first,
+                      style: const TextStyle(
+                          color: UstanomiTokens.bgPrimary,
+                          fontWeight: FontWeight.w900),
+                    ),
                   ),
                 ),
               ),
-            ),
+              if (video.proUserId != null && !own)
+                Positioned(
+                  right: -12,
+                  bottom: -12,
+                  child: FollowBadge(proUserId: video.proUserId!),
+                ),
+            ]),
             const SizedBox(width: 8),
           ],
           Flexible(
@@ -382,7 +562,7 @@ class _VideoInfo extends ConsumerWidget {
         Text('${video.category} · ${video.city}',
             style: t.labelLarge?.copyWith(color: UstanomiTokens.accentAmber)),
         const SizedBox(height: 4),
-        Text(video.caption,
+        LinkedText(video.caption,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: t.bodyMedium?.copyWith(color: Colors.white)),
@@ -393,6 +573,11 @@ class _VideoInfo extends ConsumerWidget {
             loggedIn: ref.read(authControllerProvider).isLoggedIn,
             serviceTitle: '${video.category} – ${video.proName}',
             category: video.category,
+            city: video.city,
+            // Direct hire: server items carry the owner's id, demo ones do not.
+            proUserId: video.proUserId,
+            handle: video.handle,
+            postId: int.tryParse(video.id),
           ),
           icon: const Icon(Icons.handshake_outlined, size: 18),
           label: const Text('Teklif al'),
@@ -403,6 +588,66 @@ class _VideoInfo extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// TikTok's + on the author's avatar: one tap follows. Shown until followed;
+/// a signed-out tap goes to sign-in.
+class FollowBadge extends ConsumerWidget {
+  const FollowBadge({super.key, required this.proUserId});
+  final int proUserId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final String id = '$proUserId';
+    final bool followed = ref
+        .watch(followedProsProvider.select((Set<String> s) => s.contains(id)));
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 200),
+      transitionBuilder: (Widget child, Animation<double> a) =>
+          ScaleTransition(scale: a, child: child),
+      child: followed
+          ? const SizedBox.shrink(key: ValueKey<bool>(true))
+          : Semantics(
+              key: const ValueKey<bool>(false),
+              button: true,
+              label: 'Takip et',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () async {
+                  if (!ref.read(authControllerProvider).isLoggedIn) {
+                    context.push('/login');
+                    return;
+                  }
+                  HapticFeedback.selectionClick();
+                  try {
+                    await ref
+                        .read(followedProsProvider.notifier)
+                        .set(id, on: true);
+                  } on ApiException catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text(e.message)));
+                    }
+                  }
+                },
+                // 6 px padding: a 30 px hit area around the 18 px dot.
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: UstanomiTokens.accentCoral,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 1.5),
+                    ),
+                    child: const Icon(Icons.add, size: 12, color: Colors.white),
+                  ),
+                ),
+              ),
+            ),
     );
   }
 }
@@ -420,6 +665,7 @@ class _ActionRail extends StatelessWidget {
     this.onComment,
     this.onSave,
     this.onReport,
+    this.onMore,
   });
 
   final bool liked;
@@ -433,6 +679,9 @@ class _ActionRail extends StatelessWidget {
   final VoidCallback onShare;
   final VoidCallback onMute;
   final VoidCallback? onReport;
+
+  /// Own posts: opens the edit / delete sheet.
+  final VoidCallback? onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -481,6 +730,13 @@ class _ActionRail extends StatelessWidget {
             label: 'Şikâyet',
             semantic: 'Bu videoyu şikâyet et',
             onTap: onReport!,
+          ),
+        if (onMore != null)
+          _RailButton(
+            icon: Icons.more_horiz,
+            label: 'Seçenekler',
+            semantic: 'Paylaşım seçenekleri',
+            onTap: onMore!,
           ),
       ],
     );
@@ -541,18 +797,24 @@ class _RailButton extends StatelessWidget {
 }
 
 class _FeedMessage extends StatelessWidget {
-  const _FeedMessage({required this.text, this.onRetry});
+  const _FeedMessage({required this.text, this.actionLabel, this.onAction});
   final String text;
-  final VoidCallback? onRetry;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-        Text(text, style: const TextStyle(color: Colors.white70)),
-        if (onRetry != null)
-          TextButton(onPressed: onRetry, child: const Text('Tekrar dene')),
-      ]),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          Text(text,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70)),
+          if (onAction != null && actionLabel != null)
+            TextButton(onPressed: onAction, child: Text(actionLabel!)),
+        ]),
+      ),
     );
   }
 }

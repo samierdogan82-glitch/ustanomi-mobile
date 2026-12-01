@@ -6,8 +6,8 @@ declare(strict_types=1);
  * Kept free of DB access so it can be unit-tested without MySQL.
  */
 
-/** Types the app can report today; the table also allows DM_MESSAGE / LIVE_STREAM. */
-const USTANOMI_REPORTABLE_TYPES = ['TALENT_POST', 'PROFILE', 'COMMENT', 'STORY'];
+/** Types the app can report today; the table also allows LIVE_STREAM. */
+const USTANOMI_REPORTABLE_TYPES = ['TALENT_POST', 'PROFILE', 'COMMENT', 'STORY', 'DM_MESSAGE', 'JOB_REVIEW'];
 
 /** Must match moderation_reports.reason_code. */
 const USTANOMI_REPORT_REASONS = ['SPAM', 'FRAUD', 'ABUSE', 'OFF_PLATFORM_PAYMENT', 'INAPPROPRIATE', 'OTHER'];
@@ -40,4 +40,28 @@ function parse_content_report(array $payload): array
         'reason_code' => $reason,
         'details'     => mb_substr($details, 0, 500),
     ];
+}
+
+/**
+ * Who is reported when a DM is flagged: the sender, and only the recipient
+ * may flag it. The sender gets their own id back so the caller's
+ * "you cannot report yourself" check fires; strangers get null (treat as
+ * not found so thread membership is not leaked).
+ *
+ * @param array|false|null $message row with sender_user_id / recipient_user_id, or no row
+ */
+function dm_report_owner_id($message, int $reporterId): ?int
+{
+    if (!is_array($message)) {
+        return null;
+    }
+    $sender    = (int)($message['sender_user_id'] ?? 0);
+    $recipient = (int)($message['recipient_user_id'] ?? 0);
+    if ($sender <= 0 || $reporterId <= 0) {
+        return null;
+    }
+    if ($reporterId === $recipient || $reporterId === $sender) {
+        return $sender;
+    }
+    return null;
 }

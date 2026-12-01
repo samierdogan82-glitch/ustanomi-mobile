@@ -8,11 +8,21 @@ const String kReportPath = String.fromEnvironment('USTANOMI_REPORT_PATH',
 /// Reasons accepted by `moderation_reports.reason_code`, with the text users see.
 const Map<String, String> kReportReasons = <String, String>{
   'OFF_PLATFORM_PAYMENT': 'Uygulama dışında ödeme istiyor',
-  'FRAUD': 'Dolandırıcılık / sahte usta',
+  'FRAUD': 'Dolandırıcılık / sahte uzman',
   'INAPPROPRIATE': 'Uygunsuz içerik',
   'ABUSE': 'Hakaret veya taciz',
   'SPAM': 'Spam / reklam',
   'OTHER': 'Diğer',
+};
+
+/// Target types the app can report; mirrors USTANOMI_REPORTABLE_TYPES in
+/// includes/content-report.php (a subset of moderation_reports.target_type).
+const Set<String> kReportableTypes = <String>{
+  'TALENT_POST',
+  'PROFILE',
+  'COMMENT',
+  'STORY',
+  'DM_MESSAGE',
 };
 
 abstract interface class ReportRepository {
@@ -60,6 +70,9 @@ class DemoReportRepository implements ReportRepository {
     required String reasonCode,
     String details = '',
   }) async {
+    if (!kReportableTypes.contains(targetType)) {
+      throw ApiException('Bu içerik türü şikâyet edilemez.');
+    }
     sent.add('$targetType:$targetId:$reasonCode');
     return 'Teşekkürler, şikâyetiniz moderasyon ekibine iletildi.';
   }

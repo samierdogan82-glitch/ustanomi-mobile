@@ -9,6 +9,11 @@ class VideoComment {
     required this.createdAt,
     this.authorHandle,
     this.mine = false,
+    this.parentId,
+    this.likesCount = 0,
+    this.repliesCount = 0,
+    this.likedByMe = false,
+    this.pinned = false,
   });
 
   final int id;
@@ -18,14 +23,53 @@ class VideoComment {
   final DateTime createdAt;
   final bool mine;
 
-  factory VideoComment.fromJson(Map<String, Object?> j) => VideoComment(
-        id: int.tryParse('${j['id'] ?? 0}') ?? 0,
-        authorName: '${j['authorName'] ?? 'Kullanıcı'}',
-        authorHandle: j['authorHandle'] as String?,
-        body: '${j['body'] ?? ''}',
-        createdAt: parseServerTime(j['createdAt']),
-        mine: j['mine'] == true,
+  /// Top-level comment this reply belongs to; null for a top-level comment.
+  final int? parentId;
+  final int likesCount;
+  final int repliesCount;
+  final bool likedByMe;
+
+  /// Pinned by the video's owner; shown first.
+  final bool pinned;
+
+  bool get isReply => parentId != null;
+
+  VideoComment copyWith(
+          {int? likesCount,
+          int? repliesCount,
+          bool? likedByMe,
+          bool? pinned}) =>
+      VideoComment(
+        id: id,
+        authorName: authorName,
+        authorHandle: authorHandle,
+        body: body,
+        createdAt: createdAt,
+        mine: mine,
+        parentId: parentId,
+        likesCount: likesCount ?? this.likesCount,
+        repliesCount: repliesCount ?? this.repliesCount,
+        likedByMe: likedByMe ?? this.likedByMe,
+        pinned: pinned ?? this.pinned,
       );
+
+  factory VideoComment.fromJson(Map<String, Object?> j) {
+    int n(String k) => int.tryParse('${j[k] ?? 0}') ?? 0;
+    final int parent = n('parentId');
+    return VideoComment(
+      id: n('id'),
+      authorName: '${j['authorName'] ?? 'Kullanıcı'}',
+      authorHandle: j['authorHandle'] as String?,
+      body: '${j['body'] ?? ''}',
+      createdAt: parseServerTime(j['createdAt']),
+      mine: j['mine'] == true,
+      parentId: parent > 0 ? parent : null,
+      likesCount: n('likesCount'),
+      repliesCount: n('repliesCount'),
+      likedByMe: j['likedByMe'] == true,
+      pinned: j['pinned'] == true,
+    );
+  }
 }
 
 class ProProfile {
@@ -42,6 +86,9 @@ class ProProfile {
     required this.isFollowing,
     required this.isMe,
     required this.posts,
+    this.isBlocked = false,
+    this.ratingAvg = 0,
+    this.ratingCount = 0,
   });
 
   final int userId;
@@ -54,10 +101,19 @@ class ProProfile {
   final int postsCount;
   final int likesTotal;
   final bool isFollowing;
+
+  /// The signed-in user blocked this pro (the reverse case is a 404).
+  final bool isBlocked;
   final bool isMe;
   final List<FeedVideo> posts;
 
-  ProProfile copyWith({bool? isFollowing, int? followersCount}) => ProProfile(
+  /// `pro_social_profiles.rating_avg / rating_count` (visible job reviews).
+  final double ratingAvg;
+  final int ratingCount;
+
+  ProProfile copyWith(
+          {bool? isFollowing, int? followersCount, bool? isBlocked}) =>
+      ProProfile(
         userId: userId,
         handle: handle,
         displayName: displayName,
@@ -68,8 +124,11 @@ class ProProfile {
         postsCount: postsCount,
         likesTotal: likesTotal,
         isFollowing: isFollowing ?? this.isFollowing,
+        isBlocked: isBlocked ?? this.isBlocked,
         isMe: isMe,
         posts: posts,
+        ratingAvg: ratingAvg,
+        ratingCount: ratingCount,
       );
 
   factory ProProfile.fromJson(Map<String, Object?> p, List<FeedVideo> posts) {
@@ -85,8 +144,60 @@ class ProProfile {
       postsCount: n('postsCount'),
       likesTotal: n('likesTotal'),
       isFollowing: p['isFollowing'] == true,
+      isBlocked: p['isBlocked'] == true,
       isMe: p['isMe'] == true,
       posts: posts,
+      ratingAvg: double.tryParse('${p['ratingAvg'] ?? 0}') ?? 0,
+      ratingCount: n('ratingCount'),
+    );
+  }
+}
+
+/// A user the signed-in user blocked (GET social.php?action=blocked).
+class BlockedUser {
+  const BlockedUser(
+      {required this.userId, required this.displayName, this.handle});
+
+  final int userId;
+  final String displayName;
+  final String? handle; // with '@'
+
+  factory BlockedUser.fromJson(Map<String, Object?> j) => BlockedUser(
+        userId: int.tryParse('${j['userId'] ?? 0}') ?? 0,
+        displayName: '${j['displayName'] ?? 'Kullanıcı'}',
+        handle: j['handle'] as String?,
+      );
+}
+
+/// A person in "Takipçiler" / "Takip edilenler". Customers have no handle
+/// and cannot be followed ([canFollow] false).
+class FollowUser {
+  const FollowUser({
+    required this.userId,
+    required this.displayName,
+    this.handle,
+    this.avatarUrl,
+    this.canFollow = false,
+    this.isFollowing = false,
+  });
+
+  final int userId;
+  final String displayName;
+  final String? handle; // with '@'
+  final String? avatarUrl;
+  final bool canFollow;
+  final bool isFollowing;
+
+  factory FollowUser.fromJson(Map<String, Object?> j) {
+    final String? handle = j['handle'] as String?;
+    final String? avatar = j['avatarUrl'] as String?;
+    return FollowUser(
+      userId: int.tryParse('${j['userId'] ?? 0}') ?? 0,
+      displayName: '${j['displayName'] ?? 'Kullanıcı'}',
+      handle: handle == null || handle.isEmpty ? null : handle,
+      avatarUrl: avatar == null || avatar.isEmpty ? null : avatar,
+      canFollow: j['canFollow'] == true,
+      isFollowing: j['isFollowing'] == true,
     );
   }
 }

@@ -8,3 +8,6 @@ android/local.properties
 ios/App/Pods/
 ios/App/build/
 .DS_Store
+.env
+.env.local
+ustanomi.env

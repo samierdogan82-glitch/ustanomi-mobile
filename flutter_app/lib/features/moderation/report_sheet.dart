@@ -6,10 +6,13 @@ import '../../core/network/api_client.dart';
 import 'report_repository.dart';
 
 /// Opens the report sheet; shows the result as a snackbar.
+///
+/// [successMessage] replaces the server's confirmation text when given.
 Future<void> showReportSheet(
   BuildContext context, {
   required String targetType,
   required String targetId,
+  String? successMessage,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -19,17 +22,25 @@ Future<void> showReportSheet(
     backgroundColor: UstanomiTokens.bgSurface,
     builder: (BuildContext context) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: ReportSheet(targetType: targetType, targetId: targetId),
+      child: ReportSheet(
+          targetType: targetType,
+          targetId: targetId,
+          successMessage: successMessage),
     ),
   );
 }
 
 class ReportSheet extends ConsumerStatefulWidget {
-  const ReportSheet(
-      {super.key, required this.targetType, required this.targetId});
+  const ReportSheet({
+    super.key,
+    required this.targetType,
+    required this.targetId,
+    this.successMessage,
+  });
 
   final String targetType;
   final String targetId;
+  final String? successMessage;
 
   @override
   ConsumerState<ReportSheet> createState() => _ReportSheetState();
@@ -67,7 +78,8 @@ class _ReportSheetState extends ConsumerState<ReportSheet> {
           );
       if (!mounted) return;
       Navigator.of(context).pop();
-      messenger.showSnackBar(SnackBar(content: Text(msg)));
+      messenger
+          .showSnackBar(SnackBar(content: Text(widget.successMessage ?? msg)));
     } on ApiException catch (e) {
       if (mounted) {
         setState(() {
