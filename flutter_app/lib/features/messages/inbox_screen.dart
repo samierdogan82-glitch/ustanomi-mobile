@@ -171,9 +171,21 @@ class ThreadTile extends StatelessWidget {
         backgroundColor: UstanomiTokens.bgElevated,
         child: Text(t.other.name.isEmpty ? '?' : t.other.name.characters.first),
       ),
-      title: Text(t.other.name,
-          style: TextStyle(
-              fontWeight: unread ? FontWeight.w800 : FontWeight.w500)),
+      title: Row(children: <Widget>[
+        Flexible(
+          child: Text(t.other.name,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontWeight: unread ? FontWeight.w800 : FontWeight.w500)),
+        ),
+        if (t.muted) ...<Widget>[
+          const SizedBox(width: 6),
+          const Icon(Icons.notifications_off_outlined,
+              size: 16,
+              color: UstanomiTokens.textMuted,
+              semanticLabel: 'Sessize alındı'),
+        ],
+      ]),
       subtitle: Text(
         '${t.lastMine ? 'Sen: ' : ''}${t.lastMessage}',
         maxLines: 1,
@@ -193,7 +205,10 @@ class ThreadTile extends StatelessWidget {
             const SizedBox(height: 4),
             Badge(
                 label: Text('${t.unread}'),
-                backgroundColor: UstanomiTokens.accentCoral),
+                // A muted thread still shows its count, without the alert colour.
+                backgroundColor: t.muted
+                    ? UstanomiTokens.textMuted
+                    : UstanomiTokens.accentCoral),
           ],
         ],
       ),

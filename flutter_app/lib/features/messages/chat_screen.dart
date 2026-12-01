@@ -69,6 +69,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   /// A message request for me: accept / delete / block on top.
   bool _isRequest = false;
+  bool _muted = false;
 
   ChatReplyQuote? _quote(ChatMessage? m) => m == null
       ? null
@@ -118,6 +119,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _other = p.other ?? _other;
         _revealed = p.contactRevealed;
         _isRequest = p.isRequest;
+        _muted = p.muted;
         _loading = false;
       });
       _afterNewMessages();
@@ -276,6 +278,28 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   /// Blocks the other party after confirmation and leaves the chat.
+  /// "Sessize al" / "Sesi aç": optimistic, rolled back when the server refuses.
+  Future<void> _toggleMute() async {
+    final String? code = _threadCode;
+    if (code == null) return; // nothing sent yet: no thread to mute
+    final bool next = !_muted;
+    setState(() => _muted = next);
+    try {
+      await _repo.setMuted(code, muted: next);
+      ref.invalidate(inboxProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(next
+              ? 'Sohbet sessize alındı. Mesajlar gelir, bildirim gelmez.'
+              : 'Sohbetin sesi açıldı.')));
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _muted = !next);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   Future<void> _blockOther(ChatPerson o) async {
     final bool? ok = await showDialog<bool>(
       context: context,
@@ -421,9 +445,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               icon: const Icon(Icons.more_vert),
               onSelected: (String v) {
                 if (v == 'block') _blockOther(o);
+                if (v == 'mute') _toggleMute();
               },
-              itemBuilder: (_) => const <PopupMenuEntry<String>>[
-                PopupMenuItem<String>(value: 'block', child: Text('Engelle')),
+              itemBuilder: (_) => <PopupMenuEntry<String>>[
+                if (_threadCode != null)
+                  PopupMenuItem<String>(
+                      value: 'mute',
+                      child: Text(_muted ? 'Sesi aç' : 'Sessize al')),
+                const PopupMenuItem<String>(
+                    value: 'block', child: Text('Engelle')),
               ],
             ),
         ],
