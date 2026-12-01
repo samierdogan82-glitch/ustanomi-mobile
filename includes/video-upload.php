@@ -335,3 +335,214 @@ function trim_video_file(string $path, int $startMs, int $endMs): bool
     @chmod($path, 0640);
     return true;
 }
+
+// ---------------------------------------------------------------------------
+// Delivery: every stored video is measured with ffprobe and made playable
+// everywhere. iPhone HEVC/.mov and 3GP are re-encoded to H.264/AAC MP4; MP4
+// that is already H.264 is only remuxed with faststart so playback starts
+// before the whole file is down. Without ffmpeg the original is kept (logged).
+// ---------------------------------------------------------------------------
+
+/** Longest an ffmpeg/ffprobe run may take; a stuck process never holds a worker. */
+const USTANOMI_FFMPEG_TIMEOUT_S = 180;
+
+/** Codecs that play on Android, iOS and the web without re-encoding. */
+const USTANOMI_VIDEO_OK_VCODECS = ['h264'];
+const USTANOMI_VIDEO_OK_ACODECS = ['aac', 'mp3', ''];
+
+/** ffprobe: USTANOMI_FFPROBE, else next to ffmpeg, else the first on PATH. */
+function ffprobe_binary(): ?string
+{
+    $env = trim((string)(getenv('USTANOMI_FFPROBE') ?: ''));
+    if ($env !== '') {
+        return is_file($env) && is_executable($env) ? $env : null;
+    }
+    $ffmpeg = ffmpeg_binary();
+    if ($ffmpeg !== null) {
+        $sibling = dirname($ffmpeg) . '/ffprobe';
+        if (is_file($sibling) && is_executable($sibling)) {
+            return $sibling;
+        }
+    }
+    if (!function_exists('exec') || DIRECTORY_SEPARATOR === '\\') {
+        return null;
+    }
+    $out = [];
+    @exec('command -v ffprobe 2>/dev/null', $out);
+    $bin = trim((string)($out[0] ?? ''));
+    return $bin !== '' && is_executable($bin) ? $bin : null;
+}
+
+/** Wraps a shell command in coreutils `timeout` (kills after $seconds); as is when the tool is missing. */
+function with_timeout(string $cmd, int $seconds = USTANOMI_FFMPEG_TIMEOUT_S, ?bool $hasTimeout = null): string
+{
+    static $detected = null;
+    if ($hasTimeout === null) {
+        if ($detected === null) {
+            $detected = false;
+            if (function_exists('exec') && DIRECTORY_SEPARATOR !== '\\') {
+                $out = [];
+                @exec('command -v timeout 2>/dev/null', $out);
+                $detected = trim((string)($out[0] ?? '')) !== '';
+            }
+        }
+        $hasTimeout = $detected;
+    }
+    return $hasTimeout ? 'timeout -k 5 ' . max(10, $seconds) . ' ' . $cmd : $cmd;
+}
+
+/** JSON probe of the container and the first video / audio stream. */
+function ffprobe_command(string $bin, string $path): string
+{
+    return escapeshellarg($bin)
+        . ' -v error -print_format json -show_format -show_streams '
+        . escapeshellarg($path);
+}
+
+/**
+ * Reads what ffprobe printed. Pure, so it is tested without ffmpeg.
+ * @return array{duration_ms:int, vcodec:string, acodec:string, width:int, height:int, format:string}|null
+ */
+function parse_ffprobe_output(string $json): ?array
+{
+    $d = json_decode($json, true);
+    if (!is_array($d) || !is_array($d['streams'] ?? null)) {
+        return null;
+    }
+    $video = null;
+    $audio = null;
+    foreach ($d['streams'] as $st) {
+        if (!is_array($st)) {
+            continue;
+        }
+        if ($video === null && ($st['codec_type'] ?? '') === 'video') {
+            $video = $st;
+        } elseif ($audio === null && ($st['codec_type'] ?? '') === 'audio') {
+            $audio = $st;
+        }
+    }
+    if ($video === null) {
+        return null;
+    }
+    $seconds = (float)($d['format']['duration'] ?? $video['duration'] ?? 0);
+    if (!is_finite($seconds) || $seconds <= 0) {
+        return null;
+    }
+    return [
+        'duration_ms' => (int)round($seconds * 1000),
+        'vcodec'      => strtolower((string)($video['codec_name'] ?? '')),
+        'acodec'      => strtolower((string)($audio['codec_name'] ?? '')),
+        'width'       => (int)($video['width'] ?? 0),
+        'height'      => (int)($video['height'] ?? 0),
+        'format'      => strtolower((string)($d['format']['format_name'] ?? '')),
+    ];
+}
+
+/** Measures a stored video; null when ffprobe is missing or the file is unreadable. */
+function probe_video(string $path): ?array
+{
+    $bin = ffprobe_binary();
+    if ($bin === null || !is_file($path)) {
+        return null;
+    }
+    $out = [];
+    $code = 1;
+    @exec(with_timeout(ffprobe_command($bin, $path), 30) . ' 2>/dev/null', $out, $code);
+    return $code === 0 ? parse_ffprobe_output(implode("\n", $out)) : null;
+}
+
+/**
+ * What delivery needs for a probed video: 'transcode' (re-encode to
+ * H.264/AAC MP4), 'remux' (already H.264 in MP4: only faststart). Pure.
+ */
+function video_delivery_plan(array $probe): string
+{
+    $mp4 = str_contains((string)$probe['format'], 'mp4');
+    $okV = in_array((string)$probe['vcodec'], USTANOMI_VIDEO_OK_VCODECS, true);
+    $okA = in_array((string)$probe['acodec'], USTANOMI_VIDEO_OK_ACODECS, true);
+    return $mp4 && $okV && $okA ? 'remux' : 'transcode';
+}
+
+/** The ffmpeg command for [video_delivery_plan]: H.264 high 4.1, <= 1080 px tall, AAC 128k, faststart. */
+function ffmpeg_delivery_command(string $bin, string $in, string $out, string $plan): string
+{
+    $codec = $plan === 'remux'
+        ? ' -c copy'
+        : ' -c:v libx264 -preset veryfast -crf 23 -profile:v high -level 4.1 -pix_fmt yuv420p'
+            . ' -vf ' . escapeshellarg("scale='min(1080,iw)':-2")
+            . ' -c:a aac -b:a 128k -ac 2';
+    return escapeshellarg($bin)
+        . ' -hide_banner -loglevel error -nostdin -y'
+        . ' -i ' . escapeshellarg($in)
+        . $codec
+        . ' -movflags +faststart -f mp4 '
+        . escapeshellarg($out);
+}
+
+/**
+ * Makes the stored video at $path playable everywhere (see the section
+ * comment). Returns the new file name (always .mp4) with its mime and size,
+ * or null when ffmpeg is unavailable or the run failed: the original then
+ * stays as it was. Never throws.
+ * @return array{stored_filename:string, mime:string, size:int, plan:string}|null
+ */
+function make_video_streamable(string $path, ?array $probe = null): ?array
+{
+    $bin = ffmpeg_binary();
+    if ($bin === null || !is_file($path)) {
+        return null;
+    }
+    $probe ??= probe_video($path);
+    if ($probe === null) {
+        return null;
+    }
+    $plan = video_delivery_plan($probe);
+    $dir  = dirname($path);
+    $base = pathinfo($path, PATHINFO_FILENAME);
+    $tmp  = $dir . '/' . $base . '.deliver.mp4';
+    $out  = [];
+    $code = 1;
+    @exec(with_timeout(ffmpeg_delivery_command($bin, $path, $tmp, $plan)) . ' 2>&1', $out, $code);
+    if ($code !== 0 || !is_file($tmp) || (int)filesize($tmp) <= 0) {
+        @unlink($tmp);
+        return null;
+    }
+    $final = $dir . '/' . $base . '.mp4';
+    if ($final !== $path) {
+        @unlink($path);
+    }
+    if (!@rename($tmp, $final)) {
+        @unlink($tmp);
+        return null;
+    }
+    @chmod($final, 0640);
+    return [
+        'stored_filename' => $base . '.mp4',
+        'mime'            => 'video/mp4',
+        'size'            => (int)filesize($final),
+        'plan'            => $plan,
+    ];
+}
+
+/**
+ * Duration the server trusts: ffprobe when available, else what the client
+ * said. Throws with the Turkish message when it is over $maxMs or unknown.
+ * @return array{duration_ms:int, probe:?array, measured:bool}
+ */
+function trusted_video_duration(string $path, ?int $clientMs, int $maxMs, string $tooLong): array
+{
+    $probe = probe_video($path);
+    if ($probe !== null) {
+        if ($probe['duration_ms'] > $maxMs) {
+            throw new RuntimeException($tooLong);
+        }
+        return ['duration_ms' => $probe['duration_ms'], 'probe' => $probe, 'measured' => true];
+    }
+    if ($clientMs === null || $clientMs <= 0) {
+        throw new RuntimeException('Video süresi belirlenemedi; lütfen uygulamayı güncelleyip tekrar deneyin.');
+    }
+    if ($clientMs > $maxMs) {
+        throw new RuntimeException($tooLong);
+    }
+    return ['duration_ms' => $clientMs, 'probe' => null, 'measured' => false];
+}

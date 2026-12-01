@@ -579,6 +579,23 @@ if (!move_uploaded_file((string)$_FILES['media']['tmp_name'], $dest)) {
     json_response(['status' => 'error', 'message' => 'Dosya kaydedilemedi.'], 500);
 }
 @chmod($dest, 0640);
+if ($mediaType === 'VIDEO') {
+    // Measured on the server, then made playable everywhere (includes/video-upload.php).
+    try {
+        $measured = trusted_video_duration($dest, is_int($durationMs) ? $durationMs : null,
+            USTANOMI_STORY_VIDEO_MAX_MS, 'Hikâye videosu en fazla ' . (USTANOMI_STORY_VIDEO_MAX_MS / 1000) . ' saniye olabilir.');
+    } catch (RuntimeException $ex) {
+        @unlink($dest);
+        log_security_audit('STORY_UPLOAD_REJECTED', 'STORY', null, ['reason' => $ex->getMessage()]);
+        json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
+    }
+    $shownMs   = $measured['duration_ms'];
+    $delivered = make_video_streamable($dest, $measured['probe']);
+    if ($delivered !== null) {
+        $dest  = $dir . '/' . $delivered['stored_filename'];
+        $media = ['stored_filename' => $delivered['stored_filename'], 'mime' => $delivered['mime'], 'size' => $delivered['size']] + $media;
+    }
+}
 
 try {
     $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));

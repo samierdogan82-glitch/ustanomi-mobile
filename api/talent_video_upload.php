@@ -125,6 +125,28 @@ if ($trim !== null) {
     $durationMs    = $trim['end'] - $trim['start'];
 }
 
+// The server measures the clip itself (ffprobe); the device's number is only
+// a fallback where ffmpeg is not installed. Then the file is made playable on
+// every phone and browser (H.264/AAC MP4, faststart).
+try {
+    $measured = trusted_video_duration($destPath, is_int($durationMs) ? $durationMs : null,
+        USTANOMI_VIDEO_MAX_DURATION_MS, 'Video en fazla 60 saniye olabilir.');
+} catch (RuntimeException $ex) {
+    @unlink($destPath);
+    log_security_audit('VIDEO_UPLOAD_REJECTED', 'TALENT_POST', null, ['reason' => $ex->getMessage()]);
+    json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
+}
+$durationMs = $measured['duration_ms'];
+$delivered  = make_video_streamable($destPath, $measured['probe']);
+if ($delivered !== null) {
+    $destPath = $uploadDir . '/' . $delivered['stored_filename'];
+    $video['stored_filename'] = $delivered['stored_filename'];
+    $video['mime']            = $delivered['mime'];
+    $video['size']            = $delivered['size'];
+} elseif (ffmpeg_binary() !== null) {
+    log_security_audit('VIDEO_DELIVERY_FAILED', 'TALENT_POST', null, ['mime' => $video['mime']]);
+}
+
 // Poster: the one the app sent, else a frame extracted with ffmpeg (if installed).
 $posterDir = dirname(__DIR__) . '/uploads/posters';
 $posterFilename = null;

@@ -137,6 +137,18 @@ Saatlik crontab:
 7 * * * * php /home/ustanomi.com/public_html/scripts/escrow-auto-release.php >> /home/ustanomi.com/logs/auto-release.log 2>&1
 ```
 
+## Video işleme (ffmpeg / ffprobe)
+Yüklenen her video sunucuda ölçülür ve her telefonda oynayacak biçime getirilir
+(iPhone HEVC/.mov → H.264/AAC MP4, zaten H.264 olan MP4 yalnız `faststart` ile yeniden paketlenir).
+```
+apt-get install -y ffmpeg          # ffmpeg + ffprobe birlikte gelir; `timeout` coreutils'te zaten var
+```
+`ustanomi.env` (isteğe bağlı, PATH'te değilse): `USTANOMI_FFMPEG=/usr/bin/ffmpeg`, `USTANOMI_FFPROBE=/usr/bin/ffprobe`.
+ffmpeg yoksa: süre için cihazın bildirdiği değer kullanılır, dosya olduğu gibi kalır ve `VIDEO_DELIVERY_FAILED`
+denetim kaydı düşmez (yalnız ffmpeg varken başarısız olursa düşer). Bir dönüştürme en fazla 3 dakika sürebilir
+(`USTANOMI_FFMPEG_TIMEOUT_S`); lsphp82 için `max_execution_time` en az 300 olmalı.
+Eski kayıtlar: `php scripts/make-posters.php` kapak üretir; eski .mov dosyalarını toplu dönüştürme betiği henüz yok.
+
 ## Notlar
 - Yükleme sınırı: `.user.ini` 100 MB ister; ayrıca CyberPanel → PHP → Edit PHP Configs
   (lsphp82) içinde `upload_max_filesize=100M`, `post_max_size=105M` ayarlayın; OpenLiteSpeed
