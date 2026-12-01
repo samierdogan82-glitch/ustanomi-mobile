@@ -562,14 +562,17 @@ CREATE TABLE IF NOT EXISTS payout_batches (
 CREATE TABLE IF NOT EXISTS admin_dual_approvals (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   idempotency_key VARCHAR(96) NOT NULL UNIQUE,
-  action_type ENUM('ESCROW_RELEASE', 'ESCROW_REFUND') NOT NULL,
+  action_type ENUM('ESCROW_RELEASE', 'ESCROW_REFUND', 'DISPUTE_DECISION') NOT NULL,
   service_request_id INT UNSIGNED NOT NULL,
   amount_kurus BIGINT UNSIGNED NOT NULL,
   pro_net_kurus BIGINT UNSIGNED NOT NULL DEFAULT 0,
   platform_fee_kurus BIGINT UNSIGNED NOT NULL DEFAULT 0,
   customer_refund_kurus BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  dispute_final_decision VARCHAR(32) NULL,
+  suggested_decision VARCHAR(40) NULL,
+  refund_reference VARCHAR(120) NULL,
   reason VARCHAR(500) NOT NULL,
-  status ENUM('PENDING', 'EXECUTED', 'REJECTED') NOT NULL DEFAULT 'PENDING',
+  status ENUM('PENDING', 'EXECUTING', 'EXECUTED', 'REJECTED') NOT NULL DEFAULT 'PENDING',
   requested_by_admin_id INT UNSIGNED NOT NULL,
   decided_by_admin_id INT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -581,7 +584,8 @@ CREATE TABLE IF NOT EXISTS admin_dual_approvals (
   CONSTRAINT fk_dual_decider FOREIGN KEY (decided_by_admin_id) REFERENCES admin_users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_dual_conservation CHECK (pro_net_kurus + platform_fee_kurus + customer_refund_kurus = amount_kurus),
   CONSTRAINT chk_dual_four_eyes CHECK (decided_by_admin_id IS NULL OR decided_by_admin_id <> requested_by_admin_id),
-  INDEX idx_dual_status (status, created_at)
+  INDEX idx_dual_status (status, created_at),
+  INDEX idx_dual_request_status (service_request_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS escrow_dispute_decisions (

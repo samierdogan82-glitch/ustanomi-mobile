@@ -202,6 +202,12 @@ function admin_assert_not_party(array $admin, array $partyUserIds): void {
     }
     foreach ($partyUserIds as $uid) {
         if ($uid !== null && (int)$uid === $linked) {
+            // Callers are usually inside a transaction that the exit below
+            // would roll back, taking this audit entry with it: end it first.
+            $pdo = db();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             admin_audit($admin, 'SELF_DEALING_BLOCKED', 'USER', (string)$linked, null, null, '');
             json_response(['success' => false, 'error' => 'SELF_DEALING_FORBIDDEN', 'message' => 'Taraf olduğunuz işlemde işlem yapamazsınız.'], 403);
         }

@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../includes/admin-security.php';
 require_once __DIR__ . '/../../includes/notifications.php';
 require_once __DIR__ . '/../../includes/escrow-jobs.php';
 require_once __DIR__ . '/../../includes/payments/gateway_factory.php';
+require_once __DIR__ . '/../../includes/admin-money.php';
 
 admin_endpoint_headers();
 $method  = admin_method();
@@ -66,7 +67,7 @@ if ($method === 'GET' && $action === 'decisions') {
     json_response(['success' => true, 'rows' => $stmt->fetchAll()]);
 }
 
-if ($method !== 'POST' || $action !== 'decide') {
+if ($method !== 'POST' || !in_array($action, ['decide', 'approve_decision', 'reject_decision'], true)) {
     json_response(['success' => false, 'error' => 'UNKNOWN_ACTION'], 400);
 }
 
@@ -74,6 +75,58 @@ $admin = require_admin_permission('disputes.decide');
 require_admin_csrf($admin);
 $idem = require_idempotency_key();
 $reason = require_admin_reason($payload);
+
+// Second FINANCE admin: execute or reject a proposed decision (four-eyes).
+if ($action === 'approve_decision' || $action === 'reject_decision') {
+    $approvalId = (int)($payload['approval_id'] ?? 0);
+    if ($action === 'reject_decision') {
+        $pdo->beginTransaction();
+        $q = $pdo->prepare("SELECT id, service_request_id, requested_by_admin_id FROM admin_dual_approvals
+            WHERE id = :id AND action_type = 'DISPUTE_DECISION' AND status = 'PENDING' FOR UPDATE");
+        $q->execute([':id' => $approvalId]);
+        $ap = $q->fetch();
+        if (!$ap) {
+            $pdo->rollBack();
+            json_response(['success' => false, 'error' => 'APPROVAL_NOT_PENDING'], 409);
+        }
+        if ((int)$ap['requested_by_admin_id'] === (int)$admin['id']) {
+            $pdo->rollBack();
+            json_response(['success' => false, 'error' => 'FOUR_EYES_REQUIRED'], 403);
+        }
+        $pdo->prepare("UPDATE admin_dual_approvals SET status = 'REJECTED', decided_by_admin_id = :a, decided_at = NOW() WHERE id = :id")
+            ->execute([':a' => $admin['id'], ':id' => $approvalId]);
+        admin_audit($admin, 'DISPUTE_DECISION_REJECTED', 'ESCROW', (string)$ap['service_request_id'], null, ['approval_id' => $approvalId, 'idempotency_key' => $idem], $reason);
+        $pdo->commit();
+        json_response(['success' => true, 'status' => 'REJECTED']);
+    }
+    $kind = $pdo->prepare("SELECT action_type FROM admin_dual_approvals WHERE id = :id");
+    $kind->execute([':id' => $approvalId]);
+    if ($kind->fetchColumn() !== 'DISPUTE_DECISION') {
+        json_response(['success' => false, 'error' => 'APPROVAL_NOT_FOUND'], 404);
+    }
+    try {
+        admin_execute_approval($pdo, $admin, $approvalId, $idem, $reason);
+    } catch (AdminMoneyError $e) {
+        json_response(['success' => false, 'error' => $e->errorCode], $e->status);
+    }
+    $d = $pdo->prepare('SELECT r.customer_id, r.master_id, r.title, d.final_decision, d.customer_refund_kurus, d.pro_payout_kurus, d.service_request_id
+        FROM escrow_dispute_decisions d JOIN service_requests r ON r.id = d.service_request_id
+        JOIN admin_dual_approvals a ON a.service_request_id = d.service_request_id AND a.id = :ap');
+    $d->execute([':ap' => $approvalId]);
+    $row = $d->fetch();
+    if ($row) {
+        notify_marketplace($pdo, [(int)$row['customer_id'], $row['master_id'] !== null ? (int)$row['master_id'] : null], 0, 'JOB_RESOLVED', [
+            'jobTitle'    => (string)$row['title'],
+            'jobCode'     => (string)$row['service_request_id'],
+            'decision'    => (string)$row['final_decision'],
+            'refundKurus' => (int)$row['customer_refund_kurus'],
+            'payoutKurus' => (int)$row['pro_payout_kurus'],
+        ]);
+    }
+    json_response(['success' => true, 'status' => 'EXECUTED']);
+}
+
+// First FINANCE admin: propose. Nothing moves until a second admin approves.
 $requestId = (int)($payload['service_request_id'] ?? 0);
 $final = (string)($payload['final_decision'] ?? '');
 $completionPct = (int)($payload['completion_pct'] ?? 0);
@@ -86,11 +139,11 @@ if ($final === 'PARTIAL_SETTLEMENT' && ($completionPct < 1 || $completionPct > 9
 
 $pdo->beginTransaction();
 try {
-    $dup = $pdo->prepare('SELECT service_request_id FROM escrow_dispute_decisions WHERE idempotency_key = :k LIMIT 1');
+    $dup = $pdo->prepare('SELECT id, status FROM admin_dual_approvals WHERE idempotency_key = :k LIMIT 1');
     $dup->execute([':k' => $idem]);
-    if ($dup->fetch()) {
+    if ($prev = $dup->fetch()) {
         $pdo->rollBack();
-        json_response(['success' => true, 'idempotent_replay' => true]);
+        json_response(['success' => true, 'approval_id' => (int)$prev['id'], 'status' => $prev['status'], 'idempotent_replay' => true]);
     }
     $lock = $pdo->prepare('SELECT id, customer_id, master_id, title, agreed_amount_cents, escrow_status, created_at FROM service_requests WHERE id = :id FOR UPDATE');
     $lock->execute([':id' => $requestId]);
@@ -103,84 +156,42 @@ try {
 
     $total = (int)$req['agreed_amount_cents'];
     $feeBps = admin_escrow_fee_bps_at((string)$req['created_at']);
-    $evidence = admin_dispute_evidence($pdo, $requestId);
-    $suggestion = admin_suggest_dispute_decision($total, $evidence, $completionPct, $feeBps);
-
+    $suggestion = admin_suggest_dispute_decision($total, admin_dispute_evidence($pdo, $requestId), $completionPct, $feeBps);
     if ($final === 'RELEASE_FULL_TO_PRO') {
         $s = admin_split_kurus($total, $feeBps);
-        $refund = 0;
-        $pro = $s['net_kurus'];
-        $fee = $s['fee_kurus'];
+        [$refund, $pro, $fee] = [0, $s['net_kurus'], $s['fee_kurus']];
     } elseif ($final === 'PARTIAL_SETTLEMENT') {
         $proGross = intdiv($total * $completionPct + 50, 100);
         $s = admin_split_kurus($proGross, $feeBps);
-        $refund = $total - $proGross;
-        $pro = $s['net_kurus'];
-        $fee = $s['fee_kurus'];
+        [$refund, $pro, $fee] = [$total - $proGross, $s['net_kurus'], $s['fee_kurus']];
     } else {
-        $refund = $total;
-        $pro = 0;
-        $fee = 0;
+        [$refund, $pro, $fee] = [$total, 0, 0];
     }
     if ($refund + $pro + $fee !== $total) {
         throw new RuntimeException('KURUS_CONSERVATION_VIOLATION');
     }
-    $next = $final === 'FULL_REFUND_TO_CUSTOMER' ? 'REFUNDED' : 'CUSTOMER_APPROVED_RELEASED';
-    if (!can_transition_escrow('DISPUTED', $next)) {
-        throw new RuntimeException('INVALID_ESCROW_TRANSITION');
+    // One open approval per job (the job row is locked above).
+    if (admin_job_has_open_approval($pdo, $requestId)) {
+        $pdo->rollBack();
+        json_response(['success' => false, 'error' => 'APPROVAL_ALREADY_OPEN'], 409);
     }
-
-    $evidenceJson = json_encode(array_diff_key($evidence, ['documents' => true]) + ['document_ids' => array_column($evidence['documents'], 'id')], JSON_UNESCAPED_UNICODE);
-    $ins = $pdo->prepare(
-        'INSERT INTO escrow_dispute_decisions (idempotency_key, service_request_id, total_kurus, suggested_decision, final_decision,
-            customer_refund_kurus, pro_payout_kurus, platform_fee_kurus, evidence_json, reason, decided_by_admin_id)
-         VALUES (:k, :r, :t, :sug, :fin, :ref, :pro, :fee, :ev, :reason, :a)'
-    );
-    $ins->execute([
-        ':k' => $idem, ':r' => $requestId, ':t' => $total, ':sug' => $suggestion['decision'], ':fin' => $final,
-        ':ref' => $refund, ':pro' => $pro, ':fee' => $fee, ':ev' => $evidenceJson, ':reason' => $reason, ':a' => $admin['id'],
-    ]);
-    $upd = $pdo->prepare('UPDATE service_requests SET escrow_status = :s WHERE id = :id');
-    $upd->execute([':s' => $next, ':id' => $requestId]);
-    // Close the dispute center case (dispute_cases) with the same decision.
-    $closeCase = $pdo->prepare(
-        'UPDATE dispute_cases SET status = :st, resolved_at = NOW(), decision_note = :note WHERE service_request_id = :id'
-    );
-    $closeCase->execute([':st' => dispute_status_for_decision($final), ':note' => mb_substr($reason, 0, 500), ':id' => $requestId]);
-
-    // Any customer_refund_kurus — full (FULL_REFUND_TO_CUSTOMER) or partial
-    // (PARTIAL_SETTLEMENT) — goes through the provider before the DB says so
-    // (docs/ROADMAP.md:728); a failed provider call rolls the whole decision
-    // back instead of recording a refund the customer never received.
-    $refundReference = null;
-    if ($refund > 0) {
-        $heldTx = $pdo->prepare("SELECT provider_reference FROM escrow_transactions WHERE service_request_id = :id AND status = 'HELD' LIMIT 1 FOR UPDATE");
-        $heldTx->execute([':id' => $requestId]);
-        $providerRef = (string)($heldTx->fetchColumn() ?: '');
-        if ($providerRef === '') {
-            throw new RuntimeException('REFUND_REFERENCE_MISSING');
-        }
-        try {
-            $gateway = payment_gateway_from_env();
-        } catch (RuntimeException $e) {
+    try {
+        $pdo->prepare(
+            'INSERT INTO admin_dual_approvals (idempotency_key, action_type, service_request_id, amount_kurus, pro_net_kurus, platform_fee_kurus,
+                customer_refund_kurus, dispute_final_decision, suggested_decision, reason, requested_by_admin_id)
+             VALUES (:k, "DISPUTE_DECISION", :r, :amt, :pro, :fee, :ref, :fin, :sug, :reason, :a)'
+        )->execute([':k' => $idem, ':r' => $requestId, ':amt' => $total, ':pro' => $pro, ':fee' => $fee, ':ref' => $refund,
+            ':fin' => $final, ':sug' => (string)$suggestion['decision'], ':reason' => $reason, ':a' => $admin['id']]);
+    } catch (PDOException $dupOpen) {
+        if ($dupOpen->getCode() === '23000') {
             $pdo->rollBack();
-            log_security_audit('PAYMENT_GATEWAY_NOT_CONFIGURED', 'ESCROW', (string)$requestId);
-            json_response(['success' => false, 'message' => 'Ödeme sistemi şu anda kullanılamıyor.'], 503);
+            json_response(['success' => false, 'error' => 'APPROVAL_ALREADY_OPEN'], 409);
         }
-        $refundResult = $gateway->refund($providerRef, $refund);
-        if (!$refundResult->ok) {
-            throw new RuntimeException('PROVIDER_REFUND_FAILED: ' . ($refundResult->error ?? 'bilinmeyen hata'));
-        }
-        $refundReference = $refundResult->refundReference;
+        throw $dupOpen;
     }
-    $tx = $pdo->prepare("UPDATE escrow_transactions SET status = :ts, refund_reference = :ref WHERE service_request_id = :id AND status = 'HELD'");
-    $tx->execute([
-        ':ts'  => $next === 'REFUNDED' ? 'REFUNDED_TO_CUSTOMER' : 'RELEASED_TO_MASTER',
-        ':ref' => $refundReference,
-        ':id'  => $requestId,
-    ]);
-    admin_audit($admin, 'DISPUTE_DECIDED', 'ESCROW', (string)$requestId, ['escrow_status' => 'DISPUTED', 'suggested' => $suggestion['decision']],
-        ['final_decision' => $final, 'customer_refund_kurus' => $refund, 'pro_payout_kurus' => $pro, 'platform_fee_kurus' => $fee, 'idempotency_key' => $idem], $reason);
+    $approvalId = (int)$pdo->lastInsertId();
+    admin_audit($admin, 'DISPUTE_DECISION_REQUESTED', 'ESCROW', (string)$requestId, ['escrow_status' => 'DISPUTED', 'suggested' => $suggestion['decision']],
+        ['approval_id' => $approvalId, 'final_decision' => $final, 'customer_refund_kurus' => $refund, 'pro_payout_kurus' => $pro, 'platform_fee_kurus' => $fee], $reason);
     $pdo->commit();
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) {
@@ -188,12 +199,5 @@ try {
     }
     throw $e;
 }
-// Both parties learn the decision; the admin is not a party (asserted above), so there is no actor to skip.
-notify_marketplace($pdo, [(int)$req['customer_id'], $req['master_id'] !== null ? (int)$req['master_id'] : null], 0, 'JOB_RESOLVED', [
-    'jobTitle'    => (string)$req['title'],
-    'jobCode'     => (string)$requestId,
-    'decision'    => $final,
-    'refundKurus' => $refund,
-    'payoutKurus' => $pro,
-]);
-json_response(['success' => true, 'final_decision' => $final, 'customer_refund_kurus' => $refund, 'pro_payout_kurus' => $pro, 'platform_fee_kurus' => $fee]);
+json_response(['success' => true, 'approval_id' => $approvalId, 'status' => 'PENDING',
+    'final_decision' => $final, 'customer_refund_kurus' => $refund, 'pro_payout_kurus' => $pro, 'platform_fee_kurus' => $fee], 201);
