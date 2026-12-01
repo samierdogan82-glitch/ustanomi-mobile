@@ -137,6 +137,7 @@ check('batch PAID with recomputed totals', $row['status'] === 'PAID' && (int)$ro
 check('bank reference and payer stored', $row['bank_reference'] === 'EFT-2026-0001' && (int)$row['paid_by_admin_id'] === $adminB['id']);
 check('returned item is payable again', $pdo->query('SELECT payout_batch_id FROM escrow_transactions WHERE id = ' . $txs[1]['tx_id'])->fetchColumn() === null);
 check('paid item stays in batch', (int)$pdo->query('SELECT payout_batch_id FROM escrow_transactions WHERE id = ' . $txs[0]['tx_id'])->fetchColumn() === $okBatch);
+check('paid pro notified once with the amount', (int)$pdo->query("SELECT COUNT(*) FROM user_notifications WHERE user_id = $pro1 AND title = 'Hakedişin bankaya gönderildi' AND body LIKE '880,00%'")->fetchColumn() === 1);
 $again = http($jar, 'POST', "$baseUrl/api/admin/finance.php", ['action' => 'payout_mark_paid', 'batch_id' => $okBatch, 'bank_reference' => 'EFT-2026-0002', 'reason' => 'Ikinci kez isaretleme denemesi'], $hdr('again'));
 check('cannot mark twice', $again['code'] === 409);
 $file2 = http($jar, 'GET', "$baseUrl/api/admin/finance.php?action=payout_bank_file&batch_id=$okBatch");
@@ -146,6 +147,7 @@ check('no bank file after paid', $file2['code'] === 409);
 $cancel = http($jar, 'POST', "$baseUrl/api/admin/finance.php", ['action' => 'payout_mark_paid', 'batch_id' => $missBatch, 'bank_reference' => 'EFT-2026-0003', 'failed_tx_ids' => [$txs[2]['tx_id']], 'reason' => 'Tum kalemler banka tarafindan iade edildi'], $hdr('cancel'));
 check('all returned -> CANCELLED', ($cancel['body']['status'] ?? '') === 'CANCELLED');
 check('cancelled item payable again', $pdo->query('SELECT payout_batch_id FROM escrow_transactions WHERE id = ' . $txs[2]['tx_id'])->fetchColumn() === null);
+check('no notification for a cancelled batch', (int)$pdo->query("SELECT COUNT(*) FROM user_notifications WHERE user_id = $pro2")->fetchColumn() === 0);
 $foreign = http($jar, 'POST', "$baseUrl/api/admin/finance.php", ['action' => 'payout_mark_paid', 'batch_id' => $missBatch, 'bank_reference' => 'EFT-2026-0004', 'reason' => 'Kapanmis paketi tekrar isaretleme'], $hdr('foreign'));
 check('cancelled batch cannot be paid', $foreign['code'] === 409);
 

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../../includes/admin-security.php';
 require_once __DIR__ . '/../../includes/payout_batch.php';
+require_once __DIR__ . '/../../includes/notifications.php';
 
 admin_endpoint_headers();
 $method  = admin_method();
@@ -308,6 +309,12 @@ if ($action === 'payout_mark_paid') {
             $pdo->rollBack();
         }
         throw $e;
+    }
+    // After commit: each paid pro hears about their own transfer (never fails the action).
+    if ($status === 'PAID') {
+        foreach (payout_net_by_pro($kept['items']) as $proId => $netKurus) {
+            notify_marketplace($pdo, [$proId], 0, 'PAYOUT_SENT', ['priceKurus' => $netKurus]);
+        }
     }
     json_response(['success' => true, 'status' => $status, 'items' => count($kept['items']), 'released_tx_ids' => array_values(array_unique(array_map('intval', $failedIds)))]);
 }

@@ -115,3 +115,22 @@ function payout_remove_failed(array $items, array $failedTxIds): array
     }
     return ['ok' => true, 'items' => $kept, 'gross' => $gross, 'net' => $net, 'fee' => $fee];
 }
+
+/**
+ * Net kurus per pro over batch items (pros without an id skipped), for the
+ * PAYOUT_SENT notification after a batch is marked paid.
+ *
+ * @return array<int, int>
+ */
+function payout_net_by_pro(array $items): array
+{
+    $out = [];
+    foreach ($items as $it) {
+        $pro = (int)($it['master_id'] ?? 0);
+        if ($pro > 0) {
+            $out[$pro] = ($out[$pro] ?? 0) + (int)($it['pro_net_kurus'] ?? 0);
+        }
+    }
+    ksort($out);
+    return $out;
+}

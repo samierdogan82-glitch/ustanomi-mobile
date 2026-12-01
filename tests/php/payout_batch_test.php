@@ -78,5 +78,8 @@ check('unknown tx rejected', payout_remove_failed($items, [999]) === ['ok' => fa
 $broken = [['tx_id' => 1, 'gross_kurus' => 10, 'pro_net_kurus' => 9, 'platform_fee_kurus' => 0]];
 check('conservation violation detected', payout_remove_failed($broken, [])['error'] === 'KURUS_CONSERVATION_VIOLATION');
 
+// --- Per-pro net for notifications ---
+check('net by pro sums and skips no-pro', payout_net_by_pro($items + [3 => ['tx_id' => 13, 'master_id' => null, 'pro_net_kurus' => 5]]) === [2 => 105601, 3 => 44000]);
+
 echo PHP_EOL . ($failures === 0 ? 'ALL PASS' : "$failures FAILURE(S)") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);
