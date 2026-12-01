@@ -12,6 +12,7 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import 'stories_models.dart';
 import 'stories_repository.dart';
+import 'story_sticker.dart';
 
 class PickedStoryMedia {
   const PickedStoryMedia({required this.path, required this.isVideo});
@@ -55,11 +56,59 @@ class _StoryUploadScreenState extends ConsumerState<StoryUploadScreen> {
   double? _progress;
   String? _error;
 
+  /// Text, poll or question sticker shown on the story.
+  StorySticker? _sticker;
+
   @override
   void dispose() {
     _preview?.dispose();
     _caption.dispose();
     super.dispose();
+  }
+
+  Future<void> _addSticker() async {
+    final StickerType? type = await showModalBottomSheet<StickerType>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      backgroundColor: UstanomiTokens.bgSurface,
+      builder: (BuildContext sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          ListTile(
+            leading: const Icon(Icons.text_fields),
+            title: const Text('Metin'),
+            onTap: () => Navigator.of(sheet).pop(StickerType.text),
+          ),
+          ListTile(
+            leading: const Icon(Icons.poll_outlined),
+            title: const Text('Anket'),
+            subtitle: const Text('İki seçenekli oylama'),
+            onTap: () => Navigator.of(sheet).pop(StickerType.poll),
+          ),
+          ListTile(
+            leading: const Icon(Icons.help_outline),
+            title: const Text('Soru'),
+            subtitle: const Text('Yanıtları yalnız sen görürsün'),
+            onTap: () => Navigator.of(sheet).pop(StickerType.question),
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (type == null || !mounted) return;
+    final StorySticker? made = await showDialog<StorySticker>(
+      context: context,
+      useRootNavigator: true,
+      builder: (_) => StickerEditorDialog(type: type),
+    );
+    if (made != null && mounted) setState(() => _sticker = made);
+  }
+
+  void _moveSticker(double by) {
+    final StorySticker? st = _sticker;
+    if (st == null) return;
+    setState(() =>
+        _sticker = st.copyWith(y: (st.y + by).clamp(0.1, 0.9).toDouble()));
   }
 
   Future<void> _pick(ImageSource source, bool video) async {
@@ -110,7 +159,8 @@ class _StoryUploadScreenState extends ConsumerState<StoryUploadScreen> {
             filePath: m.path,
             isVideo: m.isVideo,
             caption: _caption.text,
-            duration: _videoDuration),
+            duration: _videoDuration,
+            sticker: _sticker),
         onProgress: (double p) {
           if (mounted) setState(() => _progress = p);
         },
@@ -170,6 +220,37 @@ class _StoryUploadScreenState extends ConsumerState<StoryUploadScreen> {
                 : const Center(child: CircularProgressIndicator(strokeWidth: 2))
           else
             Image.file(File(m.path), fit: BoxFit.cover),
+          if (_sticker != null) StickerOverlay(sticker: _sticker!),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: Column(children: <Widget>[
+              if (_sticker == null)
+                IconButton.filledTonal(
+                  tooltip: 'Çıkartma ekle',
+                  onPressed: busy ? null : _addSticker,
+                  icon: const Icon(Icons.emoji_emotions_outlined),
+                )
+              else ...<Widget>[
+                IconButton.filledTonal(
+                  tooltip: 'Çıkartmayı yukarı taşı',
+                  onPressed: busy ? null : () => _moveSticker(-0.1),
+                  icon: const Icon(Icons.arrow_upward),
+                ),
+                IconButton.filledTonal(
+                  tooltip: 'Çıkartmayı aşağı taşı',
+                  onPressed: busy ? null : () => _moveSticker(0.1),
+                  icon: const Icon(Icons.arrow_downward),
+                ),
+                IconButton.filledTonal(
+                  tooltip: 'Çıkartmayı kaldır',
+                  onPressed:
+                      busy ? null : () => setState(() => _sticker = null),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ]),
+          ),
           Positioned(
             left: 16,
             right: 16,
@@ -298,6 +379,120 @@ class _Picker extends StatelessWidget {
               ]),
         ),
       ),
+    );
+  }
+}
+
+/// Fields of one sticker; pops the [StorySticker] or null.
+class StickerEditorDialog extends StatefulWidget {
+  const StickerEditorDialog({super.key, required this.type});
+  final StickerType type;
+
+  @override
+  State<StickerEditorDialog> createState() => _StickerEditorDialogState();
+}
+
+class _StickerEditorDialogState extends State<StickerEditorDialog> {
+  late final TextEditingController _text = TextEditingController(
+      text: widget.type == StickerType.question ? 'Bana bir soru sor' : '');
+  final TextEditingController _a = TextEditingController(text: 'Evet');
+  final TextEditingController _b = TextEditingController(text: 'Hayır');
+  String _color = kStickerColors.first;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _a.dispose();
+    _b.dispose();
+    super.dispose();
+  }
+
+  bool get _valid =>
+      _text.text.trim().isNotEmpty &&
+      (widget.type != StickerType.poll ||
+          (_a.text.trim().isNotEmpty && _b.text.trim().isNotEmpty));
+
+  @override
+  Widget build(BuildContext context) {
+    final StickerType t = widget.type;
+    return AlertDialog(
+      title: Text(switch (t) {
+        StickerType.text => 'Metin',
+        StickerType.poll => 'Anket',
+        StickerType.question => 'Soru',
+      }),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          TextField(
+            controller: _text,
+            autofocus: true,
+            maxLength: 80,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+                labelText: t == StickerType.poll ? 'Soru' : 'Metin'),
+          ),
+          if (t == StickerType.poll) ...<Widget>[
+            TextField(
+              controller: _a,
+              maxLength: 25,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(labelText: '1. seçenek'),
+            ),
+            TextField(
+              controller: _b,
+              maxLength: 25,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(labelText: '2. seçenek'),
+            ),
+          ],
+          if (t == StickerType.text)
+            Wrap(spacing: 8, children: <Widget>[
+              for (final String c in kStickerColors)
+                Semantics(
+                  button: true,
+                  selected: c == _color,
+                  label: 'Renk $c',
+                  excludeSemantics: true,
+                  child: InkResponse(
+                    onTap: () => setState(() => _color = c),
+                    radius: 22,
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: stickerColor(c),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                            color: c == _color
+                                ? UstanomiTokens.accentAmber
+                                : Colors.white24,
+                            width: c == _color ? 3 : 1),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+        ]),
+      ),
+      actions: <Widget>[
+        TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Vazgeç')),
+        FilledButton(
+          onPressed: !_valid
+              ? null
+              : () => Navigator.of(context).pop(StorySticker(
+                    type: t,
+                    text: _text.text.trim(),
+                    options: t == StickerType.poll
+                        ? <String>[_a.text.trim(), _b.text.trim()]
+                        : const <String>[],
+                    color: _color,
+                  )),
+          child: const Text('Ekle'),
+        ),
+      ],
     );
   }
 }

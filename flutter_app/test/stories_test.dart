@@ -55,6 +55,15 @@ class _OfflineStories implements StoriesRepository {
 
   @override
   Future<void> delete(int storyId) async {}
+
+  @override
+  Future<StoryPoll> vote(int storyId, int option) async => const StoryPoll();
+
+  @override
+  Future<void> answer(int storyId, String body) async {}
+
+  @override
+  Future<List<StoryAnswer>> answers(int storyId) async => const <StoryAnswer>[];
 }
 
 void main() {
