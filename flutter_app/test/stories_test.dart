@@ -2,6 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ustanomi_flutter/features/auth/auth_repository.dart';
+import 'package:ustanomi_flutter/features/auth/auth_controller.dart';
+import 'package:ustanomi_flutter/core/session/session_store.dart';
 import 'package:ustanomi_flutter/features/stories/stories_bar.dart';
 import 'package:ustanomi_flutter/features/social/social_models.dart'
     show FollowUser;
@@ -174,8 +177,29 @@ void main() {
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
     final _OfflineStories repo = _OfflineStories();
+    // A guest never gets the add tile: only pros publish stories.
     await tester.pumpWidget(ProviderScope(
       overrides: [storiesRepositoryProvider.overrideWithValue(repo)],
+      child: const MaterialApp(home: Scaffold(body: StoriesBar())),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Hikâye ekle'), findsNothing);
+    expect(find.text('pro2'), findsOneWidget);
+
+    // Signed in as a demo pro (555…): the add tile comes first.
+    final ProviderContainer c = ProviderContainer(overrides: [
+      storiesRepositoryProvider.overrideWithValue(repo),
+      sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+      authRepositoryProvider.overrideWithValue(DemoAuthRepository()),
+    ]);
+    addTearDown(c.dispose);
+    await tester.runAsync(() async {
+      final AuthController a = c.read(authControllerProvider.notifier);
+      await a.requestCode(rawPhone: '5551234567');
+      await a.verify(kDemoOtp, ageConfirmed: true);
+    });
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: c,
       child: const MaterialApp(home: Scaffold(body: StoriesBar())),
     ));
     await tester.pumpAndSettle();

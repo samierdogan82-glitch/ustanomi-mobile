@@ -259,7 +259,7 @@ function generate_video_poster(string $videoPath, string $posterPath, int $atMs 
     }
     $out = [];
     $code = 1;
-    @exec(ffmpeg_poster_command($bin, $videoPath, $posterPath, $atMs) . ' 2>&1', $out, $code);
+    @exec(with_timeout(ffmpeg_poster_command($bin, $videoPath, $posterPath, $atMs), 60) . ' 2>&1', $out, $code);
     if ($code !== 0 || !is_file($posterPath) || (int)filesize($posterPath) <= 0) {
         @unlink($posterPath);
         return false;
@@ -327,7 +327,7 @@ function trim_video_file(string $path, int $startMs, int $endMs): bool
     $tmp = $path . '.trim.' . ($ext !== '' ? $ext : 'mp4');
     $out = [];
     $code = 1;
-    @exec(ffmpeg_trim_command($bin, $path, $tmp, $startMs, $endMs) . ' 2>&1', $out, $code);
+    @exec(with_timeout(ffmpeg_trim_command($bin, $path, $tmp, $startMs, $endMs)) . ' 2>&1', $out, $code);
     if ($code !== 0 || !is_file($tmp) || (int)filesize($tmp) <= 0 || !@rename($tmp, $path)) {
         @unlink($tmp);
         return false;

@@ -32,9 +32,8 @@ if ($method === 'GET') {
                       talent_posts.media_type, talent_posts.video_filename, talent_posts.poster_filename,
                       talent_posts.likes_count, talent_posts.views_count, talent_posts.work_requests_count,
                       talent_posts.trending_score, talent_posts.created_at,
-                      u.full_name AS pro_name, u.is_verified_master, sp.city, sp.rating_avg,
-                      (SELECT COUNT(*) FROM talent_comments c
-                        WHERE c.talent_post_id = talent_posts.id AND c.moderation_state = "VISIBLE") AS comments_count
+                      talent_posts.comments_count,
+                      u.full_name AS pro_name, u.is_verified_master, sp.city, sp.rating_avg
                FROM talent_posts
                JOIN users u ON u.id = talent_posts.pro_user_id
                LEFT JOIN pro_social_profiles sp ON sp.user_id = talent_posts.pro_user_id

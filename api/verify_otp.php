@@ -75,12 +75,21 @@ if (!hash_equals((string)($pending['phone_hash'] ?? ''), $phoneHash) || !$codeOk
 unset($_SESSION['_pending_otp']);
 $_SESSION['_otp_verified_phone'] = $phone;
 
-// A verified phone IS the sign-in: use the existing session if there is one
-// (e.g. a signed-in pro verifying a number), otherwise find or create the
-// customer that owns this phone and open a session for them.
+// A verified phone IS the sign-in: find or create the customer that owns this
+// phone and open a session for them. A session that already belongs to that
+// same user is kept; one that belongs to someone else (a stale cookie, a
+// shared device) is replaced, so the consent and the lead below land on the
+// account that proved the phone.
 $pdo = db();
-if (empty($_SESSION['user_id'])) {
-    $e164 = phone_e164($phone);
+$e164 = phone_e164($phone);
+$sessionUser = (int)($_SESSION['user_id'] ?? 0);
+$sameUser = false;
+if ($sessionUser > 0) {
+    $own = $pdo->prepare('SELECT 1 FROM users WHERE id = :id AND phone = :p AND is_active = 1');
+    $own->execute([':id' => $sessionUser, ':p' => $e164]);
+    $sameUser = (bool)$own->fetchColumn();
+}
+if (!$sameUser) {
     $find = $pdo->prepare('SELECT id, role, is_suspended, suspended_reason FROM users WHERE phone = :p AND is_active = 1 ORDER BY id ASC LIMIT 1');
     $find->execute([':p' => $e164]);
     $existing = $find->fetch();
@@ -106,7 +115,11 @@ if (empty($_SESSION['user_id'])) {
         $ownerRole = 'CUSTOMER';
         log_security_audit('OTP_USER_CREATED', 'USER', (string)$ownerId);
     }
+    if ($sessionUser > 0 && $sessionUser !== $ownerId) {
+        log_security_audit('OTP_ACCOUNT_SWITCHED', 'USER', (string)$ownerId, ['from' => $sessionUser]);
+    }
     session_regenerate_id(true);
+    $_SESSION = ['_session_initialized_at' => time(), '_otp_verified_phone' => $phone];
     $_SESSION['user_id']   = $ownerId;
     $_SESSION['user_role'] = $ownerRole;
     log_security_audit('OTP_LOGIN', 'USER', (string)$ownerId);

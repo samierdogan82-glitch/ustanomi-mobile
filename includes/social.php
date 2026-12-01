@@ -303,10 +303,12 @@ function extract_hashtags(string $text): array
  */
 function extract_mentions(string $text): array
 {
-    preg_match_all('/(?<![\p{L}\p{N}_.])@([A-Za-z0-9_]{2,64})/u', $text, $m);
+    // Dots are consumed as part of the token (the app links "@ali.usta" as one
+    // handle) so "@ali.usta" never notifies a user called "ali".
+    preg_match_all('/(?<![\p{L}\p{N}_.])@([A-Za-z0-9_.]{2,64})/u', $text, $m);
     $out = [];
     foreach ($m[1] as $raw) {
-        $h = normalize_handle($raw);
+        $h = normalize_handle(rtrim($raw, '.'));
         if ($h !== null && !in_array($h, $out, true)) {
             $out[] = $h;
             if (count($out) === SOCIAL_MAX_MENTIONS) {

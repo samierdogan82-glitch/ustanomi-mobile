@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/motion.dart';
 import '../../app/theme.dart';
+import '../auth/auth_controller.dart';
 import 'stories_models.dart';
 import 'stories_repository.dart';
 import 'story_ring.dart';
@@ -19,7 +20,11 @@ class StoriesBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AsyncValue<List<StoryGroup>> feed = ref.watch(storiesFeedProvider);
     final List<StoryGroup> groups = feed.value ?? const <StoryGroup>[];
-    final int mine = groups.indexWhere((StoryGroup g) => g.isMe);
+    // Only pros publish stories (api/stories.php): customers and guests get
+    // no "Hikâye ekle" tile that would end in a 403.
+    final bool canAdd =
+        ref.watch(authControllerProvider.select((AuthState a) => a.isPro));
+    final int mine = canAdd ? groups.indexWhere((StoryGroup g) => g.isMe) : 0;
 
     return SizedBox(
       height: height,

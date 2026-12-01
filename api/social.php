@@ -316,15 +316,21 @@ if (isset(USTANOMI_SOCIAL_TOGGLES[$action])) {
             json_response(['status' => 'error', 'message' => 'Kendinizi takip edemezsiniz.'], 400);
         }
         $chk = $pdo->prepare('SELECT 1 FROM pro_social_profiles WHERE user_id = :id');
+        // A suspended pro cannot gain followers meanwhile.
+        $chk = $pdo->prepare('SELECT 1 FROM pro_social_profiles sp JOIN users u ON u.id = sp.user_id AND u.is_suspended = 0 WHERE sp.user_id = :id');
     } else {
-        $chk = $pdo->prepare('SELECT 1 FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE"');
+        $chk = $pdo->prepare('SELECT pro_user_id FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE"');
     }
     $chk->execute([':id' => $targetId]);
-    if (!$chk->fetchColumn()) {
+    $found = $chk->fetchColumn();
+    if (!$found) {
         json_response(['status' => 'error', 'message' => 'İçerik bulunamadı.'], 404);
     }
-    if ($action === 'follow' && $on && is_blocked_between($pdo, $uid, $targetId)) {
-        json_response(['status' => 'error', 'message' => 'Bu kullanıcıyı takip edemezsiniz.'], 403);
+    // Blocks cut every interaction, not only following.
+    $other = $action === 'follow' ? $targetId : (int)$found;
+    if ($on && is_blocked_between($pdo, $uid, $other)) {
+        json_response(['status' => 'error', 'message' => $action === 'follow'
+            ? 'Bu kullanıcıyı takip edemezsiniz.' : 'Bu içerikle etkileşim kuramazsınız.'], 403);
     }
 
     $pdo->beginTransaction();
@@ -352,7 +358,14 @@ if (isset(USTANOMI_SOCIAL_TOGGLES[$action])) {
         throw $ex;
     }
     if ($action === 'follow' && $on && $changed) {
-        notify_user($pdo, $targetId, 'NEW_FOLLOWER', ($user['full_name'] ?? 'Bir kullanıcı') . ' seni takip etmeye başladı');
+        // Follow / unfollow / follow again is one notification a day, not a flood.
+        $title  = ($user['full_name'] ?? 'Bir kullanıcı') . ' seni takip etmeye başladı';
+        $recent = $pdo->prepare("SELECT 1 FROM user_notifications WHERE user_id = :t AND notif_type = 'NEW_FOLLOWER'
+            AND title = :ti AND created_at > NOW() - INTERVAL 1 DAY LIMIT 1");
+        $recent->execute([':t' => $targetId, ':ti' => mb_substr($title, 0, 120)]);
+        if (!$recent->fetchColumn()) {
+            notify_user($pdo, $targetId, 'NEW_FOLLOWER', $title);
+        }
     }
     json_response(['status' => 'ok', 'action' => $action, 'targetId' => $targetId, 'on' => $on]);
 }
@@ -433,12 +446,15 @@ if ($action === 'delete_comment') {
     $commentId = social_id($payload['commentId'] ?? null);
     $row = null;
     if ($commentId !== null) {
-        $q = $pdo->prepare('SELECT talent_post_id, user_id, parent_comment_id, moderation_state FROM talent_comments WHERE id = :id');
+        $q = $pdo->prepare('SELECT c.talent_post_id, c.user_id, c.parent_comment_id, c.moderation_state, p.pro_user_id
+            FROM talent_comments c JOIN talent_posts p ON p.id = c.talent_post_id WHERE c.id = :id');
         $q->execute([':id' => $commentId]);
         $row = $q->fetch();
     }
-    // Same answer for "missing" and "not yours": do not reveal other users' comment ids.
-    if (!$row || (int)$row['user_id'] !== $uid || $row['moderation_state'] !== 'VISIBLE') {
+    // The author or the owner of the post it sits under may remove it. Same
+    // answer for "missing" and "not yours": comment ids are not revealed.
+    $mayDelete = $row && ((int)$row['user_id'] === $uid || (int)$row['pro_user_id'] === $uid);
+    if (!$mayDelete || $row['moderation_state'] !== 'VISIBLE') {
         json_response(['status' => 'error', 'message' => 'Yorum bulunamadı.'], 404);
     }
     $pdo->beginTransaction();

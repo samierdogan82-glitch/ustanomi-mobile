@@ -93,9 +93,18 @@ $pdo = db();
 $dedupeSha = $trim === null
     ? $video['sha256']
     : hash('sha256', $video['sha256'] . '|' . $trim['start'] . '-' . $trim['end']);
-$dup = $pdo->prepare('SELECT id, video_filename, poster_filename FROM talent_posts WHERE pro_user_id = :uid AND video_sha256 = :sha LIMIT 1');
+$dup = $pdo->prepare('SELECT id, video_filename, poster_filename, moderation_state FROM talent_posts WHERE pro_user_id = :uid AND video_sha256 = :sha LIMIT 1');
 $dup->execute([':uid' => $user['id'], ':sha' => $dedupeSha]);
-if ($existing = $dup->fetch()) {
+$existing = $dup->fetch();
+if ($existing && $existing['moderation_state'] === 'DELETED') {
+    // Deleted earlier by its owner: the files are already quarantined, the
+    // row only blocks the unique key. Sharing the same clip again is allowed.
+    $pdo->prepare('DELETE FROM talent_posts WHERE id = :id AND pro_user_id = :uid AND moderation_state = "DELETED"')
+        ->execute([':id' => (int)$existing['id'], ':uid' => $user['id']]);
+    log_security_audit('TALENT_POST_PURGED_FOR_REUPLOAD', 'TALENT_POST', (string)$existing['id']);
+    $existing = false;
+}
+if ($existing) {
     json_response([
         'status'    => 'ok',
         'id'        => (int)$existing['id'],
