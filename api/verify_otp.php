@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/otp-login.php';
 require_once __DIR__ . '/../includes/consent.php';
 require_once __DIR__ . '/../includes/sms/otp_rate_limit.php';
+require_once __DIR__ . '/../includes/auth-sessions.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -79,6 +80,7 @@ $_SESSION['_otp_verified_phone'] = $phone;
 // (e.g. a signed-in pro verifying a number), otherwise find or create the
 // customer that owns this phone and open a session for them.
 $pdo = db();
+$refreshToken = null; // issued only when this request signs someone in
 if (empty($_SESSION['user_id'])) {
     $e164 = phone_e164($phone);
     $find = $pdo->prepare('SELECT id, role, is_suspended, suspended_reason FROM users WHERE phone = :p AND is_active = 1 ORDER BY id ASC LIMIT 1');
@@ -110,6 +112,7 @@ if (empty($_SESSION['user_id'])) {
     $_SESSION['user_id']   = $ownerId;
     $_SESSION['user_role'] = $ownerRole;
     log_security_audit('OTP_LOGIN', 'USER', (string)$ownerId);
+    $refreshToken = auth_session_issue($pdo, $ownerId, auth_device_label($_SERVER));
 }
 $user = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
 record_user_consent($pdo, (int)$user['id'], consent_client_ip($_SERVER), $consent['values']['birthDate']);
@@ -126,6 +129,7 @@ if (!empty($pending['login_only'])) {
         'needsConsent' => false,
         'lead'         => null,
         'message'      => 'Giriş yapıldı.',
+        'refreshToken' => $refreshToken,
     ]);
 }
 
@@ -157,6 +161,7 @@ json_response([
     'role'     => (string)$user['role'],
     'fullName' => e((string)$user['full_name']),
     'needsConsent' => false,
+    'refreshToken' => $refreshToken,
     'lead'     => [
         'id'           => $leadId,
         'phone'        => '***' . e(substr($phone, -4)),

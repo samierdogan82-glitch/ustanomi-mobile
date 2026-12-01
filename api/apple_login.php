@@ -99,6 +99,7 @@ log_security_audit($owner['created'] ? 'APPLE_USER_CREATED' : 'APPLE_LOGIN', 'US
 $user = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
 record_user_consent($pdo, (int)$user['id'], consent_client_ip($_SERVER), $consent['values']['birthDate']);
 log_security_audit('CONSENT_RECORDED', 'USER', (string)$user['id'], ['version' => USTANOMI_TERMS_VERSION]);
+require_once __DIR__ . '/../includes/auth-sessions.php';
 
 json_response([
     'status'       => 'ok',
@@ -108,4 +109,5 @@ json_response([
     'role'         => (string)$user['role'],
     'fullName'     => e((string)$user['full_name']),
     'needsConsent' => false,
+    'refreshToken' => auth_session_issue($pdo, (int)$user['id'], auth_device_label($_SERVER)),
 ]);

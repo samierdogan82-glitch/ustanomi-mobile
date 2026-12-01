@@ -13,12 +13,16 @@ class SavedAccount {
     this.phone,
     this.cookies = const <String, String>{},
     this.csrfToken,
+    this.refreshToken,
   });
 
   final AuthUser user;
   final String? phone;
   final Map<String, String> cookies;
   final String? csrfToken;
+
+  /// 30-day token that re-creates the server session after it expires.
+  final String? refreshToken;
 
   factory SavedAccount.fromJson(Map<String, Object?> j) => SavedAccount(
         user: AuthUser.fromJson(
@@ -28,6 +32,7 @@ class SavedAccount {
                 const <Object?, Object?>{})
             .cast<String, String>(),
         csrfToken: j['csrf'] as String?,
+        refreshToken: j['refresh'] as String?,
       );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -35,6 +40,7 @@ class SavedAccount {
         'phone': phone,
         'cookies': cookies,
         'csrf': csrfToken,
+        'refresh': refreshToken,
       };
 }
 
