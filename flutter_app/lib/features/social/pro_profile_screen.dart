@@ -14,6 +14,7 @@ import '../messages/messages_models.dart';
 import '../moderation/report_sheet.dart';
 import '../reviews/review_models.dart' show formatRating;
 import '../reviews/reviews_section.dart';
+import 'business_card.dart';
 import 'social_models.dart';
 import '../stories/highlights.dart';
 import '../stories/stories_models.dart';
@@ -346,6 +347,21 @@ class _ProfileBody extends ConsumerWidget {
               ),
             ),
           ]),
+        ),
+      if (p.business != null)
+        BusinessCard(
+          business: p.business!,
+          canRequest: !p.isMe,
+          onRequest: (BusinessCategory c) => startQuoteFlow(
+            context,
+            loggedIn: ref.read(authControllerProvider).isLoggedIn,
+            serviceTitle: '${c.label} – ${p.business!.brandMark}',
+            category: c.requestCategory,
+            city: p.city,
+            // Direct hire: the lead goes to this business's account alone.
+            proUserId: p.userId > 0 ? p.userId : null,
+            handle: p.handle,
+          ),
         ),
       if (p.userId > 0) ...<Widget>[
         const SizedBox(height: 8),

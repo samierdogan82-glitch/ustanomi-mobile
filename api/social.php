@@ -22,6 +22,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/business_profile.php';
 require_once __DIR__ . '/../includes/video-upload.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/notifications.php';
@@ -192,6 +193,8 @@ if ($method === 'GET') {
                 'isFollowing'         => $isFollowing,
                 'isBlocked'           => $isBlocked,
                 'isMe'                => $me === $proId,
+                // Verified business details, or null (includes/business_profile.php).
+                'business'            => business_profile_for($pdo, $proId),
             ],
             'posts' => $postRows,
         ]);

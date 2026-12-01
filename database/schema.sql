@@ -1169,3 +1169,18 @@ CREATE TABLE IF NOT EXISTS story_highlight_items (
   CONSTRAINT fk_hli_highlight FOREIGN KEY (highlight_id) REFERENCES story_highlights(id) ON DELETE CASCADE,
   CONSTRAINT fk_hli_story FOREIGN KEY (story_id) REFERENCES pro_stories(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 2026_12_13_business_profiles.sql
+CREATE TABLE IF NOT EXISTS business_profiles (
+  user_id INT UNSIGNED NOT NULL PRIMARY KEY,
+  legal_name VARCHAR(200) NOT NULL,
+  brand_mark VARCHAR(80) NOT NULL,
+  categories_json JSON NOT NULL,
+  service_area VARCHAR(120) NOT NULL DEFAULT 'Türkiye geneli',
+  website_url VARCHAR(255) NULL,
+  verified_at DATETIME NULL,
+  verified_by_admin_id INT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_business_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

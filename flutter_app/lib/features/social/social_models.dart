@@ -89,7 +89,11 @@ class ProProfile {
     this.isBlocked = false,
     this.ratingAvg = 0,
     this.ratingCount = 0,
+    this.business,
   });
+
+  /// Admin-verified business details; null for an ordinary pro.
+  final BusinessProfile? business;
 
   final int userId;
   final String handle; // without '@'
@@ -129,6 +133,7 @@ class ProProfile {
         posts: posts,
         ratingAvg: ratingAvg,
         ratingCount: ratingCount,
+        business: business,
       );
 
   factory ProProfile.fromJson(Map<String, Object?> p, List<FeedVideo> posts) {
@@ -149,8 +154,64 @@ class ProProfile {
       posts: posts,
       ratingAvg: double.tryParse('${p['ratingAvg'] ?? 0}') ?? 0,
       ratingCount: n('ratingCount'),
+      business: p['business'] is Map
+          ? BusinessProfile.fromJson(
+              (p['business']! as Map<Object?, Object?>).cast<String, Object?>())
+          : null,
     );
   }
+}
+
+/// One category of a business: label, and the category text of a request.
+class BusinessCategory {
+  const BusinessCategory(
+      {required this.code, required this.label, required this.requestCategory});
+  final String code;
+  final String label;
+  final String requestCategory;
+}
+
+/// Verified business on a pro profile (server: includes/business_profile.php).
+/// Never carries prices or stock; requests stay Ustanomi leads.
+class BusinessProfile {
+  const BusinessProfile({
+    required this.legalName,
+    required this.brandMark,
+    required this.categories,
+    required this.serviceArea,
+    this.websiteUrl,
+    this.externalServiceLinked = false,
+  });
+
+  final String legalName;
+  final String brandMark;
+  final List<BusinessCategory> categories;
+  final String serviceArea;
+  final String? websiteUrl;
+
+  /// Whether requests also reach the business's own service system. False
+  /// today: no such integration exists.
+  final bool externalServiceLinked;
+
+  factory BusinessProfile.fromJson(Map<String, Object?> j) => BusinessProfile(
+        legalName: '${j['legalName'] ?? ''}',
+        brandMark: '${j['brandMark'] ?? ''}',
+        categories: <BusinessCategory>[
+          if (j['categories'] is List)
+            for (final Object? c in j['categories']! as List<Object?>)
+              if (c is Map)
+                BusinessCategory(
+                    code: '${c['code'] ?? ''}',
+                    label: '${c['label'] ?? ''}',
+                    requestCategory: '${c['requestCategory'] ?? ''}'),
+        ],
+        serviceArea: '${j['serviceArea'] ?? ''}',
+        websiteUrl: j['websiteUrl'] is String &&
+                (j['websiteUrl']! as String).startsWith('https://')
+            ? j['websiteUrl']! as String
+            : null,
+        externalServiceLinked: j['externalServiceLinked'] == true,
+      );
 }
 
 /// A user the signed-in user blocked (GET social.php?action=blocked).
