@@ -43,6 +43,13 @@ class StoryPlayback {
     return true;
   }
 
+  /// The story [next] would land on, without moving; null at the very end.
+  StoryItem? peekNext() {
+    if (!isLastStoryOfGroup) return group.stories[storyIndex + 1];
+    if (isLastGroup) return null;
+    return groups[groupIndex + 1].stories.first;
+  }
+
   /// Jump to another pro (horizontal swipe); starts at their first unseen.
   void jumpToGroup(int index) {
     groupIndex = index.clamp(0, groups.length - 1);

@@ -113,21 +113,20 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 - D Taslaklar ekranında yeniden dene yok — `drafts_screen.dart:72`
 
 ### 1.5 Hikâye / yakın arkadaş / öne çıkanlar
-- O "Hikâye ekle" müşteri ve misafire de görünüyor, `/stories/new` korumasız; yükleme sonunda 403 — `stories_bar.dart:33,127`, `router.dart:220`
-- O Hikâye çubuğunda hata/yükleniyor durumu yok, hata yutuluyor — `stories_bar.dart:20`
-- O `expiresAt` okunmuyor; önbellekteki süresi dolmuş hikâye açılabiliyor — `stories_models.dart:183`
-- O Video hatasında sonsuz spinner, zamanlayıcı ilerliyor; görsel yüklenmeden süre başlıyor; buffer'da takılınca durmuyor — `story_viewer_screen.dart:126-133,434`
-- O Soru yanıtları penceresinde hata dalı yok (sonsuz spinner) — `story_viewer_screen.dart:239`
-- O Hikâyeyi görenler listesi yok (tablo var, uç yok); hikâyeye DM ile yanıt, tepki, sessize alma, paylaşma yok — `api/stories.php:149-270`
-- O Hikâye akışı en eski 500 ile sınırlı, en yeniler kesiliyor — `api/stories.php:156`
-- O `story_media.php` oturum kilidini bırakmadan dosya akıtıyor (paralel istekler sıraya giriyor); ETag yok — `api/story_media.php:18,71-85`
-- D Yakın arkadaş seçim kaydı işlem dışında yazılıyor; hata olursa hikâye yalnız sahibine görünür — `api/stories.php:611-616`
-- D `view` ve `delete` hız sınırı yok; create sınırı tekrar denemeleri sayıyor — `api/stories.php:435,490,513`
-- D Hikâye başlığı create yanıtında kaçışlı, akışta ham — `api/stories.php:627`
-- D Sonraki hikâye önceden yüklenmiyor; erişimi kalkan kişi açıklamasız kırık ikon görüyor — `story_viewer_screen.dart:103,456`
-- D Soru yanıtı bildirimi `NEW_COMMENT` tipinde (doğrulanmadı) — `api/stories.php:485`
-- D Dokunma bölgeleri ekran okuyucuyla kullanılamıyor — `story_viewer_screen.dart:305`
-- D Misafir her hikâyede 401 alan `view` isteği atıyor — `story_viewer_screen.dart:136`
+- ✅ "Hikâye ekle" yalnız profesyonellere (`stories_bar.dart`)
+- ✅ Hikâye çubuğu: ilk yüklemede iskelet halkalar, hata durumunda "Hikâyeler yüklenemedi · Tekrar dene"
+- ✅ `expiresAt` okunuyor; süresi dolan hikâye çubukta/görüntüleyicide atılıyor (`liveStoryGroups`)
+- ✅ Video hatasında "Video oynatılamadı" ekranı (süre kendi saatiyle akar); görsel önbelleğe alınıp ekrana gelince süre başlar; buffer'da ilerleme çubuğu durur
+- ✅ Soru yanıtları ve görüntüleyenler penceresinde hata dalı
+- ✅ Görüntüleyenler: `?action=viewers` (yalnız sahibi, en yeni önce, engel filtresi) + akışta sahibine `viewCount`; başlıkta göz ikonu → liste. Hikâyeye DM ile yanıt / tepki / sessize alma / paylaşma hâlâ yok
+- ✅ Akış en yeni 500 kaydı alıyor (DESC + ters çevirme)
+- ✅ `story_media.php` paylaşılan `media_stream_file` ile oturum kilidini bırakıyor (ETag yok)
+- ✅ Yakın arkadaş anlık görüntüsü hikâyeyle aynı işlemde; `view` 600/10 dk, `delete` 60/10 dk sınırı; tekrar anahtarı günlük limitten önce kontrol ediliyor
+- ✅ Akış başlığı da kaçışlı (uygulama bir kez çözer)
+- ✅ Sonraki hikâyenin görseli önceden yükleniyor; erişimi kalkan kişi "Bu hikâye artık görüntülenemiyor" görür
+- D Soru yanıtı bildirimi `NEW_COMMENT` tipinde (ENUM'da ayrı tip yok)
+- ✅ Dokunma bölgeleri için ekran okuyucuya "Önceki/Sonraki hikâye" düğmeleri
+- ✅ Misafir `view` isteği atmıyor
 
 ### 1.6 Sosyal (yorum, takip, beğeni, profil)
 - O Mention kuralı farklı: uygulama handle'da "." kabul ediyor, sunucu etmiyor → bağlantı 400, bildirim yanlış kişiye — `linked_text.dart:37`, `includes/social.php:293`

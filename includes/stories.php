@@ -73,7 +73,10 @@ function story_groups(array $rows, int $viewerId): array
             'mediaType'  => (string)$r['media_type'],
             'mediaUrl'   => $r['media_url'],
             'durationMs' => (int)$r['duration_ms'],
-            'caption'    => (string)$r['caption'],
+            // Escaped like the create reply; the app decodes once.
+            'caption'    => htmlspecialchars((string)$r['caption'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+            // Who-saw-it count is the owner's business only.
+            'viewCount'  => $pro === $viewerId ? (int)($r['view_count'] ?? 0) : null,
             'sticker'    => story_sticker_out(isset($r['sticker_json']) ? (string)$r['sticker_json'] : null),
             'closeFriends' => ($r['audience'] ?? 'PUBLIC') === 'CLOSE_FRIENDS',
             'createdAt'  => (string)$r['created_at'],

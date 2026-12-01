@@ -56,6 +56,9 @@ abstract interface class StoriesRepository {
   /// My own question sticker's answers, newest first.
   Future<List<StoryAnswer>> answers(int storyId);
 
+  /// Who saw my story, newest first (owner only; server: action=viewers).
+  Future<List<StoryViewer>> viewers(int storyId);
+
   /// My close-friends list (only I can see it).
   Future<List<FollowUser>> closeFriends();
   Future<void> setCloseFriend(int userId, {required bool on});
@@ -89,13 +92,26 @@ class ApiStoriesRepository implements StoriesRepository {
         .get(kStoriesPath, query: <String, Object?>{'action': 'feed'});
     final Object? groups = r is Map ? r['groups'] : null;
     return groups is List
-        ? groups
+        ? liveStoryGroups(groups
             .whereType<Map<Object?, Object?>>()
             .map((Map<Object?, Object?> m) =>
                 StoryGroup.fromJson(m.cast<String, Object?>()))
             .where((StoryGroup g) => g.stories.isNotEmpty)
-            .toList(growable: false)
+            .toList(growable: false))
         : const <StoryGroup>[];
+  }
+
+  @override
+  Future<List<StoryViewer>> viewers(int storyId) async {
+    final Object? r = await _api.get(kStoriesPath,
+        query: <String, Object?>{'action': 'viewers', 'storyId': storyId});
+    final Object? l = r is Map ? r['viewers'] : null;
+    return l is List
+        ? <StoryViewer>[
+            for (final Object? v in l)
+              if (v is Map) StoryViewer.fromJson(v.cast<String, Object?>())
+          ]
+        : const <StoryViewer>[];
   }
 
   @override
@@ -573,6 +589,25 @@ class DemoStoriesRepository implements StoriesRepository {
   @override
   Future<List<StoryAnswer>> answers(int storyId) async =>
       List<StoryAnswer>.of(_answers[storyId] ?? const <StoryAnswer>[]);
+
+  /// Demo: my stories are "seen" by the two demo customers.
+  @override
+  Future<List<StoryViewer>> viewers(int storyId) async {
+    final bool mine = _groups.any((StoryGroup g) =>
+        g.isMe && g.stories.any((StoryItem s) => s.id == storyId));
+    if (!mine) throw ApiException('Hikâye bulunamadı.', statusCode: 404);
+    return <StoryViewer>[
+      StoryViewer(
+          userId: 11,
+          displayName: 'Ayşe Yılmaz',
+          viewedAt: DateTime.now().subtract(const Duration(minutes: 12))),
+      StoryViewer(
+          userId: 12,
+          displayName: 'Can Demir',
+          handle: '@can.demir',
+          viewedAt: DateTime.now().subtract(const Duration(hours: 1))),
+    ];
+  }
 
   @override
   Future<void> delete(int storyId) async {

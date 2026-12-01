@@ -34,6 +34,17 @@ StoryGroup _group(int pro, List<StoryItem> items, {bool isMe = false}) =>
         stories: items);
 
 /// Offline repo: no network URLs, so the viewer draws placeholders in tests.
+/// Fails the feed until [fail] is cleared (bar error state + retry).
+class _FailingStories extends _OfflineStories {
+  bool fail = true;
+  @override
+  Future<List<StoryGroup>> feed() async {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    if (fail) throw Exception('ağ yok');
+    return super.feed();
+  }
+}
+
 class _OfflineStories implements StoriesRepository {
   List<StoryGroup> groups = <StoryGroup>[
     _group(2, <StoryItem>[_item(1, seen: true), _item(2), _item(3)]),
@@ -69,6 +80,8 @@ class _OfflineStories implements StoriesRepository {
 
   @override
   Future<List<StoryAnswer>> answers(int storyId) async => const <StoryAnswer>[];
+  @override
+  Future<List<StoryViewer>> viewers(int storyId) async => const <StoryViewer>[];
   @override
   Future<List<FollowUser>> closeFriends() async => const <FollowUser>[];
 
@@ -223,8 +236,21 @@ void main() {
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
     final _OfflineStories repo = _OfflineStories();
-    await tester.pumpWidget(ProviderScope(
-      overrides: [storiesRepositoryProvider.overrideWithValue(repo)],
+    // Signed in: "seen" is recorded (guests skip the request: the server
+    // answers them 401).
+    final ProviderContainer c = ProviderContainer(overrides: [
+      storiesRepositoryProvider.overrideWithValue(repo),
+      sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+      authRepositoryProvider.overrideWithValue(DemoAuthRepository()),
+    ]);
+    addTearDown(c.dispose);
+    await tester.runAsync(() async {
+      final AuthController a = c.read(authControllerProvider.notifier);
+      await a.requestCode(rawPhone: '5321234567');
+      await a.verify(kDemoOtp, ageConfirmed: true);
+    });
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: c,
       child: MaterialApp(
         home: Builder(
           builder: (BuildContext context) => Scaffold(
@@ -261,6 +287,95 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(StoryViewerScreen), findsNothing);
     expect(repo.viewed, <int>[2, 3, 4]);
+  });
+
+  testWidgets('guest viewer never sends "view"; expired stories are dropped',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final _OfflineStories repo = _OfflineStories();
+    final StoryItem gone = StoryItem(
+        id: 7,
+        isVideo: false,
+        mediaUrl: '',
+        duration: const Duration(seconds: 5),
+        caption: 'c7',
+        createdAt: DateTime(2026, 1, 10),
+        seen: false,
+        expiresAt: DateTime(2026, 1, 11));
+    expect(gone.isExpired, isTrue);
+    repo.groups = <StoryGroup>[
+      _group(2, <StoryItem>[_item(2), gone]),
+      _group(5, <StoryItem>[gone]),
+    ];
+    final List<StoryGroup> live = liveStoryGroups(repo.groups);
+    expect(live.map((StoryGroup g) => g.proUserId), <int>[2]);
+    expect(live.first.stories.map((StoryItem s) => s.id), <int>[2]);
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [storiesRepositoryProvider.overrideWithValue(repo)],
+      child: const MaterialApp(home: Scaffold(body: StoriesBar())),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('pro5'), findsNothing, reason: 'only expired stories');
+    await tester.tap(find.text('pro2'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('c2'), findsOneWidget);
+    expect(repo.viewed, isEmpty, reason: 'guest: no view request');
+  });
+
+  testWidgets('stories bar: loading shimmer, then an error with retry',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final _FailingStories repo = _FailingStories();
+    await tester.pumpWidget(ProviderScope(
+      // No automatic retry: the bar must show the failure itself.
+      retry: (int _, Object __) => null,
+      overrides: [storiesRepositoryProvider.overrideWithValue(repo)],
+      child: const MaterialApp(home: Scaffold(body: StoriesBar())),
+    ));
+    await tester.pump();
+    expect(find.byKey(const Key('stories-loading')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    expect(find.byKey(const Key('stories-error')), findsOneWidget);
+    expect(find.text('Hikâyeler yüklenemedi'), findsOneWidget);
+    repo.fail = false;
+    await tester.tap(find.text('Tekrar dene'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('stories-error')), findsNothing);
+    expect(find.text('pro2'), findsOneWidget);
+  });
+
+  test('StoryItem parses expiresAt and the owner-only viewCount', () {
+    final StoryItem s = StoryItem.fromJson(<String, Object?>{
+      'id': 1,
+      'mediaType': 'IMAGE',
+      'mediaUrl': 'https://x/y.jpg',
+      'expiresAt': '2099-01-01 00:00:00',
+      'viewCount': 12,
+    });
+    expect(s.isExpired, isFalse);
+    expect(s.viewCount, 12);
+    expect(s.copyWith(seen: true).expiresAt, isNotNull);
+    expect(
+        StoryItem.fromJson(<String, Object?>{'id': 2, 'viewCount': null})
+            .viewCount,
+        isNull);
+    final StoryViewer v = StoryViewer.fromJson(<String, Object?>{
+      'userId': 3,
+      'displayName': 'Ayşe',
+      'handle': '@ayse',
+      'viewedAt': '2026-01-10 10:00:00',
+    });
+    expect(v.handle, '@ayse');
+    expect(v.viewedAt, isNotNull);
   });
 
   testWidgets('upload: pick a photo, caption, publish',

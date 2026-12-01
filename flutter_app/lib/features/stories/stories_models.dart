@@ -100,6 +100,26 @@ class StoryPoll {
 }
 
 /// A reply to a question sticker (only the story owner sees them).
+/// Someone who watched one of my stories (server: action=viewers).
+class StoryViewer {
+  const StoryViewer(
+      {required this.userId,
+      required this.displayName,
+      this.handle,
+      this.viewedAt});
+  final int userId;
+  final String displayName;
+  final String? handle;
+  final DateTime? viewedAt;
+
+  factory StoryViewer.fromJson(Map<String, Object?> j) => StoryViewer(
+        userId: int.tryParse('${j['userId'] ?? 0}') ?? 0,
+        displayName: '${j['displayName'] ?? 'Kullanıcı'}',
+        handle: j['handle'] as String?,
+        viewedAt: j['viewedAt'] == null ? null : parseServerTime(j['viewedAt']),
+      );
+}
+
 class StoryAnswer {
   const StoryAnswer(
       {required this.body, required this.authorName, this.handle});
@@ -127,7 +147,19 @@ class StoryItem {
     this.poll,
     this.answerCount = 0,
     this.closeFriends = false,
+    this.expiresAt,
+    this.viewCount,
   });
+
+  /// When the story leaves the feed (server `expiresAt`); null = unknown
+  /// (demo / local). A cached story past this is never opened.
+  final DateTime? expiresAt;
+
+  /// My own story: how many people saw it (null for others' stories).
+  final int? viewCount;
+
+  bool get isExpired =>
+      expiresAt != null && !expiresAt!.isAfter(DateTime.now());
 
   /// Shared with the owner's close-friends list only (green ring).
   final bool closeFriends;
@@ -164,6 +196,8 @@ class StoryItem {
         poll: poll,
         answerCount: answerCount,
         closeFriends: closeFriends,
+        expiresAt: expiresAt,
+        viewCount: viewCount,
       );
 
   StoryItem copyWith({bool? seen}) => StoryItem(
@@ -178,6 +212,8 @@ class StoryItem {
         poll: poll,
         answerCount: answerCount,
         closeFriends: closeFriends,
+        expiresAt: expiresAt,
+        viewCount: viewCount,
       );
 
   factory StoryItem.fromJson(Map<String, Object?> j) => StoryItem(
@@ -193,6 +229,11 @@ class StoryItem {
         poll: StoryPoll.fromJson(j['poll']),
         answerCount: int.tryParse('${j['answerCount'] ?? 0}') ?? 0,
         closeFriends: j['closeFriends'] == true,
+        expiresAt: j['expiresAt'] == null || '${j['expiresAt']}'.isEmpty
+            ? null
+            : parseServerTime(j['expiresAt']),
+        viewCount:
+            j['viewCount'] == null ? null : int.tryParse('${j['viewCount']}'),
       );
 }
 
@@ -218,6 +259,22 @@ class StoryGroup {
   /// Something unseen was shared with me as a close friend (green ring).
   bool get hasUnseenCloseFriends =>
       stories.any((StoryItem s) => !s.seen && s.closeFriends);
+
+  /// Same group without stories past their `expiresAt` (a cached feed can
+  /// outlive them); null when nothing is left.
+  StoryGroup? get withoutExpired {
+    final List<StoryItem> live =
+        stories.where((StoryItem s) => !s.isExpired).toList(growable: false);
+    if (live.isEmpty) return null;
+    if (live.length == stories.length) return this;
+    return StoryGroup(
+        proUserId: proUserId,
+        handle: handle,
+        displayName: displayName,
+        isVerified: isVerified,
+        isMe: isMe,
+        stories: live);
+  }
 
   /// Index of the first unseen story (where playback starts), else 0.
   int get firstUnseenIndex {
@@ -324,3 +381,9 @@ class ArchivedStory {
         expired: j['expired'] == true,
       );
 }
+
+/// Groups with their expired stories dropped (empty groups removed).
+List<StoryGroup> liveStoryGroups(List<StoryGroup> groups) => <StoryGroup>[
+      for (final StoryGroup g in groups)
+        if (g.withoutExpired != null) g.withoutExpired!,
+    ];
