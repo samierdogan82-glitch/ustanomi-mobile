@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../../includes/admin-security.php';
+require_once __DIR__ . '/../../includes/payout_batch.php';
 
 admin_endpoint_headers();
 $method  = admin_method();
@@ -65,7 +66,7 @@ if ($method === 'GET') {
         require_admin_permission('finance.view');
         $batches = $pdo->prepare(
             'SELECT b.id, b.batch_code, b.status, b.items_count, b.gross_kurus, b.pro_net_kurus, b.platform_fee_kurus, b.created_at,
-                    c.full_name AS created_by, a.full_name AS approved_by, b.approved_at
+                    c.full_name AS created_by, a.full_name AS approved_by, b.approved_at, b.paid_at, b.bank_reference
              FROM payout_batches b
              JOIN admin_users c ON c.id = b.created_by_admin_id
              LEFT JOIN admin_users a ON a.id = b.approved_by_admin_id
@@ -91,6 +92,41 @@ if ($method === 'GET') {
         );
         $failed->execute();
         json_response(['success' => true, 'summary' => $summary->fetchAll(), 'attention' => $failed->fetchAll()]);
+    }
+
+    // Bank transfer file for an APPROVED batch: full IBANs, so the approver
+    // permission, no-store, never written to disk, every download audited.
+    if ($action === 'payout_bank_file') {
+        $admin = require_admin_permission('finance.payout_approve');
+        $batchId = (int)($_GET['batch_id'] ?? 0);
+        $bs = $pdo->prepare('SELECT id, batch_code, status, items_json FROM payout_batches WHERE id = :id LIMIT 1');
+        $bs->execute([':id' => $batchId]);
+        $batch = $bs->fetch();
+        if (!$batch || $batch['status'] !== 'APPROVED') {
+            json_response(['success' => false, 'error' => 'BATCH_NOT_APPROVED'], 409);
+        }
+        $items = json_decode((string)$batch['items_json'], true) ?: [];
+        $proIds = array_values(array_unique(array_filter(array_map(static fn(array $it): int => (int)($it['master_id'] ?? 0), $items))));
+        $profiles = [];
+        if ($proIds !== []) {
+            $in = implode(',', array_fill(0, count($proIds), '?'));
+            $ps = $pdo->prepare("SELECT user_id, legal_name, iban_encrypted, status FROM pro_payout_profiles WHERE user_id IN ($in)");
+            $ps->execute($proIds);
+            foreach ($ps->fetchAll() as $p) {
+                $profiles[(int)$p['user_id']] = $p;
+            }
+        }
+        $file = payout_bank_rows($items, $profiles, static fn(string $blob): string => decrypt_iban($blob), (string)$batch['batch_code']);
+        if ($file['missing'] !== []) {
+            json_response(['success' => false, 'error' => 'PAYOUT_PROFILE_MISSING', 'master_ids' => $file['missing']], 409);
+        }
+        admin_audit($admin, 'PAYOUT_BANK_FILE_EXPORTED', 'PAYOUT_BATCH', (string)$batchId, null,
+            ['batch_code' => $batch['batch_code'], 'transfers' => count($file['rows']), 'net_kurus' => array_sum(array_column($file['rows'], 'kurus'))], '');
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="ustanomi-banka-' . preg_replace('/[^A-Za-z0-9-]/', '', (string)$batch['batch_code']) . '.csv"');
+        header('Cache-Control: no-store');
+        echo payout_bank_csv($file['rows']);
+        exit;
     }
 
     if ($action === 'export') {
@@ -217,6 +253,63 @@ if ($action === 'payout_approve') {
         throw $e;
     }
     json_response(['success' => true, 'status' => 'APPROVED']);
+}
+
+// The bank paid the exported file: APPROVED -> PAID with the bank's
+// reference. failed_tx_ids (returned by the bank, e.g. closed IBAN) leave the
+// batch and become payable again; if every item failed the batch is CANCELLED.
+if ($action === 'payout_mark_paid') {
+    $admin = require_admin_permission('finance.payout_approve');
+    require_admin_csrf($admin);
+    $idem = require_idempotency_key();
+    $reason = require_admin_reason($payload);
+    $batchId = (int)($payload['batch_id'] ?? 0);
+    $bankRef = trim((string)($payload['bank_reference'] ?? ''));
+    $failedIds = is_array($payload['failed_tx_ids'] ?? null) ? $payload['failed_tx_ids'] : [];
+    if (!payout_valid_bank_reference($bankRef)) {
+        json_response(['success' => false, 'error' => 'BANK_REFERENCE_REQUIRED'], 422);
+    }
+    $pdo->beginTransaction();
+    try {
+        $lock = $pdo->prepare('SELECT id, batch_code, status, items_json, items_count, gross_kurus FROM payout_batches WHERE id = :id FOR UPDATE');
+        $lock->execute([':id' => $batchId]);
+        $b = $lock->fetch();
+        if (!$b || $b['status'] !== 'APPROVED') {
+            $pdo->rollBack();
+            json_response(['success' => false, 'error' => 'BATCH_NOT_APPROVED'], 409);
+        }
+        $items = json_decode((string)$b['items_json'], true) ?: [];
+        $kept = payout_remove_failed($items, $failedIds);
+        if (!$kept['ok']) {
+            $pdo->rollBack();
+            json_response(['success' => false, 'error' => $kept['error']], 422);
+        }
+        $status = $kept['items'] === [] ? 'CANCELLED' : 'PAID';
+        $upd = $pdo->prepare(
+            'UPDATE payout_batches SET status = :s, items_json = :items, items_count = :n, gross_kurus = :g, pro_net_kurus = :net,
+                    platform_fee_kurus = :fee, paid_at = NOW(), paid_by_admin_id = :a, bank_reference = :ref
+             WHERE id = :id'
+        );
+        $upd->execute([
+            ':s' => $status, ':items' => json_encode($kept['items'], JSON_UNESCAPED_UNICODE), ':n' => count($kept['items']),
+            ':g' => $kept['gross'], ':net' => $kept['net'], ':fee' => $kept['fee'], ':a' => $admin['id'], ':ref' => $bankRef, ':id' => $batchId,
+        ]);
+        $release = $pdo->prepare('UPDATE escrow_transactions SET payout_batch_id = NULL WHERE id = :id AND payout_batch_id = :b');
+        foreach (array_unique(array_map('intval', $failedIds)) as $txId) {
+            $release->execute([':id' => $txId, ':b' => $batchId]);
+        }
+        admin_audit($admin, 'PAYOUT_BATCH_' . $status, 'PAYOUT_BATCH', (string)$batchId,
+            ['status' => 'APPROVED', 'items' => (int)$b['items_count'], 'gross_kurus' => (int)$b['gross_kurus']],
+            ['status' => $status, 'items' => count($kept['items']), 'gross_kurus' => $kept['gross'], 'bank_reference' => $bankRef,
+             'failed_tx_ids' => array_values(array_unique(array_map('intval', $failedIds))), 'idempotency_key' => $idem], $reason);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+    json_response(['success' => true, 'status' => $status, 'items' => count($kept['items']), 'released_tx_ids' => array_values(array_unique(array_map('intval', $failedIds)))]);
 }
 
 json_response(['success' => false, 'error' => 'UNKNOWN_ACTION'], 400);

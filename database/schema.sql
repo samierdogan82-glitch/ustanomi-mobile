@@ -544,12 +544,16 @@ CREATE TABLE IF NOT EXISTS payout_batches (
   approved_by_admin_id INT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   approved_at DATETIME NULL,
+  paid_at DATETIME NULL,
+  paid_by_admin_id INT UNSIGNED NULL,
+  bank_reference VARCHAR(64) NULL,
   -- G6: ON UPDATE CASCADE yerine RESTRICT — admin_users.id hiçbir kod
   -- yolunda UPDATE edilmiyor (grep ile doğrulandı), CASCADE zaten hiç
   -- tetiklenmiyordu; RESTRICT, chk_payout_four_eyes CHECK'iyle çakışan
   -- MySQL hata 3823'ü (CASCADE'li FK sütunu CHECK'te kullanılamaz) çözer.
   CONSTRAINT fk_payout_creator FOREIGN KEY (created_by_admin_id) REFERENCES admin_users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_payout_approver FOREIGN KEY (approved_by_admin_id) REFERENCES admin_users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_payout_payer FOREIGN KEY (paid_by_admin_id) REFERENCES admin_users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_payout_conservation CHECK (pro_net_kurus + platform_fee_kurus = gross_kurus),
   CONSTRAINT chk_payout_four_eyes CHECK (approved_by_admin_id IS NULL OR approved_by_admin_id <> created_by_admin_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
