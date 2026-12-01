@@ -85,6 +85,10 @@ check('GET returns the ladder with lock flags', str_contains($api, 'post_gift_ca
 $feed = (string)file_get_contents(__DIR__ . '/../../api/talent_feed.php');
 check('feed carries giftLevel and totalGiftCoins', str_contains($feed, "'giftLevel'") && str_contains($feed, "'totalGiftCoins'"));
 
+$social = (string)file_get_contents(__DIR__ . '/../../api/social.php');
+check('profile carries the best gift level and the coin total', str_contains($social, "'giftLevel'           => \$bestLevel") && str_contains($social, "'giftCoinsTotal'"));
+check('profile post rows carry per-post level, jobs and coins', str_contains($social, "\$pr['giftLevel'] = post_gift_level(") && str_contains($social, "'workRequestsCount' => (int)(\$r['work_requests_count'] ?? 0)") && str_contains($social, 'p.work_requests_count, p.total_gift_coins'));
+
 $mig = (string)file_get_contents(__DIR__ . '/../../database/migrations/2026_12_23_post_gifts.sql');
 check('migration adds the ledger and the post total', str_contains($mig, 'CREATE TABLE IF NOT EXISTS post_gift_transactions') && str_contains($mig, 'ADD COLUMN total_gift_coins'));
 $schema = (string)file_get_contents(__DIR__ . '/../../database/schema.sql');

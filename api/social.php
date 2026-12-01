@@ -29,6 +29,7 @@ require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/avatar.php';
 require_once __DIR__ . '/../includes/photo-posts.php';
+require_once __DIR__ . '/../includes/post_gifts.php';
 init_secure_session();
 
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -56,6 +57,8 @@ function social_post_row(array $r): array
         'description'   => e((string)$r['description']),
         'startingPriceKurus' => (int)($r['starting_price_kurus'] ?? 0),
         'likesCount'    => (int)$r['likes_count'],
+        'workRequestsCount' => (int)($r['work_requests_count'] ?? 0),
+        'totalGiftCoins' => (int)($r['total_gift_coins'] ?? 0),
         'viewsCount'    => (int)($r['views_count'] ?? 0),
         'commentsCount' => (int)($r['comments_count'] ?? 0),
         'videoUrl'      => showcase_video_url($r['video_filename'] !== null ? (string)$r['video_filename'] : null),
@@ -72,7 +75,8 @@ const SOCIAL_COMMENT_COLUMNS = 'c.id, c.user_id, c.parent_comment_id, c.body, c.
     EXISTS (SELECT 1 FROM talent_comment_likes ml WHERE ml.comment_id = c.id AND ml.user_id = :viewer) AS liked_by_me';
 
 const SOCIAL_POST_COLUMNS = 'p.id, p.pro_user_id, p.pro_handle, p.cluster_code, p.skill_title, p.description,
-    p.starting_price_kurus, p.media_type, p.likes_count, p.views_count, p.comments_count, p.video_filename, p.poster_filename, p.created_at';
+    p.starting_price_kurus, p.media_type, p.likes_count, p.views_count, p.comments_count, p.work_requests_count, p.total_gift_coins,
+    p.video_filename, p.poster_filename, p.created_at';
 
 if ($method === 'GET') {
     $action = (string)($_GET['action'] ?? '');
@@ -168,6 +172,18 @@ if ($method === 'GET') {
              WHERE p.pro_user_id = :u AND p.moderation_state = "VISIBLE" ORDER BY p.id DESC LIMIT 60');
         $posts->execute([':u' => $proId]);
         $postRows = social_posts($pdo, $posts->fetchAll());
+        // Gift level per post and the profile's best level / coin total
+        // (includes/post_gifts.php): verified pros only.
+        $verifiedPro  = (int)$pro['is_verified_master'] === 1;
+        $bestLevel    = null;
+        $levelRank    = array_flip(array_keys(POST_GIFT_LEVELS));
+        foreach ($postRows as &$pr) {
+            $pr['giftLevel'] = post_gift_level((int)$pr['likesCount'], (int)$pr['workRequestsCount'], $verifiedPro);
+            if ($pr['giftLevel'] !== null && ($bestLevel === null || $levelRank[$pr['giftLevel']] > $levelRank[$bestLevel])) {
+                $bestLevel = $pr['giftLevel'];
+            }
+        }
+        unset($pr);
         $isFollowing = false;
         if ($me > 0) {
             $f = $pdo->prepare('SELECT 1 FROM pro_follows WHERE follower_user_id = :me AND pro_user_id = :p');
@@ -191,6 +207,9 @@ if ($method === 'GET') {
                 'responseTimeMinutes' => (int)$pro['response_time_minutes'],
                 'ratingAvg'           => round((float)($pro['rating_avg'] ?? 0), 2),
                 'ratingCount'         => (int)($pro['rating_count'] ?? 0),
+                // Best gift level among the posts and jeton received so far.
+                'giftLevel'           => $bestLevel,
+                'giftCoinsTotal'      => array_sum(array_column($postRows, 'totalGiftCoins')),
                 'isFollowing'         => $isFollowing,
                 'isBlocked'           => $isBlocked,
                 'isMe'                => $me === $proId,

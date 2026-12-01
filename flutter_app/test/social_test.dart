@@ -118,6 +118,10 @@ void main() {
 
     expect(find.text('Mehmet Kaya'), findsOneWidget);
     expect(find.text('157'), findsOneWidget); // 120 + 1 * 37 followers
+    // 1240 likes on a verified pro → Gümüş: the summary row says so.
+    expect(find.byKey(const Key('profile-gift-summary')), findsOneWidget);
+    expect(find.text('Gümüş'), findsOneWidget);
+    expect(find.text('Hediye alabilir'), findsOneWidget);
     await tester.tap(find.text('Takip et'));
     await tester.pump();
     expect(find.text('Takip ediliyor'), findsOneWidget);

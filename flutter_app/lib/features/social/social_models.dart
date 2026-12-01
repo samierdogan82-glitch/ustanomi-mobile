@@ -90,7 +90,14 @@ class ProProfile {
     this.ratingAvg = 0,
     this.ratingCount = 0,
     this.business,
+    this.giftLevel,
+    this.giftCoinsTotal = 0,
   });
+
+  /// Best gift level among the posts (BRONZE / SILVER / GOLD, null = none
+  /// yet; `features/gifts/post_gifts.dart`) and jeton received so far.
+  final String? giftLevel;
+  final int giftCoinsTotal;
 
   /// Admin-verified business details; null for an ordinary pro.
   final BusinessProfile? business;
@@ -134,6 +141,8 @@ class ProProfile {
         ratingAvg: ratingAvg,
         ratingCount: ratingCount,
         business: business,
+        giftLevel: giftLevel,
+        giftCoinsTotal: giftCoinsTotal,
       );
 
   factory ProProfile.fromJson(Map<String, Object?> p, List<FeedVideo> posts) {
@@ -158,6 +167,10 @@ class ProProfile {
           ? BusinessProfile.fromJson(
               (p['business']! as Map<Object?, Object?>).cast<String, Object?>())
           : null,
+      giftLevel: p['giftLevel'] is String && '${p['giftLevel']}'.isNotEmpty
+          ? '${p['giftLevel']}'
+          : null,
+      giftCoinsTotal: n('giftCoinsTotal'),
     );
   }
 }

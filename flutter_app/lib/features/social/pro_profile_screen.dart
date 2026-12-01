@@ -10,6 +10,8 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
 import '../feed/feed_models.dart';
+import '../gifts/post_gifts.dart';
+import '../live/live_gifts.dart' show formatJeton, kLiveGiftsPath;
 import '../messages/messages_models.dart';
 import '../moderation/report_sheet.dart';
 import '../reviews/review_models.dart' show formatRating;
@@ -282,6 +284,10 @@ class _ProfileBody extends ConsumerWidget {
         _Stat(value: followers, label: 'Takipçi'),
         _Stat(value: p.likesTotal, label: 'Beğeni'),
       ]),
+      _GiftSummary(
+          level: postGiftLevelFromCode(p.giftLevel),
+          coins: p.giftCoinsTotal,
+          isMe: p.isMe),
       const SizedBox(height: 16),
       if (!p.isMe && blocked)
         Padding(
@@ -376,6 +382,68 @@ class _ProfileBody extends ConsumerWidget {
       VideoGrid(videos: p.posts),
       ReviewsSection(proUserId: p.userId),
     ]);
+  }
+}
+
+/// "✦ Gümüş · 1.250 jeton hediye aldı" under the counters; the owner without
+/// a level sees what unlocks it. Tap opens the gifts & levels page.
+class _GiftSummary extends StatelessWidget {
+  const _GiftSummary(
+      {required this.level, required this.coins, required this.isMe});
+  final PostGiftLevel? level;
+  final int coins;
+  final bool isMe;
+
+  @override
+  Widget build(BuildContext context) {
+    if (level == null && !isMe) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: Semantics(
+        button: true,
+        label: level == null
+            ? 'Hediye seviyesi: henüz yok'
+            : '${level!.label} seviye, ${formatJeton(coins)} hediye aldı',
+        excludeSemantics: true,
+        child: InkWell(
+          key: const Key('profile-gift-summary'),
+          onTap: () => context.push(kLiveGiftsPath),
+          borderRadius: BorderRadius.circular(UstanomiTokens.radiusSm),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: UstanomiTokens.bgSurface,
+              borderRadius: BorderRadius.circular(UstanomiTokens.radiusSm),
+              border: Border.all(color: UstanomiTokens.borderSubtle),
+            ),
+            child: Row(children: <Widget>[
+              if (level != null)
+                PostGiftLevelBadge(level: level!)
+              else
+                const Icon(Icons.card_giftcard_outlined,
+                    size: 18, color: UstanomiTokens.textMuted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                    level == null
+                        ? 'Hediye almak için 100 beğeni ya da 5 tamamlanan iş'
+                        : coins > 0
+                            ? '${formatJeton(coins)} hediye aldı'
+                            : 'Hediye alabilir',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: UstanomiTokens.textPrimary)),
+              ),
+              const Icon(Icons.chevron_right_rounded,
+                  size: 18, color: UstanomiTokens.textMuted),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 }
 

@@ -8,6 +8,7 @@ import '../../app/router.dart';
 import '../../app/theme.dart';
 import '../moderation/report_sheet.dart';
 import '../auth/auth_controller.dart';
+import '../gifts/post_gifts.dart';
 import '../messages/inbox_badges.dart';
 import '../social/comments_sheet.dart';
 import '../social/linked_text.dart';
@@ -391,6 +392,13 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
     final bool isLocal = v.id.startsWith('local_');
     final bool own = isOwnPost(
         v, ref.watch(authControllerProvider.select((AuthState a) => a.user)));
+    // Gift level: the server's, or derived from likes in the demo.
+    final PostGiftLevel? giftLevel = postGiftLevelFromCode(v.giftLevel) ??
+        (ref.watch(apiClientProvider).isConfigured
+            ? null
+            : postGiftLevelFor(
+                likes: v.likesCount, jobs: 0, verified: v.verifiedKyc));
+    final bool giftsVisible = ref.watch(giftsVisibleProvider) && !isLocal;
     final VideoPlayerController? c = widget.controller;
     final bool ready = c != null && c.value.isInitialized;
 
@@ -522,6 +530,14 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                             '${v.proName} (@${v.handle}) • ${v.caption}\nUstanomi'),
                   ),
                   onMute: widget.onToggleMute,
+                  giftLevel: giftLevel,
+                  giftCoins: v.totalGiftCoins,
+                  onGift: giftsVisible
+                      ? () {
+                          if (!own && _needsLogin()) return;
+                          showGiftSheet(context, v);
+                        }
+                      : null,
                   // Own posts get edit / delete instead of report.
                   onReport: own
                       ? null
@@ -722,7 +738,15 @@ class _ActionRail extends StatelessWidget {
     this.onSave,
     this.onReport,
     this.onMore,
+    this.onGift,
+    this.giftLevel,
+    this.giftCoins = 0,
   });
+
+  /// Gift button (null = hidden): level colours it, coins show as the count.
+  final VoidCallback? onGift;
+  final PostGiftLevel? giftLevel;
+  final int giftCoins;
 
   final bool liked;
   final int likes;
@@ -767,6 +791,19 @@ class _ActionRail extends StatelessWidget {
             label: saved ? 'Kaydedildi' : 'Kaydet',
             semantic: saved ? 'Kaydedilenlerden çıkar' : 'Kaydet',
             onTap: onSave!,
+          ),
+        if (onGift != null)
+          _RailButton(
+            icon: giftLevel == null
+                ? Icons.card_giftcard_outlined
+                : Icons.card_giftcard_rounded,
+            color: giftLevel?.color ?? Colors.white,
+            label: giftLevel?.label ?? 'Hediye',
+            count: giftCoins > 0 ? giftCoins : null,
+            semantic: giftLevel == null
+                ? 'Hediye seviyesi'
+                : 'Hediye gönder (${giftLevel!.label} seviye)',
+            onTap: onGift!,
           ),
         _RailButton(
             icon: Icons.reply,
