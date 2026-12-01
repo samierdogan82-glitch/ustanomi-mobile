@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
@@ -14,7 +16,9 @@ class StoryDraft {
     required this.isVideo,
     required this.caption,
     this.duration,
+    this.sticker,
   });
+  final StorySticker? sticker;
   final String filePath;
   final bool isVideo;
   final String caption;
@@ -27,6 +31,15 @@ abstract interface class StoriesRepository {
   Future<StoryItem> publish(StoryDraft draft,
       {void Function(double progress)? onProgress});
   Future<void> delete(int storyId);
+
+  /// Poll sticker: my vote (0 / 1); returns the new totals.
+  Future<StoryPoll> vote(int storyId, int option);
+
+  /// Question sticker: my answer.
+  Future<void> answer(int storyId, String body);
+
+  /// My own question sticker's answers, newest first.
+  Future<List<StoryAnswer>> answers(int storyId);
 }
 
 class ApiStoriesRepository implements StoriesRepository {
@@ -64,6 +77,8 @@ class ApiStoriesRepository implements StoriesRepository {
         'caption': draft.caption,
         if (draft.duration != null)
           'durationMs': draft.duration!.inMilliseconds,
+        if (draft.sticker != null)
+          'sticker': jsonEncode(draft.sticker!.toJson()),
       },
       onProgress: onProgress,
     );
@@ -75,6 +90,33 @@ class ApiStoriesRepository implements StoriesRepository {
   @override
   Future<void> delete(int storyId) => _api.post(
       kStoriesPath, <String, Object?>{'action': 'delete', 'storyId': storyId});
+
+  @override
+  Future<StoryPoll> vote(int storyId, int option) async {
+    final Object? r = await _api.post(kStoriesPath, <String, Object?>{
+      'action': 'vote',
+      'storyId': storyId,
+      'option': option,
+    });
+    return StoryPoll.fromJson(r is Map ? r['poll'] : null) ?? const StoryPoll();
+  }
+
+  @override
+  Future<void> answer(int storyId, String body) => _api.post(kStoriesPath,
+      <String, Object?>{'action': 'answer', 'storyId': storyId, 'body': body});
+
+  @override
+  Future<List<StoryAnswer>> answers(int storyId) async {
+    final Object? r = await _api.get(kStoriesPath,
+        query: <String, Object?>{'action': 'answers', 'storyId': storyId});
+    final Object? l = r is Map ? r['answers'] : null;
+    return l is List
+        ? <StoryAnswer>[
+            for (final Object? a in l)
+              if (a is Map) StoryAnswer.fromJson(a.cast<String, Object?>())
+          ]
+        : const <StoryAnswer>[];
+  }
 }
 
 /// Demo: two pros with stories, plus whatever the user posts this session.
@@ -100,7 +142,13 @@ class DemoStoriesRepository implements StoriesRepository {
         isMe: false,
         stories: <StoryItem>[
           img(101, 'pano1', 'Bugünkü pano yenileme, öncesi', 3),
-          img(102, 'pano2', 've sonrası ✨', 2),
+          img(102, 'pano2', 've sonrası ✨', 2).withSticker(
+              const StorySticker(
+                  type: StickerType.poll,
+                  text: 'Hangisi daha iyi?',
+                  options: <String>['Öncesi', 'Sonrası'],
+                  y: 0.62),
+              const StoryPoll(counts: <int>[3, 17])),
           StoryItem(
             id: 103,
             isVideo: true,
@@ -119,7 +167,14 @@ class DemoStoriesRepository implements StoriesRepository {
         displayName: 'Zeynep Arslan',
         isVerified: true,
         isMe: false,
-        stories: <StoryItem>[img(201, 'montaj1', 'Mutfak montajı bitti', 5)],
+        stories: <StoryItem>[
+          img(201, 'montaj1', 'Mutfak montajı bitti', 5).withSticker(
+              const StorySticker(
+                  type: StickerType.question,
+                  text: 'Montajla ilgili ne sormak istersin?',
+                  y: 0.6),
+              null),
+        ],
       ),
     ];
   }
@@ -152,6 +207,8 @@ class DemoStoriesRepository implements StoriesRepository {
       caption: draft.caption,
       createdAt: DateTime.now(),
       seen: true,
+      sticker: draft.sticker,
+      poll: draft.sticker?.type == StickerType.poll ? const StoryPoll() : null,
     );
     final int mine = _groups.indexWhere((StoryGroup g) => g.isMe);
     if (mine >= 0) {
@@ -176,6 +233,35 @@ class DemoStoriesRepository implements StoriesRepository {
     }
     return s;
   }
+
+  /// Demo: answers by story id.
+  final Map<int, List<StoryAnswer>> _answers = <int, List<StoryAnswer>>{};
+
+  @override
+  Future<StoryPoll> vote(int storyId, int option) async {
+    StoryPoll out = const StoryPoll();
+    _groups = <StoryGroup>[
+      for (final StoryGroup g in _groups)
+        g.mapStories((StoryItem s) {
+          if (s.id != storyId) return s;
+          final StoryPoll p = s.poll ?? const StoryPoll();
+          if (p.myVote != null) return s; // one vote
+          final List<int> c = List<int>.of(p.counts)..[option] += 1;
+          out = StoryPoll(counts: c, myVote: option);
+          return s.withSticker(s.sticker, out);
+        }),
+    ];
+    return out;
+  }
+
+  @override
+  Future<void> answer(int storyId, String body) async =>
+      (_answers[storyId] ??= <StoryAnswer>[])
+          .insert(0, StoryAnswer(body: body.trim(), authorName: 'Siz'));
+
+  @override
+  Future<List<StoryAnswer>> answers(int storyId) async =>
+      List<StoryAnswer>.of(_answers[storyId] ?? const <StoryAnswer>[]);
 
   @override
   Future<void> delete(int storyId) async {

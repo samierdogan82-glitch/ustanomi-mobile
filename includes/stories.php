@@ -74,6 +74,7 @@ function story_groups(array $rows, int $viewerId): array
             'mediaUrl'   => $r['media_url'],
             'durationMs' => (int)$r['duration_ms'],
             'caption'    => (string)$r['caption'],
+            'sticker'    => story_sticker_out(isset($r['sticker_json']) ? (string)$r['sticker_json'] : null),
             'createdAt'  => (string)$r['created_at'],
             'expiresAt'  => (string)$r['expires_at'],
             'seen'       => $seen,
@@ -96,4 +97,104 @@ function story_groups(array $rows, int $viewerId): array
         return strcmp($b['latestAt'], $a['latestAt']);
     });
     return $list;
+}
+
+/** Sticker colours a story may use (text / background), as #RRGGBB. */
+const USTANOMI_STORY_STICKER_COLORS = ['#FFFFFF', '#FFB020', '#FF5A5F', '#2EC4B6', '#111827'];
+const USTANOMI_STORY_STICKER_TEXT_MAX   = 80;
+const USTANOMI_STORY_POLL_OPTION_MAX    = 25;
+const USTANOMI_STORY_ANSWER_MAX         = 200;
+
+/** Trimmed one-line text without control characters, at most $max chars. */
+function story_sticker_text(mixed $raw, int $max): string
+{
+    $s = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', is_string($raw) ? $raw : '') ?? '';
+    $s = trim(preg_replace('/\s+/u', ' ', $s) ?? '');
+    if ($s === '') {
+        throw new InvalidArgumentException('Çıkartma metni boş olamaz.');
+    }
+    if (mb_strlen($s) > $max) {
+        throw new InvalidArgumentException("Çıkartma metni en fazla $max karakter olabilir.");
+    }
+    return $s;
+}
+
+/**
+ * The client's sticker JSON -> the normalized array stored with the story,
+ * or null for none. Throws InvalidArgumentException (Turkish message).
+ *   TEXT:     {type, text, y, color}
+ *   POLL:     {type, text (question), options: [a, b], y}
+ *   QUESTION: {type, text (prompt), y}
+ * y is the vertical position, 0.1 (top) .. 0.9 (bottom).
+ */
+function normalize_story_sticker(?string $json): ?array
+{
+    if ($json === null || trim($json) === '') {
+        return null;
+    }
+    $in = json_decode($json, true);
+    if (!is_array($in)) {
+        throw new InvalidArgumentException('Geçersiz çıkartma.');
+    }
+    $type = is_string($in['type'] ?? null) ? $in['type'] : '';
+    $y    = is_numeric($in['y'] ?? null) ? (float)$in['y'] : 0.7;
+    $y    = round(max(0.1, min(0.9, $y)), 3);
+    $text = story_sticker_text($in['text'] ?? '', USTANOMI_STORY_STICKER_TEXT_MAX);
+    switch ($type) {
+        case 'TEXT':
+            $color = is_string($in['color'] ?? null) ? strtoupper($in['color']) : '#FFFFFF';
+            if (!in_array($color, USTANOMI_STORY_STICKER_COLORS, true)) {
+                $color = '#FFFFFF';
+            }
+            return ['type' => 'TEXT', 'text' => $text, 'y' => $y, 'color' => $color];
+        case 'POLL':
+            $opts = $in['options'] ?? null;
+            if (!is_array($opts) || count($opts) !== 2) {
+                throw new InvalidArgumentException('Ankette iki seçenek olmalı.');
+            }
+            $options = [
+                story_sticker_text($opts[0] ?? '', USTANOMI_STORY_POLL_OPTION_MAX),
+                story_sticker_text($opts[1] ?? '', USTANOMI_STORY_POLL_OPTION_MAX),
+            ];
+            return ['type' => 'POLL', 'text' => $text, 'options' => $options, 'y' => $y];
+        case 'QUESTION':
+            return ['type' => 'QUESTION', 'text' => $text, 'y' => $y];
+        default:
+            throw new InvalidArgumentException('Geçersiz çıkartma türü.');
+    }
+}
+
+/** Stored sticker JSON -> array for the API (null when missing / broken). */
+function story_sticker_out(?string $json): ?array
+{
+    if ($json === null || $json === '') {
+        return null;
+    }
+    try {
+        return normalize_story_sticker($json);
+    } catch (InvalidArgumentException) {
+        return null;
+    }
+}
+
+/**
+ * Poll totals per story from vote rows (story_id, option_index, user_id):
+ * [storyId => ['counts' => [a, b], 'myVote' => ?int]].
+ * @return array<int, array{counts: array{0:int,1:int}, myVote: ?int}>
+ */
+function story_poll_results(array $rows, int $viewer): array
+{
+    $out = [];
+    foreach ($rows as $r) {
+        $sid = (int)$r['story_id'];
+        $opt = (int)$r['option_index'];
+        $out[$sid] ??= ['counts' => [0, 0], 'myVote' => null];
+        if ($opt === 0 || $opt === 1) {
+            $out[$sid]['counts'][$opt]++;
+            if ((int)$r['user_id'] === $viewer) {
+                $out[$sid]['myVote'] = $opt;
+            }
+        }
+    }
+    return $out;
 }
