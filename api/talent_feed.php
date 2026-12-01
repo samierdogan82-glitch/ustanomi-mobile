@@ -106,7 +106,9 @@ if ($action === 'share_talent') {
     $clusterCode = trim((string)($payload['clusterCode'] ?? 'HOME_TECH'));
     $priceTl     = max(0.0, (float)($payload['startingPriceTl'] ?? 750));
     $priceKurus  = (int)round($priceTl * 100);
-    $handle      = preg_replace('/[^a-z0-9_]/', '', strtolower(trim((string)($payload['proHandle'] ?? ('uzman_' . $user['id'])))));
+    // The author's own handle; a client-sent proHandle is ignored (K5).
+    $handle      = author_handle(db(), (int)$user['id']);
+    enforce_waf_rate_limit('share_talent', 10, 3600);
 
     if (mb_strlen($skillTitle) < 4) {
         json_response(['status' => 'error', 'message' => 'Yetenek başlığı en az 4 karakter olmalıdır.'], 400);
@@ -118,12 +120,12 @@ if ($action === 'share_talent') {
             starting_price_kurus, likes_count, work_requests_count, trending_score, created_at
          ) VALUES (
             :uid, :handle, :cluster, :title, :desc,
-            :price, 1, 0, 150, NOW()
+            :price, 0, 0, 0, NOW()
          )'
     );
     $stmt->execute([
         ':uid'     => $user['id'],
-        ':handle'  => mb_substr($handle !== '' ? $handle : ('uzman_' . $user['id']), 0, 64),
+        ':handle'  => $handle,
         ':cluster' => mb_substr($clusterCode, 0, 40),
         ':title'   => mb_substr($skillTitle, 0, 180),
         ':desc'    => mb_substr($description, 0, 1500),

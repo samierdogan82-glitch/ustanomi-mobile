@@ -145,8 +145,8 @@ if (is_dir($posterDir) || mkdir($posterDir, 0750, true) || is_dir($posterDir)) {
     }
 }
 
-$handle = preg_replace('/[^a-z0-9_]/', '', strtolower((string)($user['pro_handle'] ?? ('uzman_' . $user['id']))));
-$handle = mb_substr($handle !== '' ? $handle : ('uzman_' . $user['id']), 0, 64);
+// The author's own handle, never one from the request.
+$handle = author_handle(db(), (int)$user['id']);
 
 try {
     $ins = $pdo->prepare(

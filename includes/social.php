@@ -93,6 +93,19 @@ function social_id(mixed $value): ?int
 }
 
 /** Handles are stored without '@', lowercase a-z0-9_. */
+/**
+ * The handle a user's posts carry: their own pro_social_profiles.handle, or
+ * the neutral "uzman_<id>" when they have no profile. Never taken from the
+ * request (a client-sent handle let anyone post as another pro).
+ */
+function author_handle(PDO $pdo, int $userId): string
+{
+    $q = $pdo->prepare('SELECT handle FROM pro_social_profiles WHERE user_id = :u LIMIT 1');
+    $q->execute([':u' => $userId]);
+    $h = $q->fetchColumn();
+    return is_string($h) && $h !== '' ? $h : 'uzman_' . $userId;
+}
+
 function normalize_handle(string $raw): ?string
 {
     $h = strtolower(ltrim(trim($raw), '@'));

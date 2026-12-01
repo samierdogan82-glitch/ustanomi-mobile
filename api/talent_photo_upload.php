@@ -9,6 +9,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/photo-posts.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/notifications.php';
@@ -90,8 +91,8 @@ if (@copy($photoDir . '/' . $stored[0]['file'], $posterDir . '/' . $posterName))
     $posterName = null;
 }
 
-$handle = preg_replace('/[^a-z0-9_]/', '', strtolower((string)($user['pro_handle'] ?? ('uzman_' . $user['id']))));
-$handle = mb_substr($handle !== '' ? $handle : ('uzman_' . $user['id']), 0, 64);
+// The author's own handle, never one from the request.
+$handle = author_handle(db(), (int)$user['id']);
 
 $pdo = db();
 try {
