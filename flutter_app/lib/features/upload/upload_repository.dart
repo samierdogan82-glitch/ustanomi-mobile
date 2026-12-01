@@ -100,14 +100,104 @@ class VideoUploadDraft {
       };
 }
 
+/// Multipart endpoint for photo posts (fields `photos[0]`..`photos[9]`).
+const String kPhotoUploadPath = String.fromEnvironment(
+    'USTANOMI_PHOTO_UPLOAD_PATH',
+    defaultValue: '/api/talent_photo_upload.php');
+const int kMaxPhotos = 10;
+
+/// A photo post (carousel) ready to send.
+class PhotoUploadDraft {
+  const PhotoUploadDraft({
+    required this.photoPaths,
+    required this.title,
+    required this.category,
+    required this.description,
+    required this.startingPriceKurus,
+  });
+
+  /// In the order they will appear.
+  final List<String> photoPaths;
+  final String title;
+  final String category;
+  final String description;
+  final int startingPriceKurus;
+
+  Map<String, String> validate() => <String, String>{
+        if (photoPaths.isEmpty) 'photos': 'En az bir fotoğraf seçin.',
+        if (photoPaths.length > kMaxPhotos)
+          'photos': 'En fazla $kMaxPhotos fotoğraf seçebilirsiniz.',
+        if (title.trim().length < 4) 'title': 'Başlık en az 4 karakter olmalı.',
+        if (category.isEmpty) 'category': 'Bir kategori seçin.',
+        if (startingPriceKurus < 0) 'price': 'Fiyat negatif olamaz.',
+      };
+
+  Map<String, Object?> fields() => <String, Object?>{
+        'skillTitle': title.trim(),
+        'description': description.trim(),
+        'clusterCode': kShowcaseClusters[category] ?? 'HOME_TECH',
+        'startingPriceTl': (startingPriceKurus / 100).toStringAsFixed(2),
+      };
+
+  /// `photos[0]` .. `photos[n-1]`: PHP reads them as one ordered list.
+  Map<String, String> files() => <String, String>{
+        for (int i = 0; i < photoPaths.length; i++) 'photos[$i]': photoPaths[i],
+      };
+}
+
 abstract interface class UploadRepository {
   Future<FeedVideo> upload(VideoUploadDraft draft,
       {void Function(double)? onProgress});
+
+  /// Publishes a photo post; returns it as the feed shows it.
+  Future<FeedVideo> uploadPhotos(PhotoUploadDraft draft,
+      {void Function(double)? onProgress});
 }
+
+FeedVideo _fromPhotoDraft(PhotoUploadDraft d, {required String id}) =>
+    FeedVideo(
+      id: id,
+      videoUrl: '',
+      photos: d.photoPaths,
+      posterUrl: d.photoPaths.first,
+      proName: 'Siz',
+      handle: 'siz',
+      category: d.category,
+      caption:
+          d.description.trim().isEmpty ? d.title.trim() : d.description.trim(),
+      city: '',
+      rating: 0,
+      likesCount: 0,
+      verifiedKyc: false,
+      title: d.title.trim(),
+      startingPriceKurus: d.startingPriceKurus,
+    );
 
 class ApiUploadRepository implements UploadRepository {
   ApiUploadRepository(this._api);
   final ApiClient _api;
+
+  @override
+  Future<FeedVideo> uploadPhotos(PhotoUploadDraft draft,
+      {void Function(double)? onProgress}) async {
+    final Map<String, String> files = draft.files();
+    final Object? r = await _api.upload(
+      kPhotoUploadPath,
+      fileField: 'photos[0]',
+      filePath: files['photos[0]']!,
+      fields: draft.fields(),
+      extraFiles: <String, String>{
+        for (final MapEntry<String, String> e in files.entries)
+          if (e.key != 'photos[0]') e.key: e.value,
+      },
+      onProgress: onProgress,
+    );
+    final Map<String, Object?> j =
+        r is Map ? r.cast<String, Object?>() : <String, Object?>{};
+    final Object? item = j['talent'];
+    if (item is Map) return FeedVideo.fromJson(item.cast<String, Object?>());
+    return _fromPhotoDraft(draft, id: '${j['id'] ?? ''}');
+  }
 
   @override
   Future<FeedVideo> upload(VideoUploadDraft draft,
@@ -137,6 +227,17 @@ class ApiUploadRepository implements UploadRepository {
 class DemoUploadRepository implements UploadRepository {
   DemoUploadRepository({this.step = const Duration(milliseconds: 120)});
   final Duration step;
+
+  @override
+  Future<FeedVideo> uploadPhotos(PhotoUploadDraft draft,
+      {void Function(double)? onProgress}) async {
+    for (int i = 1; i <= 5; i++) {
+      await Future<void>.delayed(step);
+      onProgress?.call(i / 5);
+    }
+    return _fromPhotoDraft(draft,
+        id: 'local_${DateTime.now().microsecondsSinceEpoch}');
+  }
 
   @override
   Future<FeedVideo> upload(VideoUploadDraft draft,

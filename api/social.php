@@ -26,12 +26,23 @@ require_once __DIR__ . '/../includes/video-upload.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/avatar.php';
+require_once __DIR__ . '/../includes/photo-posts.php';
 init_secure_session();
 
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $pdo    = db();
 
 /** Talent post as the app's feed card expects it. */
+/** Post rows with their photos (photo posts) in one extra query. */
+function social_posts(PDO $pdo, array $rows): array
+{
+    $types = [];
+    foreach ($rows as $r) {
+        $types[(int)$r['id']] = (string)($r['media_type'] ?? 'VIDEO');
+    }
+    return with_post_photos($pdo, array_map('social_post_row', $rows), $types);
+}
+
 function social_post_row(array $r): array
 {
     return [
@@ -59,7 +70,7 @@ const SOCIAL_COMMENT_COLUMNS = 'c.id, c.user_id, c.parent_comment_id, c.body, c.
     EXISTS (SELECT 1 FROM talent_comment_likes ml WHERE ml.comment_id = c.id AND ml.user_id = :viewer) AS liked_by_me';
 
 const SOCIAL_POST_COLUMNS = 'p.id, p.pro_user_id, p.pro_handle, p.cluster_code, p.skill_title, p.description,
-    p.starting_price_kurus, p.likes_count, p.views_count, p.comments_count, p.video_filename, p.poster_filename, p.created_at';
+    p.starting_price_kurus, p.media_type, p.likes_count, p.views_count, p.comments_count, p.video_filename, p.poster_filename, p.created_at';
 
 if ($method === 'GET') {
     $action = (string)($_GET['action'] ?? '');
@@ -154,7 +165,7 @@ if ($method === 'GET') {
         $posts = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . ' FROM talent_posts p
              WHERE p.pro_user_id = :u AND p.moderation_state = "VISIBLE" ORDER BY p.id DESC LIMIT 60');
         $posts->execute([':u' => $proId]);
-        $postRows = array_map('social_post_row', $posts->fetchAll());
+        $postRows = social_posts($pdo, $posts->fetchAll());
         $isFollowing = false;
         if ($me > 0) {
             $f = $pdo->prepare('SELECT 1 FROM pro_follows WHERE follower_user_id = :me AND pro_user_id = :p');
@@ -219,7 +230,7 @@ if ($method === 'GET') {
                AND ' . blocked_filter_sql('p.pro_user_id', ':me') . '
              ORDER BY s.created_at DESC LIMIT 100');
         $stmt->execute([':u' => $user['id'], ':me' => $user['id']]);
-        json_response(['status' => 'ok', 'posts' => array_map('social_post_row', $stmt->fetchAll())]);
+        json_response(['status' => 'ok', 'posts' => social_posts($pdo, $stmt->fetchAll())]);
     }
 
     if ($action === 'liked') {
@@ -230,7 +241,7 @@ if ($method === 'GET') {
                AND ' . blocked_filter_sql('p.pro_user_id', ':me') . '
              ORDER BY l.created_at DESC LIMIT 100');
         $stmt->execute([':u' => $user['id'], ':me' => $user['id']]);
-        json_response(['status' => 'ok', 'posts' => array_map('social_post_row', $stmt->fetchAll())]);
+        json_response(['status' => 'ok', 'posts' => social_posts($pdo, $stmt->fetchAll())]);
     }
 
     if ($action === 'blocked') {
@@ -586,7 +597,7 @@ if ($action === 'delete_post' || $action === 'update_post') {
     $sel = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . ' FROM talent_posts p WHERE p.id = :id');
     $sel->execute([':id' => $postId]);
     $updated = $sel->fetch();
-    json_response(['status' => 'ok', 'post' => $updated ? social_post_row($updated) : null]);
+    json_response(['status' => 'ok', 'post' => $updated ? social_posts($pdo, [$updated])[0] : null]);
 }
 
 json_response(['status' => 'error', 'message' => 'Bilinmeyen işlem.'], 400);

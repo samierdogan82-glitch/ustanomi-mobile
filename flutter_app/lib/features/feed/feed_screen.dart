@@ -19,6 +19,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/motion.dart';
 import 'feed_models.dart';
 import 'like_burst.dart';
+import 'photo_carousel.dart';
 import 'poster_image.dart';
 import 'feed_repository.dart';
 import 'video_pool.dart';
@@ -376,28 +377,30 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
         GestureDetector(
           onTap: widget.onTogglePlay,
           onDoubleTap: _doubleTapLike,
-          child: ready
-              ? FittedBox(
-                  fit: BoxFit.cover,
-                  clipBehavior: Clip.hardEdge,
-                  child: SizedBox(
-                    width: c.value.size.width,
-                    height: c.value.size.height,
-                    child: VideoPlayer(c),
-                  ),
-                )
-              : Stack(fit: StackFit.expand, children: <Widget>[
-                  if (v.posterUrl != null)
-                    PosterImage(
-                        url: v.posterUrl,
-                        fallback: const ColoredBox(color: Colors.black)),
-                  Center(
-                    child: c != null && c.value.hasError
-                        ? const Icon(Icons.wifi_off,
-                            color: Colors.white54, size: 48)
-                        : const CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                ]),
+          child: v.isPhoto
+              ? PhotoCarousel(photos: v.photos)
+              : ready
+                  ? FittedBox(
+                      fit: BoxFit.cover,
+                      clipBehavior: Clip.hardEdge,
+                      child: SizedBox(
+                        width: c.value.size.width,
+                        height: c.value.size.height,
+                        child: VideoPlayer(c),
+                      ),
+                    )
+                  : Stack(fit: StackFit.expand, children: <Widget>[
+                      if (v.posterUrl != null)
+                        PosterImage(
+                            url: v.posterUrl,
+                            fallback: const ColoredBox(color: Colors.black)),
+                      Center(
+                        child: c != null && c.value.hasError
+                            ? const Icon(Icons.wifi_off,
+                                color: Colors.white54, size: 48)
+                            : const CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ]),
         ),
         if (ready && !c.value.isPlaying)
           const IgnorePointer(

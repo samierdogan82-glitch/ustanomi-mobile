@@ -36,6 +36,7 @@ import '../features/social/pro_profile_screen.dart';
 import '../features/stories/story_upload_screen.dart';
 import '../features/upload/drafts.dart';
 import '../features/upload/drafts_screen.dart';
+import '../features/upload/photo_upload_screen.dart';
 import '../features/upload/upload_screen.dart';
 import 'floating_nav.dart';
 
@@ -127,6 +128,11 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
           onPublished: (_) => context.go('/feed'),
           onDraftSaved: () => context.go('/profile'),
         ),
+      ),
+      GoRoute(
+        path: kPhotoUploadRoute,
+        builder: (BuildContext context, GoRouterState state) =>
+            PhotoUploadScreen(onPublished: (_) => context.go('/feed')),
       ),
       GoRoute(
         path: kDraftsPath,

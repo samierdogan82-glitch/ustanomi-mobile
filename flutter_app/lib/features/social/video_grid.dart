@@ -108,9 +108,25 @@ class _Tile extends StatelessWidget {
                 ),
               ),
             ],
-            const Center(
-                child: Icon(Icons.play_arrow_rounded,
-                    size: 36, color: Colors.white70)),
+            if (!video.isPhoto)
+              const Center(
+                  child: Icon(Icons.play_arrow_rounded,
+                      size: 36, color: Colors.white70)),
+            // Photo post: its first photo is the tile, a stack icon says more.
+            if (video.isPhoto) ...<Widget>[
+              if (video.posterUrl == null)
+                PosterImage(
+                    url: video.photos.first, fallback: const SizedBox.shrink()),
+              if (video.photos.length > 1)
+                const Positioned(
+                  top: 6,
+                  left: 6,
+                  child: Icon(Icons.collections_outlined,
+                      size: 18,
+                      color: Colors.white,
+                      shadows: <Shadow>[Shadow(blurRadius: 6)]),
+                ),
+            ],
             if (onOptions != null)
               Positioned(
                 top: 0,
