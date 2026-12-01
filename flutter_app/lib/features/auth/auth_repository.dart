@@ -27,6 +27,7 @@ class AuthUser {
     this.city = '',
     this.professionTitle = '',
     this.needsConsent = false,
+    this.serverTermsVersion,
     this.kycStatus = KycStatus.none,
     this.kycRejectionReason,
     this.bio,
@@ -47,6 +48,13 @@ class AuthUser {
   /// True when the account has not accepted the current [kLegalVersion];
   /// the app shows the re-consent sheet until [AuthRepository.acceptTerms].
   final bool needsConsent;
+
+  /// The legal texts version the server publishes now (me.php
+  /// `termsVersion`). When it is newer than the one built into this app
+  /// ([kLegalVersion]) accepting cannot succeed: the app must be updated.
+  final String? serverTermsVersion;
+  bool get appOutdatedForLegal =>
+      serverTermsVersion != null && serverTermsVersion != kLegalVersion;
 
   /// Pro application state (`kycStatus`: NONE / PENDING_REVIEW / APPROVED /
   /// REJECTED) and the admin's reason after a rejection.
@@ -80,6 +88,10 @@ class AuthUser {
         city: '${j['city'] ?? ''}',
         professionTitle: '${j['professionTitle'] ?? ''}',
         needsConsent: j['needsConsent'] == true,
+        serverTermsVersion: j['termsVersion'] is String &&
+                (j['termsVersion'] as String).isNotEmpty
+            ? j['termsVersion'] as String
+            : null,
         kycStatus: '${j['kycStatus'] ?? KycStatus.none}',
         kycRejectionReason:
             (j['rejectionReason'] ?? j['kycRejectionReason']) is String
@@ -109,6 +121,7 @@ class AuthUser {
         'city': city,
         'professionTitle': professionTitle,
         'needsConsent': needsConsent,
+        'termsVersion': serverTermsVersion,
         'kycStatus': kycStatus,
         'rejectionReason': kycRejectionReason,
         'bio': bio,
@@ -127,6 +140,7 @@ class AuthUser {
           String? city,
           String? professionTitle,
           bool? needsConsent,
+          String? serverTermsVersion,
           String? kycStatus,
           String? kycRejectionReason,
           bool clearRejectionReason = false,
@@ -147,6 +161,7 @@ class AuthUser {
         city: city ?? this.city,
         professionTitle: professionTitle ?? this.professionTitle,
         needsConsent: needsConsent ?? this.needsConsent,
+        serverTermsVersion: serverTermsVersion ?? this.serverTermsVersion,
         kycStatus: kycStatus ?? this.kycStatus,
         kycRejectionReason: clearRejectionReason
             ? null

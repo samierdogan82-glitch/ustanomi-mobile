@@ -31,6 +31,14 @@ class SessionInterceptor extends Interceptor {
     onChanged?.call();
   }
 
+  /// The server rejected the token (its session was renewed): drop it so the
+  /// next POST fetches a fresh one first.
+  void forgetCsrf() {
+    if (_csrfToken == null) return;
+    _csrfToken = null;
+    onChanged?.call();
+  }
+
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     if (_cookies.isNotEmpty) {

@@ -12,7 +12,6 @@ import '../legal/legal_texts.dart';
 import '../live/live_gifts.dart';
 import '../pro_onboarding/payout_profile_screen.dart';
 import '../profile/account_repository.dart';
-import '../requests/leads_repository.dart';
 import 'notification_prefs.dart';
 
 const String kSettingsTitle = 'Ayarlar ve gizlilik';
@@ -110,7 +109,6 @@ class SettingsScreen extends ConsumerWidget {
       final String msg =
           await ref.read(accountRepositoryProvider).deleteAccount();
       ref.read(authControllerProvider.notifier).logout();
-      ref.invalidate(leadsProvider);
       messenger.showSnackBar(SnackBar(content: Text(msg)));
     } on ApiException catch (e) {
       messenger.showSnackBar(SnackBar(

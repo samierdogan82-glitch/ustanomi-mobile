@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/auth_controller.dart';
 import '../features/legal/consent_widgets.dart';
+import 'account_scope.dart';
 import 'router.dart';
 import 'server_gate.dart';
 import 'theme.dart';
@@ -59,6 +60,14 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
       authControllerProvider.select((AuthState s) => s.needsConsent),
       (bool? _, bool needs) {
         if (needs) _askConsent();
+      },
+    );
+    // Another account (or none) is signed in now: drop everything the
+    // previous one loaded — jobs, inbox, likes, payout details, blocks…
+    ref.listen<int?>(
+      authControllerProvider.select((AuthState s) => s.user?.id),
+      (int? previous, int? next) {
+        if (previous != next) resetAccountScopedState(ref.invalidate);
       },
     );
     return MaterialApp.router(

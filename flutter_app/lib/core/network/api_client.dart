@@ -112,11 +112,27 @@ class ApiClient {
       _send(() => _dio.get<Object?>(path, queryParameters: query));
 
   /// POST with session cookie + CSRF token (fetched once on demand).
-  Future<Object?> post(String path, Map<String, Object?> body) async {
+  Future<Object?> post(String path, Map<String, Object?> body) =>
+      _withCsrf(() => _send(() => _dio.post<Object?>(path, data: body)));
+
+  /// Runs a state-changing call with a CSRF token. When the server answers
+  /// 403 CSRF_VALIDATION_FAILED the PHP session (and so its token) was
+  /// renewed behind our back; fetch a fresh token and retry exactly once —
+  /// before, every write failed until the app was restarted.
+  Future<Object?> _withCsrf(Future<Object?> Function() call) async {
     if (_session.csrfToken == null) {
       await get(_session.csrfPath);
     }
-    return _send(() => _dio.post<Object?>(path, data: body));
+    try {
+      return await call();
+    } on ApiException catch (e) {
+      if (e.statusCode != 403 || e.errorCode != 'CSRF_VALIDATION_FAILED') {
+        rethrow;
+      }
+      _session.forgetCsrf();
+      await get(_session.csrfPath);
+      return call();
+    }
   }
 
   /// Multipart upload with progress (0..1). Long send timeout for large videos.
@@ -128,25 +144,23 @@ class ApiClient {
     Map<String, String> extraFiles = const <String, String>{},
     void Function(double progress)? onProgress,
     CancelToken? cancelToken,
-  }) async {
-    if (_session.csrfToken == null) {
-      await get(_session.csrfPath);
-    }
-    final FormData form = FormData.fromMap(<String, Object?>{
-      ...fields,
-      fileField: await MultipartFile.fromFile(filePath),
-      for (final MapEntry<String, String> e in extraFiles.entries)
-        e.key: await MultipartFile.fromFile(e.value),
-    });
-    return _send(() => _dio.post<Object?>(
+  }) {
+    // A FormData can be sent once; build it per attempt (CSRF retry).
+    Future<FormData> form() async => FormData.fromMap(<String, Object?>{
+          ...fields,
+          fileField: await MultipartFile.fromFile(filePath),
+          for (final MapEntry<String, String> e in extraFiles.entries)
+            e.key: await MultipartFile.fromFile(e.value),
+        });
+    return _withCsrf(() => _send(() async => _dio.post<Object?>(
           path,
-          data: form,
+          data: await form(),
           cancelToken: cancelToken,
           options: Options(sendTimeout: const Duration(minutes: 10)),
           onSendProgress: (int sent, int total) {
             if (total > 0) onProgress?.call(sent / total);
           },
-        ));
+        )));
   }
 
   void resetSession() {

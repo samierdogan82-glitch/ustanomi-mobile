@@ -383,6 +383,42 @@ void main() {
     });
 
     testWidgets(
+        'server publishes a newer legal version than this build: update, no accept',
+        (WidgetTester tester) async {
+      final MemorySessionStore store = MemorySessionStore();
+      await store.write(
+          'auth.user',
+          jsonEncode(<String, Object?>{
+            ...const AuthUser(
+                    id: 1,
+                    displayName: 'Siz',
+                    role: 'CUSTOMER',
+                    needsConsent: true,
+                    serverTermsVersion: '2099-01-01')
+                .toJson(),
+            'phone': '+905321234567',
+            'leadId': 1,
+          }));
+      final ProviderContainer c = ProviderContainer(overrides: [
+        sessionStoreProvider.overrideWithValue(store),
+        authRepositoryProvider.overrideWithValue(DemoAuthRepository()),
+      ]);
+      addTearDown(c.dispose);
+      await c.read(authControllerProvider.notifier).restore();
+      expect(c.read(authControllerProvider).user?.appOutdatedForLegal, isTrue);
+
+      await tester.pumpWidget(UncontrolledProviderScope(
+          container: c,
+          child: const MaterialApp(home: Scaffold(body: ReconsentSheet()))));
+      await tester.pump();
+      expect(find.text('Uygulamayı güncelleyin'), findsOneWidget);
+      expect(find.text('Kabul ediyorum'), findsNothing,
+          reason: 'accepting an old text cannot succeed');
+      expect(find.byKey(const Key('consent-checkbox')), findsNothing);
+      expect(find.text('Kabul etmiyorum, çıkış yap'), findsOneWidget);
+    });
+
+    testWidgets(
         'real app: a restored account that needs consent sees the sheet',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
