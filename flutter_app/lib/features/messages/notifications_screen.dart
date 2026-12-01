@@ -106,7 +106,19 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     // the root navigator, so the page covers the floating tab bar.
     final String? route = notificationRouteFor(n.deepLink);
     if (route != null && context.mounted) {
-      context.push(route);
+      // A tab is switched to, not pushed on top of the shell.
+      const Set<String> tabs = <String>{
+        '/feed',
+        '/explore',
+        '/requests',
+        '/profile',
+        '/inbox'
+      };
+      if (tabs.contains(route.split('?').first)) {
+        context.go(route);
+      } else {
+        context.push(route);
+      }
     }
   }
 
@@ -124,8 +136,14 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           if (unread > 0)
             TextButton(
               onPressed: () async {
-                await ref.read(notificationsRepositoryProvider).markAllRead();
-                ref.invalidate(notificationsProvider);
+                final ScaffoldMessengerState messenger =
+                    ScaffoldMessenger.of(context);
+                try {
+                  await ref.read(notificationsRepositoryProvider).markAllRead();
+                  ref.invalidate(notificationsProvider);
+                } on ApiException catch (e) {
+                  messenger.showSnackBar(SnackBar(content: Text(e.message)));
+                }
               },
               child: const Text('Tümünü okundu say'),
             ),
@@ -134,8 +152,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       body: data.when(
         loading: () => const SkeletonList(),
         error: (Object e, _) => Center(
-            child: Text(e is ApiException ? e.message : 'Yüklenemedi.',
-                style: const TextStyle(color: UstanomiTokens.textMuted))),
+          child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+            Text(userMessage(e),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: UstanomiTokens.textMuted)),
+            TextButton(
+                onPressed: () => ref.invalidate(notificationsProvider),
+                child: const Text('Tekrar dene')),
+          ]),
+        ),
         data: (({List<AppNotification> items, int unread}) d) {
           final List<AppNotification> shown = <AppNotification>[
             for (final AppNotification n in d.items)

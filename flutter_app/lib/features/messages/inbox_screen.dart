@@ -218,8 +218,15 @@ class MessageRequestsScreen extends ConsumerWidget {
       body: inbox.when(
         loading: () => const SkeletonList(),
         error: (Object e, _) => Center(
-            child: Text(e is ApiException ? e.message : 'İstekler yüklenemedi.',
-                style: const TextStyle(color: UstanomiTokens.textMuted))),
+          child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+            Text(userMessage(e),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: UstanomiTokens.textMuted)),
+            TextButton(
+                onPressed: () => ref.invalidate(inboxProvider),
+                child: const Text('Tekrar dene')),
+          ]),
+        ),
         data: (({List<ChatThread> threads, int totalUnread}) d) {
           final List<ChatThread> requests =
               d.threads.where((ChatThread t) => t.isRequest).toList();

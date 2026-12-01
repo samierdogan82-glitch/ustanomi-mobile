@@ -29,6 +29,9 @@ class _InboxBadgesState extends ConsumerState<InboxBadges> {
     if (every != null) {
       _timer = Timer.periodic(every, (_) {
         if (!mounted || !TickerMode.valuesOf(context).enabled) return;
+        // Not in the background: the badge refreshes when the app returns.
+        final AppLifecycleState? s = WidgetsBinding.instance.lifecycleState;
+        if (s != null && s != AppLifecycleState.resumed) return;
         ref.invalidate(inboxProvider);
         ref.invalidate(notificationsProvider);
       });
