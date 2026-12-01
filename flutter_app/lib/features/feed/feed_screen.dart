@@ -451,8 +451,9 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                     HapticFeedback.selectionClick();
                     _guard(ref.read(likedPostsProvider.notifier).toggle(v.id));
                   },
-                  onComment:
-                      isLocal ? null : () => showCommentsSheet(context, v.id),
+                  onComment: isLocal
+                      ? null
+                      : () => showCommentsSheet(context, v.id, isOwner: own),
                   onSave: isLocal
                       ? null
                       : () => _guard(

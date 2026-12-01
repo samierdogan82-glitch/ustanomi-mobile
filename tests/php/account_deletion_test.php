@@ -55,6 +55,7 @@ check('table order', $tables === [
     'talent_posts',      // likes_count fix
     'talent_likes',
     'talent_saves',
+    'talent_comment_likes',
     'talent_post_views', // watch history
     'device_push_tokens',
     'pro_social_profiles',
