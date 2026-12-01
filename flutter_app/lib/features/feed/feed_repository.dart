@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
+import '../social/linked_text.dart';
 import '../upload/upload_repository.dart';
 import 'feed_models.dart';
 
@@ -43,15 +44,22 @@ class FeedRepository {
 
   /// One page of [scope], starting at [cursor] (null = first page).
   /// Demo has no follow graph behind its clips, so its "Takip" tab is empty.
+  /// [tag] (normalized, without '#') narrows to the hashtag page.
   Future<FeedPage> fetchPage(
-      {FeedScope scope = FeedScope.forYou, String? cursor}) async {
+      {FeedScope scope = FeedScope.forYou, String? cursor, String? tag}) async {
     if (!_api.isConfigured) {
-      return FeedPage(
-          scope == FeedScope.forYou ? demoFeed : const <FeedVideo>[]);
+      if (scope != FeedScope.forYou) return const FeedPage(<FeedVideo>[]);
+      return FeedPage(tag == null
+          ? demoFeed
+          : demoFeed
+              .where((FeedVideo v) => parseLinkedText('${v.title} ${v.caption}')
+                  .any((TextPart p) => p is TagPart && p.tag == tag))
+              .toList(growable: false));
     }
     final Object? data = await _api.get(kFeedPath, query: <String, Object?>{
       if (scope != FeedScope.forYou) 'scope': scope.wire,
       if (cursor != null) 'cursor': cursor,
+      if (tag != null) 'tag': tag,
     });
     final Object? list =
         data is Map ? (data['talents'] ?? data['items']) : data;
@@ -247,7 +255,7 @@ const List<FeedVideo> demoFeed = <FeedVideo>[
       proName: 'Mehmet Kaya',
       handle: 'mehmet.elektrik',
       category: 'Elektrik',
-      caption: 'Sigorta panosu yenileme, 2 saatte teslim.',
+      caption: 'Sigorta panosu yenileme, 2 saatte teslim. #elektrik #pano',
       city: 'İstanbul',
       rating: 4.9,
       likesCount: 1240,
@@ -259,7 +267,7 @@ const List<FeedVideo> demoFeed = <FeedVideo>[
       proName: 'Ayşe Demir',
       handle: 'ayse.boya',
       category: 'Boya & Badana',
-      caption: 'Salon boyası: önce / sonra.',
+      caption: 'Salon boyası: önce / sonra. #boya #öncesonra',
       city: 'Ankara',
       rating: 4.8,
       likesCount: 980,
@@ -270,7 +278,7 @@ const List<FeedVideo> demoFeed = <FeedVideo>[
       proName: 'Ali Çelik',
       handle: 'ali.tesisat',
       category: 'Tesisat',
-      caption: 'Kaçak tespiti kırmadan, kameralı.',
+      caption: 'Kaçak tespiti kırmadan, kameralı. #tesisat @mehmet.elektrik',
       city: 'İzmir',
       rating: 4.7,
       likesCount: 2310,

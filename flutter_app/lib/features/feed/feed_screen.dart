@@ -10,6 +10,7 @@ import '../moderation/report_sheet.dart';
 import '../auth/auth_controller.dart';
 import '../messages/inbox_badges.dart';
 import '../social/comments_sheet.dart';
+import '../social/linked_text.dart';
 import '../social/own_posts.dart';
 import '../social/social_controller.dart';
 import '../social/social_repository.dart';
@@ -558,7 +559,7 @@ class _VideoInfo extends ConsumerWidget {
         Text('${video.category} · ${video.city}',
             style: t.labelLarge?.copyWith(color: UstanomiTokens.accentAmber)),
         const SizedBox(height: 4),
-        Text(video.caption,
+        LinkedText(video.caption,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: t.bodyMedium?.copyWith(color: Colors.white)),

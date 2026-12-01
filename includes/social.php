@@ -244,3 +244,110 @@ function comment_row(array $r, int $me): array
         'pinned'       => ($r['pinned_at'] ?? null) !== null,
     ];
 }
+
+const SOCIAL_MAX_HASHTAGS = 10;
+const SOCIAL_MAX_MENTIONS = 5;
+
+/**
+ * "#Boya" / "#İzolasyon" -> "boya" / "izolasyon": Turkish-aware lowercase
+ * (İ->i, I->ı), letters, digits and _ only, 2-50 chars. Null otherwise.
+ */
+function normalize_hashtag(string $raw): ?string
+{
+    $t = ltrim(trim($raw), '#');
+    $t = mb_strtolower(strtr($t, ['İ' => 'i', 'I' => 'ı']), 'UTF-8');
+    if (preg_match('/^[\p{L}\p{N}_]{2,50}$/u', $t) !== 1) {
+        return null;
+    }
+    return $t;
+}
+
+/**
+ * Distinct normalized hashtags in $text, in order, at most SOCIAL_MAX_HASHTAGS.
+ * A tag starts after a non-word character (so "a#b" is not a tag).
+ * @return list<string>
+ */
+function extract_hashtags(string $text): array
+{
+    preg_match_all('/(?<![\p{L}\p{N}_&])#([\p{L}\p{N}_]{2,50})/u', $text, $m);
+    $out = [];
+    foreach ($m[1] as $raw) {
+        $tag = normalize_hashtag($raw);
+        if ($tag !== null && !in_array($tag, $out, true)) {
+            $out[] = $tag;
+            if (count($out) === SOCIAL_MAX_HASHTAGS) {
+                break;
+            }
+        }
+    }
+    return $out;
+}
+
+/**
+ * Distinct @handles in $text (handle rules of normalize_handle), at most
+ * SOCIAL_MAX_MENTIONS. "mail@site" is not a mention.
+ * @return list<string>
+ */
+function extract_mentions(string $text): array
+{
+    preg_match_all('/(?<![\p{L}\p{N}_.])@([A-Za-z0-9_]{2,64})/u', $text, $m);
+    $out = [];
+    foreach ($m[1] as $raw) {
+        $h = normalize_handle($raw);
+        if ($h !== null && !in_array($h, $out, true)) {
+            $out[] = $h;
+            if (count($out) === SOCIAL_MAX_MENTIONS) {
+                break;
+            }
+        }
+    }
+    return $out;
+}
+
+/** Rewrites a post's hashtags from its current title + description. */
+function sync_post_hashtags(PDO $pdo, int $postId, string $text): void
+{
+    $pdo->prepare('DELETE FROM talent_post_hashtags WHERE talent_post_id = :p')->execute([':p' => $postId]);
+    $ins = $pdo->prepare('INSERT IGNORE INTO talent_post_hashtags (talent_post_id, tag) VALUES (:p, :t)');
+    foreach (extract_hashtags($text) as $tag) {
+        $ins->execute([':p' => $postId, ':t' => $tag]);
+    }
+}
+
+/**
+ * MENTION notifications for the pros @mentioned in $text: never the author,
+ * never across a block, suspended pros skipped. Needs includes/notifications.php.
+ */
+function notify_mentions(PDO $pdo, int $authorId, string $authorName, string $text, string $what, string $link): void
+{
+    $handles = extract_mentions($text);
+    if ($handles === []) {
+        return;
+    }
+    $in   = implode(',', array_fill(0, count($handles), '?'));
+    $stmt = $pdo->prepare("SELECT sp.user_id FROM pro_social_profiles sp
+         JOIN users u ON u.id = sp.user_id AND u.is_suspended = 0 AND u.is_active = 1
+         WHERE sp.handle IN ($in)");
+    $stmt->execute($handles);
+    foreach (array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)) as $uid) {
+        if ($uid === $authorId || is_blocked_between($pdo, $authorId, $uid)) {
+            continue;
+        }
+        notify_user($pdo, $uid, 'MENTION', ($authorName !== '' ? $authorName : 'Bir kullanıcı') . " $what senden bahsetti",
+            mb_substr($text, 0, 120), $link);
+    }
+}
+
+/**
+ * After a post is created: hashtags + MENTION notifications. Best effort —
+ * a failure here is logged by the caller's audit trail, never fails the post.
+ */
+function after_post_created(PDO $pdo, int $postId, int $authorId, string $authorName, string $handle, string $text): void
+{
+    try {
+        sync_post_hashtags($pdo, $postId, $text);
+        notify_mentions($pdo, $authorId, $authorName, $text, 'bir videoda', $handle !== '' ? '/pro/' . $handle : '');
+    } catch (Throwable $ex) {
+        error_log('after_post_created: ' . $ex->getMessage());
+    }
+}

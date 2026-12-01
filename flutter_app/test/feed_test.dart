@@ -72,7 +72,9 @@ class _FakeFeedRepository extends FeedRepository {
 
   @override
   Future<FeedPage> fetchPage(
-          {FeedScope scope = FeedScope.forYou, String? cursor}) async =>
+          {FeedScope scope = FeedScope.forYou,
+          String? cursor,
+          String? tag}) async =>
       FeedPage(await remote());
 }
 
