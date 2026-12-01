@@ -30,6 +30,8 @@ import '../features/settings/notification_prefs.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/social/blocked_users_screen.dart';
 import '../features/social/follow_list_screen.dart';
+import '../features/social/hashtag_screen.dart';
+import '../features/social/linked_text.dart';
 import '../features/social/pro_profile_screen.dart';
 import '../features/stories/story_upload_screen.dart';
 import '../features/upload/upload_screen.dart';
@@ -141,6 +143,10 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
       GoRoute(
           path: '/profile/blocked',
           builder: (_, __) => const BlockedUsersScreen()),
+      GoRoute(
+          path: '$kTagPath/:tag',
+          builder: (_, GoRouterState st) =>
+              HashtagScreen(tag: st.pathParameters['tag'] ?? '')),
       GoRoute(
           path: kFollowListPath,
           builder: (_, GoRouterState st) => FollowListScreen(

@@ -6,6 +6,7 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../feed/feed_models.dart' show formatCompactCount;
 import '../moderation/report_sheet.dart';
+import 'linked_text.dart';
 import 'social_controller.dart';
 import 'social_models.dart';
 import 'social_repository.dart';
@@ -425,7 +426,7 @@ class CommentTile extends StatelessWidget {
                 Text(relativeTimeTr(c.createdAt), style: muted),
               ]),
               const SizedBox(height: 2),
-              Text(c.body,
+              LinkedText(c.body,
                   style: const TextStyle(color: UstanomiTokens.textPrimary)),
               Row(children: <Widget>[
                 TextButton(

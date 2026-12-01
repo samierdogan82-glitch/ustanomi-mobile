@@ -19,6 +19,7 @@ IconData _iconFor(String type) => switch (type) {
       'OFFER_REJECTED' => Icons.block_outlined,
       'JOB_STATUS' => Icons.engineering_outlined,
       'NEW_LEAD' => Icons.assignment_ind_outlined,
+      'MENTION' => Icons.alternate_email,
       _ => Icons.notifications_none,
     };
 

@@ -397,6 +397,7 @@ if ($action === 'comment') {
         throw $ex;
     }
     $link = '/pro/' . ltrim((string)$post['pro_handle'], '@');
+    notify_mentions($pdo, $uid, (string)($user['full_name'] ?? ''), $body, 'bir yorumda', $link);
     if ($replyTarget !== null && $replyTarget !== $uid) {
         notify_user($pdo, $replyTarget, 'NEW_COMMENT',
             ($user['full_name'] ?? 'Bir kullanıcı') . ' yorumuna yanıt verdi', mb_substr($body, 0, 120), $link);
@@ -579,6 +580,8 @@ if ($action === 'delete_post' || $action === 'update_post') {
             ':id' => $postId,
             ':u'  => $uid,
         ]);
+    // Edits re-derive hashtags; mentions notify only when a post is created.
+    sync_post_hashtags($pdo, $postId, $fields['skill_title'] . ' ' . $fields['description']);
     log_security_audit('TALENT_POST_UPDATED', 'TALENT_POST', (string)$postId);
     $sel = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . ' FROM talent_posts p WHERE p.id = :id');
     $sel->execute([':id' => $postId]);

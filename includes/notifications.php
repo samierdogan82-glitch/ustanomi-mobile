@@ -8,14 +8,14 @@ declare(strict_types=1);
  */
 
 const USTANOMI_NOTIF_TYPES = [
-    'NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'JOB_STATUS', 'SYSTEM', 'NEW_LEAD',
+    'NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'JOB_STATUS', 'SYSTEM', 'NEW_LEAD', 'MENTION',
 ];
 
 /**
  * Types a user may turn off (Ayarlar > Bildirimler). Offers, jobs, payments and
  * SYSTEM are not in the list: they always arrive. Order = how they are listed.
  */
-const USTANOMI_NOTIF_MUTABLE = ['NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_LEAD'];
+const USTANOMI_NOTIF_MUTABLE = ['NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_LEAD', 'MENTION'];
 
 /** users.notif_muted (comma list) -> the known mutable types, in canonical order. */
 function notif_muted_parse(?string $raw): array

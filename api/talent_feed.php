@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/video-upload.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/feed.php';
+require_once __DIR__ . '/../includes/notifications.php';
 
 init_secure_session();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -13,8 +14,10 @@ if ($method === 'GET') {
     $viewer  = (int)($_SESSION['user_id'] ?? 0);
     $scope   = feed_scope((string)($_GET['scope'] ?? ''));
     $offset  = feed_cursor_offset((string)($_GET['cursor'] ?? ''));
+    $rawTag  = trim((string)($_GET['tag'] ?? ''));
+    $tag     = $rawTag === '' ? '' : normalize_hashtag($rawTag);
 
-    if ($scope === null || $offset === null) {
+    if ($scope === null || $offset === null || $tag === null) {
         json_response(['status' => 'error', 'message' => 'Geçersiz akış isteği.'], 400);
     }
     if ($scope === 'following' && $viewer <= 0) {
@@ -35,6 +38,12 @@ if ($method === 'GET') {
     if ($viewer > 0) {
         $sql .= ' AND ' . blocked_filter_sql('pro_user_id', ':me');
         $params[':me'] = $viewer;
+    }
+    // Hashtag page: posts carrying #tag (talent_post_hashtags).
+    if ($tag !== '') {
+        $sql .= ' AND EXISTS (SELECT 1 FROM talent_post_hashtags th
+                              WHERE th.talent_post_id = talent_posts.id AND th.tag = :tag)';
+        $params[':tag'] = $tag;
     }
     if ($scope === 'following') {
         $sql .= ' AND ' . feed_following_filter_sql(':fol');
@@ -116,6 +125,7 @@ if ($action === 'share_talent') {
     ]);
 
     $newId = (int)db()->lastInsertId();
+    after_post_created(db(), $newId, (int)$user['id'], (string)($user['full_name'] ?? ''), $handle !== '' ? $handle : ('uzman_' . $user['id']), $skillTitle . ' ' . $description);
     log_security_audit('TALENT_SHARED', 'TALENT_POST', (string)$newId);
 
     json_response([
