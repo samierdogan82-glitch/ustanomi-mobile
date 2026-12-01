@@ -46,12 +46,14 @@ function checkout_job_row(array $lead, array $offer, int $totalKurus, string $jo
  */
 function escrow_actions_for(string $status, string $role): array
 {
+    // Money states (FUNDS_HELD_IN_POOL, REFUNDED) never move from the app:
+    // paid only by a verified webhook, refunded only by the admin panel
+    // (four-eyes + provider refund). An app-side ADMIN gets the party moves.
     if ($role === 'ADMIN') {
         return match ($status) {
-            'PENDING_PAYMENT'    => ['FUNDS_HELD_IN_POOL'],
-            'FUNDS_HELD_IN_POOL' => ['WORK_IN_PROGRESS', 'REFUNDED'],
+            'FUNDS_HELD_IN_POOL' => ['WORK_IN_PROGRESS'],
             'WORK_IN_PROGRESS'   => ['CUSTOMER_APPROVED_RELEASED', 'DISPUTED'],
-            'DISPUTED'           => ['CUSTOMER_APPROVED_RELEASED', 'REFUNDED'],
+            'DISPUTED'           => ['CUSTOMER_APPROVED_RELEASED'],
             default              => [],
         };
     }
@@ -66,6 +68,27 @@ function escrow_actions_for(string $status, string $role): array
         };
     }
     return [];
+}
+
+/**
+ * Why the app may NOT move job $req to $next for this user, or null when it
+ * may. The only app transitions: the assigned pro starts work; the owning
+ * customer releases or disputes. Payment (FUNDS_HELD_IN_POOL) and refunds
+ * are never accepted here, whatever the role.
+ * @param array{customer_id:int|string, master_id:int|string|null} $req
+ */
+function escrow_transition_denied(array $req, string $role, int $userId, string $current, string $next): ?string
+{
+    if (!in_array($next, escrow_actions_for($current, $role), true)) {
+        return in_array($next, ['FUNDS_HELD_IN_POOL', 'REFUNDED', 'PENDING_PAYMENT'], true) ? 'NOT_FROM_APP' : 'INVALID_TRANSITION';
+    }
+    if ($role === 'ADMIN') {
+        return null;
+    }
+    if ($next === 'WORK_IN_PROGRESS') {
+        return (int)($req['master_id'] ?? 0) === $userId ? null : 'NOT_PARTY';
+    }
+    return (int)$req['customer_id'] === $userId ? null : 'NOT_PARTY';
 }
 
 // ---------------------------------------------------------------------------

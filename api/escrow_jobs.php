@@ -182,43 +182,11 @@ require_valid_csrf($payload);
 $action = trim((string)($payload['action'] ?? 'create_request'));
 
 if ($action === 'create_request') {
-    $user        = require_authenticated_user(['CUSTOMER', 'ADMIN']);
-    $category    = trim((string)($payload['category'] ?? 'Tesisat & Tadilat'));
-    $city        = trim((string)($payload['city'] ?? 'İstanbul'));
-    $district    = trim((string)($payload['district'] ?? 'Kadıköy'));
-    $title       = trim((string)($payload['title'] ?? ''));
-    $description = trim((string)($payload['description'] ?? ''));
-    $amountCents = max(0, (int)($payload['agreed_amount_cents'] ?? 0));
-
-    if (mb_strlen($title) < 4 || mb_strlen($description) < 10) {
-        json_response(['success' => false, 'message' => 'Lütfen iş başlığını ve detaylı açıklamayı giriniz.'], 400);
-    }
-
-    $requestCode = 'UST-' . date('Y') . '-' . random_int(100000, 999999);
-    $stmt = db()->prepare(
-        'INSERT INTO service_requests (request_code, customer_id, category, city, district, title, description, agreed_amount_cents, escrow_status, created_at)
-         VALUES (:request_code, :customer_id, :category, :city, :district, :title, :description, :amount, :status, NOW())'
-    );
-    $stmt->execute([
-        ':request_code' => $requestCode,
-        ':customer_id'  => $user['id'],
-        ':category'     => mb_substr($category, 0, 80),
-        ':city'         => mb_substr($city, 0, 80),
-        ':district'     => mb_substr($district, 0, 80),
-        ':title'        => mb_substr($title, 0, 180),
-        ':description'  => mb_substr($description, 0, 2500),
-        ':amount'       => $amountCents,
-        ':status'       => 'PENDING_PAYMENT',
-    ]);
-
-    $newId = (int)db()->lastInsertId();
-    log_security_audit('SERVICE_REQUEST_CREATED', 'SERVICE_REQUEST', (string)$newId, ['request_code' => $requestCode]);
-
-    json_response([
-        'success'      => true,
-        'id'           => $newId,
-        'request_code' => e($requestCode),
-    ], 201);
+    // Retired: jobs are created only by checkout.php from an accepted offer
+    // (server-computed amount, assigned pro). A free-form job with a client
+    // amount and no pro was a way to fake "held" work.
+    require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
+    json_response(['success' => false, 'message' => 'İşler yalnız teklif kabulüyle oluşturulur.'], 410);
 }
 
 if ($action === 'transition_escrow') {
@@ -261,21 +229,18 @@ if ($action === 'transition_escrow') {
             throw new RuntimeException('Geçersiz Güvenli Havuz durum geçişi.');
         }
 
-        // Anti-IDOR & RBAC Ownership checks per transition
-        if ($nextState === 'WORK_IN_PROGRESS') {
-            $isOwnerMaster = $user['role'] === 'MASTER' && (int)($req['master_id'] ?? 0) === $user['id'];
-            if (!$isOwnerMaster && $user['role'] !== 'ADMIN') {
-                log_security_audit('IDOR_ESCROW_TRANSITION_BLOCKED', 'SERVICE_REQUEST', (string)$requestId, ['attempted_state' => $nextState]);
-                throw new RuntimeException('Yalnızca işe atanmış doğrulanmış usta işi başlatabilir.');
-            }
-        }
-
-        if (in_array($nextState, ['CUSTOMER_APPROVED_RELEASED', 'DISPUTED'], true)) {
-            $isOwnerCustomer = $user['role'] === 'CUSTOMER' && (int)$req['customer_id'] === $user['id'];
-            if (!$isOwnerCustomer && $user['role'] !== 'ADMIN') {
-                log_security_audit('IDOR_ESCROW_RELEASE_BLOCKED', 'SERVICE_REQUEST', (string)$requestId, ['attempted_state' => $nextState]);
-                throw new RuntimeException('Güvenli Havuz ödemesini yalnızca iş sahibi müşteri onaylayabilir.');
-            }
+        // Anti-IDOR + which moves the app may make at all. Paying
+        // (FUNDS_HELD_IN_POOL) is only the signed webhook's; refunds only the
+        // admin panel's. Every other caller and target is refused here.
+        $denied = escrow_transition_denied($req, (string)$user['role'], (int)$user['id'], $currentStatus, $nextState);
+        if ($denied !== null) {
+            log_security_audit('IDOR_ESCROW_TRANSITION_BLOCKED', 'SERVICE_REQUEST', (string)$requestId,
+                ['attempted_state' => $nextState, 'reason' => $denied]);
+            throw new RuntimeException(match ($denied) {
+                'NOT_FROM_APP' => 'Bu durum değişikliği uygulamadan yapılamaz.',
+                'NOT_PARTY'    => 'Bu iş üzerinde bu işlemi yapma yetkiniz yok.',
+                default        => 'Geçersiz Güvenli Havuz durum geçişi.',
+            });
         }
 
         $upd = $pdo->prepare(
