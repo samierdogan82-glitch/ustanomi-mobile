@@ -17,7 +17,7 @@
 1. **Oku → ara → dokun.** Yazmadan önce Grep ile var mı bak. Varsa genişlet, ikinci kopya fonksiyon/dosya açma.
 2. **Minimal diff.** Toplu refactor, yeniden biçimlendirme, sıfırdan yeniden yazma yok.
 3. **Tek aktif görev.** Bir önceki görev commit+test ile bitmeden yenisine geçme.
-4. **Kanıtsız iddia yok.** Çalıştırılmamış test PASS değildir; uygulanmamış migration uygulanmış, yapılmamış deploy canlı sayılmaz. PHP testleri yerelde çalışmaz (php yok) — CI'da doğrulanır, "CI'da geçti" diye yazılır, "geçti" değil.
+4. **Kanıtsız iddia yok.** Çalıştırılmamış test PASS değildir; uygulanmamış migration uygulanmış, yapılmamış deploy canlı sayılmaz. PHP testleri yerelde `C:\Projeler\php-8.2\php.exe` ile çalıştırılabilir ("yerelde geçti" diye yazılır); son söz CI'dadır ("CI'da geçti").
 5. **Onay kapıları:** canlı sunucu/DNS, migration'ın canlıya uygulanması, gerçek ödeme, gerçek kullanıcıya SMS/push, veri silme, mağaza gönderimi, `main`'e merge, yeni ücretli servis/bağımlılık hesabı → önce sor, bekle.
 6. **Gizli bilgi:** API anahtarı, webhook secret, şifre, token sohbete/koda/commit'e yazılmaz; yalnız sunucudaki env dosyası (`ustanomi.env`, git dışı).
 7. **Bağımlılık:** yalnız MIT/Apache-2.0/BSD, `docs/OPEN_SOURCE_RADAR.md`'de gerekçesiyle, ilgili özellik yapılırken. GPL yasak.
@@ -60,7 +60,7 @@
 
 ## 6. Doğrulama (her görev)
 1. `flutter_app` içinde Bölüm "Ortam" env bloğu, sonra `dart format lib test tool && $F analyze && $F test --timeout 60s` temiz.
-2. PHP: yeni/değişen davranış için `tests/php/*_test.php` yaz; yerelde `php` yok, CI'da (`.github/workflows/php-api.yml`) doğrulanır.
+2. PHP: yeni/değişen davranış için `tests/php/*_test.php` yaz; yerelde `C:\Projeler\php-8.2\php.exe` ve `phpstan` (C:\Tools\php-tools) ile dene, CI'da (`.github/workflows/php-api.yml`) doğrulanır.
 3. Para işine dokunan her değişiklikte zorunlu testler: idempotency (çift istek), sahte/değiştirilmiş webhook imzası, geçersiz durum geçişi, kuruş toplamı korunumu, iade tutarı sınırı.
 4. `git status`/`git diff --stat` ile değişikliğin kapsamı; beklenmeyen dosya varsa dur.
 
