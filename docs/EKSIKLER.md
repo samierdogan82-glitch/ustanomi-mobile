@@ -11,6 +11,8 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 
 ## 0. KRİTİK — önce bunlar (güvenlik ve para)
 
+> ✅ K1–K19 tamamı yerel dallarda düzeltildi (feat/story-highlights, 1 Aralık 2026); testler yerelde geçti, CI/canlı doğrulaması henüz yok.
+
 | # | Sorun | Yer |
 |---|---|---|
 | K1 | Herhangi bir giriş yapmış kullanıcı, tarafı olmadığı işi `PENDING_PAYMENT→FUNDS_HELD_IN_POOL` (ödenmiş gibi) ve `FUNDS_HELD_IN_POOL→REFUNDED` (iade edilmiş gibi) yapabiliyor. Sahiplik yalnız WORK_IN_PROGRESS / RELEASED / DISPUTED için kontrol ediliyor. CLAUDE.md invariantını ("yalnız imzalı webhook") ihlal ediyor | `api/escrow_jobs.php:259-279` |
@@ -38,24 +40,24 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 ## 1. MOBİL UYGULAMA
 
 ### 1.1 Genel / tüm uygulama
-- Y Geri okları 6 ekranda çalışmıyor (`onPressed: () => backOrHome(context)` bir widget döndürüyor): İşlerim, Hukuki metinler, Canlı hediyeler, Profil düzenle (kayıttan sonra da kapanmıyor), Teklif ver, Bildirim tercihleri — `app/nav.dart:7`, `profile_edit_screen.dart:87,131`
-- Y Sunucu metinleri HTML-kaçışlı (`e()`), uygulama çözmüyor: yorum, mesaj, talep, teklif, ad → "Ali&#039;nin" — `includes/pdo-security-bootstrap.php:105`
-- Y 3DS ödeme adresi kaçırılıyor (`&` → `&amp;`) — `api/checkout.php:191`
-- Y Çıkış/hesap değişiminde önceki hesabın işleri, mesajları, bildirimleri, kaydettikleri, beğenileri, yorumları, ödeme bilgisi, engellenenleri ekranda kalıyor — `account_sheets.dart:45,61,64`, `settings_screen.dart:113`
-- Y CSRF token sunucu oturumu yenilenince tazelenmiyor → uygulama yeniden başlatılana kadar tüm yazma işlemleri 403 — `core/network/api_client.dart:110-115`
-- Y Yasal metin sürümü uygulamaya gömülü; sunucu sürümü artırırsa eski sürümdeki herkes giriş/ödeme yapamaz, "güncelle" yönlendirmesi yok — `legal_texts.dart:22`, `includes/consent.php:19`
+- ✅ Y Geri okları 6 ekranda çalışmıyor (`onPressed: () => backOrHome(context)` bir widget döndürüyor): İşlerim, Hukuki metinler, Canlı hediyeler, Profil düzenle (kayıttan sonra da kapanmıyor), Teklif ver, Bildirim tercihleri — `app/nav.dart:7`, `profile_edit_screen.dart:87,131`
+- ✅ Y Sunucu metinleri HTML-kaçışlı (`e()`), uygulama çözmüyor: yorum, mesaj, talep, teklif, ad → "Ali&#039;nin" — `includes/pdo-security-bootstrap.php:105`
+- ✅ Y 3DS ödeme adresi kaçırılıyor (`&` → `&amp;`) — `api/checkout.php:191`
+- ✅ Y Çıkış/hesap değişiminde önceki hesabın işleri, mesajları, bildirimleri, kaydettikleri, beğenileri, yorumları, ödeme bilgisi, engellenenleri ekranda kalıyor — `account_sheets.dart:45,61,64`, `settings_screen.dart:113`
+- ✅ Y CSRF token sunucu oturumu yenilenince tazelenmiyor → uygulama yeniden başlatılana kadar tüm yazma işlemleri 403 — `core/network/api_client.dart:110-115`
+- ✅ Y Yasal metin sürümü uygulamaya gömülü; sunucu sürümü artırırsa eski sürümdeki herkes giriş/ödeme yapamaz, "güncelle" yönlendirmesi yok — `legal_texts.dart:22`, `includes/consent.php:19`
 - Y Push bildirimi yok (FCM/APNs, `register_device` kullanılmıyor); 30 sn yoklama — `inbox_badges.dart:15`
-- O Riverpod 3 hataları 10 kereye kadar sessizce tekrar deniyor (401/403 dahil); `retry` ayarı yok — `main.dart:8`
-- O Hata metinleri ham ("ApiException(403, …)"): talepler, işler, teklifler, keşfet — `requests_screen.dart:64,280`, `jobs_screen.dart:53`, `offers_screen.dart:91`, `pro_offer_screen.dart:121`, `explore_screen.dart:112`
-- O Oturum düşmesi (401) genel olarak ele alınmıyor; kullanıcı ölü oturumla "girişli" görünüyor — `api_client.dart:165-173`, `auth_controller.dart:272`
-- O PHP oturum ömrü ayarlanmamış (varsayılan 24 dk boşta) → mobilde "hatırla" kısa sürede düşebilir (doğrulanmadı) — `pdo-security-bootstrap.php:29-37`
-- O Route koruması yok: misafir `/jobs`, `/notifications`, `/messages/:code`, `/profile/edit`, ödeme bilgisi, engellenenler, yakın arkadaşlar, `/requests/new`, `/upload` sayfalarına girip 401 metni görüyor — `app/router.dart:71`
-- O Açılışta oturum geri yüklenmeden akış açılıyor; kısa süre misafir görünümü yanıp sönüyor — `router.dart:69`, `app.dart:25`
+- ✅ O Riverpod 3 hataları 10 kereye kadar sessizce tekrar deniyor (401/403 dahil); `retry` ayarı yok — `main.dart:8`
+- ✅ O Hata metinleri ham ("ApiException(403, …)"): talepler, işler, teklifler, keşfet — `requests_screen.dart:64,280`, `jobs_screen.dart:53`, `offers_screen.dart:91`, `pro_offer_screen.dart:121`, `explore_screen.dart:112`
+- ✅ O Oturum düşmesi (401) genel olarak ele alınmıyor; kullanıcı ölü oturumla "girişli" görünüyor — `api_client.dart:165-173`, `auth_controller.dart:272`
+- ✅ O PHP oturum ömrü ayarlanmamış (varsayılan 24 dk boşta) → mobilde "hatırla" kısa sürede düşebilir (doğrulanmadı) — `pdo-security-bootstrap.php:29-37`
+- ✅ O Route koruması yok: misafir `/jobs`, `/notifications`, `/messages/:code`, `/profile/edit`, ödeme bilgisi, engellenenler, yakın arkadaşlar, `/requests/new`, `/upload` sayfalarına girip 401 metni görüyor — `app/router.dart:71`
+- ✅ O Açılışta oturum geri yüklenmeden akış açılıyor; kısa süre misafir görünümü yanıp sönüyor — `router.dart:69`, `app.dart:25`
 - O Derin bağlantı yok (Android intent-filter, iOS Associated Domains); paylaşılan link uygulamayı açmıyor
-- O Türkçe Material yerelleştirmesi yok (`flutter_localizations`): kopyala/yapıştır, "Back", ekran okuyucu etiketleri İngilizce — `app/app.dart:64-70`
-- O Çevrimdışı algılama yok; tüm hatalar "Bağlantı kurulamadı"; zaman aşımında yeniden deneme yok — `api_client.dart:157`
+- ✅ O Türkçe Material yerelleştirmesi yok (`flutter_localizations`): kopyala/yapıştır, "Back", ekran okuyucu etiketleri İngilizce — `app/app.dart:64-70`
+- O Çevrimdışı algılama yok; tüm hatalar "Bağlantı kurulamadı"; zaman aşımında yeniden deneme yok — `api_client.dart:157` — ✅ kısmen: zaman aşımı / bağlantı yok ayrı metinlerle ayrıldı; bağlantı algılama (connectivity) yok
 - O Çökme raporlama yok (`FlutterError.onError`, Sentry/Crashlytics) — `main.dart:6-9`
-- O iPhone'da yatay yön açık, Android'de yön kilidi yok → dikey tasarım yatayda bozulabilir — `ios/Runner/Info.plist:56-60`
+- ✅ O iPhone'da yatay yön açık, Android'de yön kilidi yok → dikey tasarım yatayda bozulabilir — `ios/Runner/Info.plist:56-60`
 - D Görsellerde disk önbelleği ve `cacheWidth` yok; posterler tam çözünürlükte, her açılışta yeniden iniyor — `feed/poster_image.dart:41`
 - D Türkçe harf: avatar baş harfinde `toUpperCase()` (i→I); arama `toLowerCase()` İ/I eşleştirmiyor — `account_sheets.dart:103`, `close_friends_screen.dart:79`, `ustanomi_domain.dart:532`
 - D Yalnız koyu tema; büyük yazı tipinde sabit yükseklikler taşabilir (doğrulanmadı) — `floating_nav.dart:162`, `theme.dart:96`

@@ -31,6 +31,8 @@ Yayılma 5 dk – 24 sa. Kontrol: `nslookup ustanomi.com 1.1.1.1`.
    # Üretmek için: php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'  (ya da: openssl rand -base64 32)
    # Anahtarı değiştirmek eski kayıtları okunamaz yapar; yedekleyin.
    USTANOMI_PAYOUT_KEY=base64-32-bayt-anahtar
+   # Uygulama oturumunun sunucuda saklanma süresi, saniye (varsayılan 30 gün; en az 1 saat).
+   # USTANOMI_SESSION_LIFETIME=2592000
    # OTP SMS sağlayıcısı (includes/sms/). Tanımsızsa FakeSender kullanılır
    # (hiçbir SMS gönderilmez) — bu yüzden varsayılan olarak hiçbir ortam
    # yanlışlıkla gerçek SMS göndermez. Hesap/sender ID onayı sonrası:

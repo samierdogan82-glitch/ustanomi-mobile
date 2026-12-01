@@ -116,7 +116,7 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
                       for (final Offer o in value) _MyOfferTile(offer: o)
                     ],
             AsyncValue<List<Offer>>(hasError: true, :final error) => <Widget>[
-                Text('$error',
+                Text(userMessage(error),
                     style: const TextStyle(color: UstanomiTokens.textMuted))
               ],
             _ => const <Widget>[ShimmerBox(height: 64)],

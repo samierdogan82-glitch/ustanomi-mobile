@@ -15,6 +15,8 @@ class _Server implements HttpClientAdapter {
   final List<String?> seenTokens = <String?>[];
   bool otherForbidden = false;
   bool rejectAllCsrf = false;
+  bool sessionGone = false;
+  DioExceptionType? failWith;
 
   @override
   Future<ResponseBody> fetch(
@@ -25,6 +27,16 @@ class _Server implements HttpClientAdapter {
       return _json(200, <String, Object?>{
         'success': true,
         'csrf_token': 't$tokenNo',
+      });
+    }
+    if (failWith != null) {
+      throw DioException(requestOptions: o, type: failWith!);
+    }
+    if (sessionGone) {
+      return _json(401, <String, Object?>{
+        'success': false,
+        'error': 'UNAUTHORIZED',
+        'message': 'Bu işlem için oturum açmanız gerekiyor.',
       });
     }
     posts++;
@@ -112,5 +124,31 @@ void main() {
     expect(server.posts, 3,
         reason: 'first call + original + one retry, no loop');
     expect(server.csrfGets, 2);
+  });
+  test('401 with a session cookie: session dropped, listener told once',
+      () async {
+    session.restore(<String, String>{'PHPSESSID': 'dead'}, 'tok');
+    final List<ApiException> expired = <ApiException>[];
+    client.onSessionExpired = expired.add;
+    server.sessionGone = true;
+    await expectLater(client.get('/api/me.php'), throwsA(isA<ApiException>()));
+    expect(expired, hasLength(1));
+    expect(session.hasSession, isFalse);
+    // A guest hitting 401 is not an "expiry".
+    await expectLater(client.get('/api/me.php'), throwsA(isA<ApiException>()));
+    expect(expired, hasLength(1));
+  });
+
+  test('transport errors get their own words', () async {
+    server.failWith = DioExceptionType.receiveTimeout;
+    await expectLater(
+        client.get('/api/a.php'),
+        throwsA(isA<ApiException>().having((ApiException e) => e.message,
+            'message', contains('zaman aşımı'))));
+    server.failWith = DioExceptionType.connectionError;
+    await expectLater(
+        client.get('/api/a.php'),
+        throwsA(isA<ApiException>().having((ApiException e) => e.message,
+            'message', contains('İnternet bağlantısı'))));
   });
 }

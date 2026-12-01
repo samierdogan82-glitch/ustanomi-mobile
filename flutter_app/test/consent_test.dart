@@ -431,6 +431,7 @@ void main() {
         child: const UstanomiApp(),
       ));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500)); // restore splash
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 500));
 

@@ -105,7 +105,7 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
         loading: () => const SkeletonList(),
         error: (Object e, _) => Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-            Text('$e',
+            Text(userMessage(e),
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: UstanomiTokens.textMuted)),
             TextButton(

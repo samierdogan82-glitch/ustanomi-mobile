@@ -64,7 +64,7 @@ class DisputeScreen extends ConsumerWidget {
         ?.cast<EscrowJob?>()
         .firstWhere((EscrowJob? j) => j!.id == jobId, orElse: () => null);
 
-    String message(Object? e) => e is ApiException ? e.message : '$e';
+    String message(Object? e) => userMessage(e);
     Widget body;
     if (jobs.isLoading) {
       body = const SkeletonList(count: 3);

@@ -26,8 +26,19 @@ function init_secure_session(): void {
     $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
         || ((int)($_SERVER['SERVER_PORT'] ?? 80) === 443);
 
+    // The app keeps the cookie until the server forgets the session; PHP's
+    // default of 24 idle minutes signed people out between two uses. 30 days
+    // (USTANOMI_SESSION_LIFETIME seconds overrides); the admin panel has its
+    // own, shorter expiry in admin_sessions.
+    $lifetime = (int)(getenv('USTANOMI_SESSION_LIFETIME') ?: 2592000);
+    if ($lifetime < 3600) {
+        $lifetime = 3600;
+    }
+    ini_set('session.gc_maxlifetime', (string)$lifetime);
+    ini_set('session.cookie_lifetime', (string)$lifetime);
+
     session_set_cookie_params([
-        'lifetime' => 0,
+        'lifetime' => $lifetime,
         'path'     => '/',
         'domain'   => '',
         'secure'   => $isHttps,

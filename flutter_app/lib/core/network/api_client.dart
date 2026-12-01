@@ -20,6 +20,20 @@ const String kErrorAccountSuspended = 'ACCOUNT_SUSPENDED';
 const String kErrorOtpPhoneLocked = 'OTP_PHONE_LOCKED';
 const String kErrorOtpLocked = 'OTP_LOCKED';
 
+/// What a screen shows for any failure: the server's own sentence for an
+/// [ApiException], a calm generic line for everything else (never a raw
+/// `ApiException(403, …)` or a stack-trace string).
+String userMessage(Object? error) => error is ApiException
+    ? error.message
+    : 'Bir sorun oluştu. Lütfen tekrar deneyin.';
+
+/// A dead server session: the server said 401 to a request that carried a
+/// session cookie, so that cookie is worthless now.
+const Set<String> kSessionGoneCodes = <String>{
+  'UNAUTHORIZED',
+  'ACCOUNT_INACTIVE'
+};
+
 class ApiException implements Exception {
   ApiException(this.message, {this.statusCode, this.errorCode});
   final String message;
@@ -62,6 +76,12 @@ class ApiClient {
   /// the local session is dropped and before the error reaches the caller.
   /// The auth controller signs the user out and shows `/suspended`.
   void Function(ApiException error)? onAccountSuspended;
+
+  /// Fired once when a request with a session cookie comes back 401
+  /// (`UNAUTHORIZED` / `ACCOUNT_INACTIVE`): the server session is gone, the
+  /// local one has already been dropped. The auth controller signs the
+  /// user out locally and tells them to sign in again.
+  void Function(ApiException error)? onSessionExpired;
 
   /// True once a cookie jar exists (restored or received).
   bool get hasSession => _session.hasSession;
@@ -175,8 +195,7 @@ class ApiClient {
     } on DioException catch (e) {
       final Object? body = e.response?.data;
       throw _notify(ApiException(
-          _messageOf(body) ??
-              'Bağlantı kurulamadı. İnternetinizi kontrol edin.',
+          _messageOf(body) ?? networkErrorMessage(e.type),
           statusCode: e.response?.statusCode,
           errorCode: _codeOf(body)));
     } on ApiException catch (e) {
@@ -190,9 +209,27 @@ class ApiClient {
     if (e.isAccountSuspended) {
       _session.clear();
       onAccountSuspended?.call(e);
+    } else if (e.statusCode == 401 &&
+        kSessionGoneCodes.contains(e.errorCode) &&
+        _session.hasSession) {
+      _session.clear();
+      onSessionExpired?.call(e);
     }
     return e;
   }
+
+  /// Transport failures told apart: no network vs. a server that is up but
+  /// slow (the old single text blamed the user's internet for both).
+  static String networkErrorMessage(DioExceptionType type) => switch (type) {
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.sendTimeout ||
+        DioExceptionType.receiveTimeout =>
+          'Sunucu yanıt vermedi (zaman aşımı). Lütfen tekrar deneyin.',
+        DioExceptionType.connectionError =>
+          'İnternet bağlantısı yok gibi görünüyor. Bağlantını kontrol edip tekrar dene.',
+        DioExceptionType.cancel => 'İşlem iptal edildi.',
+        _ => 'Bağlantı kurulamadı. İnternetinizi kontrol edin.',
+      };
 
   static String? _messageOf(Object? body) {
     if (body is! Map) return null;

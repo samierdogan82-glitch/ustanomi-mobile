@@ -31,6 +31,7 @@ class AuthState {
     this.restoring = false,
     this.suspendedReason,
     this.supportNeeded = false,
+    this.sessionExpired = false,
   });
 
   final OtpStep step;
@@ -59,6 +60,10 @@ class AuthState {
 
   bool get isSuspended => suspendedReason != null;
 
+  /// The server session died while signed in (401): the user is a guest
+  /// again and the app shows a one-time "oturum süresi doldu" notice.
+  final bool sessionExpired;
+
   bool get isLoggedIn => step == OtpStep.verified;
 
   /// Signed in but the legal texts changed since the last acceptance: the app
@@ -80,6 +85,7 @@ class AuthState {
     bool? restoring,
     String? suspendedReason,
     bool? supportNeeded,
+    bool? sessionExpired,
     bool clearMessages = false,
   }) =>
       AuthState(
@@ -96,6 +102,7 @@ class AuthState {
         suspendedReason: suspendedReason ?? this.suspendedReason,
         supportNeeded:
             clearMessages ? false : (supportNeeded ?? this.supportNeeded),
+        sessionExpired: sessionExpired ?? this.sessionExpired,
       );
 }
 
@@ -109,6 +116,7 @@ class AuthController extends Notifier<AuthState> {
   AuthState build() {
     // Any call that comes back ACCOUNT_SUSPENDED ends the session app-wide.
     ref.read(apiClientProvider).onAccountSuspended = handleSuspended;
+    ref.read(apiClientProvider).onSessionExpired = handleSessionExpired;
     return const AuthState();
   }
 
@@ -445,6 +453,22 @@ class AuthController extends Notifier<AuthState> {
     await _store.delete(_kAuthKey);
     await _repo.signOut();
     ref.read(apiClientProvider).resetSession();
+  }
+
+  /// The server no longer knows our cookie (PHP session expired or was
+  /// destroyed): become a guest without calling the server, keep nothing of
+  /// the dead session, and flag it so the UI can say why.
+  Future<void> handleSessionExpired(ApiException e) async {
+    if (!state.isLoggedIn) return;
+    final int? userId = state.user?.id;
+    state = const AuthState(sessionExpired: true);
+    await _store.delete(_kAuthKey);
+    if (userId != null) await _forget(userId);
+  }
+
+  /// Called once the notice was shown.
+  void acknowledgeSessionExpired() {
+    if (state.sessionExpired) state = state.copyWith(sessionExpired: false);
   }
 
   Future<void> _forget(int userId) async {

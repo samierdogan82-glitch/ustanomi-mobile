@@ -1,5 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../features/auth/auth_controller.dart';
 import '../features/legal/consent_widgets.dart';
@@ -15,16 +17,70 @@ class UstanomiApp extends ConsumerStatefulWidget {
   ConsumerState<UstanomiApp> createState() => _UstanomiAppState();
 }
 
+/// Turkish UI chrome (tooltips, copy/paste menu, date pickers, semantics).
+const Locale kAppLocale = Locale('tr', 'TR');
+const List<Locale> kSupportedLocales = <Locale>[kAppLocale, Locale('en', 'US')];
+
+/// Material + Widgets + Cupertino delegates (material_ui bundles them).
+const List<LocalizationsDelegate<Object?>> kLocalizationsDelegates =
+    GlobalMaterialLocalizations.delegates;
+
+/// Longest the brand splash stays while the saved session is checked; after
+/// that the app opens as whatever restore() has found so far.
+const Duration kRestoreSplashMax = Duration(milliseconds: 2500);
+
+final GlobalKey<ScaffoldMessengerState> rootMessengerKey =
+    GlobalKey<ScaffoldMessengerState>();
+
 class _UstanomiAppState extends ConsumerState<UstanomiApp> {
   bool _consentSheetOpen = false;
+
+  /// False until the saved session was restored (or the cap passed): the
+  /// router is not built before that, so a signed-in user never sees a flash
+  /// of the guest feed.
+  bool _booted = false;
+  Timer? _splashCap;
 
   @override
   void initState() {
     super.initState();
-    if (ref.read(serverGateBlocksProvider)) return;
-    // Bring back the saved session so nobody signs in twice.
+    if (ref.read(serverGateBlocksProvider)) {
+      _booted = true;
+      return;
+    }
+    // Bring back the saved session so nobody signs in twice; the splash
+    // waits for it, but never longer than kRestoreSplashMax.
+    _splashCap = Timer(kRestoreSplashMax, _boot);
     Future<void>.microtask(
-        () => ref.read(authControllerProvider.notifier).restore());
+            () => ref.read(authControllerProvider.notifier).restore())
+        .whenComplete(_boot);
+  }
+
+  void _boot() {
+    _splashCap?.cancel();
+    _splashCap = null;
+    if (mounted && !_booted) setState(() => _booted = true);
+  }
+
+  @override
+  void dispose() {
+    _splashCap?.cancel();
+    super.dispose();
+  }
+
+  void _showSessionExpired() {
+    rootMessengerKey.currentState
+      ?..clearSnackBars()
+      ..showSnackBar(SnackBar(
+        content: const Text(
+            'Oturumun süresi doldu. Devam etmek için tekrar giriş yap.'),
+        duration: const Duration(seconds: 8),
+        action: SnackBarAction(
+          label: 'Giriş yap',
+          onPressed: () => ref.read(routerProvider).go('/login'),
+        ),
+      ));
+    ref.read(authControllerProvider.notifier).acknowledgeSessionExpired();
   }
 
   /// The legal texts changed since this account accepted them: ask again on
@@ -48,14 +104,8 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
 
   @override
   Widget build(BuildContext context) {
-    if (ref.watch(serverGateBlocksProvider)) {
-      return MaterialApp(
-        title: 'Ustanomi',
-        debugShowCheckedModeBanner: false,
-        theme: buildUstanomiTheme(),
-        home: const ServerNotConfiguredPage(),
-      );
-    }
+    // Listeners first: they must be live during the splash too, otherwise a
+    // flag that flips while restoring (needsConsent, user id) is missed.
     ref.listen<bool>(
       authControllerProvider.select((AuthState s) => s.needsConsent),
       (bool? _, bool needs) {
@@ -70,10 +120,43 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
         if (previous != next) resetAccountScopedState(ref.invalidate);
       },
     );
+    ref.listen<bool>(
+      authControllerProvider.select((AuthState s) => s.sessionExpired),
+      (bool? _, bool expired) {
+        if (expired) _showSessionExpired();
+      },
+    );
+    if (ref.watch(serverGateBlocksProvider)) {
+      return MaterialApp(
+        title: 'Ustanomi',
+        debugShowCheckedModeBanner: false,
+        theme: buildUstanomiTheme(),
+        locale: kAppLocale,
+        supportedLocales: kSupportedLocales,
+        localizationsDelegates: kLocalizationsDelegates,
+        home: const ServerNotConfiguredPage(),
+      );
+    }
+    if (!_booted) {
+      return MaterialApp(
+        title: 'Ustanomi',
+        debugShowCheckedModeBanner: false,
+        theme: buildUstanomiTheme(),
+        locale: kAppLocale,
+        supportedLocales: kSupportedLocales,
+        localizationsDelegates: kLocalizationsDelegates,
+        home: const ColoredBox(
+            key: Key('restore-splash'), color: UstanomiTokens.bgPrimary),
+      );
+    }
     return MaterialApp.router(
       title: 'Ustanomi',
       debugShowCheckedModeBanner: false,
       theme: buildUstanomiTheme(),
+      locale: kAppLocale,
+      supportedLocales: kSupportedLocales,
+      localizationsDelegates: kLocalizationsDelegates,
+      scaffoldMessengerKey: rootMessengerKey,
       routerConfig: ref.watch(routerProvider),
     );
   }

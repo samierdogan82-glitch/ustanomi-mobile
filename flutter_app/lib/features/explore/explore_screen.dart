@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/network/api_client.dart';
 import '../../app/motion.dart';
 import '../../app/theme.dart';
 import '../../core/ustanomi_domain.dart';
@@ -109,7 +110,7 @@ class ExploreScreen extends ConsumerWidget {
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: _Message(
-                  text: 'Arama yapılamadı: $error',
+                  text: 'Arama yapılamadı: ${userMessage(error)}',
                   action: TextButton(
                     onPressed: () => ref.invalidate(exploreResultsProvider),
                     child: const Text('Tekrar dene'),
