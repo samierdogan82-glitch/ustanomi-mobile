@@ -32,7 +32,8 @@ Durum işaretleri: ✅ yapıldı · 🔜 sırada (sunucu değişikliği gerekmez
 | Çift dokunuşla beğeni | ✅ | kart ve tam ekran |
 | Üç nokta menüsü: paylaş, kopyala, profile git, şikâyet | ✅ | kendi gönderide düzenle/sil |
 | Yorum: beğen, sabitle, yanıtla | ✅ (vardı) | `comments_sheet.dart` |
-| Yorumda hızlı emoji tepkileri, fotoğraf/GIF | 🔜 / 🛠 | emoji satırı istemci; GIF/fotoğraf yorum için sunucu alanı yok |
+| Yorumda hızlı emoji tepkileri | ✅ | yorum kutusunun üstünde 8 emoji; dokununca kutuya yazılır, gönder ayrı |
+| Yorumda fotoğraf/GIF | 🛠 | yorum için medya alanı yok |
 | Repost / yeniden paylaş | 🛠 | `talent_posts` için repost tablosu gerekir |
 | Ortak gönderi (Collab) | 🛠 | çok yazarlı gönderi modeli yok |
 | "Neden görüyorsun" / İlgilenmiyorum | 🛠 | öneri geri bildirimi uç noktası yok |
@@ -42,9 +43,9 @@ Durum işaretleri: ✅ yapıldı · 🔜 sırada (sunucu değişikliği gerekmez
 ## 3. Keşfet, arama, gelen kutusu
 | Kalıp | Durum | Not |
 |---|---|---|
-| Kategori şeridi (Tümü, Elektrik, Tesisat…) | 🔜 | Keşfet'te meslek kümesi çipleri var; "Tümü" + yatay şerit düzeni |
+| Kategori şeridi (Tümü, Elektrik, Tesisat…) | ✅ (vardı) | Keşfet'te Filtre · Sırala · meslek kümesi çipleri · Şu an açık · Onaylı |
 | Arama sonuç sekmeleri (Ustalar / Videolar / Etiketler) | 🛠 | `search_marketplace.php` yalnız usta döndürür |
-| Gelen kutusu süzgeci (Tümü / Beğeniler / Yorumlar / Takipçiler / Sistem) | 🔜 | bildirim türleri sunucuda var, süzgeç istemci işi |
+| Gelen kutusu süzgeci | ✅ | Bildirimler: Tümü · Yorum & takip · Teklif & iş · Mesaj · Sistem (`NotificationFilter`) |
 | Mesaj istekleri ayrı kuyruk | ✅ (vardı) | `/messages/requests` |
 | Sesli mesaj, GIF, çıkartma | 🛠 / ✖ | ses için yükleme + MIME; çıkartma mağazası alınmayacak |
 | Notlar, Yayın kanalı | ✖ | pazar yeri ürünü için gürültü |
@@ -54,8 +55,8 @@ Durum işaretleri: ✅ yapıldı · 🔜 sırada (sunucu değişikliği gerekmez
 |---|---|---|
 | Profil sekmeleri: Gönderiler / Kaydedilenler / Beğenilenler / Taslaklar | ✅ (vardı) | |
 | Öne çıkanlar halkaları | ✅ (vardı) | `highlights.dart` |
-| Profili paylaş / QR | 🔜 | paylaş metni var; QR için `qr_flutter` (BSD) radar kararı |
-| Ayarlar gruplama: Hesap · Gizlilik · Bildirimler · Engellenenler · Veri · Yardım · Hesap silme | 🔜 | `settings_screen.dart` tek liste; başlıklara ayır |
+| Profili paylaş | ✅ (vardı) | QR için `qr_flutter` (BSD) radar kararı bekliyor 🔜 |
+| Ayarlar gruplama | ✅ (vardı) | Hesap · Gizlilik · Aktivite · Destek · Giriş başlıkları |
 | Hesap gizliliği (gizli hesap), Kısıtla, Gizli kelimeler | 🛠 | takip onayı ve yorum süzme sunucu işi |
 | Verini indir (KVKK erişim hakkı) | 🛠 | `me.php export` + e-posta ile paket |
 | Ekran süresi / genç denetimi | ✖ | 18+ ürün |

@@ -12,6 +12,18 @@ import 'social_models.dart';
 import 'social_repository.dart';
 
 /// [isOwner]: the viewer owns the video, so they may pin a comment.
+/// Emoji row above the comment box; tapping one appends it to the text.
+const List<String> kQuickReactions = <String>[
+  '👏',
+  '🔥',
+  '👍',
+  '😍',
+  '💪',
+  '🙏',
+  '😂',
+  '🤩'
+];
+
 Future<void> showCommentsSheet(BuildContext context, String postId,
     {bool isOwner = false}) {
   return showModalBottomSheet<void>(
@@ -322,10 +334,42 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
             ),
           ]),
         ),
+      // One-tap reactions: the emoji lands in the box, send stays explicit.
+      SizedBox(
+        height: 40,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          children: <Widget>[
+            for (final String e in kQuickReactions)
+              Semantics(
+                button: true,
+                label: 'Tepki $e',
+                child: InkResponse(
+                  radius: 22,
+                  onTap: () {
+                    final String t = _input.text;
+                    _input.text =
+                        t.isEmpty || t.endsWith(' ') ? '$t$e' : '$t $e';
+                    _input.selection =
+                        TextSelection.collapsed(offset: _input.text.length);
+                    _focus.requestFocus();
+                    setState(() {});
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                    child: Center(
+                        child: Text(e, style: const TextStyle(fontSize: 22))),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
       SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+          padding: const EdgeInsets.fromLTRB(12, 4, 4, 8),
           child: Row(children: <Widget>[
             Expanded(
               child: TextField(
