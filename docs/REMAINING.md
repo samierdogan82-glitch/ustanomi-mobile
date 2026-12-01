@@ -2,6 +2,8 @@
 
 > 1 Aralık 2026: durumlar master'daki kod kanıtına göre güncellendi (#4–#16). ✅ "kodda var" demektir; gerçek veritabanıyla uçtan uca test (A6) hâlâ yapılmadı. B5: ödeme arayüzü + webhook imza doğrulaması var, yalnız sahte gateway; iyzico/PayTR yok. B7: sunucuda ffmpeg ile kapak + kırpma var, HLS yok. B8: profil/avatar düzenleme var, usta alanları (çalışma saati, fiyat menüsü) yok.
 
+> 1 Aralık 2026 (2): #18 PayTR kodu (B5: hesap bekliyor), #19 hakediş banka dosyası, #20 yedek/geri dönüş betikleri (A8/E5: sunucuda kurulmadı, tatbikat yalnız yerelde), #21 çökme raporlama temeli (B15: Sentry yok). 🟡 = kod hazır, dış adım bekliyor.
+
 Durum işaretleri: ✅ bitti · 🟡 kısmen · ⛔ başlanmadı · 👤 sizin yapmanız gereken (hesap/erişim/karar)
 Öncelik: **P0** canlıya çıkmadan şart · **P1** ilk kullanıcılardan önce · **P2** sonra
 
@@ -25,7 +27,7 @@ profil/çıkış/hesap silme, video yükleme, beğeni/yorum/kaydet/takip, usta p
 | A5 | İlk SUPER_ADMIN (`scripts/create-super-admin.php`) + 2FA | ⛔ P0 | 👤 |
 | A6 | Gerçek DB ile uçtan uca test: uygulama (giriş, talep, teklif, yorum, mesaj, hikâye, yükleme) + panel. İlk kez gerçek veriyle çalışacak; alan uyumsuzlukları burada çıkar | ⛔ P0 | ben |
 | A7 | Hız sınırı deposu: `enforce_waf_rate_limit` oturuma (`$_SESSION`) yazıyor → çerez silen biri sınırı sıfırlar. DB/Redis tabanlı sınırlayıcıya geç (IP + kullanıcı anahtarı) | ✅ P0 | ben |
-| A8 | Yedekleme: günlük MySQL dump + `uploads/` (cron, sunucu dışına kopya) | ⛔ P1 | ben |
+| A8 | Yedekleme: günlük MySQL dump + `uploads/` (cron, sunucu dışına kopya) | 🟡 P1 | ben |
 | A9 | Log/hata izleme: Monolog JSON log + panelde son hatalar; disk dolma uyarısı | ⛔ P1 | ben |
 | A10 | OpenLiteSpeed yükleme sınırları (maxReqBodySize, lsphp ini 100M) | ⛔ P0 | ben (A3'te) |
 | A11 | Yük testi (Locust) ve sunucu boyutu kararı | ⛔ P2 | ben |
@@ -47,7 +49,7 @@ profil/çıkış/hesap silme, video yükleme, beğeni/yorum/kaydet/takip, usta p
 | B12 | Uygulama ikonu + splash (`flutter_launcher_icons`, `flutter_native_splash`; store-assets'teki logo) | ✅ P0 (mağaza için) | ben |
 | B13 | Derin bağlantılar: `ustanomi.com/pro/<handle>` → uygulama (App Links / Universal Links; `/.well-known` dosyaları) | ⛔ P1 | ben |
 | B14 | Onboarding (ilk açılış 3 ekran) ve boş durum illüstrasyonları | ⛔ P2 | ben |
-| B15 | Crash/analytics (Crashlytics veya Sentry) | ⛔ P1 | 👤 hesap + ben |
+| B15 | Crash/analytics (Crashlytics veya Sentry) | 🟡 P1 | 👤 hesap + ben |
 | B16 | Çoklu dil (EN) ve açık tema | ⛔ P2 | ben |
 | B17 | Erişilebilirlik turu: büyük yazı tipi, TalkBack/VoiceOver ile tüm akışlar | 🟡 P1 | ben |
 | B18 | Bildirim rozetleri 30 sn'de bir sorguluyor → push gelince kaldır | 🟡 P2 | ben (B6 sonrası) |
@@ -77,7 +79,7 @@ profil/çıkış/hesap silme, video yükleme, beğeni/yorum/kaydet/takip, usta p
 | E2 | PHPStan'i zorunlu yap ve seviyeyi 1 → 5 çıkar | 🟡 P1 | ben |
 | E3 | Güvenlik taraması (progpilot / bağımlılık denetimi) ve sızma testi öncesi kontrol listesi | ⛔ P1 | ben |
 | E4 | Flutter tarafı entegrasyon testleri (Patrol) gerçek cihazda | ⛔ P2 | ben |
-| E5 | Yedekten geri dönüş tatbikatı | ⛔ P1 | ben |
+| E5 | Yedekten geri dönüş tatbikatı | 🟡 P1 | ben |
 
 ---
 
