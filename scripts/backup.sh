@@ -16,6 +16,15 @@
 # NOT included: the env file. It holds USTANOMI_PAYOUT_KEY, without which
 # the encrypted IBANs in the dump cannot be read; keep a copy of it apart
 # from these backups (password manager), never next to them.
+#
+# Off-site copy (optional, docs/DEPLOY_CYBERPANEL.md "Yedekleme"): when the
+# env file sets BACKUP_OFFSITE=user@host:/absolute/path, the finished folder
+# is copied there with rsync over SSH (as *.partial, renamed when complete)
+# and remote ustanomi-* folders older than BACKUP_OFFSITE_KEEP_DAYS (30) are
+# removed. BACKUP_OFFSITE_PORT (22), BACKUP_OFFSITE_KEY
+# ($SITE_HOME/.ssh/backup_ed25519). The host key must already be known
+# (StrictHostKeyChecking). An off-site failure keeps the local backup and
+# exits non-zero so cron reports it.
 set -euo pipefail
 umask 077
 
@@ -27,6 +36,8 @@ BACKUP_DIR="${BACKUP_DIR:-$SITE_HOME/backups}"
 KEEP_DAYS="${KEEP_DAYS:-14}"
 MYSQLDUMP="${MYSQLDUMP:-mysqldump}"
 MYSQL="${MYSQL:-mysql}"
+RSYNC="${RSYNC:-rsync}"
+SSH="${SSH:-ssh}"
 
 die() { echo "!! $*" >&2; exit 1; }
 
@@ -105,3 +116,33 @@ echo "   ok: $(du -sh "$OUT" | cut -f1), $(grep -c '^rows ' "$OUT/manifest.txt")
 # Retention: only our own folders, only older than KEEP_DAYS.
 find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name 'ustanomi-*' ! -name '*.partial' -mtime +"$KEEP_DAYS" -print -exec rm -rf {} + |
   sed 's/^/   removed old: /'
+
+# --- Off-site copy -----------------------------------------------------------
+OFFSITE="$(env_get BACKUP_OFFSITE)"
+[ -n "$OFFSITE" ] || { echo "   off-site: not configured (BACKUP_OFFSITE)"; exit 0; }
+# user@host:/abs/path with safe characters only; never "/" or a top-level dir.
+[[ "$OFFSITE" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:(/[A-Za-z0-9._-]+){2,}$ ]] ||
+  die "BACKUP_OFFSITE must look like user@host:/abs/path (2+ levels); local backup kept at $OUT"
+OFF_HOST="${OFFSITE%%:*}"
+OFF_PATH="${OFFSITE#*:}"
+OFF_PORT="$(env_get BACKUP_OFFSITE_PORT)"; OFF_PORT="${OFF_PORT:-22}"
+OFF_KEY="$(env_get BACKUP_OFFSITE_KEY)"; OFF_KEY="${OFF_KEY:-$SITE_HOME/.ssh/backup_ed25519}"
+OFF_KEEP="$(env_get BACKUP_OFFSITE_KEEP_DAYS)"; OFF_KEEP="${OFF_KEEP:-30}"
+[[ "$OFF_PORT" =~ ^[0-9]{1,5}$ ]] || die "BACKUP_OFFSITE_PORT must be a number"
+[[ "$OFF_KEEP" =~ ^[0-9]+$ ]] && [ "$OFF_KEEP" -ge 1 ] || die "BACKUP_OFFSITE_KEEP_DAYS must be a positive number"
+[ -f "$OFF_KEY" ] || die "off-site key $OFF_KEY missing; local backup kept at $OUT"
+SSH_OPTS=(-p "$OFF_PORT" -i "$OFF_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes)
+NAME="$(basename "$OUT")"
+
+echo "== off-site -> $OFF_HOST:$OFF_PATH"
+"$SSH" "${SSH_OPTS[@]}" "$OFF_HOST" "mkdir -p '$OFF_PATH' && rm -rf '$OFF_PATH/$NAME.partial'" ||
+  die "off-site: cannot reach $OFF_HOST; local backup kept at $OUT"
+"$RSYNC" -a -e "$SSH ${SSH_OPTS[*]}" "$OUT/" "$OFF_HOST:$OFF_PATH/$NAME.partial/" ||
+  die "off-site: copy failed; local backup kept at $OUT"
+# Rename only after a checksum check on the far side.
+"$SSH" "${SSH_OPTS[@]}" "$OFF_HOST" \
+  "cd '$OFF_PATH/$NAME.partial' && sha256sum -c --quiet SHA256SUMS && cd .. && mv '$NAME.partial' '$NAME' &&
+   find '$OFF_PATH' -mindepth 1 -maxdepth 1 -type d -name 'ustanomi-*' ! -name '*.partial' -mtime +$OFF_KEEP -print -exec rm -rf {} +" |
+  sed 's/^/   removed old (off-site): /' ||
+  die "off-site: checksum or rename failed; local backup kept at $OUT"
+echo "   off-site ok: $OFF_HOST:$OFF_PATH/$NAME"
