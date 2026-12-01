@@ -92,6 +92,37 @@ cd /home/ustanomi.com/public_html && /usr/local/lsws/lsphp82/bin/php scripts/cre
 ```
 Sonra `https://ustanomi.com/admin/login.html` → giriş → şifreyi değiştirin.
 
+## Yedekleme ve geri dönüş
+`scripts/backup.sh` veritabanını (tablo kilitlemeden) ve `uploads/` klasörünü
+`/home/ustanomi.com/backups/ustanomi-TARIH/` altına yazar, 14 günden eskileri siler.
+`ustanomi.env` yedeğe **girmez**: içindeki `USTANOMI_PAYOUT_KEY` olmadan şifreli IBAN'lar
+okunamaz, bu dosyanın bir kopyasını yedeklerden ayrı (şifre yöneticisi) saklayın.
+
+1. **Sunucu dışı kopya (Mesale sunucusu).** Hedef sunucuda yalnız yedek için bir kullanıcı ve
+   klasör açın (ör. `ustanomi-yedek`, `/home/ustanomi-yedek/ustanomi`). ustanomi sunucusunda,
+   root olarak bir anahtar üretin ve açık anahtarı hedefteki `~/.ssh/authorized_keys`'e ekleyin:
+   ```
+   mkdir -p /home/ustanomi.com/.ssh && ssh-keygen -t ed25519 -N "" -f /home/ustanomi.com/.ssh/backup_ed25519
+   ssh -p <port> -i /home/ustanomi.com/.ssh/backup_ed25519 ustanomi-yedek@<mesale-sunucu> true   # host anahtarını bir kez onaylayın
+   ```
+   `ustanomi.env`'e ekleyin:
+   ```
+   BACKUP_OFFSITE=ustanomi-yedek@<mesale-sunucu>:/home/ustanomi-yedek/ustanomi
+   BACKUP_OFFSITE_PORT=<port>
+   ```
+   Uzaktaki kopyalar 30 gün tutulur (`BACKUP_OFFSITE_KEEP_DAYS`). Hedef sunucuda `rsync` kurulu olmalı.
+   Yedekler kişisel veri içerir: hedef klasörü yalnız bu kullanıcı okuyabilmeli (`chmod 700`).
+2. **Zamanlama** (root crontab, her gece 03:15):
+   ```
+   15 3 * * * bash /home/ustanomi.com/public_html/scripts/backup.sh >> /home/ustanomi.com/backups/backup.log 2>&1
+   ```
+3. **Geri dönüş tatbikatı** (ayda bir; canlı veritabanına dokunmaz):
+   ```
+   RESTORE_CNF=/root/.my.cnf bash scripts/restore.sh /home/ustanomi.com/backups/ustanomi-<tarih> ustanomi_tatbikat /tmp/tatbikat-uploads
+   ```
+   "restore ok" görünce tatbikat veritabanını ve klasörü silin. Canlıya geri dönmek ayrı ve onaylı
+   bir adımdır: geri yüklenen veritabanını `DB_NAME` ile gösterin, eskisini kontrol bitene kadar silmeyin.
+
 ## Notlar
 - Yükleme sınırı: `.user.ini` 100 MB ister; ayrıca CyberPanel → PHP → Edit PHP Configs
   (lsphp82) içinde `upload_max_filesize=100M`, `post_max_size=105M` ayarlayın; OpenLiteSpeed

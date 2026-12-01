@@ -115,6 +115,8 @@ Canlı sunucu (`https://ustanomi-web-production.up.railway.app`, `/api/health` �
 - Yeni bağımlılık eklemeden önce `docs/OPEN_SOURCE_RADAR.md`'ye bak: sadece 🟢 olanlar, ilgili özellik yapılırken, testle eklenir.
 - Proje skill'leri `.claude/skills/` altında: riverpod, flutter-errors, testing, accessibility (MIT, okunarak eklendi). Yeni skill eklemeden önce tamamını oku.
 - Saatler: PHP + MySQL UTC; istemci `parseServerTime()` ile yerel saate çevirir.
+- Kalan işler ve öncelikler: `docs/REMAINING.md` (her oturumda buradan devam et, biteni işaretle).
+- Sunucu: CyberPanel/OpenLiteSpeed, `docs/DEPLOY_CYBERPANEL.md`; deploy `scripts/server-deploy.sh`.
 
 ## 7. Rapor formatı (yalnız bu)
 ```

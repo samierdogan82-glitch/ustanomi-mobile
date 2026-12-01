@@ -43,6 +43,11 @@ foreach (USTANOMI_MARKETPLACE_EVENTS as $event) {
     check("$event works without context", $bare['title'] !== '' && notification_deep_link_ok($bare['deepLink']));
 }
 
+// Payout sent: amount in the body, always delivered (not a mutable type).
+$payout = marketplace_notification('PAYOUT_SENT', ['priceKurus' => 105601]);
+check('payout sent names the amount', str_contains($payout['body'], '1.056,01'));
+check('payout sent cannot be muted', !in_array($payout['type'], USTANOMI_NOTIF_MUTABLE, true));
+
 // Routing per recipient.
 check('new offer sends the customer to the offer list', marketplace_notification('NEW_OFFER', $ctx)['deepLink'] === '/requests/42/offers');
 check('accepted sends the pro to jobs', marketplace_notification('OFFER_ACCEPTED', $ctx)['deepLink'] === '/jobs');

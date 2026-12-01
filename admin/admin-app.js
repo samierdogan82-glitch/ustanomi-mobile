@@ -342,6 +342,50 @@ function createPreviewData() {
 				platformFeeKurus: 10200,
 			},
 		],
+		batches: [
+			{
+				id: 3,
+				batchCode: "PAY-20261201-A1B2C3",
+				status: "PENDING_APPROVAL",
+				itemsCount: 2,
+				grossKurus: 150000,
+				proNetKurus: 132000,
+				platformFeeKurus: 18000,
+				createdAt: "2026-12-01 09:10",
+				createdBy: "Finans A",
+				approvedBy: "",
+				paidAt: "",
+				bankReference: "",
+			},
+			{
+				id: 2,
+				batchCode: "PAY-20261130-D4E5F6",
+				status: "APPROVED",
+				itemsCount: 3,
+				grossKurus: 240000,
+				proNetKurus: 211200,
+				platformFeeKurus: 28800,
+				createdAt: "2026-11-30 10:00",
+				createdBy: "Finans A",
+				approvedBy: "Finans B",
+				paidAt: "",
+				bankReference: "",
+			},
+			{
+				id: 1,
+				batchCode: "PAY-20261128-778899",
+				status: "PAID",
+				itemsCount: 1,
+				grossKurus: 100000,
+				proNetKurus: 88000,
+				platformFeeKurus: 12000,
+				createdAt: "2026-11-28 11:00",
+				createdBy: "Finans A",
+				approvedBy: "Finans B",
+				paidAt: "2026-11-29 09:30",
+				bankReference: "EFT-2026-0001",
+			},
+		],
 		efatura: [
 			{
 				requestCode: "UST-2026-502",
@@ -504,10 +548,9 @@ function renderDashboard() {
 		["Günlük Ciro", formatTl(k.revenue_today_kurus), "Son 24 saat"],
 		["Haftalık Ciro", formatTl(k.revenue_week_kurus), "Son 7 gün"],
 		["Havuzda Bekleyen", formatTl(k.held_in_pool_kurus), "Güvenli emanet"],
-		// G9: "Ustaya Aktarılan" gerçek bir ödeme transferini ima ediyordu;
-		// payout_batches.status='PAID' hiçbir kodda set edilmiyor (gerçek
-		// ödeme icrası yok, bkz. docs/ILERLEME.md G10) — bu KPI yalnızca
-		// iki admin onayını (APPROVED) sayıyor, "onaylandı" demek daha doğru.
+		// G9: bu KPI onaylanan (APPROVED) ve ödenen (PAID) paketleri birlikte
+		// sayıyor; yalnızca bankaya ödenen tutar Finans > Ödeme Paketleri
+		// özetinde ("Ödenen") ayrı gösterilir (payout_mark_paid).
 		["Onaylanan Ödeme", formatTl(k.released_to_pro_kurus), "Net hak ediş (onaylı)"],
 		[
 			"Platform Geliri",
@@ -1039,8 +1082,10 @@ function renderLive() {
 }
 
 /**
- * Calls an admin API module. Sends the admin CSRF header on POST and throws
- * with the server message so callers can toast it.
+ * Calls an admin API module. Sends the admin CSRF header on POST, plus a
+ * fresh Idempotency-Key (money-moving endpoints require one:
+ * require_idempotency_key), and throws with the server message so callers
+ * can toast it.
  */
 async function adminApi(module, { method = "GET", query = {}, body } = {}) {
 	const qs = new URLSearchParams(query).toString();
@@ -1049,7 +1094,11 @@ async function adminApi(module, { method = "GET", query = {}, body } = {}) {
 		headers:
 			method === "GET"
 				? {}
-				: { "Content-Type": "application/json", "X-Admin-CSRF": state.csrf },
+				: {
+						"Content-Type": "application/json",
+						"X-Admin-CSRF": state.csrf,
+						"Idempotency-Key": crypto.randomUUID(),
+					},
 		body: body ? JSON.stringify(body) : undefined,
 	});
 	const data = await res.json().catch(() => ({}));
@@ -1279,13 +1328,22 @@ function renderFinance() {
 			feeFmt: formatTl(p.platformFeeKurus),
 		})),
 		[
+			{
+				formatter: "rowSelection",
+				titleFormatter: "rowSelection",
+				hozAlign: "center",
+				headerSort: false,
+				width: 44,
+			},
 			{ title: "İş Kodu", field: "requestCode", width: 130 },
 			{ title: "Usta", field: "masterName", minWidth: 140 },
 			{ title: "Brüt", field: "grossFmt", width: 110 },
 			{ title: "Net Hak Ediş", field: "netFmt", width: 120 },
 			{ title: "Platform Payı", field: "feeFmt", width: 120 },
 		],
+		{ selectableRows: true },
 	);
+	renderPayoutBatches();
 	makeTable(
 		"table-finance-commission",
 		aggregateGiftSplit(state.data.gifts).map((c) => ({
@@ -1327,6 +1385,196 @@ document
 		if (!hasPerm("finance.export"))
 			return toast("Dışa aktarım yetkiniz yok (403).");
 		downloadCsv("ustanomi-komisyon.csv", aggregateGiftSplit(state.data.gifts));
+	});
+
+// --- Payout batches: create -> approve (four eyes) -> bank file -> paid ---
+
+const PAYOUT_STATUS_LABEL = {
+	PENDING_APPROVAL: "Onay bekliyor",
+	APPROVED: "Onaylandı, ödenecek",
+	PAID: "Ödendi",
+	CANCELLED: "İptal",
+};
+
+function renderPayoutBatches() {
+	const batches = state.data.batches ?? [];
+	const sum = (status) =>
+		batches
+			.filter((b) => b.status === status)
+			.reduce((t, b) => t + b.proNetKurus, 0);
+	document.getElementById("payout-batches-summary").textContent =
+		`Ödenen: ${formatTl(sum("PAID"))} · Onaylı, ödenecek: ${formatTl(sum("APPROVED"))} · Onay bekleyen: ${formatTl(sum("PENDING_APPROVAL"))}`;
+	makeTable(
+		"table-payout-batches",
+		batches.map((b) => ({
+			...b,
+			statusLabel: PAYOUT_STATUS_LABEL[b.status] ?? b.status,
+			netFmt: formatTl(b.proNetKurus),
+		})),
+		[
+			{ title: "Paket", field: "batchCode", minWidth: 150 },
+			{ title: "Durum", field: "statusLabel", width: 135 },
+			{ title: "Kalem", field: "itemsCount", width: 60 },
+			{ title: "Net Hak Ediş", field: "netFmt", width: 110 },
+			{ title: "Onaylayan", field: "approvedBy", width: 100 },
+			{ title: "Ödeme", field: "paidAt", width: 115 },
+			{ title: "Banka Ref.", field: "bankReference", width: 105 },
+			{
+				title: "İşlem",
+				width: 175,
+				headerSort: false,
+				formatter: (cell) => {
+					const b = cell.getRow().getData();
+					if (b.status === "PENDING_APPROVAL")
+						return `<button class="btn btn-sm" data-act="approve">Onayla</button>`;
+					if (b.status === "APPROVED")
+						return `<button class="btn btn-sm" data-act="file">Banka dosyası</button> <button class="btn btn-sm btn-primary" data-act="paid">Ödendi</button>`;
+					return "";
+				},
+				cellClick: (e, cell) => {
+					const act = e.target.dataset.act;
+					if (!act) return;
+					if (!hasPerm("finance.payout_approve"))
+						return toast("Bu işlem için yetkiniz yok (403).");
+					const b = cell.getRow().getData();
+					if (act === "approve") approvePayoutBatch(b);
+					else if (act === "file") downloadPayoutBankFile(b);
+					else if (act === "paid") markPayoutBatchPaid(b);
+				},
+			},
+		],
+	);
+}
+
+function findBatch(id) {
+	return state.data.batches.find((x) => x.id === id);
+}
+
+function approvePayoutBatch(b) {
+	performAdminAction({
+		module: "finance",
+		body: { action: "payout_approve", batch_id: b.id },
+		reasonTitle: `${b.batchCode}: ödeme paketini onayla`,
+		preview: () => {
+			const x = findBatch(b.id);
+			x.status = "APPROVED";
+			x.approvedBy = "Siz";
+		},
+		success: `${b.batchCode} onaylandı. Banka dosyasını indirebilirsiniz.`,
+	});
+}
+
+async function downloadPayoutBankFile(b) {
+	if (isPreview) return toast("Önizleme modunda banka dosyası indirilmez.");
+	try {
+		const res = await fetch(
+			`../api/admin/finance.php?action=payout_bank_file&batch_id=${encodeURIComponent(b.id)}`,
+		);
+		if ((res.headers.get("Content-Type") ?? "").includes("application/json")) {
+			const data = await res.json().catch(() => ({}));
+			if (data.error === "PAYOUT_PROFILE_MISSING")
+				return toast(
+					`Hakediş profili eksik usta(lar): ${(data.master_ids ?? []).join(", ")}. Dosya üretilmedi.`,
+				);
+			return toast(
+				`Dosya indirilemedi: ${data.message || data.error || res.status}`,
+			);
+		}
+		const a = document.createElement("a");
+		a.href = URL.createObjectURL(await res.blob());
+		a.download = `ustanomi-banka-${b.batchCode}.csv`;
+		a.click();
+		URL.revokeObjectURL(a.href);
+		toast("Banka dosyası indirildi (tam IBAN içerir, güvenli saklayın).");
+	} catch (err) {
+		toast(`Dosya indirilemedi: ${err.message}`);
+	}
+}
+
+function markPayoutBatchPaid(b) {
+	openModal(
+		`${b.batchCode}: ödendi olarak işaretle`,
+		`<div class="field"><label>Banka referansı (dekont / EFT no)</label>
+		<input id="m-bank-ref" class="input" placeholder="EFT-2026-0001"></div>
+		<div class="field"><label>Bankanın geri çevirdiği kalemler (işlem no, virgülle; yoksa boş)</label>
+		<input id="m-failed-tx" class="input" placeholder="örn. 801, 802"></div>
+		<button type="button" class="btn btn-primary" id="m-paid-next">Devam</button>`,
+		(body) => {
+			body.querySelector("#m-paid-next").addEventListener("click", () => {
+				const ref = body.querySelector("#m-bank-ref").value.trim();
+				if (!/^[A-Za-z0-9._/-]{4,64}$/.test(ref))
+					return toast("Geçerli bir banka referansı yazın (4-64 karakter).");
+				const failed = body
+					.querySelector("#m-failed-tx")
+					.value.split(",")
+					.map((s) => s.trim())
+					.filter(Boolean)
+					.map(Number);
+				if (failed.some((n) => !Number.isInteger(n) || n <= 0))
+					return toast(
+						"Geri çevrilen kalemler yalnızca işlem numarası olmalı.",
+					);
+				closeModal();
+				performAdminAction({
+					module: "finance",
+					body: {
+						action: "payout_mark_paid",
+						batch_id: b.id,
+						bank_reference: ref,
+						failed_tx_ids: failed,
+					},
+					reasonTitle: `${b.batchCode}: ödeme gerekçesi`,
+					preview: () => {
+						const x = findBatch(b.id);
+						x.status = "PAID";
+						x.paidAt = new Date().toISOString().slice(0, 16).replace("T", " ");
+						x.bankReference = ref;
+					},
+					success: failed.length
+						? `${b.batchCode} ödendi; ${failed.length} kalem tekrar ödenecekler listesine döndü.`
+						: `${b.batchCode} ödendi olarak işaretlendi.`,
+				});
+			});
+		},
+	);
+}
+
+document
+	.getElementById("create-payout-batch-btn")
+	.addEventListener("click", () => {
+		if (!hasPerm("finance.payout_create"))
+			return toast("Paket oluşturma yetkiniz yok (403).");
+		const selected =
+			state.tables["table-finance-payable"]?.getSelectedData() ?? [];
+		if (!selected.length)
+			return toast("Önce ödenecekler listesinden kalem seçin.");
+		const ids = selected.map((r) => r.txId);
+		performAdminAction({
+			module: "finance",
+			body: { action: "payout_create", tx_ids: ids },
+			preview: () => {
+				const net = selected.reduce((t, r) => t + r.proNetKurus, 0);
+				const gross = selected.reduce((t, r) => t + r.grossKurus, 0);
+				state.data.batches.unshift({
+					id: Math.max(0, ...state.data.batches.map((x) => x.id)) + 1,
+					batchCode: `PAY-ONIZLEME-${Date.now().toString(36).toUpperCase()}`,
+					status: "PENDING_APPROVAL",
+					itemsCount: ids.length,
+					grossKurus: gross,
+					proNetKurus: net,
+					platformFeeKurus: gross - net,
+					createdAt: new Date().toISOString().slice(0, 16).replace("T", " "),
+					createdBy: "Siz",
+					approvedBy: "",
+					paidAt: "",
+					bankReference: "",
+				});
+				state.data.payable = state.data.payable.filter(
+					(p) => !ids.includes(p.txId),
+				);
+			},
+			success: `${ids.length} kalemle ödeme paketi oluşturuldu. İkinci bir yönetici onaylamalı.`,
+		});
 	});
 
 function renderSettings() {

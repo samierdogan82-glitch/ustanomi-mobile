@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS service_requests (
     'WORK_IN_PROGRESS',
     'CUSTOMER_APPROVED_RELEASED',
     'DISPUTED',
-    'REFUNDED'
+    'REFUNDED',
+    'PAYMENT_FAILED'
   ) NOT NULL DEFAULT 'PENDING_PAYMENT',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -54,7 +55,7 @@ CREATE TABLE IF NOT EXISTS escrow_transactions (
   provider_reference VARCHAR(120) NOT NULL UNIQUE,
   refund_reference VARCHAR(120) NULL,
   amount_cents BIGINT UNSIGNED NOT NULL,
-  status ENUM('HELD', 'RELEASED_TO_MASTER', 'REFUNDED_TO_CUSTOMER') NOT NULL DEFAULT 'HELD',
+  status ENUM('PENDING', 'HELD', 'RELEASED_TO_MASTER', 'REFUNDED_TO_CUSTOMER', 'FAILED') NOT NULL DEFAULT 'HELD',
   webhook_verified TINYINT(1) NOT NULL DEFAULT 1,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -543,12 +544,16 @@ CREATE TABLE IF NOT EXISTS payout_batches (
   approved_by_admin_id INT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   approved_at DATETIME NULL,
+  paid_at DATETIME NULL,
+  paid_by_admin_id INT UNSIGNED NULL,
+  bank_reference VARCHAR(64) NULL,
   -- G6: ON UPDATE CASCADE yerine RESTRICT — admin_users.id hiçbir kod
   -- yolunda UPDATE edilmiyor (grep ile doğrulandı), CASCADE zaten hiç
   -- tetiklenmiyordu; RESTRICT, chk_payout_four_eyes CHECK'iyle çakışan
   -- MySQL hata 3823'ü (CASCADE'li FK sütunu CHECK'te kullanılamaz) çözer.
   CONSTRAINT fk_payout_creator FOREIGN KEY (created_by_admin_id) REFERENCES admin_users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_payout_approver FOREIGN KEY (approved_by_admin_id) REFERENCES admin_users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_payout_payer FOREIGN KEY (paid_by_admin_id) REFERENCES admin_users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_payout_conservation CHECK (pro_net_kurus + platform_fee_kurus = gross_kurus),
   CONSTRAINT chk_payout_four_eyes CHECK (approved_by_admin_id IS NULL OR approved_by_admin_id <> created_by_admin_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

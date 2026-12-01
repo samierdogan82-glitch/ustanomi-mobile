@@ -131,6 +131,21 @@ export const mapPayable = (r) => ({
 	platformFeeKurus: num(r.platform_fee_kurus),
 });
 
+export const mapBatch = (r) => ({
+	id: num(r.id),
+	batchCode: r.batch_code ?? "",
+	status: r.status ?? "",
+	itemsCount: num(r.items_count),
+	grossKurus: num(r.gross_kurus),
+	proNetKurus: num(r.pro_net_kurus),
+	platformFeeKurus: num(r.platform_fee_kurus),
+	createdAt: r.created_at ?? "",
+	createdBy: r.created_by ?? "",
+	approvedBy: r.approved_by ?? "",
+	paidAt: r.paid_at ?? "",
+	bankReference: r.bank_reference ?? "",
+});
+
 export const mapEfatura = (r) => ({
 	requestCode: r.request_code ?? "",
 	amountKurus: num(r.amount_cents),
@@ -261,6 +276,7 @@ export const LIVE_SOURCES = [
 			]);
 			return {
 				payable: (payouts.payable ?? []).map(mapPayable),
+				batches: (payouts.batches ?? []).map(mapBatch),
 				efatura: (efatura.attention ?? []).map(mapEfatura),
 			};
 		},
@@ -318,6 +334,7 @@ export const EMPTY_LIVE_DATA = Object.freeze({
 	gifts: [],
 	moderation: [],
 	payable: [],
+	batches: [],
 	efatura: [],
 	audit: [],
 	admins: [],
