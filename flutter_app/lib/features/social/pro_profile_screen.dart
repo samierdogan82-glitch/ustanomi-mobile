@@ -15,6 +15,7 @@ import '../moderation/report_sheet.dart';
 import '../reviews/review_models.dart' show formatRating;
 import '../reviews/reviews_section.dart';
 import 'social_models.dart';
+import '../stories/highlights.dart';
 import '../stories/stories_models.dart';
 import '../stories/stories_repository.dart';
 import '../stories/story_ring.dart';
@@ -346,6 +347,10 @@ class _ProfileBody extends ConsumerWidget {
             ),
           ]),
         ),
+      if (p.userId > 0) ...<Widget>[
+        const SizedBox(height: 8),
+        HighlightsRow(userId: p.userId, isMe: p.isMe),
+      ],
       const SizedBox(height: 16),
       const Divider(height: 1),
       const Padding(

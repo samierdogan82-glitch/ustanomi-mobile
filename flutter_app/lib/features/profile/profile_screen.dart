@@ -20,6 +20,7 @@ import '../social/social_controller.dart';
 import '../social/social_repository.dart';
 import '../social/video_grid.dart';
 import '../settings/settings_screen.dart';
+import '../stories/highlights.dart';
 import 'avatar_repository.dart';
 
 /// The signed-in user's saved videos; refetches when the saved set changes.
@@ -298,6 +299,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             if (auth.user!.isPro)
               PayoutProfileTile(
                   onOpen: () => context.push(kPayoutProfilePathRoute)),
+            // Pros publish stories, so they keep highlights on the profile.
+            if (auth.user!.isPro)
+              HighlightsRow(userId: auth.user!.id, isMe: true),
           ],
           if (auth.isLoggedIn)
             const _LeadStats()

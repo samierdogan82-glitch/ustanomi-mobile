@@ -6,7 +6,8 @@ declare(strict_types=1);
  *   GET ?id=N   (session cookie)
  * The viewer must be the owner, or in the story's audience snapshot AND still
  * on the owner's close-friends list, with no block either way; the story must
- * be visible and not expired. Same 404 for every "no". Supports a single
+ * be visible and either not expired, the viewer's own (archive), or kept in
+ * one of the owner's highlights. Same 404 for every "no". Supports a single
  * byte Range (video players seek with it). Never cached by shared caches.
  */
 
@@ -31,8 +32,12 @@ if ($viewer <= 0 || $id === false || $id === null) {
 $pdo = db();
 $q = $pdo->prepare('SELECT s.pro_user_id, s.media_filename, s.media_mime FROM pro_stories s
      WHERE s.id = :id AND s.audience = "CLOSE_FRIENDS" AND s.moderation_state = "VISIBLE"
-       AND s.expires_at > UTC_TIMESTAMP() AND ' . story_access_sql('s', ':acc_owner', ':acc_member'));
-$q->execute([':id' => $id, ':acc_owner' => $viewer, ':acc_member' => $viewer]);
+       AND (s.expires_at > UTC_TIMESTAMP() OR s.pro_user_id = :own OR EXISTS (
+            SELECT 1 FROM story_highlight_items hi
+            JOIN story_highlights h ON h.id = hi.highlight_id AND h.owner_user_id = s.pro_user_id
+            WHERE hi.story_id = s.id))
+       AND ' . story_access_sql('s', ':acc_owner', ':acc_member'));
+$q->execute([':id' => $id, ':own' => $viewer, ':acc_owner' => $viewer, ':acc_member' => $viewer]);
 $row = $q->fetch();
 if (!$row || is_blocked_between($pdo, $viewer, (int)$row['pro_user_id'])) {
     story_media_not_found();

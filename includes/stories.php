@@ -278,3 +278,137 @@ function story_byte_range(?string $header, int $size): array|false|null
     $end   = $m[2] === '' ? $size - 1 : min((int)$m[2], $size - 1);
     return $start > $end || $start >= $size ? false : [$start, $end];
 }
+
+const USTANOMI_HIGHLIGHTS_MAX       = 50;   // per profile
+const USTANOMI_HIGHLIGHT_ITEMS_MAX  = 100;  // per highlight
+const USTANOMI_HIGHLIGHT_TITLE_MAX  = 30;
+
+/** Highlight name: one line, 1..30 chars; throws InvalidArgumentException. */
+function normalize_highlight_title(mixed $raw): string
+{
+    $s = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', is_string($raw) ? $raw : '') ?? '';
+    $s = trim(preg_replace('/\s+/u', ' ', $s) ?? '');
+    if ($s === '') {
+        throw new InvalidArgumentException('Öne çıkan için bir ad yazın.');
+    }
+    if (mb_strlen($s) > USTANOMI_HIGHLIGHT_TITLE_MAX) {
+        throw new InvalidArgumentException('Ad en fazla ' . USTANOMI_HIGHLIGHT_TITLE_MAX . ' karakter olabilir.');
+    }
+    return $s;
+}
+
+/** Positive int story ids, distinct, at most $max; throws on anything else. */
+function highlight_story_ids(mixed $raw, int $max = USTANOMI_HIGHLIGHT_ITEMS_MAX): array
+{
+    if (!is_array($raw)) {
+        throw new InvalidArgumentException('Geçersiz hikâye listesi.');
+    }
+    $out = [];
+    foreach ($raw as $v) {
+        $id = filter_var($v, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id === false) {
+            throw new InvalidArgumentException('Geçersiz hikâye listesi.');
+        }
+        $out[(int)$id] = true;
+    }
+    if (count($out) > $max) {
+        throw new InvalidArgumentException("Bir öne çıkanda en fazla $max hikâye olabilir.");
+    }
+    return array_keys($out);
+}
+
+/**
+ * What a viewer gets for one highlight, from the items they may see (each:
+ * id, media_url, media_type), the chosen cover id and whether they own it.
+ * Null = show nothing (a visitor with no visible item never learns it
+ * exists). The cover falls back to the first visible item when the chosen
+ * one is hidden from this viewer; the count is the visible count only.
+ *
+ * @param list<array{id:int, media_url:?string, media_type:string, audience?:string}> $visible
+ * @return array{coverStoryId: ?int, coverUrl: ?string, coverIsVideo: bool, coverCloseFriends: bool, count: int}|null
+ */
+function highlight_view(array $visible, ?int $coverId, bool $isOwner): ?array
+{
+    if ($visible === [] && !$isOwner) {
+        return null;
+    }
+    $cover = null;
+    foreach ($visible as $v) {
+        if ($coverId !== null && (int)$v['id'] === $coverId) {
+            $cover = $v;
+            break;
+        }
+    }
+    $cover ??= $visible[0] ?? null;
+    return [
+        'coverStoryId' => $cover !== null ? (int)$cover['id'] : null,
+        'coverUrl'     => $cover['media_url'] ?? null,
+        'coverIsVideo' => ($cover['media_type'] ?? '') === 'VIDEO',
+        // Close-friends cover: the app must send the session cookie.
+        'coverCloseFriends' => ($cover['audience'] ?? 'PUBLIC') === 'CLOSE_FRIENDS',
+        'count'        => count($visible),
+    ];
+}
+
+/**
+ * Stories of the given highlights that $viewer may see, grouped by highlight
+ * id, oldest first. Same access rule as the feed; expiry does not apply (that
+ * is what a highlight is for); deleted / hidden stories never come back.
+ * @return array<int, list<array<string,mixed>>>
+ */
+function highlight_visible_items(PDO $pdo, array $highlightIds, int $viewer): array
+{
+    $highlightIds = array_values(array_unique(array_map('intval', $highlightIds)));
+    if ($highlightIds === []) {
+        return [];
+    }
+    $params = [':acc_owner' => $viewer, ':acc_member' => $viewer];
+    $names  = [];
+    foreach ($highlightIds as $i => $hid) {
+        $names[] = ":h$i";
+        $params[":h$i"] = $hid;
+    }
+    $q = $pdo->prepare('SELECT hi.highlight_id, s.id, s.pro_user_id, s.media_type, s.media_filename, s.duration_ms,
+               s.caption, s.sticker_json, s.audience, s.created_at, s.expires_at,
+               u.full_name, u.is_verified_master, sp.handle, 1 AS seen
+        FROM story_highlight_items hi
+        JOIN story_highlights h ON h.id = hi.highlight_id
+        JOIN pro_stories s ON s.id = hi.story_id AND s.pro_user_id = h.owner_user_id AND s.moderation_state = "VISIBLE"
+        JOIN users u ON u.id = s.pro_user_id AND u.is_suspended = 0
+        LEFT JOIN pro_social_profiles sp ON sp.user_id = s.pro_user_id
+        WHERE hi.highlight_id IN (' . implode(',', $names) . ') AND ' . story_access_sql('s', ':acc_owner', ':acc_member') . '
+        ORDER BY s.created_at ASC, s.id ASC');
+    $q->execute($params);
+    $out = [];
+    foreach ($q->fetchAll() as $r) {
+        $r['media_url'] = story_media_url_for((int)$r['id'], (string)$r['audience'], (string)$r['media_filename']);
+        unset($r['media_filename']);
+        $out[(int)$r['highlight_id']][] = $r;
+    }
+    return $out;
+}
+
+/** My highlight $id, or null (also for someone else's: uniform 404). */
+function own_highlight(PDO $pdo, int $id, int $uid): ?array
+{
+    $q = $pdo->prepare('SELECT id, owner_user_id, title, cover_story_id FROM story_highlights WHERE id = :id AND owner_user_id = :u');
+    $q->execute([':id' => $id, ':u' => $uid]);
+    return $q->fetch() ?: null;
+}
+
+/** The subset of $ids that are my own, not deleted stories (any age). */
+function own_story_ids(PDO $pdo, array $ids, int $uid): array
+{
+    if ($ids === []) {
+        return [];
+    }
+    $params = [':u' => $uid];
+    $names  = [];
+    foreach (array_values($ids) as $i => $id) {
+        $names[] = ":s$i";
+        $params[":s$i"] = (int)$id;
+    }
+    $q = $pdo->prepare('SELECT id FROM pro_stories WHERE pro_user_id = :u AND moderation_state = "VISIBLE" AND id IN (' . implode(',', $names) . ')');
+    $q->execute($params);
+    return array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
+}

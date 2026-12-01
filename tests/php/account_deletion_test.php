@@ -66,6 +66,7 @@ check('table order', $tables === [
     'story_question_answers',
     'close_friends',
     'story_audience',
+    'story_highlights',
     'user_kyc_identities',
     'user_identities',
     'users',

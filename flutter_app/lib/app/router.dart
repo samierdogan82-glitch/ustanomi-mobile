@@ -34,6 +34,7 @@ import '../features/social/hashtag_screen.dart';
 import '../features/social/linked_text.dart';
 import '../features/social/pro_profile_screen.dart';
 import '../features/stories/close_friends_screen.dart';
+import '../features/stories/highlights.dart';
 import '../features/stories/story_upload_screen.dart';
 import '../features/upload/drafts.dart';
 import '../features/upload/drafts_screen.dart';
@@ -138,6 +139,16 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
       GoRoute(
           path: kCloseFriendsPath,
           builder: (_, __) => const CloseFriendsScreen()),
+      GoRoute(
+          path: kHighlightNewPath,
+          builder: (_, __) => const HighlightEditorScreen()),
+      GoRoute(
+        path: '/profile/highlights/:id',
+        builder: (BuildContext context, GoRouterState state) =>
+            HighlightEditorScreen(
+                highlightId:
+                    int.tryParse(state.pathParameters['id'] ?? '') ?? 0),
+      ),
       GoRoute(
         path: kDraftsPath,
         builder: (_, __) => const DraftsScreen(),

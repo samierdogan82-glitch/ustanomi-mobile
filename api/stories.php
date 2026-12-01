@@ -17,6 +17,14 @@ declare(strict_types=1);
  * GET  ?action=close_friends            -> my list (owner only)
  * POST JSON {action: close_friend, userId, on}     -> add / remove
  * Close-friends media is served only by api/story_media.php.
+ * Highlights (collections kept past 24 hours):
+ * GET  ?action=highlights&userId=N      -> that profile's highlights I may see
+ * GET  ?action=highlight&id=N           -> its stories I may see (404 if none)
+ * GET  ?action=archive                  -> my own stories, expired too
+ * POST JSON highlight_create {title, storyIds[], coverStoryId?}
+ *           highlight_update {id, title?, coverStoryId?}
+ *           highlight_items  {id, add[], remove[]}
+ *           highlight_delete {id}        -> owner only (uniform 404)
  */
 
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
@@ -180,6 +188,61 @@ if ($method === 'GET') {
         ], $q->fetchAll())]);
     }
 
+    if ($action === 'highlights') {
+        $owner = (int)($_GET['userId'] ?? 0);
+        // A block either way: the visitor sees no highlights at all.
+        if ($owner <= 0 || ($viewer > 0 && $viewer !== $owner && is_blocked_between($pdo, $viewer, $owner))) {
+            json_response(['status' => 'ok', 'highlights' => []]);
+        }
+        $h = $pdo->prepare('SELECT id, title, cover_story_id FROM story_highlights WHERE owner_user_id = :o ORDER BY id ASC LIMIT ' . USTANOMI_HIGHLIGHTS_MAX);
+        $h->execute([':o' => $owner]);
+        $rows  = $h->fetchAll();
+        $items = highlight_visible_items($pdo, array_column($rows, 'id'), $viewer);
+        $out   = [];
+        foreach ($rows as $r) {
+            $view = highlight_view($items[(int)$r['id']] ?? [], $r['cover_story_id'] !== null ? (int)$r['cover_story_id'] : null, $viewer === $owner);
+            if ($view !== null) {
+                $out[] = ['id' => (int)$r['id'], 'title' => e((string)$r['title'])] + $view;
+            }
+        }
+        json_response(['status' => 'ok', 'highlights' => $out]);
+    }
+
+    if ($action === 'highlight') {
+        $id = (int)($_GET['id'] ?? 0);
+        $h  = $pdo->prepare('SELECT id, owner_user_id, title FROM story_highlights WHERE id = :id');
+        $h->execute([':id' => $id]);
+        $hl = $h->fetch();
+        $items = $hl ? (highlight_visible_items($pdo, [$id], $viewer)[$id] ?? []) : [];
+        // Same 404 for missing, blocked and "nothing you may see".
+        if (!$hl || $items === [] || ($viewer > 0 && $viewer !== (int)$hl['owner_user_id']
+                && is_blocked_between($pdo, $viewer, (int)$hl['owner_user_id']))) {
+            json_response(['status' => 'error', 'message' => 'Öne çıkan bulunamadı.'], 404);
+        }
+        $groups = story_with_interactions($pdo, story_groups($items, $viewer), $viewer);
+        json_response(['status' => 'ok', 'highlight' => ['id' => (int)$hl['id'], 'title' => e((string)$hl['title'])], 'group' => $groups[0] ?? null]);
+    }
+
+    if ($action === 'archive') {
+        if ($viewer <= 0) {
+            json_response(['status' => 'error', 'message' => 'Giriş yapmalısınız.'], 401);
+        }
+        // My own stories, expired ones too: the source for highlights.
+        $q = $pdo->prepare('SELECT id, media_type, media_filename, audience, created_at, expires_at,
+                   CASE WHEN expires_at > UTC_TIMESTAMP() THEN 0 ELSE 1 END AS expired
+             FROM pro_stories WHERE pro_user_id = :u AND moderation_state = "VISIBLE"
+             ORDER BY id DESC LIMIT 200');
+        $q->execute([':u' => $viewer]);
+        json_response(['status' => 'ok', 'stories' => array_map(static fn(array $r): array => [
+            'id'           => (int)$r['id'],
+            'mediaType'    => (string)$r['media_type'],
+            'mediaUrl'     => story_media_url_for((int)$r['id'], (string)$r['audience'], (string)$r['media_filename']),
+            'closeFriends' => $r['audience'] === 'CLOSE_FRIENDS',
+            'createdAt'    => (string)$r['created_at'],
+            'expired'      => (int)$r['expired'] === 1,
+        ], $q->fetchAll())]);
+    }
+
     if ($action === 'answers') {
         // Owner only; same 404 for "missing" and "not your story".
         $storyId = (int)($_GET['storyId'] ?? 0);
@@ -245,6 +308,105 @@ if ($action === 'close_friend') {
     $pdo->prepare('INSERT IGNORE INTO close_friends (owner_user_id, friend_user_id) VALUES (:me, :t)')
         ->execute([':me' => $uid, ':t' => (int)$target]);
     json_response(['status' => 'ok', 'userId' => (int)$target, 'on' => true]);
+}
+
+if (str_starts_with($action, 'highlight_')) {
+    enforce_waf_rate_limit('story_highlight', 60, 60);
+    try {
+        if ($action === 'highlight_create') {
+            $title = normalize_highlight_title($payload['title'] ?? '');
+            $ids   = highlight_story_ids($payload['storyIds'] ?? []);
+            if ($ids === []) {
+                throw new InvalidArgumentException('En az bir hikâye seçin.');
+            }
+            $own = own_story_ids($pdo, $ids, $uid);
+            if (count($own) !== count($ids)) {
+                json_response(['status' => 'error', 'message' => 'Hikâye bulunamadı.'], 404);
+            }
+            $n = $pdo->prepare('SELECT COUNT(*) FROM story_highlights WHERE owner_user_id = :u');
+            $n->execute([':u' => $uid]);
+            if ((int)$n->fetchColumn() >= USTANOMI_HIGHLIGHTS_MAX) {
+                json_response(['status' => 'error', 'message' => 'En fazla ' . USTANOMI_HIGHLIGHTS_MAX . ' öne çıkan olabilir.'], 409);
+            }
+            $cover = (int)($payload['coverStoryId'] ?? 0);
+            $cover = in_array($cover, $own, true) ? $cover : $own[0];
+            $pdo->beginTransaction();
+            $pdo->prepare('INSERT INTO story_highlights (owner_user_id, title, cover_story_id) VALUES (:u, :t, :c)')
+                ->execute([':u' => $uid, ':t' => $title, ':c' => $cover]);
+            $hid = (int)$pdo->lastInsertId();
+            $ins = $pdo->prepare('INSERT IGNORE INTO story_highlight_items (highlight_id, story_id) VALUES (:h, :s)');
+            foreach ($own as $sid) {
+                $ins->execute([':h' => $hid, ':s' => $sid]);
+            }
+            $pdo->commit();
+            json_response(['status' => 'ok', 'id' => $hid], 201);
+        }
+
+        $hl = own_highlight($pdo, (int)($payload['id'] ?? 0), $uid);
+        if ($hl === null) {
+            json_response(['status' => 'error', 'message' => 'Öne çıkan bulunamadı.'], 404);
+        }
+        $hid = (int)$hl['id'];
+
+        if ($action === 'highlight_update') {
+            $title = array_key_exists('title', $payload) ? normalize_highlight_title($payload['title']) : (string)$hl['title'];
+            $cover = $hl['cover_story_id'] !== null ? (int)$hl['cover_story_id'] : null;
+            if (array_key_exists('coverStoryId', $payload)) {
+                $c = $pdo->prepare('SELECT 1 FROM story_highlight_items WHERE highlight_id = :h AND story_id = :s');
+                $c->execute([':h' => $hid, ':s' => (int)$payload['coverStoryId']]);
+                if (!$c->fetchColumn()) {
+                    throw new InvalidArgumentException('Kapak bu öne çıkandaki bir hikâye olmalı.');
+                }
+                $cover = (int)$payload['coverStoryId'];
+            }
+            $pdo->prepare('UPDATE story_highlights SET title = :t, cover_story_id = :c WHERE id = :h AND owner_user_id = :u')
+                ->execute([':t' => $title, ':c' => $cover, ':h' => $hid, ':u' => $uid]);
+            json_response(['status' => 'ok', 'id' => $hid]);
+        }
+
+        if ($action === 'highlight_items') {
+            $add    = own_story_ids($pdo, highlight_story_ids($payload['add'] ?? []), $uid);
+            $remove = highlight_story_ids($payload['remove'] ?? []);
+            $pdo->beginTransaction();
+            $ins = $pdo->prepare('INSERT IGNORE INTO story_highlight_items (highlight_id, story_id) VALUES (:h, :s)');
+            foreach ($add as $sid) {
+                $ins->execute([':h' => $hid, ':s' => $sid]);
+            }
+            // Only this highlight's link goes; the story and its other
+            // highlights are untouched.
+            $del = $pdo->prepare('DELETE FROM story_highlight_items WHERE highlight_id = :h AND story_id = :s');
+            foreach ($remove as $sid) {
+                $del->execute([':h' => $hid, ':s' => $sid]);
+            }
+            $cnt = $pdo->prepare('SELECT COUNT(*) FROM story_highlight_items WHERE highlight_id = :h');
+            $cnt->execute([':h' => $hid]);
+            if ((int)$cnt->fetchColumn() > USTANOMI_HIGHLIGHT_ITEMS_MAX) {
+                $pdo->rollBack();
+                throw new InvalidArgumentException('Bir öne çıkanda en fazla ' . USTANOMI_HIGHLIGHT_ITEMS_MAX . ' hikâye olabilir.');
+            }
+            // A removed cover falls back to the first remaining story.
+            $pdo->prepare('UPDATE story_highlights h SET cover_story_id = (
+                    SELECT MIN(story_id) FROM story_highlight_items WHERE highlight_id = h.id)
+                 WHERE h.id = :h AND (h.cover_story_id IS NULL OR NOT EXISTS (
+                    SELECT 1 FROM story_highlight_items i WHERE i.highlight_id = h.id AND i.story_id = h.cover_story_id))')
+                ->execute([':h' => $hid]);
+            $pdo->commit();
+            json_response(['status' => 'ok', 'id' => $hid]);
+        }
+
+        if ($action === 'highlight_delete') {
+            // The stories stay; only the collection and its links go.
+            $pdo->prepare('DELETE FROM story_highlights WHERE id = :h AND owner_user_id = :u')
+                ->execute([':h' => $hid, ':u' => $uid]);
+            json_response(['status' => 'ok', 'id' => $hid]);
+        }
+    } catch (InvalidArgumentException $ex) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
+    }
+    json_response(['status' => 'error', 'message' => 'Bilinmeyen işlem.'], 400);
 }
 
 if ($action === 'view') {

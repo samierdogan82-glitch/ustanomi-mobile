@@ -71,6 +71,33 @@ class _OfflineStories implements StoriesRepository {
 
   @override
   Future<void> setCloseFriend(int userId, {required bool on}) async {}
+  @override
+  Future<List<StoryHighlight>> highlights(int userId) async =>
+      const <StoryHighlight>[];
+
+  @override
+  Future<({String title, StoryGroup group})> highlight(int id) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<List<ArchivedStory>> archive() async => const <ArchivedStory>[];
+
+  @override
+  Future<int> createHighlight(String title, List<int> storyIds,
+          {int? coverStoryId}) async =>
+      1;
+
+  @override
+  Future<void> updateHighlight(int id,
+      {String? title, int? coverStoryId}) async {}
+
+  @override
+  Future<void> editHighlightItems(int id,
+      {List<int> add = const <int>[],
+      List<int> remove = const <int>[]}) async {}
+
+  @override
+  Future<void> deleteHighlight(int id) async {}
 }
 
 void main() {

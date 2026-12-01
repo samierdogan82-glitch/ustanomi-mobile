@@ -10,6 +10,7 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../moderation/report_sheet.dart';
 import '../social/social_models.dart' show relativeTimeTr;
+import 'highlights.dart';
 import 'stories_models.dart';
 import 'stories_repository.dart';
 import 'story_playback.dart';
@@ -18,14 +19,17 @@ import 'story_sticker.dart';
 /// Opens the full-screen viewer; refreshes the rail when it closes.
 Future<void> openStoryViewer(
     BuildContext context, List<StoryGroup> groups, int groupIndex,
-    {bool autoPlay = true}) async {
+    {bool autoPlay = true, String? title}) async {
   if (groups.isEmpty) return;
   await Navigator.of(context, rootNavigator: true).push(PageRouteBuilder<void>(
     opaque: true,
     barrierColor: Colors.black,
     transitionDuration: Motion.base,
     pageBuilder: (_, __, ___) => StoryViewerScreen(
-        groups: groups, initialGroup: groupIndex, autoPlay: autoPlay),
+        groups: groups,
+        initialGroup: groupIndex,
+        autoPlay: autoPlay,
+        title: title),
     transitionsBuilder: (_, Animation<double> a, __, Widget child) =>
         FadeTransition(
       opacity: a,
@@ -47,9 +51,13 @@ class StoryViewerScreen extends ConsumerStatefulWidget {
     required this.groups,
     this.initialGroup = 0,
     this.autoPlay = true,
+    this.title,
   });
 
   final List<StoryGroup> groups;
+
+  /// A highlight's title, shown in place of the owner line.
+  final String? title;
   final int initialGroup;
 
   /// Off in widget tests so the timer does not drive the test.
@@ -354,7 +362,17 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
                   _Header(
                     group: g,
                     story: s,
+                    title: widget.title,
                     onClose: () => Navigator.of(context).maybePop(),
+                    onHighlight: g.isMe
+                        ? () {
+                            _setPaused(true);
+                            showAddToHighlightSheet(context, ref, s.id)
+                                .whenComplete(() {
+                              if (mounted) _setPaused(false);
+                            });
+                          }
+                        : null,
                     onMore: g.isMe
                         ? _delete
                         : () {
@@ -485,11 +503,15 @@ class _Header extends StatelessWidget {
     required this.story,
     required this.onClose,
     required this.onMore,
+    this.onHighlight,
+    this.title,
   });
   final StoryGroup group;
   final StoryItem story;
   final VoidCallback onClose;
   final VoidCallback onMore;
+  final VoidCallback? onHighlight;
+  final String? title;
 
   @override
   Widget build(BuildContext context) {
@@ -511,7 +533,7 @@ class _Header extends StatelessWidget {
         Expanded(
           child: Row(children: <Widget>[
             Flexible(
-              child: Text(group.isMe ? 'Hikâyen' : group.displayName,
+              child: Text(title ?? (group.isMe ? 'Hikâyen' : group.displayName),
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                       color: Colors.white, fontWeight: FontWeight.w700)),
@@ -541,6 +563,12 @@ class _Header extends StatelessWidget {
             ],
           ]),
         ),
+        if (onHighlight != null)
+          IconButton(
+            tooltip: 'Öne Çıkanlar\'a ekle',
+            onPressed: onHighlight,
+            icon: const Icon(Icons.bookmark_add_outlined, color: Colors.white),
+          ),
         IconButton(
           tooltip: group.isMe ? 'Hikâyeyi sil' : 'Şikâyet et',
           onPressed: onMore,

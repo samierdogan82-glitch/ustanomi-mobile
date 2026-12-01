@@ -260,3 +260,67 @@ class StoryGroup {
             .toList(growable: false),
       );
 }
+
+/// A highlight on a profile as the viewer may see it (server: highlight_view):
+/// the cover is a story they may see, the count only what they may see.
+class StoryHighlight {
+  const StoryHighlight({
+    required this.id,
+    required this.title,
+    required this.count,
+    this.coverStoryId,
+    this.coverUrl,
+    this.coverIsVideo = false,
+    this.coverCloseFriends = false,
+  });
+
+  final int id;
+  final String title;
+  final int count;
+  final int? coverStoryId;
+  final String? coverUrl;
+  final bool coverIsVideo;
+
+  /// The cover is a close-friends file: fetch it with the session cookie.
+  final bool coverCloseFriends;
+
+  factory StoryHighlight.fromJson(Map<String, Object?> j) => StoryHighlight(
+        id: int.tryParse('${j['id'] ?? 0}') ?? 0,
+        title: '${j['title'] ?? ''}',
+        count: int.tryParse('${j['count'] ?? 0}') ?? 0,
+        coverStoryId: int.tryParse('${j['coverStoryId']}'),
+        coverUrl: (j['coverUrl'] is String && '${j['coverUrl']}'.isNotEmpty)
+            ? j['coverUrl']! as String
+            : null,
+        coverIsVideo: j['coverIsVideo'] == true,
+        coverCloseFriends: j['coverCloseFriends'] == true,
+      );
+}
+
+/// One of my own stories in the archive (expired ones too).
+class ArchivedStory {
+  const ArchivedStory({
+    required this.id,
+    required this.isVideo,
+    required this.mediaUrl,
+    required this.createdAt,
+    this.closeFriends = false,
+    this.expired = false,
+  });
+
+  final int id;
+  final bool isVideo;
+  final String mediaUrl;
+  final DateTime createdAt;
+  final bool closeFriends;
+  final bool expired;
+
+  factory ArchivedStory.fromJson(Map<String, Object?> j) => ArchivedStory(
+        id: int.tryParse('${j['id'] ?? 0}') ?? 0,
+        isVideo: '${j['mediaType'] ?? ''}' == 'VIDEO',
+        mediaUrl: '${j['mediaUrl'] ?? ''}',
+        createdAt: parseServerTime(j['createdAt']),
+        closeFriends: j['closeFriends'] == true,
+        expired: j['expired'] == true,
+      );
+}

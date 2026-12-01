@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../social/social_models.dart' show FollowUser;
+import '../auth/auth_controller.dart';
 import 'stories_models.dart';
 
 const String kStoriesPath = String.fromEnvironment('USTANOMI_STORIES_PATH',
@@ -58,6 +59,21 @@ abstract interface class StoriesRepository {
   /// My close-friends list (only I can see it).
   Future<List<FollowUser>> closeFriends();
   Future<void> setCloseFriend(int userId, {required bool on});
+
+  /// [userId]'s highlights I may see (mine include empty ones).
+  Future<List<StoryHighlight>> highlights(int userId);
+
+  /// One highlight's stories I may see, ready for the story viewer.
+  Future<({String title, StoryGroup group})> highlight(int id);
+
+  /// My own stories, expired ones too (the source for highlights).
+  Future<List<ArchivedStory>> archive();
+  Future<int> createHighlight(String title, List<int> storyIds,
+      {int? coverStoryId});
+  Future<void> updateHighlight(int id, {String? title, int? coverStoryId});
+  Future<void> editHighlightItems(int id,
+      {List<int> add = const <int>[], List<int> remove = const <int>[]});
+  Future<void> deleteHighlight(int id);
 }
 
 class ApiStoriesRepository implements StoriesRepository {
@@ -141,6 +157,82 @@ class ApiStoriesRepository implements StoriesRepository {
   }
 
   @override
+  Future<List<StoryHighlight>> highlights(int userId) async {
+    final Object? r = await _api.get(kStoriesPath,
+        query: <String, Object?>{'action': 'highlights', 'userId': userId});
+    final Object? l = r is Map ? r['highlights'] : null;
+    return l is List
+        ? <StoryHighlight>[
+            for (final Object? h in l)
+              if (h is Map) StoryHighlight.fromJson(h.cast<String, Object?>())
+          ]
+        : const <StoryHighlight>[];
+  }
+
+  @override
+  Future<({String title, StoryGroup group})> highlight(int id) async {
+    final Object? r = await _api.get(kStoriesPath,
+        query: <String, Object?>{'action': 'highlight', 'id': id});
+    final Object? g = r is Map ? r['group'] : null;
+    final Object? h = r is Map ? r['highlight'] : null;
+    if (g is! Map) throw ApiException('Öne çıkan bulunamadı.');
+    return (
+      title: h is Map ? '${h['title'] ?? ''}' : '',
+      group: StoryGroup.fromJson(g.cast<String, Object?>()),
+    );
+  }
+
+  @override
+  Future<List<ArchivedStory>> archive() async {
+    final Object? r = await _api
+        .get(kStoriesPath, query: <String, Object?>{'action': 'archive'});
+    final Object? l = r is Map ? r['stories'] : null;
+    return l is List
+        ? <ArchivedStory>[
+            for (final Object? s in l)
+              if (s is Map) ArchivedStory.fromJson(s.cast<String, Object?>())
+          ]
+        : const <ArchivedStory>[];
+  }
+
+  @override
+  Future<int> createHighlight(String title, List<int> storyIds,
+      {int? coverStoryId}) async {
+    final Object? r = await _api.post(kStoriesPath, <String, Object?>{
+      'action': 'highlight_create',
+      'title': title,
+      'storyIds': storyIds,
+      if (coverStoryId != null) 'coverStoryId': coverStoryId,
+    });
+    final int? id = r is Map ? int.tryParse('${r['id']}') : null;
+    if (id == null) throw ApiException('Öne çıkan oluşturulamadı.');
+    return id;
+  }
+
+  @override
+  Future<void> updateHighlight(int id, {String? title, int? coverStoryId}) =>
+      _api.post(kStoriesPath, <String, Object?>{
+        'action': 'highlight_update',
+        'id': id,
+        if (title != null) 'title': title,
+        if (coverStoryId != null) 'coverStoryId': coverStoryId,
+      });
+
+  @override
+  Future<void> editHighlightItems(int id,
+          {List<int> add = const <int>[], List<int> remove = const <int>[]}) =>
+      _api.post(kStoriesPath, <String, Object?>{
+        'action': 'highlight_items',
+        'id': id,
+        'add': add,
+        'remove': remove,
+      });
+
+  @override
+  Future<void> deleteHighlight(int id) => _api.post(
+      kStoriesPath, <String, Object?>{'action': 'highlight_delete', 'id': id});
+
+  @override
   Future<void> setCloseFriend(int userId, {required bool on}) =>
       _api.post(kStoriesPath, <String, Object?>{
         'action': 'close_friend',
@@ -164,7 +256,10 @@ class ApiStoriesRepository implements StoriesRepository {
 
 /// Demo: two pros with stories, plus whatever the user posts this session.
 class DemoStoriesRepository implements StoriesRepository {
-  DemoStoriesRepository() {
+  /// [currentUserId]: who "me" is, so each demo account keeps its own
+  /// highlights (default 1, the demo customer).
+  DemoStoriesRepository({int Function()? currentUserId})
+      : _currentUserId = currentUserId ?? (() => 1) {
     final DateTime now = DateTime.now();
     StoryItem img(int id, String seed, String caption, int hoursAgo) =>
         StoryItem(
@@ -240,6 +335,138 @@ class DemoStoriesRepository implements StoriesRepository {
   @override
   Future<List<FollowUser>> closeFriends() async =>
       _closeFriends.values.toList(growable: false);
+
+  final int Function() _currentUserId;
+
+  /// Demo highlights: id -> (title, story ids, cover), each with an owner.
+  final Map<int, ({String title, List<int> items, int? cover})> _highlights =
+      <int, ({String title, List<int> items, int? cover})>{};
+  final Map<int, int> _highlightOwner = <int, int>{};
+
+  ({String title, List<int> items, int? cover})? _own(int id) =>
+      _highlightOwner[id] == _currentUserId() ? _highlights[id] : null;
+  int _nextHighlight = 1;
+
+  List<StoryItem> get _myStories => _groups
+      .where((StoryGroup g) => g.isMe)
+      .expand((StoryGroup g) => g.stories)
+      .toList();
+
+  @override
+  Future<List<StoryHighlight>> highlights(int userId) async {
+    final int me = _currentUserId();
+    final Map<int, StoryItem> mine = <int, StoryItem>{
+      for (final StoryItem s in _myStories) s.id: s
+    };
+    return <StoryHighlight>[
+      for (final MapEntry<int, ({String title, List<int> items, int? cover})> e
+          in _highlights.entries)
+        if (_highlightOwner[e.key] == userId && userId == me)
+          StoryHighlight(
+            id: e.key,
+            title: e.value.title,
+            count: e.value.items.where(mine.containsKey).length,
+            coverStoryId: e.value.cover,
+            coverUrl: mine[e.value.cover]?.mediaUrl,
+            coverIsVideo: mine[e.value.cover]?.isVideo ?? false,
+          ),
+    ];
+  }
+
+  @override
+  Future<({String title, StoryGroup group})> highlight(int id) async {
+    final ({String title, List<int> items, int? cover})? h = _own(id);
+    final List<StoryItem> items = <StoryItem>[
+      for (final StoryItem s in _myStories)
+        if (h != null && h.items.contains(s.id)) s.copyWith(seen: true)
+    ];
+    if (h == null || items.isEmpty) throw ApiException('Öne çıkan bulunamadı.');
+    return (
+      title: h.title,
+      group: StoryGroup(
+          proUserId: 1,
+          handle: '@siz',
+          displayName: 'Siz',
+          isVerified: false,
+          isMe: true,
+          stories: items),
+    );
+  }
+
+  @override
+  Future<List<ArchivedStory>> archive() async => <ArchivedStory>[
+        for (final StoryItem s in _myStories.reversed)
+          ArchivedStory(
+              id: s.id,
+              isVideo: s.isVideo,
+              mediaUrl: s.mediaUrl,
+              createdAt: s.createdAt,
+              closeFriends: s.closeFriends),
+      ];
+
+  void _checkTitle(String t) {
+    if (t.trim().isEmpty || t.trim().length > 30) {
+      throw ApiException('Ad 1-30 karakter olmalı.');
+    }
+  }
+
+  @override
+  Future<int> createHighlight(String title, List<int> storyIds,
+      {int? coverStoryId}) async {
+    _checkTitle(title);
+    final Set<int> mine = _myStories.map((StoryItem s) => s.id).toSet();
+    if (storyIds.isEmpty || !storyIds.every(mine.contains)) {
+      throw ApiException('Hikâye bulunamadı.');
+    }
+    final int id = _nextHighlight++;
+    _highlightOwner[id] = _currentUserId();
+    _highlights[id] = (
+      title: title.trim(),
+      items: List<int>.of(storyIds),
+      cover: storyIds.contains(coverStoryId) ? coverStoryId : storyIds.first,
+    );
+    return id;
+  }
+
+  @override
+  Future<void> updateHighlight(int id,
+      {String? title, int? coverStoryId}) async {
+    final ({String title, List<int> items, int? cover})? h = _own(id);
+    if (h == null) throw ApiException('Öne çıkan bulunamadı.');
+    if (title != null) _checkTitle(title);
+    if (coverStoryId != null && !h.items.contains(coverStoryId)) {
+      throw ApiException('Kapak bu öne çıkandaki bir hikâye olmalı.');
+    }
+    _highlights[id] = (
+      title: title?.trim() ?? h.title,
+      items: h.items,
+      cover: coverStoryId ?? h.cover,
+    );
+  }
+
+  @override
+  Future<void> editHighlightItems(int id,
+      {List<int> add = const <int>[], List<int> remove = const <int>[]}) async {
+    final ({String title, List<int> items, int? cover})? h = _own(id);
+    if (h == null) throw ApiException('Öne çıkan bulunamadı.');
+    final Set<int> mine = _myStories.map((StoryItem s) => s.id).toSet();
+    final List<int> items = <int>[
+      ...h.items.where((int s) => !remove.contains(s)),
+      ...add.where((int s) => mine.contains(s) && !h.items.contains(s)),
+    ];
+    _highlights[id] = (
+      title: h.title,
+      items: items,
+      cover: items.contains(h.cover) ? h.cover : items.firstOrNull,
+    );
+  }
+
+  @override
+  Future<void> deleteHighlight(int id) async {
+    if (_own(id) == null || _highlights.remove(id) == null) {
+      throw ApiException('Öne çıkan bulunamadı.');
+    }
+  }
 
   @override
   Future<void> setCloseFriend(int userId, {required bool on}) async {
@@ -357,7 +584,10 @@ class DemoStoriesRepository implements StoriesRepository {
 final Provider<StoriesRepository> storiesRepositoryProvider =
     Provider<StoriesRepository>((Ref ref) {
   final ApiClient api = ref.watch(apiClientProvider);
-  return api.isConfigured ? ApiStoriesRepository(api) : DemoStoriesRepository();
+  return api.isConfigured
+      ? ApiStoriesRepository(api)
+      : DemoStoriesRepository(
+          currentUserId: () => ref.read(authControllerProvider).user?.id ?? 1);
 });
 
 final FutureProvider<List<StoryGroup>> storiesFeedProvider =
