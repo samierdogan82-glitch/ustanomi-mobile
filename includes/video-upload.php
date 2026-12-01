@@ -251,7 +251,7 @@ function ffmpeg_poster_command(string $bin, string $videoPath, string $posterPat
 }
 
 /** Extracts a JPEG poster; false when ffmpeg is unavailable or fails. Never throws. */
-function generate_video_poster(string $videoPath, string $posterPath): bool
+function generate_video_poster(string $videoPath, string $posterPath, int $atMs = 500): bool
 {
     $bin = ffmpeg_binary();
     if ($bin === null || !is_file($videoPath)) {
@@ -259,11 +259,79 @@ function generate_video_poster(string $videoPath, string $posterPath): bool
     }
     $out = [];
     $code = 1;
-    @exec(ffmpeg_poster_command($bin, $videoPath, $posterPath) . ' 2>&1', $out, $code);
+    @exec(ffmpeg_poster_command($bin, $videoPath, $posterPath, $atMs) . ' 2>&1', $out, $code);
     if ($code !== 0 || !is_file($posterPath) || (int)filesize($posterPath) <= 0) {
         @unlink($posterPath);
         return false;
     }
     @chmod($posterPath, 0640);
+    return true;
+}
+
+/** Shortest clip a trim may leave. */
+const USTANOMI_VIDEO_MIN_CLIP_MS = 1000;
+
+/**
+ * Trim range sent with an upload (trimStartMs / trimEndMs). Null when no
+ * trim was asked for; throws RuntimeException (Turkish message) when the
+ * range is unusable. Both ends are needed; the clip is 1 s .. the max.
+ * @return array{start:int,end:int}|null
+ */
+function parse_trim_range(mixed $start, mixed $end): ?array
+{
+    if (($start === null || $start === '') && ($end === null || $end === '')) {
+        return null;
+    }
+    $s = filter_var($start, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+    $e = filter_var($end, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($s === false || $e === false || $e <= $s) {
+        throw new RuntimeException('Geçersiz kırpma aralığı.');
+    }
+    $len = $e - $s;
+    if ($len < USTANOMI_VIDEO_MIN_CLIP_MS) {
+        throw new RuntimeException('Kırpılan video en az 1 saniye olmalıdır.');
+    }
+    if ($len > USTANOMI_VIDEO_MAX_DURATION_MS) {
+        throw new RuntimeException('Video en fazla 60 saniye olabilir.');
+    }
+    return ['start' => $s, 'end' => $e];
+}
+
+/**
+ * Cuts [$startMs, $endMs) out of $in into $out without re-encoding (fast; the
+ * start snaps to the nearest earlier keyframe). faststart for streaming.
+ */
+function ffmpeg_trim_command(string $bin, string $in, string $out, int $startMs, int $endMs): string
+{
+    $sec = static fn(int $ms): string => number_format(max(0, $ms) / 1000, 3, '.', '');
+    return escapeshellarg($bin)
+        . ' -hide_banner -loglevel error -nostdin -y'
+        . ' -ss ' . $sec($startMs)
+        . ' -to ' . $sec($endMs)
+        . ' -i ' . escapeshellarg($in)
+        . ' -c copy -movflags +faststart -avoid_negative_ts make_zero '
+        . escapeshellarg($out);
+}
+
+/**
+ * Replaces the video at $path by its [$startMs, $endMs) clip. False when
+ * ffmpeg is missing or fails (the original file is then left untouched).
+ */
+function trim_video_file(string $path, int $startMs, int $endMs): bool
+{
+    $bin = ffmpeg_binary();
+    if ($bin === null || !is_file($path)) {
+        return false;
+    }
+    $ext = pathinfo($path, PATHINFO_EXTENSION);
+    $tmp = $path . '.trim.' . ($ext !== '' ? $ext : 'mp4');
+    $out = [];
+    $code = 1;
+    @exec(ffmpeg_trim_command($bin, $path, $tmp, $startMs, $endMs) . ' 2>&1', $out, $code);
+    if ($code !== 0 || !is_file($tmp) || (int)filesize($tmp) <= 0 || !@rename($tmp, $path)) {
+        @unlink($tmp);
+        return false;
+    }
+    @chmod($path, 0640);
     return true;
 }

@@ -14,6 +14,8 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../feed/feed_models.dart';
 import '../feed/poster_image.dart';
+import 'clip_edit_screen.dart';
+import 'recorder_screen.dart';
 import 'upload_repository.dart';
 
 /// A video chosen from camera or gallery, with what we know about it.
@@ -36,22 +38,30 @@ class PickedVideo {
 final Provider<Future<String?> Function(String videoPath)>
     posterGeneratorProvider =
     Provider<Future<String?> Function(String videoPath)>((Ref ref) {
-  return (String videoPath) async {
-    if (kIsWeb) return null;
-    try {
-      return await VideoThumbnail.thumbnailFile(
-        video: videoPath,
-        imageFormat: ImageFormat.JPEG,
-        maxWidth: 720,
-        quality: 80,
-        timeMs: 500,
-      ).timeout(const Duration(seconds: 8), onTimeout: () => null);
-    } on Object catch (e) {
-      debugPrint('poster generation failed: $e');
-      return null;
-    }
-  };
+  return (String videoPath) => _thumbnail(videoPath, 500);
 });
+
+/// A JPEG of the frame at [ms] (the chosen cover). Overridable in tests.
+final Provider<Future<String?> Function(String videoPath, int ms)>
+    coverFrameProvider =
+    Provider<Future<String?> Function(String videoPath, int ms)>(
+        (Ref ref) => _thumbnail);
+
+Future<String?> _thumbnail(String videoPath, int ms) async {
+  if (kIsWeb) return null;
+  try {
+    return await VideoThumbnail.thumbnailFile(
+      video: videoPath,
+      imageFormat: ImageFormat.JPEG,
+      maxWidth: 720,
+      quality: 80,
+      timeMs: ms,
+    ).timeout(const Duration(seconds: 8), onTimeout: () => null);
+  } on Object catch (e) {
+    debugPrint('poster generation failed: $e');
+    return null;
+  }
+}
 
 /// Opens the system camera / gallery. Overridable in tests.
 final Provider<Future<PickedVideo?> Function(ImageSource)> videoPickerProvider =
@@ -91,7 +101,14 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
     setState(() => _pickError = null);
     PickedVideo? v;
     try {
-      v = await ref.read(videoPickerProvider)(source);
+      // "Kamerayla çek" opens the in-app recorder (flip, torch, countdown);
+      // its own "Yükle" button still reaches the gallery.
+      v = source == ImageSource.camera
+          ? await Navigator.of(context, rootNavigator: true).push<PickedVideo>(
+              MaterialPageRoute<PickedVideo>(
+                  fullscreenDialog: true,
+                  builder: (_) => const RecorderScreen()))
+          : await ref.read(videoPickerProvider)(source);
     } on PlatformException catch (e) {
       setState(() => _pickError =
           e.code == 'camera_access_denied' || e.code == 'photo_access_denied'
@@ -249,6 +266,10 @@ class _UploadDetailsFormState extends ConsumerState<UploadDetailsForm> {
   String? _submitError;
   double? _progress; // null = idle
 
+  /// Trim / cover from the clip editor, and the cover image it made.
+  ClipEdit? _edit;
+  String? _coverPath;
+
   @override
   void dispose() {
     _title.dispose();
@@ -265,8 +286,25 @@ class _UploadDetailsFormState extends ConsumerState<UploadDetailsForm> {
         startingPriceKurus: (int.tryParse(_price.text) ?? 0) * 100,
         duration: widget.video.duration,
         sizeBytes: widget.video.sizeBytes,
-        posterPath: widget.video.posterPath,
+        posterPath: _coverPath ?? widget.video.posterPath,
+        edit: _edit,
       );
+
+  Future<void> _editClip() async {
+    final ClipEditResult? r = await Navigator.of(context, rootNavigator: true)
+        .push<ClipEditResult>(MaterialPageRoute<ClipEditResult>(
+      builder: (_) => ClipEditScreen(
+          video: widget.video,
+          initial: _edit,
+          showPreview: widget.preview != null),
+    ));
+    if (r == null || !mounted) return;
+    setState(() {
+      _edit = r.edit;
+      _coverPath = r.posterPath ?? _coverPath;
+      _errors = Map<String, String>.of(_errors)..remove('video');
+    });
+  }
 
   Future<void> _publish() async {
     if (_progress != null) return;
@@ -333,6 +371,25 @@ class _UploadDetailsFormState extends ConsumerState<UploadDetailsForm> {
           textAlign: TextAlign.center,
           style: const TextStyle(color: UstanomiTokens.textMuted, fontSize: 12),
         ),
+        if (_edit != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Kırpıldı: ${formatClipTime(_edit!.start)} – '
+              '${formatClipTime(_edit!.end)} (${_edit!.length.inSeconds} sn)',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                  color: UstanomiTokens.accentAmber, fontSize: 12),
+            ),
+          ),
+        if (widget.video.duration > Duration.zero)
+          Center(
+            child: TextButton.icon(
+              onPressed: busy ? null : _editClip,
+              icon: const Icon(Icons.content_cut, size: 18),
+              label: const Text('Kırp ve kapak seç'),
+            ),
+          ),
         if (_errors['video'] != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),

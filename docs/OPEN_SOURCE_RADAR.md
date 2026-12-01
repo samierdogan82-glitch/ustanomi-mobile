@@ -48,7 +48,8 @@ Legend: ✅ in use · 🟢 recommended, add when the feature lands · ⚪ not ne
 | 2 063 | fluttercandies/extended_image | 🟢 avatars/thumbnails with cache, zoom and crop (one dep for three needs) |
 | 79 | humblerookie/optimized_cached_image | ⚪ last push 2023 |
 | 31 | CHRISTOPANANJICKAL/fast_cached_network_image | ⚪ low adoption |
-| 1 222 | Apparence-io/CamerAwesome | 🟢 in-app camera with filters for Stories (image_picker opens the system camera) |
+| — | flutter/packages (camera) | ✅ (BSD-3-Clause; camera_android_camerax, camera_avfoundation, camera_web, camera_platform_interface, stream_transform all BSD-3-Clause) in-app video recorder (`features/upload/recorder_screen.dart`): flip, torch, countdown, 60 s limit. Chosen over CamerAwesome: first-party, fewer dependencies, no filter engine we do not use yet |
+| 1 222 | Apparence-io/CamerAwesome | ⚪ superseded by flutter/packages camera for recording; revisit only for live filters |
 | 99 | LeGoffMael/insta_assets_picker | 🟢 multi-select gallery picker for Stories |
 | 3 210 | letsar/flutter_staggered_grid_view | 🟢 masonry Explore grid |
 | 4 072 | xuelongqy/flutter_easy_refresh | ⚪ RefreshIndicator is enough |
