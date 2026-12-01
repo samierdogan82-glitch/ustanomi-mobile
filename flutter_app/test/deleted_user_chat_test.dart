@@ -58,6 +58,7 @@ class _DeletedCounterpartRepo implements MessagesRepository {
         messages: _messages.where((ChatMessage m) => m.id > afterId).toList(),
         other: other,
         contactRevealed: false,
+        isRequest: false,
       );
 
   @override
@@ -76,6 +77,9 @@ class _DeletedCounterpartRepo implements MessagesRepository {
 
   @override
   Future<String> uploadPhoto(String path) async => path;
+
+  @override
+  Future<void> decideRequest(String threadCode, {required bool accept}) async {}
 }
 
 void _phone(WidgetTester tester) {

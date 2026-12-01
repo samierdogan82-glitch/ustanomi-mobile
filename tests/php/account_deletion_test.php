@@ -61,6 +61,7 @@ check('table order', $tables === [
     'pro_social_profiles',
     'dm_messages',
     'dm_message_reactions',
+    'dm_thread_states',
     'user_kyc_identities',
     'user_identities',
     'users',

@@ -17,6 +17,9 @@ typedef ThreadPage = ({
   List<ChatMessage> messages,
   ChatPerson? other,
   bool contactRevealed,
+
+  /// A message request for me: the chat shows accept / delete / block.
+  bool isRequest,
 });
 
 typedef SendResult = ({ChatMessage message, String threadCode, bool masked});
@@ -36,6 +39,10 @@ abstract interface class MessagesRepository {
 
   /// Uploads a chat photo; returns the single-use token to send it with.
   Future<String> uploadPhoto(String path);
+
+  /// Answers a message request: accept moves it to the main box, decline
+  /// hides it until the sender writes again.
+  Future<void> decideRequest(String threadCode, {required bool accept});
 }
 
 abstract interface class NotificationsRepository {
@@ -82,6 +89,7 @@ class ApiMessagesRepository implements MessagesRepository {
           ? ChatPerson.fromJson(other.cast<String, Object?>())
           : null,
       contactRevealed: m['contactRevealed'] == true,
+      isRequest: m['isRequest'] == true,
     );
   }
 
@@ -125,6 +133,14 @@ class ApiMessagesRepository implements MessagesRepository {
     });
     return chatReactionsFrom(r is Map ? r['reactions'] : null);
   }
+
+  @override
+  Future<void> decideRequest(String threadCode, {required bool accept}) =>
+      _api.post(kDmPath, <String, Object?>{
+        'action': 'request',
+        'threadCode': threadCode,
+        'decision': accept ? 'accept' : 'decline',
+      });
 
   @override
   Future<String> uploadPhoto(String path) async {
@@ -184,6 +200,13 @@ class DemoMessagesRepository implements MessagesRepository {
           mine: false,
           createdAt: now.subtract(const Duration(minutes: 5))),
     ];
+    _threads['DM-1-9'] = <ChatMessage>[
+      ChatMessage(
+          id: 50,
+          body: 'Merhaba, bahçe duvarı için fiyat alabilir miyim?',
+          mine: false,
+          createdAt: now.subtract(const Duration(hours: 2))),
+    ];
   }
 
   static const ChatPerson _pro = ChatPerson(
@@ -197,6 +220,13 @@ class DemoMessagesRepository implements MessagesRepository {
   int _readUpTo = 2;
   int _nextId = 10;
 
+  /// Demo message request: a stranger writing to the user.
+  static const ChatPerson _stranger =
+      ChatPerson(userId: 9, name: 'Kemal Yıldız', isPro: false);
+  final Set<String> _requests = <String>{'DM-1-9'};
+
+  ChatPerson _personOf(String code) => code == 'DM-1-9' ? _stranger : _pro;
+
   @override
   Future<({List<ChatThread> threads, int totalUnread})> inbox() async {
     final List<ChatThread> t = _threads.entries
@@ -205,19 +235,29 @@ class DemoMessagesRepository implements MessagesRepository {
       final ChatMessage last = e.value.last;
       return ChatThread(
         threadCode: e.key,
-        other: _pro,
+        other: _personOf(e.key),
         lastMessage: last.body,
         lastAt: last.createdAt,
         lastMine: last.mine,
         unread: e.value
             .where((ChatMessage m) => !m.mine && m.id > _readUpTo)
             .length,
+        isRequest: _requests.contains(e.key),
       );
     }).toList();
     return (
       threads: t,
-      totalUnread: t.fold<int>(0, (int a, ChatThread x) => a + x.unread)
+      // The badge counts the main box only, like the server.
+      totalUnread: t
+          .where((ChatThread x) => !x.isRequest)
+          .fold<int>(0, (int a, ChatThread x) => a + x.unread)
     );
+  }
+
+  @override
+  Future<void> decideRequest(String threadCode, {required bool accept}) async {
+    _requests.remove(threadCode);
+    if (!accept) _threads.remove(threadCode);
   }
 
   @override
@@ -225,8 +265,9 @@ class DemoMessagesRepository implements MessagesRepository {
         messages: (_threads[threadCode] ?? const <ChatMessage>[])
             .where((ChatMessage m) => m.id > afterId)
             .toList(),
-        other: _pro,
+        other: _personOf(threadCode),
         contactRevealed: false,
+        isRequest: _requests.contains(threadCode),
       );
 
   @override

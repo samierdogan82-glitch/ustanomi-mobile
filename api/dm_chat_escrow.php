@@ -9,6 +9,7 @@ declare(strict_types=1);
  * POST {recipientUserId, messageBody[, messageType, proformaTotalTl]}  -> send
  * POST {action: "read", threadCode, lastMessageId}                    -> mark read
  * POST {action: "react", messageId, emoji|null}                       -> set / clear my reaction
+ * POST {action: "request", threadCode, decision: accept|decline}     -> message request answer
  * Send also takes replyToMessageId, and messageType PHOTO + mediaToken (from
  * api/dm_media_upload.php).
  *
@@ -73,6 +74,25 @@ function dm_people(PDO $pdo, array $ids): array
  * Messages of one thread with their reply quotes and reactions ($rows from
  * DM_MESSAGE_SELECT). One extra query for all reactions.
  */
+/**
+ * isRequest per other user id (includes/messaging.php dm_is_request).
+ * @param array<int,string> $threadOf other user id => thread code
+ * @param array<int,array> $people dm_people() rows
+ * @return array<int,bool>
+ */
+function dm_requests_for(PDO $pdo, array $user, array $threadOf, array $people): array
+{
+    $facts = dm_request_facts($pdo, (int)$user['id'], $threadOf);
+    $out   = [];
+    foreach ($facts as $other => $f) {
+        $out[$other] = dm_is_request($f + [
+            'meIsPro'    => ($user['role'] ?? '') === 'MASTER',
+            'otherIsPro' => (bool)($people[$other]['isPro'] ?? false),
+        ]);
+    }
+    return $out;
+}
+
 function dm_message_rows(PDO $pdo, array $rows, int $me): array
 {
     $ids = array_map(static fn(array $r): int => (int)$r['id'], $rows);
@@ -149,11 +169,30 @@ if ($method === 'GET') {
         $others = array_map(static fn(array $r): int => (int)$r['sender_user_id'] === $uid
             ? (int)$r['recipient_user_id'] : (int)$r['sender_user_id'], $rows);
         $people = dm_people($pdo, $others);
+        $threadOf = [];
+        foreach ($rows as $i => $r) {
+            $threadOf[$others[$i]] = (string)$r['thread_code'];
+        }
+        $isRequest = dm_requests_for($pdo, $user, $threadOf, $people);
+        $declined  = [];
+        if ($threadOf !== []) {
+            $in = implode(',', array_fill(0, count($threadOf), '?'));
+            $d  = $pdo->prepare("SELECT thread_code, message_id FROM dm_thread_states WHERE user_id = ? AND state = 'DECLINED' AND thread_code IN ($in)");
+            $d->execute([$uid, ...array_values($threadOf)]);
+            $declined = array_column($d->fetchAll(), 'message_id', 'thread_code');
+        }
 
         $threads = [];
+        $requestCount = 0;
         foreach ($rows as $i => $r) {
             $code = (string)$r['thread_code'];
+            if (dm_declined_hidden(isset($declined[$code]) ? 'DECLINED' : null, (int)($declined[$code] ?? 0), (int)$r['id'])) {
+                continue;
+            }
+            $req = $isRequest[$others[$i]] ?? false;
+            $requestCount += $req ? 1 : 0;
             $threads[] = [
+                'isRequest'   => $req,
                 'threadCode'  => e($code),
                 'other'       => $people[$others[$i]] ?? dm_person_from_row(null, $others[$i]),
                 'lastMessage' => e(dm_preview((string)$r['message_body'])),
@@ -162,7 +201,12 @@ if ($method === 'GET') {
                 'unread'      => (int)($unreadBy[$code] ?? 0),
             ];
         }
-        json_response(['status' => 'ok', 'threads' => $threads, 'totalUnread' => array_sum(array_column($threads, 'unread'))]);
+        // The badge counts the main box; requests are counted on their own.
+        $mainUnread = 0;
+        foreach ($threads as $t) {
+            $mainUnread += $t['isRequest'] ? 0 : $t['unread'];
+        }
+        json_response(['status' => 'ok', 'threads' => $threads, 'totalUnread' => $mainUnread, 'requestCount' => $requestCount]);
     }
 
     $threadCode = trim((string)($_GET['threadCode'] ?? ''));
@@ -180,11 +224,13 @@ if ($method === 'GET') {
     $stmt->execute([':t' => $threadCode, ':after' => $afterId]);
     $messages = array_reverse(dm_message_rows($pdo, $stmt->fetchAll(), $uid));
     $otherId = $parts[0] === $uid ? $parts[1] : $parts[0];
+    $people  = dm_people($pdo, [$otherId]);
     json_response([
         'status'          => 'ok',
         'messages'        => $messages,
-        'other'           => dm_people($pdo, [$otherId])[$otherId] ?? dm_person_from_row(null, $otherId),
+        'other'           => $people[$otherId] ?? dm_person_from_row(null, $otherId),
         'contactRevealed' => dm_contact_revealed($pdo, $uid, $otherId),
+        'isRequest'       => dm_requests_for($pdo, $user, [$otherId => $threadCode], $people)[$otherId] ?? false,
     ]);
 }
 
@@ -238,6 +284,25 @@ if ($action === 'react') {
     json_response(['status' => 'ok', 'messageId' => $messageId, 'reactions' => dm_reaction_summary($r->fetchAll(), $uid)[$messageId] ?? []]);
 }
 
+if ($action === 'request') {
+    $threadCode = trim((string)($payload['threadCode'] ?? ''));
+    $decision   = (string)($payload['decision'] ?? '');
+    $parts      = dm_thread_participants($threadCode);
+    if ($parts === null || !in_array($uid, $parts, true)) {
+        json_response(['status' => 'error', 'message' => 'Sohbet bulunamadı.'], 404);
+    }
+    if (!in_array($decision, ['accept', 'decline'], true)) {
+        json_response(['status' => 'error', 'message' => 'Geçersiz işlem.'], 400);
+    }
+    $last = $pdo->prepare('SELECT COALESCE(MAX(id), 0) FROM dm_messages WHERE thread_code = :t');
+    $last->execute([':t' => $threadCode]);
+    $pdo->prepare('INSERT INTO dm_thread_states (user_id, thread_code, state, message_id) VALUES (:u, :t, :s, :m)
+         ON DUPLICATE KEY UPDATE state = VALUES(state), message_id = VALUES(message_id)')
+        ->execute([':u' => $uid, ':t' => $threadCode, ':s' => $decision === 'accept' ? 'ACCEPTED' : 'DECLINED', ':m' => (int)$last->fetchColumn()]);
+    log_security_audit($decision === 'accept' ? 'DM_REQUEST_ACCEPTED' : 'DM_REQUEST_DECLINED', 'DM_THREAD', $threadCode);
+    json_response(['status' => 'ok', 'threadCode' => $threadCode, 'decision' => $decision]);
+}
+
 if ($action !== 'send') {
     json_response(['status' => 'error', 'message' => 'Bilinmeyen işlem.'], 400);
 }
@@ -258,7 +323,7 @@ try {
 if ($recipientId <= 0 || $recipientId === $uid) {
     json_response(['status' => 'error', 'message' => 'Geçersiz alıcı.'], 400);
 }
-$rcpt = $pdo->prepare('SELECT id, is_active FROM users WHERE id = :id LIMIT 1');
+$rcpt = $pdo->prepare('SELECT id, is_active, role FROM users WHERE id = :id LIMIT 1');
 $rcpt->execute([':id' => $recipientId]);
 $recipient = $rcpt->fetch();
 if (!$recipient || (int)$recipient['is_active'] !== 1) {
@@ -337,7 +402,11 @@ $pdo->prepare(
      ON DUPLICATE KEY UPDATE last_read_message_id = GREATEST(last_read_message_id, VALUES(last_read_message_id))'
 )->execute([':u' => $uid, ':t' => $threadCode, ':id' => $msgId]);
 
-notify_user($pdo, $recipientId, 'NEW_MESSAGE', ($user['full_name'] ?? 'Bir kullanıcı') . ' sana mesaj gönderdi',
+// For the recipient this may be a message request (dm_is_request, seen from their side).
+$rcptUser   = ['id' => $recipientId, 'role' => (string)($recipient['role'] ?? '')];
+$rcptPeople = dm_people($pdo, [$uid]);
+$asRequest  = dm_requests_for($pdo, $rcptUser, [$uid => $threadCode], $rcptPeople)[$uid] ?? false;
+notify_user($pdo, $recipientId, 'NEW_MESSAGE', ($user['full_name'] ?? 'Bir kullanıcı') . ($asRequest ? ' sana mesaj isteği gönderdi' : ' sana mesaj gönderdi'),
     dm_preview($safeBody), '/messages/' . $threadCode);
 
 $row = $pdo->prepare(DM_MESSAGE_SELECT . ' WHERE m.id = :id');

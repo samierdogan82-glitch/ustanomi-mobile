@@ -184,3 +184,89 @@ function dm_send_body(string $raw, string $type): string
     }
     return normalize_dm_body($raw);
 }
+
+/**
+ * Whether a thread is a message request for me (it waits in "İstekler").
+ * It is not when I wrote in it, follow the other person, we have any job /
+ * lead / offer between us, I accepted it, or I am a pro and they are a
+ * customer (a customer's message is a pro's lead, it must not be missed).
+ *
+ * @param array{iWrote:bool, iFollow:bool, hasDeal:bool, accepted:bool, meIsPro:bool, otherIsPro:bool} $f
+ */
+function dm_is_request(array $f): bool
+{
+    if ($f['iWrote'] || $f['iFollow'] || $f['hasDeal'] || $f['accepted']) {
+        return false;
+    }
+    return !($f['meIsPro'] && !$f['otherIsPro']);
+}
+
+/** A DECLINED thread stays hidden until a message newer than the decline. */
+function dm_declined_hidden(?string $state, int $declinedAtId, int $lastMessageId): bool
+{
+    return $state === 'DECLINED' && $lastMessageId <= $declinedAtId;
+}
+
+/**
+ * The facts dm_is_request() needs, for me and each of $others, in a handful
+ * of queries. $proIds: which user ids (me included) are pros.
+ *
+ * @param array<int,string> $threadOf other user id => thread code
+ * @return array<int, array{iWrote:bool, iFollow:bool, hasDeal:bool, accepted:bool}>
+ */
+function dm_request_facts(PDO $pdo, int $me, array $threadOf): array
+{
+    $others = array_keys($threadOf);
+    $out    = [];
+    foreach ($others as $o) {
+        $out[$o] = ['iWrote' => false, 'iFollow' => false, 'hasDeal' => false, 'accepted' => false];
+    }
+    if ($others === []) {
+        return $out;
+    }
+    $inO = implode(',', array_fill(0, count($others), '?'));
+    $codes = array_values($threadOf);
+    $inT = implode(',', array_fill(0, count($codes), '?'));
+
+    $q = $pdo->prepare("SELECT DISTINCT recipient_user_id FROM dm_messages WHERE sender_user_id = ? AND recipient_user_id IN ($inO)");
+    $q->execute([$me, ...$others]);
+    foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $o) {
+        $out[(int)$o]['iWrote'] = true;
+    }
+    $q = $pdo->prepare("SELECT pro_user_id FROM pro_follows WHERE follower_user_id = ? AND pro_user_id IN ($inO)");
+    $q->execute([$me, ...$others]);
+    foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $o) {
+        $out[(int)$o]['iFollow'] = true;
+    }
+    $q = $pdo->prepare("SELECT thread_code FROM dm_thread_states WHERE user_id = ? AND state = 'ACCEPTED' AND thread_code IN ($inT)");
+    $q->execute([$me, ...$codes]);
+    $acceptedCodes = array_flip($q->fetchAll(PDO::FETCH_COLUMN));
+    foreach ($threadOf as $o => $code) {
+        $out[$o]['accepted'] = isset($acceptedCodes[$code]);
+    }
+    // Any job, lead or offer between us, in either direction.
+    $deal = $pdo->prepare(
+        "SELECT CASE WHEN customer_id = ? THEN master_id ELSE customer_id END FROM service_requests
+          WHERE (customer_id = ? AND master_id IN ($inO)) OR (master_id = ? AND customer_id IN ($inO))
+         UNION
+         SELECT CASE WHEN l.owner_customer_id = ? THEN o.pro_user_id ELSE l.owner_customer_id END
+           FROM pro_offers o JOIN leads l ON l.id = o.lead_id
+          WHERE (l.owner_customer_id = ? AND o.pro_user_id IN ($inO)) OR (o.pro_user_id = ? AND l.owner_customer_id IN ($inO))
+         UNION
+         SELECT CASE WHEN owner_customer_id = ? THEN COALESCE(target_pro_user_id, assigned_pro_user_id) ELSE owner_customer_id END
+           FROM leads
+          WHERE (owner_customer_id = ? AND (target_pro_user_id IN ($inO) OR assigned_pro_user_id IN ($inO)))
+             OR ((target_pro_user_id = ? OR assigned_pro_user_id = ?) AND owner_customer_id IN ($inO))"
+    );
+    $deal->execute([
+        $me, $me, ...$others, ...[$me], ...$others,
+        $me, $me, ...$others, ...[$me], ...$others,
+        $me, $me, ...$others, ...$others, ...[$me, $me], ...$others,
+    ]);
+    foreach ($deal->fetchAll(PDO::FETCH_COLUMN) as $o) {
+        if ($o !== null && isset($out[(int)$o])) {
+            $out[(int)$o]['hasDeal'] = true;
+        }
+    }
+    return $out;
+}
