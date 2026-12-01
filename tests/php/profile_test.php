@@ -32,12 +32,30 @@ check('handle normalised', $pro['errors'] === [] && $pro['values']['handle'] ===
 check('title whitespace collapsed', $pro['values']['professionTitle'] === 'Elektrik Ustası');
 check('empty optional fields are omitted', !isset(validate_profile_update(['fullName' => 'Mehmet Usta'], 'MASTER')['values']['handle']));
 
+// District (ilçe): optional; '' clears, absent leaves, markup/length rejected.
+$d = validate_profile_update(['fullName' => 'Ali Can', 'city' => 'İstanbul', 'district' => ' Kadıköy '], 'MASTER');
+check('district trimmed and kept', $d['errors'] === [] && $d['values']['district'] === 'Kadıköy');
+check('district absent → not in values', !array_key_exists('district', validate_profile_update(['fullName' => 'Ali Can'], 'MASTER')['values']));
+check('district empty → cleared (\'\')', validate_profile_update(['fullName' => 'Ali Can', 'district' => ''], 'MASTER')['values']['district'] === '');
+check('district too long rejected', isset(validate_profile_update(['fullName' => 'Ali Can', 'district' => str_repeat('x', 81)], 'MASTER')['errors']['district']));
+check('district with markup rejected', isset(validate_profile_update(['fullName' => 'Ali Can', 'district' => 'Kadı<köy'], 'MASTER')['errors']['district']));
+check('customers may set a district too (future use)', validate_profile_update(['fullName' => 'Ali Can', 'district' => 'Çankaya'], 'CUSTOMER')['values']['district'] === 'Çankaya');
+
+$schema = (string)file_get_contents(__DIR__ . '/../../database/schema.sql');
+check('schema: pro_social_profiles.district has no placeholder default', preg_match("/pro_social_profiles \(.*?district VARCHAR\(80\) NOT NULL DEFAULT '',/s", $schema) === 1);
+check('migration drops the Kadıköy placeholder', str_contains((string)file_get_contents(__DIR__ . '/../../database/migrations/2026_12_21_profile_district.sql'), "ALTER COLUMN district SET DEFAULT ''"));
+$me = (string)file_get_contents(__DIR__ . '/../../api/me.php');
+check('me.php stores district on update and become_pro', substr_count($me, "'district' => 'district'") === 1 && substr_count($me, 'district = :d') === 1 && substr_count($me, 'city, district) VALUES') === 1);
+check('me.php loads district', str_contains($me, 'sp.city, sp.district,'));
+
 $payload = me_user_payload(
     ['id' => 9, 'full_name' => 'Ali & Can', 'role' => 'MASTER', 'is_verified_master' => 1],
     ['phone' => '+905321234567', 'handle' => 'ali_can', 'profession_title' => 'Tesisat', 'city' => 'Bursa']
 );
 check('payload escapes name', $payload['fullName'] === 'Ali &amp; Can');
 check('payload masks phone', $payload['phoneMasked'] === '+90532*****67');
+check('payload carries district ("" when unset)', $payload['district'] === '');
+check('payload escapes district', me_user_payload(['id' => 1, 'full_name' => 'A B', 'role' => 'MASTER'], ['district' => 'Kadı<köy'])['district'] === 'Kadı&lt;köy');
 check('payload prefixes handle', $payload['handle'] === '@ali_can' && $payload['isVerifiedMaster'] === true);
 check('payload without profile', me_user_payload(['id' => 1, 'full_name' => 'X Y', 'role' => 'CUSTOMER'], [])['handle'] === null);
 check('short phone fully masked', mask_phone_for_owner('12345') === '*****');

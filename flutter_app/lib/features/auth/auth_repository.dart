@@ -25,6 +25,7 @@ class AuthUser {
     this.handle,
     this.isVerifiedMaster = false,
     this.city = '',
+    this.district = '',
     this.professionTitle = '',
     this.needsConsent = false,
     this.serverTermsVersion,
@@ -43,6 +44,9 @@ class AuthUser {
   final String? handle; // with '@'
   final bool isVerifiedMaster;
   final String city;
+
+  /// District (ilçe) of the pro's public profile; '' when not set.
+  final String district;
   final String professionTitle;
 
   /// True when the account has not accepted the current [kLegalVersion];
@@ -86,6 +90,7 @@ class AuthUser {
         handle: j['handle'] as String?,
         isVerifiedMaster: j['isVerifiedMaster'] == true,
         city: '${j['city'] ?? ''}',
+        district: '${j['district'] ?? ''}',
         professionTitle: '${j['professionTitle'] ?? ''}',
         needsConsent: j['needsConsent'] == true,
         serverTermsVersion: j['termsVersion'] is String &&
@@ -119,6 +124,7 @@ class AuthUser {
         'handle': handle,
         'isVerifiedMaster': isVerifiedMaster,
         'city': city,
+        'district': district,
         'professionTitle': professionTitle,
         'needsConsent': needsConsent,
         'termsVersion': serverTermsVersion,
@@ -138,6 +144,7 @@ class AuthUser {
           String? handle,
           bool? isVerifiedMaster,
           String? city,
+          String? district,
           String? professionTitle,
           bool? needsConsent,
           String? serverTermsVersion,
@@ -159,6 +166,7 @@ class AuthUser {
         handle: handle ?? this.handle,
         isVerifiedMaster: isVerifiedMaster ?? this.isVerifiedMaster,
         city: city ?? this.city,
+        district: district ?? this.district,
         professionTitle: professionTitle ?? this.professionTitle,
         needsConsent: needsConsent ?? this.needsConsent,
         serverTermsVersion: serverTermsVersion ?? this.serverTermsVersion,
@@ -180,6 +188,7 @@ class ProfileUpdate {
   const ProfileUpdate(
       {required this.fullName,
       this.city,
+      this.district,
       this.handle,
       this.professionTitle,
       this.bio});
@@ -188,6 +197,9 @@ class ProfileUpdate {
   /// Sent as is (trimmed); empty clears it on the server. null = not sent.
   final String? bio;
   final String? city;
+
+  /// Pro profile district; like [bio], '' clears it and null leaves it.
+  final String? district;
   final String? handle; // without '@'
   final String? professionTitle;
 
@@ -217,6 +229,7 @@ class ProfileUpdate {
         'action': 'update_profile',
         'fullName': fullName.trim(),
         if ((city ?? '').isNotEmpty) 'city': city,
+        if (district != null) 'district': district!.trim(),
         if (normalizedHandle.isNotEmpty) 'handle': normalizedHandle,
         if ((professionTitle ?? '').trim().isNotEmpty)
           'professionTitle': professionTitle!.trim(),
@@ -472,6 +485,7 @@ class DemoAuthRepository implements AuthRepository {
           : (pro ? '@demo.usta' : null),
       isVerifiedMaster: pro,
       city: update.city ?? '',
+      district: update.district?.trim() ?? '',
       professionTitle: update.professionTitle?.trim() ?? '',
       bio: (update.bio ?? '').trim().isEmpty ? null : update.bio!.trim(),
     );

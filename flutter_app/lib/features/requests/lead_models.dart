@@ -1,3 +1,4 @@
+import '../../core/areas.dart';
 import '../../core/professions.dart';
 import '../messages/messages_models.dart' show parseServerTime;
 
@@ -245,15 +246,6 @@ const Map<String, String> kUrgencyShortLabels = <String, String>{
   'Esnek': 'Esnek',
 };
 
-const List<String> kLeadCities = <String>[
-  'İstanbul',
-  'Ankara',
-  'İzmir',
-  'Bursa',
-  'Antalya',
-  'Kocaeli',
-  'Konya',
-  'Adana',
-  'Gaziantep',
-  'Kayseri',
-];
+/// Cities a request/profile may name: all 81 provinces, popular ten first
+/// (`core/areas.dart`).
+const List<String> kLeadCities = kTurkeyCities;

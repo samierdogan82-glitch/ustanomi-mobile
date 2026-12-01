@@ -24,6 +24,10 @@ check('PRICE alias', marketplace_sort_code('PRICE') === 'PRICE_ASC');
 check('RESPONSE_TIME alias', marketplace_sort_code('RESPONSE_TIME') === 'FASTEST_ETA');
 check('RATING alias', marketplace_sort_code('RATING') === 'RATING_DESC');
 check('lower case + spaces normalised', marketplace_sort_code('  price_asc ') === 'PRICE_ASC');
+check('PRICE_DESC kept', marketplace_sort_code('PRICE_DESC') === 'PRICE_DESC');
+check('MOST_HIRED kept', marketplace_sort_code('MOST_HIRED') === 'MOST_HIRED');
+check('NEWEST kept', marketplace_sort_code('newest') === 'NEWEST');
+check('seven canonical codes', count(MARKETPLACE_SORT_CODES) === 7);
 check('unknown falls back to trending', marketplace_sort_code('DISTANCE_ASC') === 'TRENDING');
 check('empty falls back to trending', marketplace_sort_code('') === 'TRENDING');
 check('null falls back to trending', marketplace_sort_code(null) === 'TRENDING');
@@ -41,6 +45,9 @@ check('FASTEST_ETA orders by response time ascending', str_contains(marketplace_
 check('RATING_DESC orders by rating_avg descending', str_contains(marketplace_sort_sql('RATING_DESC'), 'p.rating_avg, 0) DESC'));
 check('RATING_DESC breaks ties on rating_count', str_contains(marketplace_sort_sql('RATING_DESC'), 'p.rating_count, 0) DESC'));
 check('TRENDING orders by trending_score then likes', marketplace_sort_sql('TRENDING') === ' ORDER BY t.trending_score DESC, t.likes_count DESC');
+check('PRICE_DESC orders by price descending', str_contains(marketplace_sort_sql('PRICE_DESC'), 't.starting_price_kurus DESC'));
+check('MOST_HIRED orders by work requests', str_contains(marketplace_sort_sql('MOST_HIRED'), 't.work_requests_count DESC'));
+check('NEWEST orders by created_at then id', marketplace_sort_sql('NEWEST') === ' ORDER BY t.created_at DESC, t.id DESC');
 check('unknown code sorts like trending', marketplace_sort_sql('WHATEVER') === marketplace_sort_sql('TRENDING'));
 check('PRICE alias sorts like PRICE_ASC', marketplace_sort_sql('PRICE') === marketplace_sort_sql('PRICE_ASC'));
 check('RESPONSE_TIME alias sorts like FASTEST_ETA', marketplace_sort_sql('RESPONSE_TIME') === marketplace_sort_sql('FASTEST_ETA'));
@@ -62,11 +69,83 @@ check('float input accepted', marketplace_min_rating(3.5) === 3.5);
 [$sql, $params] = marketplace_query_sql('');
 check('empty query adds nothing', $sql === '' && $params === []);
 [$sql, $params] = marketplace_query_sql(' pano ');
-check('query sql uses three distinct placeholders', substr_count($sql, ':q1') === 1 && substr_count($sql, ':q2') === 1 && substr_count($sql, ':q3') === 1);
+check('query sql uses six distinct placeholders', substr_count($sql, ':q1') === 1 && substr_count($sql, ':q2') === 1 && substr_count($sql, ':q3') === 1 && substr_count($sql, ':q6') === 1);
 check('no placeholder bound twice', !str_contains($sql, ':q ') && !str_contains($sql, ':q)'));
-check('params match placeholders', array_keys($params) === [':q1', ':q2', ':q3']);
-check('params wrapped in % and trimmed', $params[':q1'] === '%pano%' && $params[':q2'] === '%pano%' && $params[':q3'] === '%pano%');
+check('params match placeholders', array_keys($params) === [':q1', ':q2', ':q3', ':q4', ':q5', ':q6']);
+check('params wrapped in % and trimmed', $params[':q1'] === '%pano%' && $params[':q2'] === '%pano%' && $params[':q6'] === '%pano%');
 check('query sql searches title, description and handle', str_contains($sql, 't.skill_title LIKE') && str_contains($sql, 't.description LIKE') && str_contains($sql, 't.pro_handle LIKE'));
+check('query sql also searches profession, city and district', str_contains($sql, 'p.profession_title LIKE :q4') && str_contains($sql, 'p.city LIKE :q5') && str_contains($sql, 'p.district LIKE :q6'));
+check('LIKE wildcards typed by the user are escaped', marketplace_like('100%_a\\b') === '%100\\%\\_a\\\\b%');
+check('query params escape wildcards', marketplace_query_sql('50%')[1][':q1'] === '%50\\%%');
+
+// --- marketplace_is_open_now ---------------------------------------------------
+check('OPEN is open', marketplace_is_open_now('OPEN', 8, 20, 3));
+check('24/7 is open', marketplace_is_open_now('ON_DUTY_24_7', 8, 20, 3));
+check('CLOSED is closed', !marketplace_is_open_now('CLOSED', 8, 20, 12));
+check('AUTO open inside hours', marketplace_is_open_now('AUTO', 8, 20, 8) && marketplace_is_open_now('AUTO', 8, 20, 19));
+check('AUTO closed at close_hour and before open', !marketplace_is_open_now('AUTO', 8, 20, 20) && !marketplace_is_open_now('AUTO', 8, 20, 7));
+check('unknown mode (no profile) is closed', !marketplace_is_open_now(null, 8, 20, 12));
+check('TRT hour is UTC+3', marketplace_hour_trt(0) === 3 && marketplace_hour_trt(22 * 3600) === 1);
+
+// --- marketplace_service_sql ---------------------------------------------------
+[$sql, $params] = marketplace_service_sql('');
+check('empty service adds nothing', $sql === '' && $params === []);
+[$sql, $params] = marketplace_service_sql(' Su  kaçağı tespiti ');
+check('service sql uses :s1/:s2 (distinct from :q1..:q3)', substr_count($sql, ':s1') === 1 && substr_count($sql, ':s2') === 1 && !str_contains($sql, ':q'));
+check('service params trimmed, collapsed and wrapped', $params === [':s1' => '%Su kaçağı tespiti%', ':s2' => '%Su kaçağı tespiti%']);
+check('service sql does not match the handle', !str_contains($sql, 'pro_handle'));
+[$sqlQ, $paramsQ] = marketplace_query_sql('pano');
+check('query + service can share one statement', array_intersect_key($paramsQ, $params) === []);
+
+// --- marketplace_text_filter -------------------------------------------------
+check('text filter trims and collapses', marketplace_text_filter("  Boya &   Badana ") === 'Boya & Badana');
+check('ALL means no filter', marketplace_text_filter('all') === '' && marketplace_text_filter('ALL') === '');
+check('text filter cut at 80 chars', mb_strlen(marketplace_text_filter(str_repeat('a', 200))) === 80);
+check('null text filter is empty', marketplace_text_filter(null) === '');
+
+// --- marketplace_price_kurus / range -------------------------------------------
+check('price absent → null', marketplace_price_kurus(null) === null);
+check('price empty → null', marketplace_price_kurus('') === null);
+check('price zero → null', marketplace_price_kurus('0') === null);
+check('price negative → null', marketplace_price_kurus('-5') === null);
+check('price text → null', marketplace_price_kurus('abc') === null);
+check('2500 TL → 250000 kuruş', marketplace_price_kurus('2500') === 250000);
+check('thousands dot accepted', marketplace_price_kurus('2.500') === 250000);
+check('decimal comma accepted', marketplace_price_kurus('2500,50') === 250050);
+check('thousands dot + decimal comma', marketplace_price_kurus('12.500,75') === 1250075);
+check('decimal point accepted', marketplace_price_kurus('99.99') === 9999);
+check('float input accepted', marketplace_price_kurus(15.5) === 1550);
+check('range both set', marketplace_price_range('500', '2000') === [50000, 200000]);
+check('reversed range swapped (typo, not empty)', marketplace_price_range('3000', '100') === [10000, 300000]);
+check('range with one end open', marketplace_price_range(null, '500') === [null, 50000] && marketplace_price_range('500', '') === [50000, null]);
+
+// --- marketplace_max_response_minutes --------------------------------------------
+check('response absent → null', marketplace_max_response_minutes(null) === null);
+check('response zero → null', marketplace_max_response_minutes('0') === null);
+check('response text → null', marketplace_max_response_minutes('hızlı') === null);
+check('response 60 kept', marketplace_max_response_minutes('60') === 60);
+check('response fraction floored', marketplace_max_response_minutes('15.9') === 15);
+check('response clamped to a week', marketplace_max_response_minutes('999999') === MARKETPLACE_MAX_RESPONSE_MINUTES);
+
+// --- marketplace_open_now_sql --------------------------------------------------
+$open = marketplace_open_now_sql();
+check('open-now sql has no placeholders', !str_contains($open, ':'));
+check('open-now keeps OPEN and 24/7', str_contains($open, 'p.availability_mode IN ("OPEN", "ON_DUTY_24_7")'));
+check('open-now counts AUTO inside its hours (TRT = UTC+3)', str_contains($open, 'p.availability_mode = "AUTO"') && str_contains($open, 'HOUR(UTC_TIMESTAMP()) + 3') && str_contains($open, '>= p.open_hour') && str_contains($open, '< p.close_hour'));
+
+// --- api/search_marketplace.php wiring (source) ----------------------------------
+$api = (string)file_get_contents(__DIR__ . '/../../api/search_marketplace.php');
+check('profession filter bound to profession_title', str_contains($api, 'p.profession_title = :profession'));
+check('district needs its city', str_contains($api, "\$district    = \$city === '' ? '' : marketplace_text_filter(\$_GET['district'] ?? '');") && str_contains($api, 'p.district = :district'));
+check('service filter wired', str_contains($api, 'marketplace_service_sql($service)'));
+check('price range both ends', str_contains($api, 't.starting_price_kurus >= :min_kurus') && str_contains($api, 't.starting_price_kurus <= :max_kurus'));
+check('response-time filter wired', str_contains($api, 'COALESCE(p.response_time_minutes, 15) <= :max_response'));
+check('7/24 filter wired', str_contains($api, '$onlyDuty') && str_contains($api, 'p.availability_mode = "ON_DUTY_24_7"'));
+check('open-now uses the helper', str_contains($api, 'marketplace_open_now_sql()'));
+check('response carries professionTitle', str_contains($api, "'professionTitle'     => e((string)(\$row['profession_title'] ?? ''))"));
+check('response carries isOpenNow from the shared rule', str_contains($api, "'isOpenNow'           => marketplace_is_open_now("));
+check('no invented response time', str_contains($api, "(int)(\$row['response_time_minutes'] ?? 0)"));
+check('no invented city/district defaults', !str_contains($api, "?? 'İstanbul'") && !str_contains($api, "?? 'Kadıköy'"));
 
 echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);

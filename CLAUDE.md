@@ -83,7 +83,7 @@ iOS yalnızca CI'da (macos-latest): `.github/workflows/flutter-app.yml`. Her pus
 - `lib/features/profile/` — çıkış, hesap silme (`delete_account.php`)
 - `lib/features/social/` — beğeni/kaydet/takip/yorum (`social.php`), usta profili `/pro/:handle`
 - `lib/features/messages/` — gelen kutusu, sohbet (`dm_chat_escrow.php`), bildirimler (`notifications.php`)
-- `lib/features/explore/` — Keşfet: canlı arama (`search_marketplace.php`), çipler/sıralama, `MarketplaceRepository`
+- `lib/features/explore/` — Keşfet: 3 sekme (Kategoriler / Uzmanlar / Hızlı erişim), canlı arama (`search_marketplace.php`), taksonomi alan→meslek→hizmet (`core/professions.dart`), bölge il/ilçe (`core/areas.dart`, `area_picker.dart`), filtre sayfası, `MarketplaceRepository`
 - `lib/features/jobs/` — güvenli havuz işleri (`escrow_jobs.php`): usta başlatır, müşteri %88/%12 serbest bırakır veya itiraz eder; `/jobs`
 - `lib/features/legal/` — KVKK/gizlilik/koşullar/hesap silme metinleri (`legal_texts.dart`, `kSupportEmail`); `legal/*.html` üretimi: `dart run tool/legal/gen_legal_html.dart`
 - `lib/features/profile/profile_edit_screen.dart` — ad/şehir (+usta: kullanıcı adı, meslek) → `me.php` `update_profile`

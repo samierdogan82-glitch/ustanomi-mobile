@@ -197,7 +197,7 @@ CREATE TABLE IF NOT EXISTS pro_social_profiles (
   profession_title VARCHAR(140) NOT NULL,
   cluster_code VARCHAR(40) NOT NULL DEFAULT 'HOME_TECH',
   city VARCHAR(80) NOT NULL DEFAULT 'İstanbul',
-  district VARCHAR(80) NOT NULL DEFAULT 'Kadıköy',
+  district VARCHAR(80) NOT NULL DEFAULT '',
   availability_mode ENUM('OPEN', 'CLOSED', 'ON_DUTY_24_7', 'AUTO') NOT NULL DEFAULT 'AUTO',
   open_hour TINYINT UNSIGNED NOT NULL DEFAULT 8,
   close_hour TINYINT UNSIGNED NOT NULL DEFAULT 20,

@@ -157,11 +157,13 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 - O Performans: engel filtresi indeks kullanmıyor; profil grid'i `shrinkWrap` ile 60 kutuyu birden kuruyor — `includes/social.php:136`, `video_grid.dart:34`
 
 ### 1.7 Keşfet / arama
-- O Varsayılan çalışma modu AUTO "kapalı" gösteriliyor, "açık olanlar" filtresi AUTO'yu dışlıyor; `escrowEligible`, `warrantyMonths`, `urgencyCode` sabit; `proName` aslında handle — `marketplace_repository.dart:197`, `search_marketplace.php:61`
-- O Arama `%q%` LIKE, tam metin indeks yok; "şehir" araması vaat ediliyor ama şehirde aramıyor; aynı usta birden çok çıkıyor; `%`/`_` kaçırılmıyor — `includes/marketplace.php:104-106`
-- D Sayfalama ve aşağı çekip yenileme yok (sunucu 50); `proUserId` okunmuyor; mesafe uydurma; kart gönderi yerine profili açıyor — `marketplace_repository.dart:171-208`
-- D Profili olmayan ustada sahte varsayılanlar (İstanbul/Kadıköy, 5 dk) — `search_marketplace.php:101-104`
-- D Keşfet kutucuklarında ekran okuyucu etiketi yok — `explore_screen.dart:417`
+- ✅ Taksonomi 3 kademe: alan (6 küme, ikon+renk) → meslek (30) → hizmet (`core/professions.dart` `kProfessionServices`, her meslekte ≥4); sunucu `profession=` (`profession_title`) ve `service=` (başlık/açıklama LIKE) filtreliyor
+- ✅ Bölge: 81 il, 7 bölge, 10 büyük ilin ilçeleri (`core/areas.dart`), "Tüm Türkiye"; Keşfet'te bölge pili + arama kutulu seçici; sunucu `district=` (ilçe yalnız iliyle); usta profili ilçe seçiyor (`me.php` `district`, migration `2026_12_21_profile_district.sql` yer tutucu "Kadıköy" varsayılanını kaldırdı). Konum izni istenmiyor.
+- ✅ Sekmeler: Kategoriler / Uzmanlar / Hızlı erişim (Acil 7/24, En yüksek puan, Hızlı yanıt, Bütçe dostu, Onaylı & e-Fatura, Yeni ustalar, Yakınımda)
+- ✅ Filtreler: fiyat aralığı (bant + alt/üst, ters aralık düzeltilir), yanıt süresi, 7/24, şu an açık (AUTO saat içinde açık sayılır: `marketplace_open_now_sql`, `isOpenNow`), en az puan (4+/4,5+/5), onaylı, e-Fatura; aktif filtre çipleri tek tek kaldırılır; sıralama 7 seçenek (+ en yeni, en yüksek fiyat, en çok iş alan); sonuç başlığı "N uzman · bölge"; boş durumda "Tüm Türkiye'de ara" / "Talep oluştur"
+- ✅ Arama metni artık meslek, il ve ilçede de arıyor; `%`/`_` kaçırılıyor (`marketplace_like`); sahte İstanbul/Kadıköy/5 dk varsayılanları kaldırıldı; kutucuklarda ekran okuyucu etiketi var
+- O `escrowEligible`, `warrantyMonths`, `urgencyCode` sabit (sunucuda sütun yok); `proName` aslında handle; tam metin indeks yok; aynı usta birden çok gönderiyle çıkabiliyor
+- D Sayfalama ve aşağı çekip yenileme yok (sunucu 50); `proUserId` okunmuyor; kart gönderi yerine profili açıyor — `marketplace_repository.dart`
 
 ### 1.8 Talepler / teklifler
 - O Usta "Hizmet talebi oluştur"u görüyor, sunucu reddediyor — `create_sheet.dart:49`

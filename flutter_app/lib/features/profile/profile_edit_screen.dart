@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/nav.dart';
 import '../../app/theme.dart';
+import '../../core/areas.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_repository.dart';
@@ -24,6 +25,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   late final TextEditingController _title;
   late final TextEditingController _bio;
   late String _city;
+  String _district = '';
   Map<String, String> _errors = const <String, String>{};
   bool _saving = false;
   bool _seeded = false;
@@ -50,6 +52,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _title.text = u.professionTitle;
     _bio.text = u.bio ?? '';
     _city = u.city;
+    _district = u.district;
   }
 
   @override
@@ -64,6 +67,11 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   ProfileUpdate _draft(bool pro) => ProfileUpdate(
         fullName: _name.text,
         city: _city,
+        // Only a district of the chosen city is kept; pros set it so the
+        // "İstanbul · Kadıköy" filter in Explore finds them.
+        district: pro
+            ? (districtsOf(_city).contains(_district) ? _district : '')
+            : null,
         handle: pro ? _handle.text : null,
         professionTitle: pro ? _title.text : null,
         bio: _bio.text,
@@ -158,12 +166,33 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
             initialSelection: _city.isEmpty ? null : _city,
             label: const Text('Şehir'),
             expandedInsets: EdgeInsets.zero,
-            onSelected: (String? v) => setState(() => _city = v ?? ''),
+            onSelected: (String? v) => setState(() {
+              _city = v ?? '';
+              if (!districtsOf(_city).contains(_district)) _district = '';
+            }),
             dropdownMenuEntries: <DropdownMenuEntry<String>>[
               for (final String c in kLeadCities)
                 DropdownMenuEntry<String>(value: c, label: c),
             ],
           ),
+          if (pro && districtsOf(_city).isNotEmpty) ...<Widget>[
+            const SizedBox(height: 12),
+            DropdownMenu<String>(
+              key: const Key('profile-district'),
+              initialSelection:
+                  districtsOf(_city).contains(_district) ? _district : '',
+              label: const Text('İlçe'),
+              helperText: 'Müşteriler ilçeye göre arar.',
+              expandedInsets: EdgeInsets.zero,
+              onSelected: (String? v) => setState(() => _district = v ?? ''),
+              dropdownMenuEntries: <DropdownMenuEntry<String>>[
+                const DropdownMenuEntry<String>(
+                    value: '', label: 'Belirtilmedi'),
+                for (final String d in districtsOf(_city))
+                  DropdownMenuEntry<String>(value: d, label: d),
+              ],
+            ),
+          ],
           if (pro) ...<Widget>[
             const SizedBox(height: 12),
             TextField(
