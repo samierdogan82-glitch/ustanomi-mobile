@@ -33,6 +33,7 @@ import '../features/social/follow_list_screen.dart';
 import '../features/social/hashtag_screen.dart';
 import '../features/social/linked_text.dart';
 import '../features/social/pro_profile_screen.dart';
+import '../features/stories/close_friends_screen.dart';
 import '../features/stories/story_upload_screen.dart';
 import '../features/upload/drafts.dart';
 import '../features/upload/drafts_screen.dart';
@@ -134,6 +135,9 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
         builder: (BuildContext context, GoRouterState state) =>
             PhotoUploadScreen(onPublished: (_) => context.go('/feed')),
       ),
+      GoRoute(
+          path: kCloseFriendsPath,
+          builder: (_, __) => const CloseFriendsScreen()),
       GoRoute(
         path: kDraftsPath,
         builder: (_, __) => const DraftsScreen(),

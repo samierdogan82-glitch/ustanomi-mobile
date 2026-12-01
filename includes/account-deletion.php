@@ -83,6 +83,8 @@ function account_deletion_statements(int $userId, string $anonEmail, string $ano
         ['DELETE FROM dm_thread_states WHERE user_id = :uid', $u],
         ['DELETE FROM story_poll_votes WHERE user_id = :uid', $u],
         ['DELETE FROM story_question_answers WHERE user_id = :uid', $u],
+        ['DELETE FROM close_friends WHERE owner_user_id = :uid OR friend_user_id = :uid2', [':uid' => $userId, ':uid2' => $userId]],
+        ['DELETE FROM story_audience WHERE user_id = :uid', $u],
         // Identity documents.
         ['DELETE FROM user_kyc_identities WHERE user_id = :uid', $u],
         // Apple/Google sign-in links: a leftover row would log the person

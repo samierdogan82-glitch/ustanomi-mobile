@@ -536,6 +536,10 @@ if ($action === 'block' || $action === 'unblock') {
             $w->execute([':me' => $uid, ':t' => $targetId]);
             // Blocking ends the relationship: no follows in either direction.
             remove_follows_between($pdo, $uid, $targetId);
+            // A block also ends close-friends access both ways.
+            $pdo->prepare('DELETE FROM close_friends WHERE (owner_user_id = :a AND friend_user_id = :b)
+                 OR (owner_user_id = :b2 AND friend_user_id = :a2)')
+                ->execute([':a' => $uid, ':b' => $targetId, ':b2' => $targetId, ':a2' => $uid]);
         } else {
             $w = $pdo->prepare('DELETE FROM user_blocks WHERE blocker_user_id = :me AND blocked_user_id = :t');
             $w->execute([':me' => $uid, ':t' => $targetId]);

@@ -104,7 +104,8 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
 
     if (s.isVideo && s.mediaUrl.isNotEmpty) {
       final VideoPlayerController c = s.isRemote
-          ? VideoPlayerController.networkUrl(Uri.parse(s.mediaUrl))
+          ? VideoPlayerController.networkUrl(Uri.parse(s.mediaUrl),
+              httpHeaders: _mediaHeaders(s))
           : VideoPlayerController.file(File(s.mediaUrl));
       _video = c;
       try {
@@ -151,6 +152,19 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
     if (_pages.hasClients && _pages.page?.round() != _pb.groupIndex) {
       _pages.jumpToPage(_pb.groupIndex);
     }
+  }
+
+  /// Close-friends media is served by an access-checked endpoint that
+  /// needs the session cookie; public files need nothing.
+  Map<String, String> _mediaHeaders(StoryItem s) {
+    if (!s.closeFriends || !s.isRemote) return const <String, String>{};
+    final Map<String, String> c = ref.read(apiClientProvider).sessionCookies;
+    if (c.isEmpty) return const <String, String>{};
+    return <String, String>{
+      'Cookie': c.entries
+          .map((MapEntry<String, String> e) => '${e.key}=${e.value}')
+          .join('; '),
+    };
   }
 
   void _setPaused(bool v) {
@@ -307,7 +321,7 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
             final bool current = i == _pb.groupIndex;
             return Stack(fit: StackFit.expand, children: <Widget>[
               if (current)
-                _Media(story: s, video: _video)
+                _Media(story: s, video: _video, headers: _mediaHeaders(s))
               else
                 const ColoredBox(color: Colors.black),
               const IgnorePointer(
@@ -383,9 +397,13 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
 }
 
 class _Media extends StatelessWidget {
-  const _Media({required this.story, required this.video});
+  const _Media(
+      {required this.story,
+      required this.video,
+      this.headers = const <String, String>{}});
   final StoryItem story;
   final VideoPlayerController? video;
+  final Map<String, String> headers;
 
   @override
   Widget build(BuildContext context) {
@@ -408,7 +426,7 @@ class _Media extends StatelessWidget {
       );
     }
     final ImageProvider img = story.isRemote
-        ? NetworkImage(story.mediaUrl)
+        ? NetworkImage(story.mediaUrl, headers: headers)
         : FileImage(File(story.mediaUrl)) as ImageProvider;
     return Image(
       image: img,
@@ -506,6 +524,21 @@ class _Header extends StatelessWidget {
             const SizedBox(width: 8),
             Text(relativeTimeTr(story.createdAt),
                 style: const TextStyle(color: Colors.white70, fontSize: 12)),
+            if (story.closeFriends) ...<Widget>[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: UstanomiTokens.accentSecondary,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text('Yakın Arkadaşlar',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700)),
+              ),
+            ],
           ]),
         ),
         IconButton(

@@ -75,9 +75,8 @@ class _GroupTile extends StatelessWidget {
               Stack(children: <Widget>[
                 StoryRing(
                   size: 60,
-                  state: group.hasUnseen
-                      ? StoryRingState.unseen
-                      : StoryRingState.seen,
+                  state: storyRingStateOf(
+                      group.hasUnseen, group.hasUnseenCloseFriends),
                   child: ColoredBox(
                     color: UstanomiTokens.bgElevated,
                     child: Center(

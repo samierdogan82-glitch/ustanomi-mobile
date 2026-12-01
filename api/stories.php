@@ -12,7 +12,11 @@ declare(strict_types=1);
  * POST JSON {action: vote, storyId, option: 0|1}   -> poll sticker, once
  * POST JSON {action: answer, storyId, body}        -> question sticker
  * GET  ?action=answers&storyId=N        -> question answers, owner only
- * create also takes `sticker` (JSON, see normalize_story_sticker).
+ * create also takes `sticker` (JSON, see normalize_story_sticker),
+ * `audience` (PUBLIC | CLOSE_FRIENDS) and `clientRequestId` (retry key).
+ * GET  ?action=close_friends            -> my list (owner only)
+ * POST JSON {action: close_friend, userId, on}     -> add / remove
+ * Close-friends media is served only by api/story_media.php.
  */
 
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
@@ -25,7 +29,7 @@ $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $pdo    = db();
 $viewer = (int)($_SESSION['user_id'] ?? 0);
 
-const STORY_FEED_SQL = 'SELECT s.id, s.pro_user_id, s.media_type, s.media_filename, s.duration_ms, s.caption, s.sticker_json,
+const STORY_FEED_SQL = 'SELECT s.id, s.pro_user_id, s.media_type, s.media_filename, s.duration_ms, s.caption, s.sticker_json, s.audience,
             s.created_at, s.expires_at, u.full_name, u.is_verified_master, sp.handle,
             CASE WHEN v.story_id IS NULL THEN 0 ELSE 1 END AS seen
      FROM pro_stories s
@@ -33,6 +37,36 @@ const STORY_FEED_SQL = 'SELECT s.id, s.pro_user_id, s.media_type, s.media_filena
      LEFT JOIN pro_social_profiles sp ON sp.user_id = s.pro_user_id
      LEFT JOIN story_views v ON v.story_id = s.id AND v.viewer_user_id = :viewer
      WHERE s.moderation_state = "VISIBLE" AND s.expires_at > UTC_TIMESTAMP()';
+
+/** Replies with the story already made for this retry key, if any. */
+function story_return_existing(PDO $pdo, int $uid, string $requestId): void
+{
+    $dupe = $pdo->prepare('SELECT id, media_type, media_filename, duration_ms, caption, sticker_json, audience, created_at, expires_at
+         FROM pro_stories WHERE pro_user_id = :u AND client_request_id = :r');
+    $dupe->execute([':u' => $uid, ':r' => $requestId]);
+    $d = $dupe->fetch();
+    if (!$d) {
+        return;
+    }
+    json_response(['status' => 'ok', 'duplicate' => true, 'story' => [
+        'id'           => (int)$d['id'],
+        'mediaType'    => (string)$d['media_type'],
+        'mediaUrl'     => story_media_url_for((int)$d['id'], (string)$d['audience'], (string)$d['media_filename']),
+        'durationMs'   => (int)$d['duration_ms'],
+        'caption'      => e((string)$d['caption']),
+        'sticker'      => story_sticker_out($d['sticker_json'] !== null ? (string)$d['sticker_json'] : null),
+        'closeFriends' => $d['audience'] === 'CLOSE_FRIENDS',
+        'createdAt'    => (string)$d['created_at'],
+        'expiresAt'    => (string)$d['expires_at'],
+        'seen'         => true,
+    ]]);
+}
+
+/** Access clause for the feed queries (binds :acc_owner / :acc_member). */
+function story_feed_access(): string
+{
+    return ' AND ' . story_access_sql('s', ':acc_owner', ':acc_member');
+}
 
 /**
  * Poll totals (and my vote) on POLL stickers; answer counts on my own
@@ -81,12 +115,13 @@ function story_with_interactions(PDO $pdo, array $groups, int $viewer): array
     return $groups;
 }
 
-/** A visible, unexpired story with a sticker of $type; null otherwise. */
-function story_with_sticker(PDO $pdo, int $storyId, string $type): ?array
+/** A visible, unexpired story $viewer may see, with a sticker of $type. */
+function story_with_sticker(PDO $pdo, int $storyId, string $type, int $viewer): ?array
 {
-    $q = $pdo->prepare('SELECT id, pro_user_id, sticker_json FROM pro_stories
-         WHERE id = :id AND moderation_state = "VISIBLE" AND expires_at > UTC_TIMESTAMP()');
-    $q->execute([':id' => $storyId]);
+    $q = $pdo->prepare('SELECT s.id, s.pro_user_id, s.sticker_json FROM pro_stories s
+         WHERE s.id = :id AND s.moderation_state = "VISIBLE" AND s.expires_at > UTC_TIMESTAMP()
+           AND ' . story_access_sql('s', ':acc_owner', ':acc_member'));
+    $q->execute([':id' => $storyId, ':acc_owner' => $viewer, ':acc_member' => $viewer]);
     $row = $q->fetch();
     if (!$row || (story_sticker_out((string)($row['sticker_json'] ?? ''))['type'] ?? null) !== $type) {
         return null;
@@ -97,7 +132,7 @@ function story_with_sticker(PDO $pdo, int $storyId, string $type): ?array
 function story_rows_with_urls(array $rows): array
 {
     foreach ($rows as &$r) {
-        $r['media_url'] = story_media_url((string)$r['media_filename']);
+        $r['media_url'] = story_media_url_for((int)$r['id'], (string)($r['audience'] ?? 'PUBLIC'), (string)$r['media_filename']);
         unset($r['media_filename']);
     }
     return $rows;
@@ -110,8 +145,8 @@ if ($method === 'GET') {
     $blockParams = $viewer > 0 ? [':me' => $viewer] : [];
 
     if ($action === 'feed') {
-        $stmt = $pdo->prepare(STORY_FEED_SQL . $blockSql . ' ORDER BY s.created_at ASC LIMIT 500');
-        $stmt->execute([':viewer' => $viewer] + $blockParams);
+        $stmt = $pdo->prepare(STORY_FEED_SQL . story_feed_access() . $blockSql . ' ORDER BY s.created_at ASC LIMIT 500');
+        $stmt->execute([':viewer' => $viewer, ':acc_owner' => $viewer, ':acc_member' => $viewer] + $blockParams);
         $groups = story_groups(story_rows_with_urls($stmt->fetchAll()), $viewer);
         json_response(['status' => 'ok', 'groups' => story_with_interactions($pdo, $groups, $viewer)]);
     }
@@ -121,10 +156,28 @@ if ($method === 'GET') {
         if ($proId === false || $proId === null) {
             json_response(['status' => 'error', 'message' => 'Geçersiz usta.'], 400);
         }
-        $stmt = $pdo->prepare(STORY_FEED_SQL . $blockSql . ' AND s.pro_user_id = :pro ORDER BY s.created_at ASC LIMIT 50');
-        $stmt->execute([':viewer' => $viewer, ':pro' => (int)$proId] + $blockParams);
+        $stmt = $pdo->prepare(STORY_FEED_SQL . story_feed_access() . $blockSql . ' AND s.pro_user_id = :pro ORDER BY s.created_at ASC LIMIT 50');
+        $stmt->execute([':viewer' => $viewer, ':pro' => (int)$proId, ':acc_owner' => $viewer, ':acc_member' => $viewer] + $blockParams);
         $groups = story_with_interactions($pdo, story_groups(story_rows_with_urls($stmt->fetchAll()), $viewer), $viewer);
         json_response(['status' => 'ok', 'group' => $groups[0] ?? null]);
+    }
+
+    if ($action === 'close_friends') {
+        // My own list only; nobody else's is ever returned.
+        if ($viewer <= 0) {
+            json_response(['status' => 'error', 'message' => 'Giriş yapmalısınız.'], 401);
+        }
+        $q = $pdo->prepare('SELECT cf.friend_user_id, u.full_name, sp.handle
+             FROM close_friends cf JOIN users u ON u.id = cf.friend_user_id AND u.is_active = 1 AND u.is_suspended = 0
+             LEFT JOIN pro_social_profiles sp ON sp.user_id = cf.friend_user_id
+             WHERE cf.owner_user_id = :me AND ' . blocked_filter_sql('cf.friend_user_id', ':b') . '
+             ORDER BY u.full_name LIMIT ' . USTANOMI_CLOSE_FRIENDS_MAX);
+        $q->execute([':me' => $viewer, ':b' => $viewer]);
+        json_response(['status' => 'ok', 'people' => array_map(static fn(array $r): array => [
+            'userId'      => (int)$r['friend_user_id'],
+            'displayName' => e((string)$r['full_name']),
+            'handle'      => $r['handle'] !== null ? '@' . e((string)$r['handle']) : null,
+        ], $q->fetchAll())]);
     }
 
     if ($action === 'answers') {
@@ -167,16 +220,44 @@ $user   = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
 $uid    = (int)$user['id'];
 $action = (string)($payload['action'] ?? ($isMultipart ? 'create' : ''));
 
+if ($action === 'close_friend') {
+    enforce_waf_rate_limit('close_friend', 120, 60);
+    $target = filter_var($payload['userId'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $on     = filter_var($payload['on'] ?? true, FILTER_VALIDATE_BOOLEAN);
+    if ($target === false || $target === null || (int)$target === $uid) {
+        json_response(['status' => 'error', 'message' => 'Geçersiz kullanıcı.'], 400);
+    }
+    if (!$on) {
+        $pdo->prepare('DELETE FROM close_friends WHERE owner_user_id = :me AND friend_user_id = :t')
+            ->execute([':me' => $uid, ':t' => (int)$target]);
+        json_response(['status' => 'ok', 'userId' => (int)$target, 'on' => false]);
+    }
+    $t = $pdo->prepare('SELECT 1 FROM users WHERE id = :t AND is_active = 1 AND is_suspended = 0');
+    $t->execute([':t' => (int)$target]);
+    if (!$t->fetchColumn() || is_blocked_between($pdo, $uid, (int)$target)) {
+        json_response(['status' => 'error', 'message' => 'Kullanıcı bulunamadı.'], 404);
+    }
+    $n = $pdo->prepare('SELECT COUNT(*) FROM close_friends WHERE owner_user_id = :me');
+    $n->execute([':me' => $uid]);
+    if ((int)$n->fetchColumn() >= USTANOMI_CLOSE_FRIENDS_MAX) {
+        json_response(['status' => 'error', 'message' => 'Yakın arkadaş listesi dolu.'], 409);
+    }
+    $pdo->prepare('INSERT IGNORE INTO close_friends (owner_user_id, friend_user_id) VALUES (:me, :t)')
+        ->execute([':me' => $uid, ':t' => (int)$target]);
+    json_response(['status' => 'ok', 'userId' => (int)$target, 'on' => true]);
+}
+
 if ($action === 'view') {
     $storyId = filter_var($payload['storyId'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     if ($storyId === false || $storyId === null) {
         json_response(['status' => 'error', 'message' => 'Geçersiz hikâye.'], 400);
     }
-    // INSERT ... SELECT: only visible, unexpired stories get a view row.
+    // INSERT ... SELECT: only visible, unexpired stories this viewer may see.
     $pdo->prepare(
         'INSERT IGNORE INTO story_views (story_id, viewer_user_id)
-         SELECT id, :u FROM pro_stories WHERE id = :id AND moderation_state = "VISIBLE" AND expires_at > UTC_TIMESTAMP()'
-    )->execute([':u' => $uid, ':id' => (int)$storyId]);
+         SELECT s.id, :u FROM pro_stories s WHERE s.id = :id AND s.moderation_state = "VISIBLE"
+           AND s.expires_at > UTC_TIMESTAMP() AND ' . story_access_sql('s', ':acc_owner', ':acc_member')
+    )->execute([':u' => $uid, ':id' => (int)$storyId, ':acc_owner' => $uid, ':acc_member' => $uid]);
     json_response(['status' => 'ok']);
 }
 
@@ -184,7 +265,7 @@ if ($action === 'vote') {
     enforce_waf_rate_limit('story_vote', 60, 60);
     $storyId = (int)($payload['storyId'] ?? 0);
     $option  = filter_var($payload['option'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 1]]);
-    $story   = story_with_sticker($pdo, $storyId, 'POLL');
+    $story   = story_with_sticker($pdo, $storyId, 'POLL', $uid);
     if ($story === null || is_blocked_between($pdo, $uid, (int)$story['pro_user_id'])) {
         json_response(['status' => 'error', 'message' => 'Anket bulunamadı.'], 404);
     }
@@ -202,7 +283,7 @@ if ($action === 'vote') {
 if ($action === 'answer') {
     enforce_waf_rate_limit('story_answer', 20, 600);
     $storyId = (int)($payload['storyId'] ?? 0);
-    $story   = story_with_sticker($pdo, $storyId, 'QUESTION');
+    $story   = story_with_sticker($pdo, $storyId, 'QUESTION', $uid);
     if ($story === null || is_blocked_between($pdo, $uid, (int)$story['pro_user_id'])) {
         json_response(['status' => 'error', 'message' => 'Soru bulunamadı.'], 404);
     }
@@ -255,6 +336,25 @@ try {
 } catch (InvalidArgumentException $ex) {
     json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
 }
+$audience = story_audience($payload['audience'] ?? null);
+if ($audience === null) {
+    json_response(['status' => 'error', 'message' => 'Geçersiz hedef kitle.'], 400);
+}
+// A close-friends story with nobody on the list is refused, never posted
+// to everyone instead.
+if ($audience === 'CLOSE_FRIENDS') {
+    $cf = $pdo->prepare('SELECT COUNT(*) FROM close_friends WHERE owner_user_id = :me');
+    $cf->execute([':me' => $uid]);
+    if ((int)$cf->fetchColumn() === 0) {
+        json_response(['status' => 'error', 'errorCode' => 'CLOSE_FRIENDS_EMPTY',
+            'message' => 'Yakın arkadaş listen boş. Önce listeye kişi ekle.'], 400);
+    }
+}
+// Retry / double tap: the same request id returns the story already made.
+$requestId = story_client_request_id($payload['clientRequestId'] ?? null);
+if ($requestId !== null) {
+    story_return_existing($pdo, $uid, $requestId);
+}
 $durationMs = filter_var($payload['durationMs'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
 
 // Decide image vs video from the bytes, never from the extension.
@@ -283,7 +383,7 @@ try {
     json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
 }
 
-$dir = dirname(__DIR__) . '/uploads/stories';
+$dir = dirname(__DIR__) . '/uploads/' . ($audience === 'CLOSE_FRIENDS' ? USTANOMI_STORY_PRIVATE_DIR : 'stories');
 if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) {
     json_response(['status' => 'error', 'message' => 'Depolama alanı hazırlanamadı.'], 500);
 }
@@ -297,8 +397,8 @@ try {
     $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
     $pdo->prepare(
         'INSERT INTO pro_stories (pro_user_id, media_type, media_filename, media_mime, media_size_bytes,
-                                  duration_ms, caption, sticker_json, created_at, expires_at)
-         VALUES (:u, :type, :file, :mime, :size, :dur, :cap, :sticker, :created, :expires)'
+                                  duration_ms, caption, audience, client_request_id, sticker_json, created_at, expires_at)
+         VALUES (:u, :type, :file, :mime, :size, :dur, :cap, :aud, :req, :sticker, :created, :expires)'
     )->execute([
         ':u'       => $uid,
         ':type'    => $mediaType,
@@ -308,23 +408,36 @@ try {
         ':dur'     => $shownMs,
         ':cap'     => $caption,
         ':sticker' => $sticker === null ? null : json_encode($sticker, JSON_UNESCAPED_UNICODE),
+        ':aud'     => $audience,
+        ':req'     => $requestId,
         ':created' => $now->format('Y-m-d H:i:s'),
         ':expires' => story_expires_at($now),
     ]);
 } catch (Throwable $ex) {
     @unlink($dest);
+    // Two requests with one retry key raced: the other one made the story.
+    if ($requestId !== null && $ex instanceof PDOException && (string)$ex->getCode() === '23000') {
+        story_return_existing($pdo, $uid, $requestId);
+    }
     log_security_audit('STORY_DB_FAILED', 'STORY', null, ['reason' => $ex->getMessage()]);
     json_response(['status' => 'error', 'message' => 'Hikâye kaydedilemedi, lütfen tekrar deneyin.'], 500);
 }
 $id = (int)$pdo->lastInsertId();
-log_security_audit('STORY_SHARED', 'STORY', (string)$id, ['type' => $mediaType]);
+if ($audience === 'CLOSE_FRIENDS') {
+    // Snapshot: who is on the list now. People added later never see it.
+    $pdo->prepare('INSERT IGNORE INTO story_audience (story_id, user_id)
+         SELECT :s, friend_user_id FROM close_friends WHERE owner_user_id = :me')
+        ->execute([':s' => $id, ':me' => $uid]);
+}
+log_security_audit('STORY_SHARED', 'STORY', (string)$id, ['type' => $mediaType, 'audience' => $audience]);
 
 json_response([
     'status' => 'ok',
     'story'  => [
         'id'         => $id,
         'mediaType'  => $mediaType,
-        'mediaUrl'   => story_media_url($media['stored_filename']),
+        'mediaUrl'   => story_media_url_for($id, $audience, $media['stored_filename']),
+        'closeFriends' => $audience === 'CLOSE_FRIENDS',
         'durationMs' => $shownMs,
         'caption'    => e($caption),
         'sticker'    => $sticker,

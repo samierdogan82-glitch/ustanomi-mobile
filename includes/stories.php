@@ -75,6 +75,7 @@ function story_groups(array $rows, int $viewerId): array
             'durationMs' => (int)$r['duration_ms'],
             'caption'    => (string)$r['caption'],
             'sticker'    => story_sticker_out(isset($r['sticker_json']) ? (string)$r['sticker_json'] : null),
+            'closeFriends' => ($r['audience'] ?? 'PUBLIC') === 'CLOSE_FRIENDS',
             'createdAt'  => (string)$r['created_at'],
             'expiresAt'  => (string)$r['expires_at'],
             'seen'       => $seen,
@@ -197,4 +198,83 @@ function story_poll_results(array $rows, int $viewer): array
         }
     }
     return $out;
+}
+
+/** Folder (under uploads/) of close-friends story media; never web-served. */
+const USTANOMI_STORY_PRIVATE_DIR = 'stories_private';
+const USTANOMI_CLOSE_FRIENDS_MAX = 500;
+
+/** 'PUBLIC' / 'CLOSE_FRIENDS'; anything else is null (rejected). */
+function story_audience(mixed $raw): ?string
+{
+    if ($raw === null) {
+        return 'PUBLIC';
+    }
+    if (!is_string($raw)) {
+        return null; // arrays / numbers are not an audience
+    }
+    $a = strtoupper(trim($raw));
+    if ($a === '') {
+        return 'PUBLIC';
+    }
+    return in_array($a, ['PUBLIC', 'CLOSE_FRIENDS'], true) ? $a : null;
+}
+
+/** Retry key of a publish (letters, digits, '-'); null when absent / bad. */
+function story_client_request_id(mixed $raw): ?string
+{
+    return is_string($raw) && preg_match('/^[A-Za-z0-9-]{8,64}$/', $raw) === 1 ? $raw : null;
+}
+
+/**
+ * Who may see story alias `$s`: everyone for PUBLIC; for CLOSE_FRIENDS the
+ * owner, or a viewer who was on the list when it was posted AND still is.
+ * Binds two distinct viewer placeholders (native prepares reject repeats).
+ */
+function story_access_sql(string $s, string $ownerParam, string $memberParam): string
+{
+    foreach ([$ownerParam, $memberParam] as $p) {
+        if (preg_match('/^:[a-z0-9_]+$/', $p) !== 1) {
+            throw new InvalidArgumentException('Invalid placeholder.');
+        }
+    }
+    if (preg_match('/^[a-z_]+$/', $s) !== 1) {
+        throw new InvalidArgumentException('Invalid alias.');
+    }
+    return "($s.audience = 'PUBLIC' OR $s.pro_user_id = $ownerParam OR EXISTS (
+        SELECT 1 FROM story_audience sa
+        JOIN close_friends cf ON cf.owner_user_id = $s.pro_user_id AND cf.friend_user_id = sa.user_id
+        WHERE sa.story_id = $s.id AND sa.user_id = $memberParam))";
+}
+
+/** Media URL of a story: public file, or the access-checked endpoint. */
+function story_media_url_for(int $storyId, string $audience, ?string $storedFilename): ?string
+{
+    if ($audience !== 'CLOSE_FRIENDS') {
+        return story_media_url($storedFilename);
+    }
+    require_once __DIR__ . '/video-upload.php';
+    return uploads_public_base() . '/api/story_media.php?id=' . $storyId;
+}
+
+/**
+ * Byte range for a media response from a Range header, or null for the
+ * whole file. Single "bytes=a-b" / "bytes=a-" / "bytes=-n" only.
+ * @return array{0:int,1:int}|false|null  [start, end] inclusive; false = unsatisfiable
+ */
+function story_byte_range(?string $header, int $size): array|false|null
+{
+    if ($header === null || $header === '' || $size <= 0) {
+        return null;
+    }
+    if (preg_match('/^bytes=(\d*)-(\d*)$/', trim($header), $m) !== 1 || ($m[1] === '' && $m[2] === '')) {
+        return null;
+    }
+    if ($m[1] === '') {
+        $n = (int)$m[2];
+        return $n <= 0 ? false : [max(0, $size - $n), $size - 1];
+    }
+    $start = (int)$m[1];
+    $end   = $m[2] === '' ? $size - 1 : min((int)$m[2], $size - 1);
+    return $start > $end || $start >= $size ? false : [$start, $end];
 }

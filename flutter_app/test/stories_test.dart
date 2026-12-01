@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ustanomi_flutter/features/stories/stories_bar.dart';
+import 'package:ustanomi_flutter/features/social/social_models.dart'
+    show FollowUser;
 import 'package:ustanomi_flutter/features/stories/stories_models.dart';
 import 'package:ustanomi_flutter/features/stories/stories_repository.dart';
 import 'package:ustanomi_flutter/features/stories/story_playback.dart';
@@ -64,6 +66,11 @@ class _OfflineStories implements StoriesRepository {
 
   @override
   Future<List<StoryAnswer>> answers(int storyId) async => const <StoryAnswer>[];
+  @override
+  Future<List<FollowUser>> closeFriends() async => const <FollowUser>[];
+
+  @override
+  Future<void> setCloseFriend(int userId, {required bool on}) async {}
 }
 
 void main() {

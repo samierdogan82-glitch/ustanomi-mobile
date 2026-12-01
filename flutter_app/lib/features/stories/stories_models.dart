@@ -126,8 +126,11 @@ class StoryItem {
     this.sticker,
     this.poll,
     this.answerCount = 0,
+    this.closeFriends = false,
   });
 
+  /// Shared with the owner's close-friends list only (green ring).
+  final bool closeFriends;
   final StorySticker? sticker;
 
   /// Poll sticker results; null for other stories.
@@ -160,6 +163,7 @@ class StoryItem {
         sticker: sticker,
         poll: poll,
         answerCount: answerCount,
+        closeFriends: closeFriends,
       );
 
   StoryItem copyWith({bool? seen}) => StoryItem(
@@ -173,6 +177,7 @@ class StoryItem {
         sticker: sticker,
         poll: poll,
         answerCount: answerCount,
+        closeFriends: closeFriends,
       );
 
   factory StoryItem.fromJson(Map<String, Object?> j) => StoryItem(
@@ -187,6 +192,7 @@ class StoryItem {
         sticker: StorySticker.fromJson(j['sticker']),
         poll: StoryPoll.fromJson(j['poll']),
         answerCount: int.tryParse('${j['answerCount'] ?? 0}') ?? 0,
+        closeFriends: j['closeFriends'] == true,
       );
 }
 
@@ -208,6 +214,10 @@ class StoryGroup {
   final List<StoryItem> stories;
 
   bool get hasUnseen => stories.any((StoryItem s) => !s.seen);
+
+  /// Something unseen was shared with me as a close friend (green ring).
+  bool get hasUnseenCloseFriends =>
+      stories.any((StoryItem s) => !s.seen && s.closeFriends);
 
   /// Index of the first unseen story (where playback starts), else 0.
   int get firstUnseenIndex {

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../stories/close_friends_screen.dart' show kCloseFriendsPath;
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../auth/account_sheets.dart';
@@ -45,6 +46,8 @@ class SettingsScreen extends ConsumerWidget {
               _Item(Icons.workspace_premium_outlined, 'Profesyonel hesaba geç',
                   onTap: () => context.push('/become-pro')),
             const _Header('Gizlilik'),
+            _Item(Icons.stars_rounded, 'Yakın Arkadaşlar',
+                onTap: () => context.push(kCloseFriendsPath)),
             _Item(Icons.block, 'Engellenen hesaplar',
                 onTap: () => context.push('/profile/blocked')),
             const _Header('Aktivite'),

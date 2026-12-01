@@ -64,6 +64,8 @@ check('table order', $tables === [
     'dm_thread_states',
     'story_poll_votes',
     'story_question_answers',
+    'close_friends',
+    'story_audience',
     'user_kyc_identities',
     'user_identities',
     'users',

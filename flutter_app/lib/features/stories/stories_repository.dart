@@ -3,12 +3,19 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../social/social_models.dart' show FollowUser;
 import 'stories_models.dart';
 
 const String kStoriesPath = String.fromEnvironment('USTANOMI_STORIES_PATH',
     defaultValue: '/api/stories.php');
 
 const Duration kStoryVideoMax = Duration(seconds: 15);
+
+/// Who a story goes to.
+enum StoryAudience { everyone, closeFriends }
+
+/// Server error when a close-friends story is posted with an empty list.
+const String kCloseFriendsEmpty = 'CLOSE_FRIENDS_EMPTY';
 
 class StoryDraft {
   const StoryDraft({
@@ -17,8 +24,15 @@ class StoryDraft {
     required this.caption,
     this.duration,
     this.sticker,
+    this.audience = StoryAudience.everyone,
+    this.requestId,
   });
   final StorySticker? sticker;
+  final StoryAudience audience;
+
+  /// Same value on every retry of one publish: the server returns the story
+  /// it already made instead of a second one.
+  final String? requestId;
   final String filePath;
   final bool isVideo;
   final String caption;
@@ -40,6 +54,10 @@ abstract interface class StoriesRepository {
 
   /// My own question sticker's answers, newest first.
   Future<List<StoryAnswer>> answers(int storyId);
+
+  /// My close-friends list (only I can see it).
+  Future<List<FollowUser>> closeFriends();
+  Future<void> setCloseFriend(int userId, {required bool on});
 }
 
 class ApiStoriesRepository implements StoriesRepository {
@@ -79,6 +97,10 @@ class ApiStoriesRepository implements StoriesRepository {
           'durationMs': draft.duration!.inMilliseconds,
         if (draft.sticker != null)
           'sticker': jsonEncode(draft.sticker!.toJson()),
+        'audience': draft.audience == StoryAudience.closeFriends
+            ? 'CLOSE_FRIENDS'
+            : 'PUBLIC',
+        if (draft.requestId != null) 'clientRequestId': draft.requestId,
       },
       onProgress: onProgress,
     );
@@ -104,6 +126,27 @@ class ApiStoriesRepository implements StoriesRepository {
   @override
   Future<void> answer(int storyId, String body) => _api.post(kStoriesPath,
       <String, Object?>{'action': 'answer', 'storyId': storyId, 'body': body});
+
+  @override
+  Future<List<FollowUser>> closeFriends() async {
+    final Object? r = await _api
+        .get(kStoriesPath, query: <String, Object?>{'action': 'close_friends'});
+    final Object? l = r is Map ? r['people'] : null;
+    return l is List
+        ? <FollowUser>[
+            for (final Object? p in l)
+              if (p is Map) FollowUser.fromJson(p.cast<String, Object?>())
+          ]
+        : const <FollowUser>[];
+  }
+
+  @override
+  Future<void> setCloseFriend(int userId, {required bool on}) =>
+      _api.post(kStoriesPath, <String, Object?>{
+        'action': 'close_friend',
+        'userId': userId,
+        'on': on,
+      });
 
   @override
   Future<List<StoryAnswer>> answers(int storyId) async {
@@ -190,9 +233,39 @@ class DemoStoriesRepository implements StoriesRepository {
     _groups = _groups.map((StoryGroup g) => g.markSeen(storyId)).toList();
   }
 
+  /// Demo: my close friends, and stories already made per retry key.
+  final Map<int, FollowUser> _closeFriends = <int, FollowUser>{};
+  final Map<String, StoryItem> _byRequest = <String, StoryItem>{};
+
+  @override
+  Future<List<FollowUser>> closeFriends() async =>
+      _closeFriends.values.toList(growable: false);
+
+  @override
+  Future<void> setCloseFriend(int userId, {required bool on}) async {
+    if (!on) {
+      _closeFriends.remove(userId);
+      return;
+    }
+    // Demo people: the pros of the demo stories.
+    final StoryGroup? g =
+        _groups.where((StoryGroup x) => x.proUserId == userId).firstOrNull;
+    _closeFriends[userId] = FollowUser(
+        userId: userId,
+        displayName: g?.displayName ?? 'Kullanıcı $userId',
+        handle: g?.handle);
+  }
+
   @override
   Future<StoryItem> publish(StoryDraft draft,
       {void Function(double progress)? onProgress}) async {
+    final StoryItem? again =
+        draft.requestId == null ? null : _byRequest[draft.requestId!];
+    if (again != null) return again;
+    if (draft.audience == StoryAudience.closeFriends && _closeFriends.isEmpty) {
+      throw ApiException('Yakın arkadaş listen boş. Önce listeye kişi ekle.',
+          errorCode: kCloseFriendsEmpty);
+    }
     for (int i = 1; i <= 5; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 60));
       onProgress?.call(i / 5);
@@ -209,7 +282,9 @@ class DemoStoriesRepository implements StoriesRepository {
       seen: true,
       sticker: draft.sticker,
       poll: draft.sticker?.type == StickerType.poll ? const StoryPoll() : null,
+      closeFriends: draft.audience == StoryAudience.closeFriends,
     );
+    if (draft.requestId != null) _byRequest[draft.requestId!] = s;
     final int mine = _groups.indexWhere((StoryGroup g) => g.isMe);
     if (mine >= 0) {
       final StoryGroup g = _groups[mine];

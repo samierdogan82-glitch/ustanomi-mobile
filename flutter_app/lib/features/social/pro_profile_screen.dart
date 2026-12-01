@@ -396,7 +396,7 @@ class _StoryAwareAvatar extends ConsumerWidget {
         onTap: () => openStoryViewer(context, groups, gi),
         child: StoryRing(
           size: 96,
-          state: g.hasUnseen ? StoryRingState.unseen : StoryRingState.seen,
+          state: storyRingStateOf(g.hasUnseen, g.hasUnseenCloseFriends),
           child: child,
         ),
       ),
