@@ -92,7 +92,47 @@ describe("Ustanomi Pre-Launch Full System Security, PHP AST/CSRF, PWA & Store Co
 			path.join(apiDir, "payment_webhook.php"),
 			"utf8",
 		);
-		assert.equal(webhookContent.includes("verify_webhook_hmac"), true);
+		// Webhooks verify the provider's signature through the gateway
+		// (182c452); the HMAC itself lives in the gateway classes. Every
+		// webhook must refuse before touching the database when it fails.
+		assert.equal(
+			webhookContent.includes("verifyWebhookSignature($rawBody, $_SERVER)"),
+			true,
+			"api/payment_webhook.php must verify the signature via the gateway",
+		);
+		assert.ok(
+			webhookContent.indexOf("verifyWebhookSignature") <
+				webhookContent.indexOf("db()"),
+			"api/payment_webhook.php must verify before opening the database",
+		);
+		const paytrWebhook = fs.readFileSync(
+			path.join(apiDir, "payment_webhook_paytr.php"),
+			"utf8",
+		);
+		assert.equal(
+			paytrWebhook.includes("verifyWebhookSignature($rawBody, $_SERVER)"),
+			true,
+			"api/payment_webhook_paytr.php must verify the PayTR hash",
+		);
+		assert.ok(
+			paytrWebhook.indexOf("verifyWebhookSignature") <
+				paytrWebhook.indexOf("paytr_apply_callback("),
+			"api/payment_webhook_paytr.php must verify before applying",
+		);
+		const includesDir = path.join(projectRoot, "includes/payments");
+		assert.equal(
+			fs
+				.readFileSync(path.join(includesDir, "fake_gateway.php"), "utf8")
+				.includes("verify_webhook_hmac("),
+			true,
+		);
+		assert.equal(
+			fs
+				.readFileSync(path.join(includesDir, "paytr_gateway.php"), "utf8")
+				.includes("hash_equals("),
+			true,
+			"PayTR hash comparison must be constant-time",
+		);
 
 		const adminApiDir = path.join(projectRoot, "api/admin");
 		for (const file of fs
