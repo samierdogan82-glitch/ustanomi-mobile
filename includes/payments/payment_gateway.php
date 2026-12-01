@@ -17,8 +17,10 @@ interface PaymentGateway
      * idempotency/conversation id. Never throws for a provider-side
      * failure (that is CheckoutIntent::failure()); only a missing/invalid
      * credential at construction time (see *::fromEnv()) throws.
+     * $buyer carries what hosted-page providers (PayTR) require; a gateway
+     * that needs it answers CheckoutIntent::failure() when it is null.
      */
-    public function initializeCheckout(string $transactionId, int $amountKurus): CheckoutIntent;
+    public function initializeCheckout(string $transactionId, int $amountKurus, ?CheckoutBuyer $buyer = null): CheckoutIntent;
 
     /**
      * True/current provider-side status for a held payment
@@ -35,6 +37,33 @@ interface PaymentGateway
      * equivalent array); each provider reads its own header name from it.
      */
     public function verifyWebhookSignature(string $rawBody, array $headers): bool;
+}
+
+/** Customer data a hosted payment page needs (PayTR get-token). */
+final class CheckoutBuyer
+{
+    public function __construct(
+        public readonly string $ip,
+        public readonly string $email,
+        public readonly string $name,
+        public readonly string $phone,
+        public readonly string $address,
+        /** Pages PayTR sends the customer to after 3DS; display only, never order confirmation. */
+        public readonly string $okUrl,
+        public readonly string $failUrl,
+        /** One basket line shown on the payment page, e.g. the job title. */
+        public readonly string $itemTitle,
+    ) {
+    }
+}
+
+/**
+ * Email for providers that require one when the user signed up by phone
+ * only: never a real inbox, never shown to the user.
+ */
+function checkout_placeholder_email(int $userId): string
+{
+    return 'u' . max(0, $userId) . '@ustanomi.com';
 }
 
 final class CheckoutIntent
