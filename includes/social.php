@@ -248,6 +248,8 @@ function comment_row(array $r, int $me): array
         'parentId'     => ($r['parent_comment_id'] ?? null) !== null ? (int)$r['parent_comment_id'] : null,
         'authorName'   => $esc((string)$r['full_name']),
         'authorHandle' => $handle !== null && $handle !== '' ? '@' . $esc((string)$handle) : null,
+        // So a reader can block the author from the comment itself.
+        'authorUserId' => (int)$r['user_id'],
         'body'         => $esc((string)$r['body']),
         'createdAt'    => (string)$r['created_at'],
         'mine'         => $me > 0 && (int)$r['user_id'] === $me,

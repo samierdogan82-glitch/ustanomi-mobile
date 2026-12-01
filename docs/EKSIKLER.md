@@ -129,14 +129,14 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 - ✅ Misafir `view` isteği atmıyor
 
 ### 1.6 Sosyal (yorum, takip, beğeni, profil)
-- O Mention kuralı farklı: uygulama handle'da "." kabul ediyor, sunucu etmiyor → bağlantı 400, bildirim yanlış kişiye — `linked_text.dart:37`, `includes/social.php:293`
-- O Beğeni ve kaydetmede engel kontrolü yok (takipte var) — `api/social.php:303-357`, `talent_feed.php:181`
-- O Takip/bırak tekrarında her seferinde bildirim (sel); askıdaki usta takip edilebiliyor — `api/social.php:317,353`
-- O Yorum düzenleme yok; video sahibi başkasının yorumunu silemiyor/gizleyemiyor; yorumdan yazarı engellemek mümkün değil — `api/social.php:440`, `includes/social.php:233`
-- O Akıştan ve yorumdan engelleme yok (yalnız profil ve DM) → müşteriler pratikte engellenemiyor
+- ✅ Mention kuralı sunucuda noktalı handle'ı tek parça sayıyor (`extract_mentions`)
+- ✅ Beğeni ve kaydetmede engel kontrolü
+- ✅ Takip bildirimi günde bir; askıdaki profesyonel takip edilemiyor
+- O Yorum düzenleme yok (sahibi başkasının yorumunu silebiliyor ✅; yorumdan yazarı engelleme ✅ `authorUserId` + "Yazarı engelle")
+- ✅ Akıştan (kart menüsü "hesabını engelle") ve yorumdan engelleme; `confirmAndBlock` tek onay diyaloğu
 - O Mention otomatik tamamlama, hashtag arama ve trend yok — `comments_sheet.dart:331`
 - O Bildirimler gönderiye/yoruma değil profile gidiyor; yorum beğenisine bildirim yok; yanıt + mention çift bildirim — `api/social.php:413`
-- O Engellenen profilde videolar, yorumlar, öne çıkanlar ve "Servis talebi" butonu görünmeye devam ediyor; engel sonrası akış/keşfet/yorumlar yenilenmiyor — `pro_profile_screen.dart:351-377`
+- ✅ Engellenen profilde paylaşımlar, öne çıkanlar, işletme kartı ve incelemeler gizli ("Engeli kaldır" kalır); engel/engel kaldırma sonrası akış, Keşfet, hikâyeler, engellenenler listesi ve profil önbelleği yenileniyor (`afterBlockChange`)
 - O Sayfalama yok: yorumlar 100, takipçi 500, kaydedilen/beğenilen 100, yorumlar(inceleme) 50, profil 60 — `api/social.php:100-280`, `api/reviews.php:66`
 - O Profil gönderi sayısı ve toplam beğeni en fazla 60 gönderiden hesaplanıyor — `api/social.php:188`
 - O "N yorum" yüklenen listeden sayılıyor, `comments_count` ile tutmuyor; admin üst yorumu gizleyince yanıtlar sayılmaya devam ediyor — `comments_sheet.dart:238`

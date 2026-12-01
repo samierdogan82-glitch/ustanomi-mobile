@@ -6,6 +6,8 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../feed/feed_models.dart' show formatCompactCount;
 import '../moderation/report_sheet.dart';
+import '../auth/auth_controller.dart';
+import 'block_actions.dart';
 import 'linked_text.dart';
 import 'social_controller.dart';
 import 'social_models.dart';
@@ -242,7 +244,22 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
         onLike: () => _toggleLike(c),
         onDelete: () => _delete(c),
         onPin: () => _togglePin(c),
+        onBlockAuthor: !c.mine &&
+                c.authorUserId != null &&
+                ref.read(authControllerProvider).isLoggedIn
+            ? () => _blockAuthor(c)
+            : null,
       );
+
+  /// Blocks the comment's author and reloads: their comments vanish.
+  Future<void> _blockAuthor(VideoComment c) async {
+    final bool done = await confirmAndBlock(context, ref,
+        userId: c.authorUserId!, displayName: c.authorHandle ?? c.authorName);
+    if (done && mounted) {
+      _replies.clear();
+      await _load();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -416,7 +433,11 @@ class CommentTile extends StatelessWidget {
     required this.onDelete,
     required this.onPin,
     this.canPin = false,
+    this.onBlockAuthor,
   });
+
+  /// Readers may block the author from here (null: own comment or guest).
+  final VoidCallback? onBlockAuthor;
 
   final VideoComment comment;
   final VoidCallback onReply;
@@ -490,6 +511,7 @@ class CommentTile extends StatelessWidget {
                   onSelected: (String v) => switch (v) {
                     'delete' => onDelete(),
                     'pin' => onPin(),
+                    'block' => onBlockAuthor?.call(),
                     _ => showReportSheet(context,
                         targetType: 'COMMENT', targetId: '${c.id}'),
                   },
@@ -502,9 +524,13 @@ class CommentTile extends StatelessWidget {
                     if (c.mine)
                       const PopupMenuItem<String>(
                           value: 'delete', child: Text('Sil'))
-                    else
+                    else ...<PopupMenuEntry<String>>[
                       const PopupMenuItem<String>(
                           value: 'report', child: Text('Şikâyet et')),
+                      if (onBlockAuthor != null)
+                        const PopupMenuItem<String>(
+                            value: 'block', child: Text('Yazarı engelle')),
+                    ],
                   ],
                 ),
               ]),

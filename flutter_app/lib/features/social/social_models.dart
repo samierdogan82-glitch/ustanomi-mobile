@@ -14,11 +14,15 @@ class VideoComment {
     this.repliesCount = 0,
     this.likedByMe = false,
     this.pinned = false,
+    this.authorUserId,
   });
 
   final int id;
   final String authorName;
   final String? authorHandle;
+
+  /// Author's user id (server `authorUserId`), to block from the comment.
+  final int? authorUserId;
   final String body;
   final DateTime createdAt;
   final bool mine;
@@ -51,11 +55,13 @@ class VideoComment {
         repliesCount: repliesCount ?? this.repliesCount,
         likedByMe: likedByMe ?? this.likedByMe,
         pinned: pinned ?? this.pinned,
+        authorUserId: authorUserId,
       );
 
   factory VideoComment.fromJson(Map<String, Object?> j) {
     int n(String k) => int.tryParse('${j[k] ?? 0}') ?? 0;
     final int parent = n('parentId');
+    final int author = n('authorUserId');
     return VideoComment(
       id: n('id'),
       authorName: '${j['authorName'] ?? 'Kullanıcı'}',
@@ -68,6 +74,7 @@ class VideoComment {
       repliesCount: n('repliesCount'),
       likedByMe: j['likedByMe'] == true,
       pinned: j['pinned'] == true,
+      authorUserId: author > 0 ? author : null,
     );
   }
 }

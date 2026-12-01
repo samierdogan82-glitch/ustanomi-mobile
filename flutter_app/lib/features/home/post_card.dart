@@ -17,6 +17,7 @@ import '../feed/photo_carousel.dart';
 import '../feed/poster_image.dart';
 import '../gifts/post_gifts.dart';
 import '../moderation/report_sheet.dart';
+import '../social/block_actions.dart';
 import '../social/comments_sheet.dart';
 import '../social/linked_text.dart';
 import '../social/own_posts.dart';
@@ -67,6 +68,8 @@ class PostCard extends ConsumerWidget {
       await showOwnPostSheet(context, ref, video);
       return;
     }
+    final bool canBlock =
+        video.proUserId != null && ref.read(authControllerProvider).isLoggedIn;
     final String? choice = await showModalBottomSheet<String>(
       context: context,
       useRootNavigator: true,
@@ -91,6 +94,14 @@ class PostCard extends ConsumerWidget {
               title: const Text('Şikâyet et',
                   style: TextStyle(color: UstanomiTokens.accentCoral)),
               onTap: () => Navigator.of(sheet).pop('report')),
+          if (canBlock)
+            ListTile(
+                key: const Key('post-block'),
+                leading:
+                    const Icon(Icons.block, color: UstanomiTokens.accentCoral),
+                title: Text('@${video.handle} hesabını engelle',
+                    style: const TextStyle(color: UstanomiTokens.accentCoral)),
+                onTap: () => Navigator.of(sheet).pop('block')),
           const SizedBox(height: 8),
         ]),
       ),
@@ -110,6 +121,9 @@ class PostCard extends ConsumerWidget {
         context.push('/pro/${video.handle}');
       case 'report':
         showReportSheet(context, targetType: 'TALENT_POST', targetId: video.id);
+      case 'block':
+        await confirmAndBlock(context, ref,
+            userId: video.proUserId!, displayName: '@${video.handle}');
     }
   }
 

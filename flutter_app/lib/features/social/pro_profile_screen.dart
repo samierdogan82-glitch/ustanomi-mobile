@@ -16,6 +16,7 @@ import '../messages/messages_models.dart';
 import '../moderation/report_sheet.dart';
 import '../reviews/review_models.dart' show formatRating;
 import '../reviews/reviews_section.dart';
+import 'block_actions.dart';
 import 'business_card.dart';
 import 'social_models.dart';
 import '../stories/highlights.dart';
@@ -92,6 +93,9 @@ class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
       if (on) {
         ref.read(followedProsProvider.notifier).mark('${p.userId}', on: false);
       }
+      // Feed, Explore, stories and the blocked list forget this account
+      // (or get it back) right away; this screen keeps its local state.
+      afterBlockChange(ref);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(on ? 'Hesap engellendi.' : 'Engel kaldırıldı.')));
     } on ApiException catch (e) {
@@ -354,33 +358,45 @@ class _ProfileBody extends ConsumerWidget {
             ),
           ]),
         ),
-      if (p.business != null)
-        BusinessCard(
-          business: p.business!,
-          canRequest: !p.isMe,
-          onRequest: (BusinessCategory c) => startQuoteFlow(
-            context,
-            loggedIn: ref.read(authControllerProvider).isLoggedIn,
-            serviceTitle: '${c.label} – ${p.business!.displayName}',
-            category: c.requestCategory,
-            city: p.city,
-            // Direct hire: the lead goes to this business's account alone.
-            proUserId: p.userId > 0 ? p.userId : null,
-            handle: p.handle,
+      // A blocked account's content stays hidden until the block is lifted.
+      if (!p.isMe && blocked)
+        const Padding(
+          key: Key('profile-blocked-hidden'),
+          padding: EdgeInsets.fromLTRB(24, 24, 24, 32),
+          child: Text(
+              'Engellediğin hesabın paylaşımları, öne çıkanları ve yorumları gizli.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: UstanomiTokens.textMuted)),
+        )
+      else ...<Widget>[
+        if (p.business != null)
+          BusinessCard(
+            business: p.business!,
+            canRequest: !p.isMe,
+            onRequest: (BusinessCategory c) => startQuoteFlow(
+              context,
+              loggedIn: ref.read(authControllerProvider).isLoggedIn,
+              serviceTitle: '${c.label} – ${p.business!.displayName}',
+              category: c.requestCategory,
+              city: p.city,
+              // Direct hire: the lead goes to this business's account alone.
+              proUserId: p.userId > 0 ? p.userId : null,
+              handle: p.handle,
+            ),
           ),
+        if (p.userId > 0) ...<Widget>[
+          const SizedBox(height: 8),
+          HighlightsRow(userId: p.userId, isMe: p.isMe),
+        ],
+        const SizedBox(height: 16),
+        const Divider(height: 1),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 10),
+          child: Icon(Icons.grid_on, color: UstanomiTokens.textMuted),
         ),
-      if (p.userId > 0) ...<Widget>[
-        const SizedBox(height: 8),
-        HighlightsRow(userId: p.userId, isMe: p.isMe),
+        VideoGrid(videos: p.posts),
+        ReviewsSection(proUserId: p.userId),
       ],
-      const SizedBox(height: 16),
-      const Divider(height: 1),
-      const Padding(
-        padding: EdgeInsets.symmetric(vertical: 10),
-        child: Icon(Icons.grid_on, color: UstanomiTokens.textMuted),
-      ),
-      VideoGrid(videos: p.posts),
-      ReviewsSection(proUserId: p.userId),
     ]);
   }
 }
