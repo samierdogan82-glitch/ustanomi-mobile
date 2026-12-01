@@ -78,6 +78,10 @@ Kod değişince OpenLiteSpeed'i yeniden başlatmak gerekmez; PHP opcache için
 `systemctl restart lsws` yalnızca büyük sürüm geçişlerinde.
 
 ## 5. Doğrulama
+- `https://ustanomi.com/api/health.php` → `{"status":"ok","commit":"<kısa hash>","schema":"<son migration>","pendingMigrations":0}`.
+  Her güncellemeden sonra bakın: `commit` beklenen sürüm mü, `pendingMigrations` 0 mı. 503 +
+  `migrations_pending` → `scripts/migrate.php` çalıştırılmamış (ör. giriş uçları yeni tabloya yazamaz);
+  503 + `db_down` → veritabanına bağlanılamıyor.
 - `https://ustanomi.com/api/talent_feed.php` → `{"status":"ok","talents":[]}`
 - `https://ustanomi.com/api/csrf.php` → CSRF anahtarı
 - `https://ustanomi.com/includes/` ve `/database/schema.sql` → **403**
