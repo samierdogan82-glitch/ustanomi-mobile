@@ -28,7 +28,7 @@ function notif_muted_parse(?string $raw): array
 const USTANOMI_MARKETPLACE_EVENTS = [
     'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'LEAD_CANCELLED', 'NEW_LEAD_FOR_YOU',
     'JOB_STARTED', 'JOB_APPROVED', 'JOB_DISPUTED', 'JOB_RESOLVED',
-    'KYC_APPROVED', 'KYC_REJECTED',
+    'KYC_APPROVED', 'KYC_REJECTED', 'PAYOUT_SENT',
 ];
 
 /**
@@ -185,6 +185,14 @@ function marketplace_notification(string $event, array $ctx): array
                 'type'     => 'SYSTEM',
                 'title'    => 'Usta doğrulaman reddedildi',
                 'body'     => ($reason === '' ? 'Belgelerin yeterli bulunmadı.' : 'Neden: ' . $reason) . ' Profilinden yeniden başvurabilirsin.',
+                'deepLink' => '/profile',
+            ];
+        case 'PAYOUT_SENT':
+            // Payout batch marked paid (api/admin/finance.php payout_mark_paid).
+            return [
+                'type'     => 'JOB_STATUS',
+                'title'    => 'Hakedişin bankaya gönderildi',
+                'body'     => ($price > 0 ? notification_money_tl($price) . ' · ' : '') . 'IBAN\'ına banka transferi yapıldı.',
                 'deepLink' => '/profile',
             ];
     }

@@ -132,6 +132,6 @@ describe("loadLiveData", () => {
 
 	it("covers all 12 data modules of the console", () => {
 		assert.equal(LIVE_SOURCES.length, 11); // escrow and live each fill two keys
-		assert.equal(Object.keys(EMPTY_LIVE_DATA).length, 15);
+		assert.equal(Object.keys(EMPTY_LIVE_DATA).length, 16); // + finance batches
 	});
 });
