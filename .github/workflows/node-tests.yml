@@ -1,0 +1,30 @@
+name: Node tests
+
+# The node suite (tests/*.test.mjs) audits the admin panel, the PHP sources
+# and store assets by reading files across the repo, so it runs on every
+# change rather than on a path list: it went stale unnoticed while no
+# workflow ran it.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths-ignore: ['docs/**', '*.md']
+  pull_request:
+    paths-ignore: ['docs/**', '*.md']
+
+concurrency:
+  group: node-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Node tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
