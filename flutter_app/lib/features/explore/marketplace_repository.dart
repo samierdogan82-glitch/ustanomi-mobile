@@ -18,6 +18,7 @@ enum MarketplaceSort {
   price('PRICE_ASC', 'En uygun fiyat', Icons.arrow_downward_rounded),
   priceDesc('PRICE_DESC', 'En yüksek fiyat', Icons.arrow_upward_rounded),
   mostHired('MOST_HIRED', 'En çok iş alan', Icons.handshake_rounded),
+  mostLiked('MOST_LIKED', 'En çok beğenilen', Icons.favorite_rounded),
   newest('NEWEST', 'En yeni', Icons.new_releases_rounded);
 
   const MarketplaceSort(this.code, this.label, this.icon);
@@ -49,6 +50,50 @@ const List<(int?, int?, String)> kMarketplacePriceBands =
   (1000000, null, '10.000 ₺ üstü'),
 ];
 
+/// How the pro delivers the work (`pro_social_profiles.work_mode`):
+/// (code, label, icon). Asking for ONSITE or REMOTE also matches HYBRID pros.
+const List<(String, String, IconData)> kMarketplaceWorkModes =
+    <(String, String, IconData)>[
+  ('ONSITE', 'Yerinde', Icons.home_work_rounded),
+  ('REMOTE', 'Uzaktan', Icons.laptop_rounded),
+  ('WORKSHOP', 'Atölyede', Icons.build_circle_rounded),
+  ('HYBRID', 'Karma', Icons.sync_alt_rounded),
+];
+
+String workModeLabel(String code) {
+  for (final (String, String, IconData) m in kMarketplaceWorkModes) {
+    if (m.$1 == code) return m.$2;
+  }
+  return code;
+}
+
+/// "Garanti" chips: (months, label).
+const List<(int, String)> kMarketplaceWarranties = <(int, String)>[
+  (3, '3 ay+'),
+  (6, '6 ay+'),
+  (12, '1 yıl+'),
+];
+
+/// "En az değerlendirme" / "En az iş" chips: (count, label).
+const List<(int, String)> kMarketplaceMinCounts = <(int, String)>[
+  (5, '5+'),
+  (10, '10+'),
+  (50, '50+'),
+];
+
+/// "Katılım" chips: (days, label).
+const List<(int, String)> kMarketplaceJoinedWindows = <(int, String)>[
+  (7, 'Bu hafta'),
+  (30, 'Bu ay'),
+  (90, 'Son 3 ay'),
+];
+
+/// "İlan türü" chips: (code, label).
+const List<(String, String)> kMarketplaceMediaTypes = <(String, String)>[
+  ('VIDEO', 'Video'),
+  ('PHOTO', 'Fotoğraf'),
+];
+
 /// Backend cluster codes shown as chips (`core/professions.dart`). `null` = all.
 final List<(String?, String)> kMarketplaceClusters = <(String?, String)>[
   (null, 'Tümü'),
@@ -72,6 +117,12 @@ class MarketplaceSearch {
     this.maxPriceKurus,
     this.minRating,
     this.maxResponseMinutes,
+    this.workMode,
+    this.minWarrantyMonths,
+    this.minRatingCount,
+    this.minHires,
+    this.mediaType,
+    this.joinedWithinDays,
     this.sort = MarketplaceSort.trending,
   });
 
@@ -103,6 +154,22 @@ class MarketplaceSearch {
 
   /// Longest acceptable `response_time_minutes`; `null` = any.
   final int? maxResponseMinutes;
+
+  /// ONSITE / REMOTE / WORKSHOP / HYBRID (`kMarketplaceWorkModes`); null = any.
+  final String? workMode;
+
+  /// Shortest warranty the pro promises, in months; null = any.
+  final int? minWarrantyMonths;
+
+  /// Track record: at least this many visible reviews / finished jobs.
+  final int? minRatingCount;
+  final int? minHires;
+
+  /// VIDEO / PHOTO posts only; null = both.
+  final String? mediaType;
+
+  /// Pros who joined within the last N days; null = any.
+  final int? joinedWithinDays;
   final MarketplaceSort sort;
 
   Area get area => Area(city: city, district: district);
@@ -120,7 +187,12 @@ class MarketplaceSearch {
       (onlyEfatura ? 1 : 0) +
       (minPriceKurus != null || maxPriceKurus != null ? 1 : 0) +
       (minRating != null ? 1 : 0) +
-      (maxResponseMinutes != null ? 1 : 0);
+      (maxResponseMinutes != null ? 1 : 0) +
+      (workMode != null ? 1 : 0) +
+      (minWarrantyMonths != null ? 1 : 0) +
+      (minRatingCount != null || minHires != null ? 1 : 0) +
+      (mediaType != null ? 1 : 0) +
+      (joinedWithinDays != null ? 1 : 0);
 
   MarketplaceSearch copyWith({
     String? query,
@@ -137,6 +209,12 @@ class MarketplaceSearch {
     Object? maxPriceKurus = _unset,
     Object? minRating = _unset,
     Object? maxResponseMinutes = _unset,
+    Object? workMode = _unset,
+    Object? minWarrantyMonths = _unset,
+    Object? minRatingCount = _unset,
+    Object? minHires = _unset,
+    Object? mediaType = _unset,
+    Object? joinedWithinDays = _unset,
     MarketplaceSort? sort,
   }) =>
       MarketplaceSearch(
@@ -161,6 +239,18 @@ class MarketplaceSearch {
         maxResponseMinutes: maxResponseMinutes == _unset
             ? this.maxResponseMinutes
             : maxResponseMinutes as int?,
+        workMode: workMode == _unset ? this.workMode : workMode as String?,
+        minWarrantyMonths: minWarrantyMonths == _unset
+            ? this.minWarrantyMonths
+            : minWarrantyMonths as int?,
+        minRatingCount: minRatingCount == _unset
+            ? this.minRatingCount
+            : minRatingCount as int?,
+        minHires: minHires == _unset ? this.minHires : minHires as int?,
+        mediaType: mediaType == _unset ? this.mediaType : mediaType as String?,
+        joinedWithinDays: joinedWithinDays == _unset
+            ? this.joinedWithinDays
+            : joinedWithinDays as int?,
         sort: sort ?? this.sort,
       );
 
@@ -212,6 +302,12 @@ class MarketplaceSearch {
         if (minRating != null) 'minRating': minRating,
         if (maxResponseMinutes != null)
           'maxResponseMinutes': maxResponseMinutes,
+        if (workMode != null) 'workMode': workMode,
+        if (minWarrantyMonths != null) 'minWarrantyMonths': minWarrantyMonths,
+        if (minRatingCount != null) 'minRatingCount': minRatingCount,
+        if (minHires != null) 'minHires': minHires,
+        if (mediaType != null) 'mediaType': mediaType,
+        if (joinedWithinDays != null) 'joinedWithinDays': joinedWithinDays,
         'sortBy': sort.code,
         'currency': 'TRY',
       };
@@ -228,6 +324,11 @@ class MarketplaceSearch {
         minPriceKurus: minPriceKurus,
         maxPriceKurus: maxPriceKurus,
         minRating: minRating,
+        // ONSITE/REMOTE also accept HYBRID on the server; the engine is exact,
+        // so those two are matched in DemoMarketplaceRepository instead.
+        workMode:
+            workMode == 'WORKSHOP' || workMode == 'HYBRID' ? workMode : null,
+        minWarrantyMonths: minWarrantyMonths,
         sortBy: switch (sort) {
           MarketplaceSort.price => 'PRICE_ASC',
           // Demo items have no response time; distance stands in for "fastest".
@@ -236,6 +337,7 @@ class MarketplaceSearch {
           MarketplaceSort.trending ||
           MarketplaceSort.priceDesc ||
           MarketplaceSort.mostHired ||
+          MarketplaceSort.mostLiked ||
           MarketplaceSort.newest =>
             'TRENDING',
         },
@@ -258,25 +360,38 @@ class MarketplaceSearch {
       other.maxPriceKurus == maxPriceKurus &&
       other.minRating == minRating &&
       other.maxResponseMinutes == maxResponseMinutes &&
+      other.workMode == workMode &&
+      other.minWarrantyMonths == minWarrantyMonths &&
+      other.minRatingCount == minRatingCount &&
+      other.minHires == minHires &&
+      other.mediaType == mediaType &&
+      other.joinedWithinDays == joinedWithinDays &&
       other.sort == sort;
 
   @override
-  int get hashCode => Object.hash(
-      query,
-      cluster,
-      profession,
-      service,
-      city,
-      district,
-      onlyOpen,
-      onlyDuty,
-      onlyKyc,
-      onlyEfatura,
-      minPriceKurus,
-      maxPriceKurus,
-      minRating,
-      maxResponseMinutes,
-      sort);
+  int get hashCode => Object.hashAll(<Object?>[
+        query,
+        cluster,
+        profession,
+        service,
+        city,
+        district,
+        onlyOpen,
+        onlyDuty,
+        onlyKyc,
+        onlyEfatura,
+        minPriceKurus,
+        maxPriceKurus,
+        minRating,
+        maxResponseMinutes,
+        workMode,
+        minWarrantyMonths,
+        minRatingCount,
+        minHires,
+        mediaType,
+        joinedWithinDays,
+        sort,
+      ]);
 }
 
 const Object _unset = Object();
@@ -347,12 +462,39 @@ final List<ExploreCollection> kExploreCollections = <ExploreCollection>[
         b.copyWith(onlyKyc: true, onlyEfatura: true),
   ),
   ExploreCollection(
+    code: 'REMOTE',
+    title: 'Uzaktan hizmet',
+    subtitle: 'Yazılım, tasarım, ders: şehir fark etmez',
+    icon: Icons.laptop_rounded,
+    hue: 220,
+    apply: (MarketplaceSearch b) =>
+        b.copyWith(workMode: 'REMOTE').withArea(const Area.all()),
+  ),
+  ExploreCollection(
+    code: 'WARRANTY',
+    title: 'Garantili işler',
+    subtitle: 'En az 6 ay garanti veren ustalar',
+    icon: Icons.verified_user_rounded,
+    hue: 120,
+    apply: (MarketplaceSearch b) => b.copyWith(minWarrantyMonths: 6),
+  ),
+  ExploreCollection(
+    code: 'EXPERIENCED',
+    title: 'Deneyimli ustalar',
+    subtitle: 'En az 50 iş, en az 10 değerlendirme',
+    icon: Icons.workspace_premium_rounded,
+    hue: 20,
+    apply: (MarketplaceSearch b) => b.copyWith(
+        minHires: 50, minRatingCount: 10, sort: MarketplaceSort.mostHired),
+  ),
+  ExploreCollection(
     code: 'NEW',
     title: 'Yeni ustalar',
-    subtitle: 'Platforma son katılan uzmanlar',
+    subtitle: 'Son 30 günde katılan uzmanlar',
     icon: Icons.new_releases_rounded,
     hue: 300,
-    apply: (MarketplaceSearch b) => b.copyWith(sort: MarketplaceSort.newest),
+    apply: (MarketplaceSearch b) =>
+        b.copyWith(joinedWithinDays: 30, sort: MarketplaceSort.newest),
   ),
 ];
 
@@ -393,6 +535,7 @@ MarketplaceItem marketplaceItemFromJson(Map<String, Object?> j) {
   // The pro's profession (profile title) names the tile; older rows without
   // it fall back to the cluster label.
   final String profession = s('professionTitle').trim();
+  final String workMode = s('workMode', 'ONSITE');
   return MarketplaceItem(
     id: s('id'),
     title: s('skillTitle'),
@@ -407,7 +550,9 @@ MarketplaceItem marketplaceItemFromJson(Map<String, Object?> j) {
     rating: double.tryParse('${ratingAvg ?? 0}') ?? 0,
     ratingCount: int.tryParse('${ratingCount ?? 0}') ?? 0,
     urgencyCode: 'P3_NORMAL',
-    workMode: 'ONSITE',
+    workMode: kMarketplaceWorkModes.any((m) => m.$1 == workMode)
+        ? workMode
+        : 'ONSITE',
     // `isOpenNow` (server, AUTO hours applied) wins; older rows fall back
     // to the mode alone.
     scheduleState: availability == 'ON_DUTY_24_7'
@@ -418,7 +563,7 @@ MarketplaceItem marketplaceItemFromJson(Map<String, Object?> j) {
     verifiedKyc: j['isKycVerified'] == true || s('isKycVerified') == '1',
     escrowEligible: true,
     corporateInvoice: j['hasEfatura'] == true,
-    warrantyMonths: 0,
+    warrantyMonths: i('warrantyMonths'),
     likesCount: i('likesCount'),
     hiresCount: i('workRequestsCount'),
   );
@@ -458,6 +603,23 @@ class DemoMarketplaceRepository implements MarketplaceRepository {
         .where((MarketplaceItem m) =>
             search.maxResponseMinutes == null ||
             responseMinutesOf(m) <= search.maxResponseMinutes!)
+        // ONSITE / REMOTE requests are also served by HYBRID pros (server rule).
+        .where((MarketplaceItem m) =>
+            search.workMode == null ||
+            m.workMode == search.workMode ||
+            ((search.workMode == 'ONSITE' || search.workMode == 'REMOTE') &&
+                m.workMode == 'HYBRID'))
+        .where((MarketplaceItem m) =>
+            search.minRatingCount == null ||
+            m.ratingCount >= search.minRatingCount!)
+        .where((MarketplaceItem m) =>
+            search.minHires == null || m.hiresCount >= search.minHires!)
+        // Demo listings are all video clips; newer ids (m7+) stand in for
+        // "joined recently" since the bundled data has no join date.
+        .where((MarketplaceItem m) =>
+            search.mediaType == null || search.mediaType == 'VIDEO')
+        .where((MarketplaceItem m) =>
+            search.joinedWithinDays == null || _demoOrdinal(m.id) >= 7)
         .where(
             (MarketplaceItem m) => !search.onlyEfatura || m.corporateInvoice);
     final List<MarketplaceItem> out = UstanomiDomain.filterMarketplaceListings(
@@ -469,6 +631,9 @@ class DemoMarketplaceRepository implements MarketplaceRepository {
       case MarketplaceSort.mostHired:
         out.sort((MarketplaceItem a, MarketplaceItem b) =>
             b.hiresCount.compareTo(a.hiresCount));
+      case MarketplaceSort.mostLiked:
+        out.sort((MarketplaceItem a, MarketplaceItem b) =>
+            b.likesCount.compareTo(a.likesCount));
       case MarketplaceSort.newest:
         // Demo ids grow with age ("m1" is the oldest listing).
         out.sort((MarketplaceItem a, MarketplaceItem b) =>
@@ -614,7 +779,7 @@ const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
       rating: 4.6,
       ratingCount: 37,
       urgencyCode: 'P3_NORMAL',
-      workMode: 'ONSITE',
+      workMode: 'HYBRID', // lessons at home or online
       scheduleState: 'OPEN_NOW',
       verifiedKyc: true,
       escrowEligible: true,

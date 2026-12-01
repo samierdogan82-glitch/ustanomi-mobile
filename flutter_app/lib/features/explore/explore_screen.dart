@@ -42,6 +42,37 @@ class ExploreTabController extends Notifier<ExploreTab> {
   void select(ExploreTab tab) => state = tab;
 }
 
+/// One remembered search ("Son aramalar" on the Kategoriler tab): what the
+/// chip says and the search it re-applies. Kept for the session only.
+class RecentSearch {
+  const RecentSearch(this.label, this.search);
+  final String label;
+  final MarketplaceSearch search;
+}
+
+/// Newest first, at most [kRecentSearchesMax], one per label.
+const int kRecentSearchesMax = 8;
+
+final NotifierProvider<RecentSearches, List<RecentSearch>>
+    recentSearchesProvider =
+    NotifierProvider<RecentSearches, List<RecentSearch>>(RecentSearches.new);
+
+class RecentSearches extends Notifier<List<RecentSearch>> {
+  @override
+  List<RecentSearch> build() => const <RecentSearch>[];
+
+  void remember(String label, MarketplaceSearch search) {
+    final String l = label.trim();
+    if (l.isEmpty) return;
+    state = <RecentSearch>[
+      RecentSearch(l, search),
+      ...state.where((RecentSearch r) => r.label != l),
+    ].take(kRecentSearchesMax).toList(growable: false);
+  }
+
+  void clear() => state = const <RecentSearch>[];
+}
+
 /// The current marketplace search (query + taxonomy + area + filters + sort).
 final NotifierProvider<ExploreSearch, MarketplaceSearch> exploreSearchProvider =
     NotifierProvider<ExploreSearch, MarketplaceSearch>(ExploreSearch.new);
@@ -58,16 +89,29 @@ class ExploreSearch extends Notifier<MarketplaceSearch> {
   /// Typed text: waits for the user to pause before searching.
   void setQuery(String q) {
     _debounce?.cancel();
-    _debounce = Timer(kExploreDebounce, () => state = state.copyWith(query: q));
+    _debounce = Timer(kExploreDebounce, () {
+      state = state.copyWith(query: q);
+      if (q.trim().length >= 2) _remember(q.trim());
+    });
   }
+
+  void _remember(String label) =>
+      ref.read(recentSearchesProvider.notifier).remember(label, state);
 
   void update(MarketplaceSearch Function(MarketplaceSearch s) change) =>
       state = change(state);
 
   void setCluster(String? cluster) => state = state.withCluster(cluster);
-  void setProfession(String? profession) =>
-      state = state.withProfession(profession);
-  void setService(String? service) => state = state.withService(service);
+  void setProfession(String? profession) {
+    state = state.withProfession(profession);
+    if (profession != null) _remember(profession);
+  }
+
+  void setService(String? service) {
+    state = state.withService(service);
+    if (service != null) _remember(service);
+  }
+
   void setArea(Area area) => state = state.withArea(area);
   void toggleOpen() => state = state.copyWith(onlyOpen: !state.onlyOpen);
   void toggleDuty() => state = state.copyWith(onlyDuty: !state.onlyDuty);
@@ -97,9 +141,14 @@ class ExploreSearch extends Notifier<MarketplaceSearch> {
           onlyDuty: onlyDuty);
 
   /// A "Hızlı erişim" collection on top of the current query and area.
-  void applyCollection(ExploreCollection c) =>
-      state = c.apply(MarketplaceSearch(
-          query: state.query, city: state.city, district: state.district));
+  void applyCollection(ExploreCollection c) {
+    state = c.apply(MarketplaceSearch(
+        query: state.query, city: state.city, district: state.district));
+    _remember(c.title);
+  }
+
+  /// Re-applies a remembered search as it was.
+  void restore(RecentSearch r) => state = r.search;
 
   /// Everything except the typed text and the area; the sort returns to Trend.
   void clearFilters() => state = MarketplaceSearch(
@@ -173,6 +222,16 @@ class ExploreScreen extends ConsumerWidget {
           ExploreTab.categories => <Widget>[
               _CategoriesTab(
                 search: search,
+                recent: ref.watch(recentSearchesProvider),
+                onRecent: (RecentSearch r) {
+                  ctl.restore(r);
+                  showPros();
+                },
+                onClearRecent: ref.read(recentSearchesProvider.notifier).clear,
+                onCity: (String city) {
+                  ctl.setArea(Area(city: city));
+                  showPros();
+                },
                 onCluster: (String code) {
                   ctl.setCluster(code);
                   showPros();
@@ -392,10 +451,18 @@ class _TabBar extends StatelessWidget {
 class _CategoriesTab extends StatelessWidget {
   const _CategoriesTab(
       {required this.search,
+      required this.recent,
+      required this.onRecent,
+      required this.onClearRecent,
+      required this.onCity,
       required this.onCluster,
       required this.onProfession,
       required this.onService});
   final MarketplaceSearch search;
+  final List<RecentSearch> recent;
+  final ValueChanged<RecentSearch> onRecent;
+  final VoidCallback onClearRecent;
+  final ValueChanged<String> onCity;
   final ValueChanged<String> onCluster;
   final ValueChanged<String> onProfession;
   final void Function(String profession, String service) onService;
@@ -403,74 +470,113 @@ class _CategoriesTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: const EdgeInsets.fromLTRB(0, 4, 0, 24),
       sliver: SliverList.list(children: <Widget>[
-        const _SectionTitle('Ne lazım?',
-            subtitle: 'Bir alan seç, ustaları gör'),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 1.45,
-          ),
-          itemCount: kProfessionClusters.length,
-          itemBuilder: (BuildContext _, int i) {
-            final ProfessionCluster c = kProfessionClusters[i];
-            return EntranceAnimation(
-              index: i,
-              child: _ClusterCard(
-                cluster: c,
-                selected: search.cluster == c.code,
-                onTap: () => onCluster(c.code),
+        // Story-style tray: one bubble per field, like an account strip.
+        _ClusterStoryTray(selected: search.cluster, onCluster: onCluster),
+        if (recent.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 14),
+          _SectionTitle('Son aramalar',
+              subtitle: 'Kaldığın yerden devam et',
+              trailing: TextButton(
+                key: const Key('recent-clear'),
+                onPressed: onClearRecent,
+                child: const Text('Temizle'),
+              )),
+          _HorizontalChips(children: <Widget>[
+            for (final RecentSearch r in recent)
+              _PillChip(
+                key: Key('recent-${r.label}'),
+                icon: Icons.history_rounded,
+                label: r.label,
+                onTap: () => onRecent(r),
               ),
-            );
-          },
+          ]),
+        ],
+        const SizedBox(height: 14),
+        const _SectionTitle('Ne lazım?',
+            subtitle: 'Popüler hizmetler, tek dokunuşla'),
+        // Two staggered rows that scroll together, like a hashtag carousel.
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              for (final int row in <int>[0, 1])
+                Padding(
+                  padding: EdgeInsets.only(top: row == 0 ? 0 : 8),
+                  child: Row(children: <Widget>[
+                    for (final (int i, (String, String) ps)
+                        in kPopularServices.indexed)
+                      if (i % 2 == row)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: _PillChip(
+                            key: Key('popular-${ps.$2}'),
+                            icon: clusterByCode(clusterOfProfession(ps.$1))
+                                    ?.icon ??
+                                Icons.handyman_rounded,
+                            iconColor: clusterByCode(clusterOfProfession(ps.$1))
+                                ?.color(lightness: 0.65),
+                            label: ps.$2,
+                            hashtag: true,
+                            onTap: () => onService(ps.$1, ps.$2),
+                          ),
+                        ),
+                  ]),
+                ),
+            ],
+          ),
         ),
         const SizedBox(height: 20),
-        const _SectionTitle('Popüler hizmetler',
-            subtitle: 'En çok istenen işler'),
-        Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
-          for (final (String, String) ps in kPopularServices)
-            ActionChip(
-              key: Key('popular-${ps.$2}'),
-              avatar: Icon(
-                  clusterByCode(clusterOfProfession(ps.$1))?.icon ??
-                      Icons.handyman_rounded,
-                  size: 16,
-                  color: clusterByCode(clusterOfProfession(ps.$1))
-                      ?.color(lightness: 0.65)),
-              label: Text(ps.$2),
-              backgroundColor: UstanomiTokens.bgElevated,
-              side: BorderSide.none,
-              labelStyle: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white),
-              onPressed: () => onService(ps.$1, ps.$2),
+        const _SectionTitle('Alanlar', subtitle: 'Keşfet gibi gez, ustaya in'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: _ClusterMosaic(selected: search.cluster, onCluster: onCluster),
+        ),
+        const SizedBox(height: 20),
+        const _SectionTitle('Şehrinde ara',
+            subtitle: 'Konum izni gerekmez; ilçeyi sonra seçersin'),
+        _HorizontalChips(children: <Widget>[
+          for (final String c in kPopularCities)
+            _PillChip(
+              key: Key('city-chip-$c'),
+              icon: Icons.place_rounded,
+              iconColor: UstanomiTokens.accentAmber,
+              label: c,
+              selected: search.city == c,
+              onTap: () => onCity(c),
             ),
         ]),
         const SizedBox(height: 20),
-        _SectionTitle('Tüm meslekler',
-            subtitle: 'Alanına göre ${kProfessionClusters.length} grup'),
+        const _SectionTitle('Meslekler', subtitle: 'Alanına göre kaydır'),
         for (final ProfessionCluster c in kProfessionClusters) ...<Widget>[
           Padding(
-            padding: const EdgeInsets.only(top: 10, bottom: 8),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Row(children: <Widget>[
-              Icon(c.icon, size: 16, color: c.color(lightness: 0.65)),
-              const SizedBox(width: 6),
-              Text(c.label,
-                  style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white)),
+              _ClusterBubble(cluster: c, size: 30, selected: false),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(c.label,
+                    style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white)),
+              ),
+              TextButton(
+                key: Key('cluster-all-${c.code}'),
+                onPressed: () => onCluster(c.code),
+                style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8)),
+                child: const Text('Tümünü gör', style: TextStyle(fontSize: 12)),
+              ),
             ]),
           ),
-          Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
+          _HorizontalChips(children: <Widget>[
             for (final String p in c.professions)
-              _Chip(
+              _PillChip(
                 key: Key('profession-$p'),
                 label: p,
                 selected: search.profession == p,
@@ -483,12 +589,249 @@ class _CategoriesTab extends StatelessWidget {
   }
 }
 
+/// Horizontal row of chips with the page's side padding.
+class _HorizontalChips extends StatelessWidget {
+  const _HorizontalChips({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(children: <Widget>[
+        for (final Widget c in children)
+          Padding(padding: const EdgeInsets.only(right: 8), child: c),
+      ]),
+    );
+  }
+}
+
+/// Rounded pill used by the social-style sections (hashtag look when
+/// [hashtag] is set).
+class _PillChip extends StatelessWidget {
+  const _PillChip(
+      {super.key,
+      required this.label,
+      required this.onTap,
+      this.icon,
+      this.iconColor,
+      this.selected = false,
+      this.hashtag = false});
+  final String label;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final Color? iconColor;
+  final bool selected;
+  final bool hashtag;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: Material(
+        color: selected
+            ? UstanomiTokens.accentAmber.withValues(alpha: 0.22)
+            : UstanomiTokens.bgElevated,
+        shape: StadiumBorder(
+            side: selected
+                ? BorderSide(
+                    color: UstanomiTokens.accentAmber.withValues(alpha: 0.7))
+                : BorderSide.none),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const StadiumBorder(),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
+              if (icon != null) ...<Widget>[
+                Icon(icon, size: 15, color: iconColor ?? Colors.white70),
+                const SizedBox(width: 6),
+              ],
+              if (hashtag)
+                const Text('#',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: UstanomiTokens.accentAmber)),
+              Text(label,
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: selected
+                          ? UstanomiTokens.accentAmber
+                          : Colors.white)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Story-tray look: a gradient ring around each field's icon.
+class _ClusterStoryTray extends StatelessWidget {
+  const _ClusterStoryTray({required this.selected, required this.onCluster});
+  final String? selected;
+  final ValueChanged<String> onCluster;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+      child: Row(children: <Widget>[
+        for (final ProfessionCluster c in kProfessionClusters)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Semantics(
+              button: true,
+              selected: selected == c.code,
+              label: '${c.label}: ${c.tagline}',
+              excludeSemantics: true,
+              child: GestureDetector(
+                key: Key('cluster-bubble-${c.code}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onCluster(c.code),
+                child: SizedBox(
+                  width: 72,
+                  child:
+                      Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                    _ClusterBubble(
+                        cluster: c, size: 60, selected: selected == c.code),
+                    const SizedBox(height: 6),
+                    Text(c.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: selected == c.code
+                                ? UstanomiTokens.accentAmber
+                                : Colors.white)),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+class _ClusterBubble extends StatelessWidget {
+  const _ClusterBubble(
+      {required this.cluster, required this.size, required this.selected});
+  final ProfessionCluster cluster;
+  final double size;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color accent = cluster.color(lightness: 0.6);
+    return Container(
+      width: size,
+      height: size,
+      padding: EdgeInsets.all(size * 0.045),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: selected
+              ? <Color>[UstanomiTokens.accentAmber, accent]
+              : <Color>[accent, cluster.color(lightness: 0.35)],
+        ),
+      ),
+      child: Container(
+        padding: EdgeInsets.all(size * 0.045),
+        decoration: const BoxDecoration(
+            shape: BoxShape.circle, color: UstanomiTokens.bgPrimary),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: cluster.color(saturation: 0.5, lightness: 0.22)),
+          child: Icon(cluster.icon, size: size * 0.42, color: accent),
+        ),
+      ),
+    );
+  }
+}
+
+/// Explore-page mosaic: blocks of one tall tile beside two small ones, the
+/// tall side alternating, so the six fields read like a media grid.
+class _ClusterMosaic extends StatelessWidget {
+  const _ClusterMosaic({required this.selected, required this.onCluster});
+  final String? selected;
+  final ValueChanged<String> onCluster;
+
+  static const double _small = 104;
+  static const double _gap = 8;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<Widget> blocks = <Widget>[];
+    for (int i = 0; i < kProfessionClusters.length; i += 3) {
+      final List<ProfessionCluster> trio =
+          kProfessionClusters.skip(i).take(3).toList(growable: false);
+      if (trio.isEmpty) break;
+      final bool tallLeft = (i ~/ 3).isEven;
+      final Widget tall = Expanded(
+        flex: 3,
+        child: SizedBox(
+          height: _small * 2 + _gap,
+          child: _ClusterCard(
+              cluster: trio[0],
+              selected: selected == trio[0].code,
+              large: true,
+              onTap: () => onCluster(trio[0].code)),
+        ),
+      );
+      final Widget stack = Expanded(
+        flex: 2,
+        child: Column(children: <Widget>[
+          for (final (int j, ProfessionCluster c) in trio.skip(1).indexed)
+            Padding(
+              padding: EdgeInsets.only(top: j == 0 ? 0 : _gap),
+              child: SizedBox(
+                height: _small,
+                child: _ClusterCard(
+                    cluster: c,
+                    selected: selected == c.code,
+                    large: false,
+                    onTap: () => onCluster(c.code)),
+              ),
+            ),
+        ]),
+      );
+      blocks.add(Padding(
+        padding: EdgeInsets.only(top: i == 0 ? 0 : _gap),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: tallLeft
+              ? <Widget>[tall, const SizedBox(width: _gap), stack]
+              : <Widget>[stack, const SizedBox(width: _gap), tall],
+        ),
+      ));
+    }
+    return Column(children: blocks);
+  }
+}
+
 class _ClusterCard extends StatelessWidget {
   const _ClusterCard(
-      {required this.cluster, required this.selected, required this.onTap});
+      {required this.cluster,
+      required this.selected,
+      required this.onTap,
+      this.large = false});
   final ProfessionCluster cluster;
   final bool selected;
   final VoidCallback onTap;
+  final bool large;
 
   @override
   Widget build(BuildContext context) {
@@ -502,56 +845,71 @@ class _ClusterCard extends StatelessWidget {
           key: Key('cluster-card-${cluster.code}'),
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
-              border: Border.all(
-                  color: selected ? accent : UstanomiTokens.borderSubtle,
-                  width: selected ? 1.5 : 1),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: <Color>[
-                  cluster.color(saturation: 0.5, lightness: 0.22),
-                  UstanomiTokens.bgSurface,
-                ],
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(
+                    color: selected ? accent : UstanomiTokens.borderSubtle,
+                    width: selected ? 1.5 : 1),
+                borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: <Color>[
+                    cluster.color(saturation: 0.55, lightness: 0.26),
+                    UstanomiTokens.bgSurface,
+                  ],
+                ),
               ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                        color: accent.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(10)),
-                    child: Icon(cluster.icon, size: 20, color: accent),
+              child: Stack(children: <Widget>[
+                // Watermark icon, like a cover image behind the caption.
+                Positioned(
+                  right: -8,
+                  bottom: large ? -6 : -10,
+                  child: Icon(cluster.icon,
+                      size: large ? 112 : 64,
+                      color: accent.withValues(alpha: 0.16)),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(9)),
+                        child: Icon(cluster.icon, size: 18, color: accent),
+                      ),
+                      const Spacer(),
+                      Text(cluster.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: large ? 16 : 13,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white)),
+                      if (large) ...<Widget>[
+                        const SizedBox(height: 2),
+                        Text(cluster.tagline,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 11, color: UstanomiTokens.textMuted)),
+                      ],
+                      const SizedBox(height: 2),
+                      Text('${cluster.professions.length} meslek',
+                          style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: accent)),
+                    ],
                   ),
-                  const Spacer(),
-                  Text(cluster.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white)),
-                  const SizedBox(height: 2),
-                  Text(cluster.tagline,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 11, color: UstanomiTokens.textMuted)),
-                  const SizedBox(height: 4),
-                  Text('${cluster.professions.length} meslek',
-                      style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: accent)),
-                ],
-              ),
+                ),
+              ]),
             ),
           ),
         ),
@@ -576,7 +934,7 @@ class _QuickTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: const EdgeInsets.fromLTRB(0, 4, 0, 24),
       sliver: SliverList.list(children: <Widget>[
         const _SectionTitle('Tek dokunuşla',
             subtitle: 'Hazır listeler; bölgen ve aramanla birleşir'),
@@ -626,7 +984,7 @@ class _CollectionCard extends StatelessWidget {
     final Color accent =
         HSLColor.fromAHSL(1, hue.toDouble(), 0.6, 0.6).toColor();
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: Semantics(
         button: true,
         label: '$title: $subtitle',
@@ -860,6 +1218,39 @@ class _ActiveFilters extends StatelessWidget {
           _responseLabel(search.maxResponseMinutes!),
           () => ctl.setMaxResponseMinutes(null)
         ),
+      if (search.workMode != null)
+        (
+          workModeLabel(search.workMode!),
+          () => ctl.update((MarketplaceSearch s) => s.copyWith(workMode: null))
+        ),
+      if (search.minWarrantyMonths != null)
+        (
+          'Garanti ${_monthsLabel(search.minWarrantyMonths!)}',
+          () => ctl.update(
+              (MarketplaceSearch s) => s.copyWith(minWarrantyMonths: null))
+        ),
+      if (search.minRatingCount != null)
+        (
+          '${search.minRatingCount}+ değerlendirme',
+          () => ctl
+              .update((MarketplaceSearch s) => s.copyWith(minRatingCount: null))
+        ),
+      if (search.minHires != null)
+        (
+          '${search.minHires}+ iş',
+          () => ctl.update((MarketplaceSearch s) => s.copyWith(minHires: null))
+        ),
+      if (search.mediaType != null)
+        (
+          search.mediaType == 'PHOTO' ? 'Fotoğraflı ilan' : 'Videolu ilan',
+          () => ctl.update((MarketplaceSearch s) => s.copyWith(mediaType: null))
+        ),
+      if (search.joinedWithinDays != null)
+        (
+          'Yeni: ${_joinedLabel(search.joinedWithinDays!)}',
+          () => ctl.update(
+              (MarketplaceSearch s) => s.copyWith(joinedWithinDays: null))
+        ),
       if (search.onlyOpen) ('Şu an açık', ctl.toggleOpen),
       if (search.onlyDuty) ('7/24 nöbetçi', ctl.toggleDuty),
       if (search.onlyKyc) ('Onaylı', ctl.toggleKyc),
@@ -901,6 +1292,16 @@ class _ActiveFilters extends StatelessWidget {
       ]),
     );
   }
+}
+
+String _monthsLabel(int months) =>
+    months % 12 == 0 ? '${months ~/ 12} yıl+' : '$months ay+';
+
+String _joinedLabel(int days) {
+  for (final (int, String) w in kMarketplaceJoinedWindows) {
+    if (w.$1 == days) return w.$2;
+  }
+  return 'son $days gün';
 }
 
 String _priceLabel(int? minKurus, int? maxKurus) {
@@ -1007,27 +1408,33 @@ class _EmptyResults extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.title, {this.subtitle});
+  const _SectionTitle(this.title, {this.subtitle, this.trailing});
   final String title;
   final String? subtitle;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(title,
-                style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white)),
-            if (subtitle != null)
-              Text(subtitle!,
-                  style: const TextStyle(
-                      fontSize: 12, color: UstanomiTokens.textMuted)),
-          ]),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: Row(children: <Widget>[
+        Expanded(
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(title,
+                    style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white)),
+                if (subtitle != null)
+                  Text(subtitle!,
+                      style: const TextStyle(
+                          fontSize: 12, color: UstanomiTokens.textMuted)),
+              ]),
+        ),
+        if (trailing != null) trailing!,
+      ]),
     );
   }
 }
@@ -1098,6 +1505,12 @@ Future<void> _openFilterSheet(
   bool onlyDuty = search.onlyDuty;
   bool onlyKyc = search.onlyKyc;
   bool onlyEfatura = search.onlyEfatura;
+  String? workMode = search.workMode;
+  int? minWarranty = search.minWarrantyMonths;
+  int? minReviews = search.minRatingCount;
+  int? minHires = search.minHires;
+  String? mediaType = search.mediaType;
+  int? joinedDays = search.joinedWithinDays;
   const TextStyle label = TextStyle(
       fontSize: 12,
       fontWeight: FontWeight.w700,
@@ -1239,6 +1652,106 @@ Future<void> _openFilterSheet(
                 ),
             ]),
             const SizedBox(height: 16),
+            const Text('Çalışma şekli', style: label),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
+              for (final (String, String, IconData) m in kMarketplaceWorkModes)
+                ChoiceChip(
+                  key: Key('filter-work-${m.$1}'),
+                  avatar: Icon(m.$3, size: 16),
+                  label: Text(m.$2),
+                  selected: workMode == m.$1,
+                  onSelected: (_) => setSheetState(
+                      () => workMode = workMode == m.$1 ? null : m.$1),
+                ),
+            ]),
+            const SizedBox(height: 4),
+            const Text(
+                'Yerinde veya uzaktan seçince karma çalışanlar da gelir.',
+                style:
+                    TextStyle(fontSize: 11, color: UstanomiTokens.textMuted)),
+            const SizedBox(height: 16),
+            const Text('Güvence: işçilik garantisi', style: label),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
+              for (final (int, String) w in kMarketplaceWarranties)
+                ChoiceChip(
+                  key: Key('filter-warranty-${w.$1}'),
+                  avatar: const Icon(Icons.verified_user_rounded, size: 16),
+                  label: Text(w.$2),
+                  selected: minWarranty == w.$1,
+                  onSelected: (_) => setSheetState(
+                      () => minWarranty = minWarranty == w.$1 ? null : w.$1),
+                ),
+            ]),
+            const SizedBox(height: 16),
+            const Text('Deneyim', style: label),
+            const SizedBox(height: 8),
+            Row(children: <Widget>[
+              const SizedBox(
+                  width: 96,
+                  child: Text('Değerlendirme',
+                      style: TextStyle(fontSize: 12, color: Colors.white))),
+              Expanded(
+                child: Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
+                  for (final (int, String) n in kMarketplaceMinCounts)
+                    ChoiceChip(
+                      key: Key('filter-reviews-${n.$1}'),
+                      label: Text(n.$2),
+                      selected: minReviews == n.$1,
+                      onSelected: (_) => setSheetState(
+                          () => minReviews = minReviews == n.$1 ? null : n.$1),
+                    ),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 8),
+            Row(children: <Widget>[
+              const SizedBox(
+                  width: 96,
+                  child: Text('Tamamlanan iş',
+                      style: TextStyle(fontSize: 12, color: Colors.white))),
+              Expanded(
+                child: Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
+                  for (final (int, String) n in kMarketplaceMinCounts)
+                    ChoiceChip(
+                      key: Key('filter-hires-${n.$1}'),
+                      label: Text(n.$2),
+                      selected: minHires == n.$1,
+                      onSelected: (_) => setSheetState(
+                          () => minHires = minHires == n.$1 ? null : n.$1),
+                    ),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 16),
+            const Text('İlan ve katılım', style: label),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
+              for (final (String, String) t in kMarketplaceMediaTypes)
+                ChoiceChip(
+                  key: Key('filter-media-${t.$1}'),
+                  avatar: Icon(
+                      t.$1 == 'VIDEO'
+                          ? Icons.videocam_rounded
+                          : Icons.photo_camera_rounded,
+                      size: 16),
+                  label: Text(t.$2),
+                  selected: mediaType == t.$1,
+                  onSelected: (_) => setSheetState(
+                      () => mediaType = mediaType == t.$1 ? null : t.$1),
+                ),
+              for (final (int, String) w in kMarketplaceJoinedWindows)
+                ChoiceChip(
+                  key: Key('filter-joined-${w.$1}'),
+                  avatar: const Icon(Icons.new_releases_rounded, size: 16),
+                  label: Text('Yeni: ${w.$2}'),
+                  selected: joinedDays == w.$1,
+                  onSelected: (_) => setSheetState(
+                      () => joinedDays = joinedDays == w.$1 ? null : w.$1),
+                ),
+            ]),
+            const SizedBox(height: 16),
             const Text('Durum ve güven', style: label),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
@@ -1305,6 +1818,12 @@ Future<void> _openFilterSheet(
                         onlyDuty: onlyDuty,
                         onlyKyc: onlyKyc,
                         onlyEfatura: onlyEfatura,
+                        workMode: workMode,
+                        minWarrantyMonths: minWarranty,
+                        minRatingCount: minReviews,
+                        minHires: minHires,
+                        mediaType: mediaType,
+                        joinedWithinDays: joinedDays,
                       ));
                   Navigator.of(ctx).pop();
                 },
@@ -1503,6 +2022,30 @@ class _ExploreTile extends StatelessWidget {
                           const TextStyle(fontSize: 10, color: Colors.white70)),
                 ],
               ]),
+              if (item.warrantyMonths > 0 || item.workMode == 'REMOTE')
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Row(children: <Widget>[
+                    if (item.warrantyMonths > 0) ...<Widget>[
+                      const Icon(Icons.verified_user_rounded,
+                          size: 11, color: UstanomiTokens.accentSecondary),
+                      const SizedBox(width: 2),
+                      Text(
+                          '${_monthsLabel(item.warrantyMonths).replaceAll('+', '')} garanti',
+                          style: const TextStyle(
+                              fontSize: 10,
+                              color: UstanomiTokens.accentSecondary)),
+                    ],
+                    if (item.workMode == 'REMOTE') ...<Widget>[
+                      const SizedBox(width: 6),
+                      const Icon(Icons.laptop_rounded,
+                          size: 11, color: Colors.white70),
+                      const Text(' uzaktan',
+                          style:
+                              TextStyle(fontSize: 10, color: Colors.white70)),
+                    ],
+                  ]),
+                ),
               const SizedBox(height: 2),
               Row(children: <Widget>[
                 Expanded(

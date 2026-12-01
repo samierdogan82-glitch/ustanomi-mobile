@@ -27,7 +27,8 @@ check('lower case + spaces normalised', marketplace_sort_code('  price_asc ') ==
 check('PRICE_DESC kept', marketplace_sort_code('PRICE_DESC') === 'PRICE_DESC');
 check('MOST_HIRED kept', marketplace_sort_code('MOST_HIRED') === 'MOST_HIRED');
 check('NEWEST kept', marketplace_sort_code('newest') === 'NEWEST');
-check('seven canonical codes', count(MARKETPLACE_SORT_CODES) === 7);
+check('MOST_LIKED kept', marketplace_sort_code('MOST_LIKED') === 'MOST_LIKED');
+check('eight canonical codes', count(MARKETPLACE_SORT_CODES) === 8);
 check('unknown falls back to trending', marketplace_sort_code('DISTANCE_ASC') === 'TRENDING');
 check('empty falls back to trending', marketplace_sort_code('') === 'TRENDING');
 check('null falls back to trending', marketplace_sort_code(null) === 'TRENDING');
@@ -48,6 +49,19 @@ check('TRENDING orders by trending_score then likes', marketplace_sort_sql('TREN
 check('PRICE_DESC orders by price descending', str_contains(marketplace_sort_sql('PRICE_DESC'), 't.starting_price_kurus DESC'));
 check('MOST_HIRED orders by work requests', str_contains(marketplace_sort_sql('MOST_HIRED'), 't.work_requests_count DESC'));
 check('NEWEST orders by created_at then id', marketplace_sort_sql('NEWEST') === ' ORDER BY t.created_at DESC, t.id DESC');
+check('MOST_LIKED orders by likes', str_contains(marketplace_sort_sql('MOST_LIKED'), 't.likes_count DESC'));
+
+// --- work mode / media type / min-int filters -----------------------------------
+check('work mode normalised', marketplace_work_mode(' remote ') === 'REMOTE');
+check('unknown work mode → null', marketplace_work_mode('TELEPATHY') === null && marketplace_work_mode(null) === null);
+check('ONSITE request also matches HYBRID pros', marketplace_work_mode_sql('ONSITE') === ' AND COALESCE(p.work_mode, "ONSITE") IN ("ONSITE", "HYBRID")');
+check('REMOTE request also matches HYBRID pros', str_contains(marketplace_work_mode_sql('REMOTE'), 'IN ("REMOTE", "HYBRID")'));
+check('WORKSHOP is exact', marketplace_work_mode_sql('WORKSHOP') === ' AND p.work_mode = "WORKSHOP"');
+check('null work mode adds nothing', marketplace_work_mode_sql(null) === '');
+check('work mode sql has no placeholders', !str_contains(marketplace_work_mode_sql('HYBRID'), ':'));
+check('media type normalised', marketplace_media_type('photo') === 'PHOTO' && marketplace_media_type('gif') === null);
+check('min int absent/zero/text → null', marketplace_min_int(null, 10) === null && marketplace_min_int('0', 10) === null && marketplace_min_int('x', 10) === null);
+check('min int floored and clamped', marketplace_min_int('5.9', 10) === 5 && marketplace_min_int('999', 10) === 10);
 check('unknown code sorts like trending', marketplace_sort_sql('WHATEVER') === marketplace_sort_sql('TRENDING'));
 check('PRICE alias sorts like PRICE_ASC', marketplace_sort_sql('PRICE') === marketplace_sort_sql('PRICE_ASC'));
 check('RESPONSE_TIME alias sorts like FASTEST_ETA', marketplace_sort_sql('RESPONSE_TIME') === marketplace_sort_sql('FASTEST_ETA'));
@@ -145,6 +159,10 @@ check('open-now uses the helper', str_contains($api, 'marketplace_open_now_sql()
 check('response carries professionTitle', str_contains($api, "'professionTitle'     => e((string)(\$row['profession_title'] ?? ''))"));
 check('response carries isOpenNow from the shared rule', str_contains($api, "'isOpenNow'           => marketplace_is_open_now("));
 check('no invented response time', str_contains($api, "(int)(\$row['response_time_minutes'] ?? 0)"));
+check('work mode filter wired', str_contains($api, 'marketplace_work_mode_sql($workMode)'));
+check('warranty, reviews, hires filters wired', str_contains($api, 'COALESCE(p.warranty_months, 0) >= :min_warranty') && str_contains($api, 'COALESCE(p.rating_count, 0) >= :min_reviews') && str_contains($api, 't.work_requests_count >= :min_hires'));
+check('media type and join-date filters wired', str_contains($api, 't.media_type = :media_type') && str_contains($api, 'uf.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL :joined_days DAY)'));
+check('response carries workMode, warrantyMonths, mediaType', str_contains($api, "'workMode'") && str_contains($api, "'warrantyMonths'      => (int)(\$row['warranty_months'] ?? 0)") && str_contains($api, "'mediaType'"));
 check('no invented city/district defaults', !str_contains($api, "?? 'İstanbul'") && !str_contains($api, "?? 'Kadıköy'"));
 
 echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;

@@ -276,7 +276,11 @@ void main() {
         (WidgetTester tester) async {
       final ProviderContainer c = await _pumpExplore(tester);
       expect(find.byKey(const Key('cluster-card-HOME_TECH')), findsOneWidget);
-      expect(find.text('Popüler hizmetler'), findsOneWidget);
+      expect(find.byKey(const Key('cluster-bubble-HOME_TECH')), findsOneWidget,
+          reason: 'story-style tray on top');
+      expect(find.text('Ne lazım?'), findsOneWidget);
+      expect(find.text('Alanlar'), findsOneWidget);
+      expect(find.text('Şehrinde ara'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('cluster-card-HOME_TECH')));
       await _results(tester);
@@ -433,6 +437,187 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.read(exploreSearchProvider).minPriceKurus, 10000);
       expect(c.read(exploreSearchProvider).maxPriceKurus, 300000);
+    });
+  });
+
+  group('work mode, warranty, track record, media, join date', () {
+    const DemoMarketplaceRepository repo = DemoMarketplaceRepository();
+
+    test('toQuery sends the new filters; each counts once', () {
+      const MarketplaceSearch s = MarketplaceSearch(
+        workMode: 'REMOTE',
+        minWarrantyMonths: 6,
+        minRatingCount: 10,
+        minHires: 50,
+        mediaType: 'PHOTO',
+        joinedWithinDays: 30,
+        sort: MarketplaceSort.mostLiked,
+      );
+      expect(s.toQuery(), <String, Object?>{
+        'workMode': 'REMOTE',
+        'minWarrantyMonths': 6,
+        'minRatingCount': 10,
+        'minHires': 50,
+        'mediaType': 'PHOTO',
+        'joinedWithinDays': 30,
+        'sortBy': 'MOST_LIKED',
+        'currency': 'TRY',
+      });
+      expect(s.activeFilterCount, 5,
+          reason: 'reviews + hires are one "deneyim" group');
+      expect(s.copyWith(workMode: null).workMode, isNull);
+      expect(s.toCriteria().minWarrantyMonths, 6);
+      expect(s.toCriteria().workMode, isNull,
+          reason: 'REMOTE also matches HYBRID: handled outside the engine');
+      expect(
+          const MarketplaceSearch(workMode: 'WORKSHOP').toCriteria().workMode,
+          'WORKSHOP');
+    });
+
+    test('demo: ONSITE/REMOTE include HYBRID pros, WORKSHOP is exact',
+        () async {
+      final List<MarketplaceItem> remote =
+          await repo.search(const MarketplaceSearch(workMode: 'REMOTE'));
+      expect(remote.map((m) => m.id).toSet(), <String>{'m9', 'm6'},
+          reason: 'web dev (REMOTE) and tutor (HYBRID)');
+      final List<MarketplaceItem> onsite =
+          await repo.search(const MarketplaceSearch(workMode: 'ONSITE'));
+      expect(onsite.map((m) => m.id), contains('m6'));
+      expect(onsite.map((m) => m.id), isNot(contains('m9')));
+      expect(await repo.search(const MarketplaceSearch(workMode: 'WORKSHOP')),
+          isEmpty);
+    });
+
+    test('demo: warranty, reviews, hires, media type, joined, most liked',
+        () async {
+      final List<MarketplaceItem> warranty =
+          await repo.search(const MarketplaceSearch(minWarrantyMonths: 12));
+      expect(warranty.map((m) => m.id).toSet(), <String>{'m1', 'm4'});
+      final List<MarketplaceItem> reviewed =
+          await repo.search(const MarketplaceSearch(minRatingCount: 100));
+      expect(reviewed.every((m) => m.ratingCount >= 100), isTrue);
+      expect(reviewed.length, 3);
+      final List<MarketplaceItem> busy =
+          await repo.search(const MarketplaceSearch(minHires: 500));
+      expect(busy.map((m) => m.id).toSet(), <String>{'m3', 'm4'});
+      expect(await repo.search(const MarketplaceSearch(mediaType: 'PHOTO')),
+          isEmpty,
+          reason: 'demo listings are clips');
+      final List<MarketplaceItem> joined =
+          await repo.search(const MarketplaceSearch(joinedWithinDays: 30));
+      expect(
+          joined.map((m) => m.id).toSet(), <String>{'m7', 'm8', 'm9', 'm10'});
+      final List<MarketplaceItem> liked = await repo
+          .search(const MarketplaceSearch(sort: MarketplaceSort.mostLiked));
+      expect(liked.first.id, 'm4');
+    });
+
+    test('new collections', () {
+      ExploreCollection c(String code) =>
+          kExploreCollections.singleWhere((e) => e.code == code);
+      final MarketplaceSearch remote =
+          c('REMOTE').apply(const MarketplaceSearch(city: 'Bursa'));
+      expect(remote.workMode, 'REMOTE');
+      expect(remote.city, isNull, reason: 'remote work ignores the city');
+      expect(
+          c('WARRANTY').apply(const MarketplaceSearch()).minWarrantyMonths, 6);
+      final MarketplaceSearch exp =
+          c('EXPERIENCED').apply(const MarketplaceSearch());
+      expect(exp.minHires, 50);
+      expect(exp.minRatingCount, 10);
+      expect(c('NEW').apply(const MarketplaceSearch()).joinedWithinDays, 30);
+    });
+
+    testWidgets('filter sheet applies work mode, warranty, experience, media',
+        (WidgetTester tester) async {
+      final ProviderContainer c = await _pumpExplore(tester);
+      await tester.tap(find.byKey(const Key('explore-tab-pros')));
+      await _results(tester);
+      await tester.tap(find.byKey(const Key('explore-filter')));
+      await tester.pumpAndSettle();
+      for (final String k in <String>[
+        'filter-work-REMOTE',
+        'filter-warranty-6',
+        'filter-reviews-10',
+        'filter-hires-5',
+        'filter-media-VIDEO',
+        'filter-joined-30',
+      ]) {
+        await tester.ensureVisible(find.byKey(Key(k)));
+        await tester.tap(find.byKey(Key(k)));
+        await tester.pump();
+      }
+      await tester.ensureVisible(find.byKey(const Key('filter-apply')));
+      await tester.tap(find.byKey(const Key('filter-apply')));
+      await tester.pumpAndSettle();
+      final MarketplaceSearch s = c.read(exploreSearchProvider);
+      expect(s.workMode, 'REMOTE');
+      expect(s.minWarrantyMonths, 6);
+      expect(s.minRatingCount, 10);
+      expect(s.minHires, 5);
+      expect(s.mediaType, 'VIDEO');
+      expect(s.joinedWithinDays, 30);
+      expect(find.text('Filtre (5)'), findsOneWidget);
+      await _results(tester);
+      // Active chips name every group and remove it on delete.
+      expect(find.text('Uzaktan'), findsOneWidget);
+      expect(find.text('Garanti 6 ay+'), findsOneWidget);
+      expect(find.text('10+ değerlendirme'), findsOneWidget);
+      expect(find.text('5+ iş'), findsOneWidget);
+      expect(find.text('Videolu ilan'), findsOneWidget);
+      expect(find.text('Yeni: Bu ay'), findsOneWidget);
+      await tester.tap(find.byTooltip('Kaldır').first);
+      await _results(tester);
+      expect(c.read(exploreSearchProvider).workMode, isNull);
+    });
+
+    testWidgets('categories tab: bubbles, city chips and recent searches',
+        (WidgetTester tester) async {
+      final ProviderContainer c = await _pumpExplore(tester);
+      expect(find.byKey(const Key('recent-clear')), findsNothing,
+          reason: 'nothing searched yet');
+      await tester.tap(find.byKey(const Key('cluster-bubble-DIGITAL_AI')));
+      await _results(tester);
+      expect(c.read(exploreTabProvider), ExploreTab.pros);
+      expect(c.read(exploreSearchProvider).cluster, 'DIGITAL_AI');
+
+      // A profession pick is remembered and re-applied from the chip.
+      await tester.tap(find.byKey(const Key('profession-chip-Yazılım & Web')));
+      await _results(tester);
+      await tester.tap(find.byKey(const Key('explore-tab-categories')));
+      await tester.pump();
+      expect(find.byKey(const Key('recent-Yazılım & Web')), findsOneWidget);
+      expect(c.read(recentSearchesProvider).first.label, 'Yazılım & Web');
+
+      await tester.ensureVisible(find.byKey(const Key('city-chip-İzmir')));
+      await tester.tap(find.byKey(const Key('city-chip-İzmir')));
+      await _results(tester);
+      expect(c.read(exploreSearchProvider).city, 'İzmir');
+      expect(c.read(exploreTabProvider), ExploreTab.pros);
+
+      await tester.tap(find.byKey(const Key('explore-tab-categories')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('recent-clear')));
+      await tester.pump();
+      expect(c.read(recentSearchesProvider), isEmpty);
+      expect(find.byKey(const Key('recent-Yazılım & Web')), findsNothing);
+    });
+
+    test('recent searches: newest first, deduped, capped', () {
+      final ProviderContainer c = ProviderContainer();
+      addTearDown(c.dispose);
+      final RecentSearches r = c.read(recentSearchesProvider.notifier);
+      for (int i = 0; i < 12; i++) {
+        r.remember('arama $i', MarketplaceSearch(query: 'arama $i'));
+      }
+      r.remember('arama 5', const MarketplaceSearch(query: 'again'));
+      final List<RecentSearch> list = c.read(recentSearchesProvider);
+      expect(list.length, kRecentSearchesMax);
+      expect(list.first.label, 'arama 5');
+      expect(list.first.search.query, 'again');
+      expect(list.where((e) => e.label == 'arama 5').length, 1);
+      r.remember('   ', const MarketplaceSearch());
+      expect(c.read(recentSearchesProvider).length, kRecentSearchesMax);
     });
   });
 }

@@ -85,6 +85,7 @@ void main() {
       MarketplaceSort.rating: 'RATING_DESC',
       MarketplaceSort.priceDesc: 'PRICE_DESC',
       MarketplaceSort.mostHired: 'MOST_HIRED',
+      MarketplaceSort.mostLiked: 'MOST_LIKED',
       MarketplaceSort.newest: 'NEWEST',
     };
     expect(codes.keys.toSet(), MarketplaceSort.values.toSet(),
@@ -122,6 +123,7 @@ void main() {
     // repository re-sorts those itself.
     expect(crit(MarketplaceSort.newest), 'TRENDING');
     expect(crit(MarketplaceSort.mostHired), 'TRENDING');
+    expect(crit(MarketplaceSort.mostLiked), 'TRENDING');
     expect(crit(MarketplaceSort.priceDesc), 'TRENDING');
   });
 
@@ -168,6 +170,20 @@ void main() {
     expect(auto(true).scheduleState, 'OPEN_NOW');
     expect(auto(false).scheduleState, 'CLOSED');
     expect(auto(null).scheduleState, 'CLOSED', reason: 'legacy row');
+    expect(m.workMode, 'ONSITE', reason: 'no workMode in the row');
+    expect(m.warrantyMonths, 0);
+    final MarketplaceItem remote = marketplaceItemFromJson(<String, Object?>{
+      ..._row,
+      'workMode': 'REMOTE',
+      'warrantyMonths': '12',
+    });
+    expect(remote.workMode, 'REMOTE');
+    expect(remote.warrantyMonths, 12);
+    expect(
+        marketplaceItemFromJson(<String, Object?>{..._row, 'workMode': 'MAGIC'})
+            .workMode,
+        'ONSITE',
+        reason: 'unknown mode falls back');
     expect(m.verifiedKyc, isTrue);
     expect(m.likesCount, 12);
     expect(m.hiresCount, 4);

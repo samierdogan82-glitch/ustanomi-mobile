@@ -159,10 +159,12 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 ### 1.7 Keşfet / arama
 - ✅ Taksonomi 3 kademe: alan (6 küme, ikon+renk) → meslek (30) → hizmet (`core/professions.dart` `kProfessionServices`, her meslekte ≥4); sunucu `profession=` (`profession_title`) ve `service=` (başlık/açıklama LIKE) filtreliyor
 - ✅ Bölge: 81 il, 7 bölge, 10 büyük ilin ilçeleri (`core/areas.dart`), "Tüm Türkiye"; Keşfet'te bölge pili + arama kutulu seçici; sunucu `district=` (ilçe yalnız iliyle); usta profili ilçe seçiyor (`me.php` `district`, migration `2026_12_21_profile_district.sql` yer tutucu "Kadıköy" varsayılanını kaldırdı). Konum izni istenmiyor.
-- ✅ Sekmeler: Kategoriler / Uzmanlar / Hızlı erişim (Acil 7/24, En yüksek puan, Hızlı yanıt, Bütçe dostu, Onaylı & e-Fatura, Yeni ustalar, Yakınımda)
+- ✅ Sekmeler: Kategoriler / Uzmanlar / Hızlı erişim (Yakınımda, Acil 7/24, En yüksek puan, Hızlı yanıt, Bütçe dostu, Onaylı & e-Fatura, Uzaktan hizmet, Garantili işler, Deneyimli ustalar, Yeni ustalar)
+- ✅ Kategoriler sekmesi sosyal medya düzeni: hikâye halkası gibi alan baloncukları, "Son aramalar" (oturum içi, 8 kayıt), # etiketli popüler hizmet karuseli (2 sıra), Keşfet mozaiği (1 büyük + 2 küçük kart, dönüşümlü), "Şehrinde ara" çipleri, alan başına yatay meslek şeritleri + "Tümünü gör"
+- ✅ Ek filtreler (sunucu sütunlarıyla): çalışma şekli yerinde/uzaktan/atölyede/karma (`pro_social_profiles.work_mode`, yerinde/uzaktan isteği karmayı da getirir), işçilik garantisi (`warranty_months`), en az değerlendirme / tamamlanan iş (`rating_count`, `work_requests_count`), ilan türü video/fotoğraf (`media_type`), yeni katılan 7/30/90 gün (`users.created_at`); sıralamaya "En çok beğenilen"; usta profil düzenlemede çalışma şekli + garanti (migration `2026_12_22_profile_work_mode_warranty.sql`)
 - ✅ Filtreler: fiyat aralığı (bant + alt/üst, ters aralık düzeltilir), yanıt süresi, 7/24, şu an açık (AUTO saat içinde açık sayılır: `marketplace_open_now_sql`, `isOpenNow`), en az puan (4+/4,5+/5), onaylı, e-Fatura; aktif filtre çipleri tek tek kaldırılır; sıralama 7 seçenek (+ en yeni, en yüksek fiyat, en çok iş alan); sonuç başlığı "N uzman · bölge"; boş durumda "Tüm Türkiye'de ara" / "Talep oluştur"
 - ✅ Arama metni artık meslek, il ve ilçede de arıyor; `%`/`_` kaçırılıyor (`marketplace_like`); sahte İstanbul/Kadıköy/5 dk varsayılanları kaldırıldı; kutucuklarda ekran okuyucu etiketi var
-- O `escrowEligible`, `warrantyMonths`, `urgencyCode` sabit (sunucuda sütun yok); `proName` aslında handle; tam metin indeks yok; aynı usta birden çok gönderiyle çıkabiliyor
+- O `escrowEligible`, `urgencyCode` sabit (sunucuda sütun yok); `proName` aslında handle; tam metin indeks yok; aynı usta birden çok gönderiyle çıkabiliyor
 - D Sayfalama ve aşağı çekip yenileme yok (sunucu 50); `proUserId` okunmuyor; kart gönderi yerine profili açıyor — `marketplace_repository.dart`
 
 ### 1.8 Talepler / teklifler

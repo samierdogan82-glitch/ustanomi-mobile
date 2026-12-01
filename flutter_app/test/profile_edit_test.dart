@@ -42,6 +42,27 @@ void main() {
     });
     expect(const ProfileUpdate(fullName: 'Ali Can').toJson().keys,
         <String>['action', 'fullName']);
+    // Work mode and warranty (pros): validated like includes/profile.php.
+    const ProfileUpdate wm = ProfileUpdate(
+        fullName: 'Ali Can', workMode: 'HYBRID', warrantyMonths: 12);
+    expect(wm.validate(isPro: true), isEmpty);
+    expect(wm.toJson()['workMode'], 'HYBRID');
+    expect(wm.toJson()['warrantyMonths'], 12);
+    expect(
+        const ProfileUpdate(fullName: 'Ali Can', workMode: 'MAGIC')
+            .validate(isPro: true)
+            .keys,
+        <String>['workMode']);
+    expect(
+        const ProfileUpdate(fullName: 'Ali Can', warrantyMonths: 61)
+            .validate(isPro: true)
+            .keys,
+        <String>['warrantyMonths']);
+    expect(
+        const ProfileUpdate(fullName: 'Ali Can', workMode: 'MAGIC')
+            .validate(isPro: false),
+        isEmpty,
+        reason: 'customers have no work mode');
   });
 
   test('AuthUser round-trips the new fields through storage', () {
@@ -57,6 +78,17 @@ void main() {
     expect(back.city, 'Bursa');
     expect(back.professionTitle, 'Boya');
     expect(back.handle, '@ayse');
+    expect(back.workMode, 'ONSITE', reason: 'default');
+    expect(back.warrantyMonths, 0);
+    final AuthUser withMode = AuthUser.fromJson(<String, Object?>{
+      ...u.toJson(),
+      'district': 'Nilüfer',
+      'workMode': 'WORKSHOP',
+      'warrantyMonths': '6',
+    });
+    expect(withMode.district, 'Nilüfer');
+    expect(withMode.workMode, 'WORKSHOP');
+    expect(withMode.warrantyMonths, 6);
   });
 
   test('updateProfile changes the signed-in user and persists it', () async {

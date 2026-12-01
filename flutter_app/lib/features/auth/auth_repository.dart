@@ -26,6 +26,8 @@ class AuthUser {
     this.isVerifiedMaster = false,
     this.city = '',
     this.district = '',
+    this.workMode = 'ONSITE',
+    this.warrantyMonths = 0,
     this.professionTitle = '',
     this.needsConsent = false,
     this.serverTermsVersion,
@@ -47,6 +49,11 @@ class AuthUser {
 
   /// District (ilçe) of the pro's public profile; '' when not set.
   final String district;
+
+  /// How the pro works: ONSITE / REMOTE / WORKSHOP / HYBRID
+  /// (`pro_social_profiles.work_mode`) and the warranty promised in months.
+  final String workMode;
+  final int warrantyMonths;
   final String professionTitle;
 
   /// True when the account has not accepted the current [kLegalVersion];
@@ -91,6 +98,8 @@ class AuthUser {
         isVerifiedMaster: j['isVerifiedMaster'] == true,
         city: '${j['city'] ?? ''}',
         district: '${j['district'] ?? ''}',
+        workMode: '${j['workMode'] ?? 'ONSITE'}',
+        warrantyMonths: _count(j['warrantyMonths']),
         professionTitle: '${j['professionTitle'] ?? ''}',
         needsConsent: j['needsConsent'] == true,
         serverTermsVersion: j['termsVersion'] is String &&
@@ -125,6 +134,8 @@ class AuthUser {
         'isVerifiedMaster': isVerifiedMaster,
         'city': city,
         'district': district,
+        'workMode': workMode,
+        'warrantyMonths': warrantyMonths,
         'professionTitle': professionTitle,
         'needsConsent': needsConsent,
         'termsVersion': serverTermsVersion,
@@ -145,6 +156,8 @@ class AuthUser {
           bool? isVerifiedMaster,
           String? city,
           String? district,
+          String? workMode,
+          int? warrantyMonths,
           String? professionTitle,
           bool? needsConsent,
           String? serverTermsVersion,
@@ -167,6 +180,8 @@ class AuthUser {
         isVerifiedMaster: isVerifiedMaster ?? this.isVerifiedMaster,
         city: city ?? this.city,
         district: district ?? this.district,
+        workMode: workMode ?? this.workMode,
+        warrantyMonths: warrantyMonths ?? this.warrantyMonths,
         professionTitle: professionTitle ?? this.professionTitle,
         needsConsent: needsConsent ?? this.needsConsent,
         serverTermsVersion: serverTermsVersion ?? this.serverTermsVersion,
@@ -189,6 +204,8 @@ class ProfileUpdate {
       {required this.fullName,
       this.city,
       this.district,
+      this.workMode,
+      this.warrantyMonths,
       this.handle,
       this.professionTitle,
       this.bio});
@@ -200,6 +217,19 @@ class ProfileUpdate {
 
   /// Pro profile district; like [bio], '' clears it and null leaves it.
   final String? district;
+
+  /// Pro only: ONSITE / REMOTE / WORKSHOP / HYBRID, and warranty 0..60
+  /// months; null = not sent.
+  final String? workMode;
+  final int? warrantyMonths;
+
+  static const int kWarrantyMaxMonths = 60;
+  static const List<String> kWorkModes = <String>[
+    'ONSITE',
+    'REMOTE',
+    'WORKSHOP',
+    'HYBRID'
+  ];
   final String? handle; // without '@'
   final String? professionTitle;
 
@@ -222,6 +252,12 @@ class ProfileUpdate {
         'professionTitle': 'Meslek başlığı en fazla 140 karakter olabilir.',
       if ((bio ?? '').trim().length > 300)
         'bio': 'Biyografi en fazla 300 karakter olabilir.',
+      if (isPro && workMode != null && !kWorkModes.contains(workMode))
+        'workMode': 'Çalışma şekli geçersiz.',
+      if (isPro &&
+          warrantyMonths != null &&
+          (warrantyMonths! < 0 || warrantyMonths! > kWarrantyMaxMonths))
+        'warrantyMonths': 'Garanti süresi 0-$kWarrantyMaxMonths ay olmalı.',
     };
   }
 
@@ -230,6 +266,8 @@ class ProfileUpdate {
         'fullName': fullName.trim(),
         if ((city ?? '').isNotEmpty) 'city': city,
         if (district != null) 'district': district!.trim(),
+        if (workMode != null) 'workMode': workMode,
+        if (warrantyMonths != null) 'warrantyMonths': warrantyMonths,
         if (normalizedHandle.isNotEmpty) 'handle': normalizedHandle,
         if ((professionTitle ?? '').trim().isNotEmpty)
           'professionTitle': professionTitle!.trim(),
@@ -486,6 +524,8 @@ class DemoAuthRepository implements AuthRepository {
       isVerifiedMaster: pro,
       city: update.city ?? '',
       district: update.district?.trim() ?? '',
+      workMode: update.workMode ?? 'ONSITE',
+      warrantyMonths: update.warrantyMonths ?? 0,
       professionTitle: update.professionTitle?.trim() ?? '',
       bio: (update.bio ?? '').trim().isEmpty ? null : update.bio!.trim(),
     );

@@ -23,6 +23,13 @@ $onlyKyc     = ((string)($_GET['onlyKyc'] ?? '0')) === '1';
 $onlyEfatura = ((string)($_GET['onlyEfatura'] ?? '0')) === '1';
 [$minKurus, $maxKurus] = marketplace_price_range($_GET['minPriceTl'] ?? null, $_GET['maxPriceTl'] ?? null);
 $maxResponse = marketplace_max_response_minutes($_GET['maxResponseMinutes'] ?? null);
+// Work delivery, warranty, track record, post media and how recently the pro joined.
+$workMode    = marketplace_work_mode($_GET['workMode'] ?? null);
+$minWarranty = marketplace_min_int($_GET['minWarrantyMonths'] ?? null, MARKETPLACE_MAX_WARRANTY_MONTHS);
+$minReviews  = marketplace_min_int($_GET['minRatingCount'] ?? null, MARKETPLACE_MAX_COUNT_FILTER);
+$minHires    = marketplace_min_int($_GET['minHires'] ?? null, MARKETPLACE_MAX_COUNT_FILTER);
+$mediaType   = marketplace_media_type($_GET['mediaType'] ?? null);
+$joinedDays  = marketplace_min_int($_GET['joinedWithinDays'] ?? null, MARKETPLACE_MAX_JOINED_DAYS);
 // See MARKETPLACE_SORT_CODES (PRICE / RESPONSE_TIME kept as aliases).
 $sortBy      = marketplace_sort_code($_GET['sortBy'] ?? 'TRENDING');
 $minRating   = marketplace_min_rating($_GET['minRating'] ?? null); // null = no filter, else 0..5
@@ -36,11 +43,12 @@ $fxRates = [
 ];
 $fxRate = $fxRates[$currency] ?? 1.0;
 
-$sql = 'SELECT t.id, t.pro_user_id, t.pro_handle, t.cluster_code, t.skill_title, t.description,
-               t.starting_price_kurus, t.likes_count, t.work_requests_count, t.trending_score,
-               p.city, p.district, p.profession_title, p.availability_mode, p.open_hour, p.close_hour, p.response_time_minutes,
+$sql = 'SELECT t.id, t.pro_user_id, t.pro_handle, t.cluster_code, t.media_type, t.skill_title, t.description,
+               t.starting_price_kurus, t.likes_count, t.work_requests_count, t.trending_score, t.created_at,
+               p.city, p.district, p.profession_title, p.work_mode, p.warranty_months,
+               p.availability_mode, p.open_hour, p.close_hour, p.response_time_minutes,
                p.rating_avg, p.rating_count,
-               k.kyc_status, uf.efatura_badge
+               k.kyc_status, uf.efatura_badge, uf.created_at AS joined_at
         FROM talent_posts t
         LEFT JOIN pro_social_profiles p ON p.user_id = t.pro_user_id
         LEFT JOIN user_kyc_identities k ON k.user_id = t.pro_user_id
@@ -97,6 +105,27 @@ if ($maxResponse !== null) {
     $sql .= ' AND COALESCE(p.response_time_minutes, 15) <= :max_response';
     $params[':max_response'] = $maxResponse;
 }
+$sql .= marketplace_work_mode_sql($workMode);
+if ($minWarranty !== null) {
+    $sql .= ' AND COALESCE(p.warranty_months, 0) >= :min_warranty';
+    $params[':min_warranty'] = $minWarranty;
+}
+if ($minReviews !== null) {
+    $sql .= ' AND COALESCE(p.rating_count, 0) >= :min_reviews';
+    $params[':min_reviews'] = $minReviews;
+}
+if ($minHires !== null) {
+    $sql .= ' AND t.work_requests_count >= :min_hires';
+    $params[':min_hires'] = $minHires;
+}
+if ($mediaType !== null) {
+    $sql .= ' AND t.media_type = :media_type';
+    $params[':media_type'] = $mediaType;
+}
+if ($joinedDays !== null) {
+    $sql .= ' AND uf.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL :joined_days DAY)';
+    $params[':joined_days'] = $joinedDays;
+}
 if ($minRating !== null) {
     // rating_avg is 0 until the first visible review, so unrated pros drop out here.
     $sql .= ' AND p.rating_avg >= :min_rating';
@@ -135,6 +164,11 @@ foreach ($stmt->fetchAll() as $row) {
         'city'                => e((string)($row['city'] ?? '')),
         'district'            => e((string)($row['district'] ?? '')),
         'professionTitle'     => e((string)($row['profession_title'] ?? '')),
+        'workMode'            => in_array($row['work_mode'] ?? null, MARKETPLACE_WORK_MODES, true) ? (string)$row['work_mode'] : 'ONSITE',
+        'warrantyMonths'      => (int)($row['warranty_months'] ?? 0),
+        'mediaType'           => e((string)($row['media_type'] ?? 'VIDEO')),
+        'createdAt'           => e((string)$row['created_at']),
+        'joinedAt'            => e((string)($row['joined_at'] ?? '')),
         'availabilityMode'    => e((string)($row['availability_mode'] ?? 'OPEN')),
         // AUTO profiles are open inside their hours; the app shows this flag,
         // not a guess from the mode alone.

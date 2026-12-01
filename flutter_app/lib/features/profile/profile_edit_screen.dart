@@ -7,6 +7,7 @@ import '../../core/areas.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_repository.dart';
+import '../explore/marketplace_repository.dart' show kMarketplaceWorkModes;
 import '../requests/lead_models.dart';
 import 'avatar_repository.dart';
 
@@ -26,6 +27,8 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   late final TextEditingController _bio;
   late String _city;
   String _district = '';
+  String _workMode = 'ONSITE';
+  int _warrantyMonths = 0;
   Map<String, String> _errors = const <String, String>{};
   bool _saving = false;
   bool _seeded = false;
@@ -53,6 +56,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _bio.text = u.bio ?? '';
     _city = u.city;
     _district = u.district;
+    _workMode =
+        ProfileUpdate.kWorkModes.contains(u.workMode) ? u.workMode : 'ONSITE';
+    _warrantyMonths = u.warrantyMonths;
   }
 
   @override
@@ -72,6 +78,8 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
         district: pro
             ? (districtsOf(_city).contains(_district) ? _district : '')
             : null,
+        workMode: pro ? _workMode : null,
+        warrantyMonths: pro ? _warrantyMonths : null,
         handle: pro ? _handle.text : null,
         professionTitle: pro ? _title.text : null,
         bio: _bio.text,
@@ -211,6 +219,49 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                   labelText: 'Meslek başlığı',
                   hintText: 'Örn. Elektrikçi, Fotoğrafçı',
                   errorText: _errors['professionTitle']),
+            ),
+            const SizedBox(height: 16),
+            const Text('Çalışma şekli',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: UstanomiTokens.textMuted)),
+            const SizedBox(height: 6),
+            SegmentedButton<String>(
+              key: const Key('profile-work-mode'),
+              showSelectedIcon: false,
+              segments: <ButtonSegment<String>>[
+                for (final (String, String, IconData) m
+                    in kMarketplaceWorkModes)
+                  ButtonSegment<String>(
+                      value: m.$1, label: Text(m.$2), icon: Icon(m.$3)),
+              ],
+              selected: <String>{_workMode},
+              onSelectionChanged: (Set<String> s) =>
+                  setState(() => _workMode = s.first),
+            ),
+            if (_errors['workMode'] != null)
+              Text(_errors['workMode']!,
+                  style: const TextStyle(
+                      color: UstanomiTokens.accentCoral, fontSize: 12)),
+            const SizedBox(height: 12),
+            DropdownMenu<int>(
+              key: const Key('profile-warranty'),
+              initialSelection: _warrantyMonths,
+              label: const Text('İşçilik garantisi'),
+              helperText:
+                  'Müşteriler "garantili" filtresiyle arar; verdiğin sözü yazdır.',
+              errorText: _errors['warrantyMonths'],
+              expandedInsets: EdgeInsets.zero,
+              onSelected: (int? v) => setState(() => _warrantyMonths = v ?? 0),
+              dropdownMenuEntries: const <DropdownMenuEntry<int>>[
+                DropdownMenuEntry<int>(value: 0, label: 'Garanti yok'),
+                DropdownMenuEntry<int>(value: 1, label: '1 ay'),
+                DropdownMenuEntry<int>(value: 3, label: '3 ay'),
+                DropdownMenuEntry<int>(value: 6, label: '6 ay'),
+                DropdownMenuEntry<int>(value: 12, label: '1 yıl'),
+                DropdownMenuEntry<int>(value: 24, label: '2 yıl'),
+              ],
             ),
           ],
           const SizedBox(height: 12),

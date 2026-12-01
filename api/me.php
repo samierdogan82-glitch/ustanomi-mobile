@@ -26,7 +26,7 @@ function me_load_user(PDO $pdo, array $user): array
 {
     $q = $pdo->prepare(
         'SELECT u.phone, u.terms_version, u.role, u.is_verified_master, u.bio, u.avatar_path,
-                sp.handle, sp.profession_title, sp.city, sp.district, k.kyc_status, k.rejection_reason,
+                sp.handle, sp.profession_title, sp.city, sp.district, sp.work_mode, sp.warranty_months, k.kyc_status, k.rejection_reason,
                 (SELECT COUNT(*) FROM pro_follows f WHERE f.pro_user_id = u.id) AS followers_count,
                 (SELECT COUNT(*) FROM pro_follows f WHERE f.follower_user_id = u.id) AS following_count,
                 (SELECT COALESCE(SUM(t.likes_count), 0) FROM talent_posts t
@@ -125,7 +125,7 @@ if ($method === 'POST') {
                 } else {
                     $sets = [];
                     $params = [':id' => $user['id']];
-                    foreach (['handle' => 'handle', 'professionTitle' => 'profession_title', 'city' => 'city', 'district' => 'district'] as $key => $col) {
+                    foreach (['handle' => 'handle', 'professionTitle' => 'profession_title', 'city' => 'city', 'district' => 'district', 'workMode' => 'work_mode', 'warrantyMonths' => 'warranty_months'] as $key => $col) {
                         if (isset($values[$key])) {
                             $sets[] = "$col = :$key";
                             $params[":$key"] = $values[$key];

@@ -13,7 +13,9 @@ declare(strict_types=1);
  * Filters (GET parameters of api/search_marketplace.php):
  *   cluster, profession (pro_social_profiles.profession_title), service (text
  *   match on the post), city, district, onlyOpen, onlyDuty, onlyKyc,
- *   onlyEfatura, minPriceTl, maxPriceTl, minRating, maxResponseMinutes.
+ *   onlyEfatura, minPriceTl, maxPriceTl, minRating, maxResponseMinutes,
+ *   workMode, minWarrantyMonths, minRatingCount, minHires, mediaType,
+ *   joinedWithinDays.
  */
 
 const MARKETPLACE_SORT_TRENDING    = 'TRENDING';
@@ -22,6 +24,7 @@ const MARKETPLACE_SORT_PRICE_DESC  = 'PRICE_DESC';
 const MARKETPLACE_SORT_FASTEST_ETA = 'FASTEST_ETA';
 const MARKETPLACE_SORT_RATING_DESC = 'RATING_DESC';
 const MARKETPLACE_SORT_MOST_HIRED  = 'MOST_HIRED';
+const MARKETPLACE_SORT_MOST_LIKED  = 'MOST_LIKED';
 const MARKETPLACE_SORT_NEWEST      = 'NEWEST';
 
 /** Canonical codes, in the order the app lists them. */
@@ -32,8 +35,24 @@ const MARKETPLACE_SORT_CODES = [
     MARKETPLACE_SORT_PRICE_ASC,
     MARKETPLACE_SORT_PRICE_DESC,
     MARKETPLACE_SORT_MOST_HIRED,
+    MARKETPLACE_SORT_MOST_LIKED,
     MARKETPLACE_SORT_NEWEST,
 ];
+
+/** pro_social_profiles.work_mode values the workMode filter accepts. */
+const MARKETPLACE_WORK_MODES = ['ONSITE', 'REMOTE', 'WORKSHOP', 'HYBRID'];
+
+/** talent_posts.media_type values the mediaType filter accepts. */
+const MARKETPLACE_MEDIA_TYPES = ['VIDEO', 'PHOTO'];
+
+/** Longest "joined within" window (days). */
+const MARKETPLACE_MAX_JOINED_DAYS = 365;
+
+/** Longest warranty filter (months), same cap as the profile editor. */
+const MARKETPLACE_MAX_WARRANTY_MONTHS = 60;
+
+/** Cap for the "at least N reviews / jobs" filters. */
+const MARKETPLACE_MAX_COUNT_FILTER = 100000;
 
 /** Longest response-time filter accepted (one week, minutes). */
 const MARKETPLACE_MAX_RESPONSE_MINUTES = 10080;
@@ -84,6 +103,8 @@ function marketplace_sort_sql(mixed $code): string
             return ' ORDER BY t.starting_price_kurus DESC, t.trending_score DESC';
         case MARKETPLACE_SORT_MOST_HIRED:
             return ' ORDER BY t.work_requests_count DESC, t.trending_score DESC';
+        case MARKETPLACE_SORT_MOST_LIKED:
+            return ' ORDER BY t.likes_count DESC, t.trending_score DESC';
         case MARKETPLACE_SORT_NEWEST:
             return ' ORDER BY t.created_at DESC, t.id DESC';
         default:
@@ -267,6 +288,62 @@ function marketplace_max_response_minutes(mixed $raw): ?int
         return null;
     }
     return min($n, MARKETPLACE_MAX_RESPONSE_MINUTES);
+}
+
+/**
+ * Normalises the workMode parameter: a canonical mode or null (= any).
+ */
+function marketplace_work_mode(mixed $raw): ?string
+{
+    $m = strtoupper(trim((string)$raw));
+    return in_array($m, MARKETPLACE_WORK_MODES, true) ? $m : null;
+}
+
+/**
+ * WHERE fragment for a work mode. A customer asking for on-site or remote
+ * work is also served by HYBRID pros; WORKSHOP and HYBRID are exact. No
+ * placeholders (values come from MARKETPLACE_WORK_MODES). '' for null.
+ */
+function marketplace_work_mode_sql(?string $mode): string
+{
+    switch ($mode) {
+        case 'ONSITE':
+        case 'REMOTE':
+            return ' AND COALESCE(p.work_mode, "ONSITE") IN ("' . $mode . '", "HYBRID")';
+        case 'WORKSHOP':
+        case 'HYBRID':
+            return ' AND p.work_mode = "' . $mode . '"';
+        default:
+            return '';
+    }
+}
+
+/** Normalises mediaType: VIDEO | PHOTO | null (= any). */
+function marketplace_media_type(mixed $raw): ?string
+{
+    $m = strtoupper(trim((string)$raw));
+    return in_array($m, MARKETPLACE_MEDIA_TYPES, true) ? $m : null;
+}
+
+/**
+ * Parses a "at least N" integer filter (minWarrantyMonths, minRatingCount,
+ * minHires, joinedWithinDays): null for absent/empty/non-numeric/non-positive,
+ * otherwise an int floored and clamped to 1..$max.
+ */
+function marketplace_min_int(mixed $raw, int $max): ?int
+{
+    if ($raw === null) {
+        return null;
+    }
+    $s = trim((string)$raw);
+    if ($s === '' || !is_numeric($s)) {
+        return null;
+    }
+    $n = (int)floor((float)$s);
+    if ($n <= 0) {
+        return null;
+    }
+    return min($n, $max);
 }
 
 /**
