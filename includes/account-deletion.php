@@ -13,6 +13,8 @@ declare(strict_types=1);
  * statement list (tables, order, anonymisation values) without a database.
  */
 
+require_once __DIR__ . '/media-quarantine.php';
+
 /** Display name of a deleted account everywhere it is still referenced. */
 const USTANOMI_DELETED_USER_NAME = 'Silinmiş Kullanıcı';
 
@@ -87,8 +89,19 @@ function account_deletion_statements(int $userId, string $anonEmail, string $ano
         ['DELETE FROM story_audience WHERE user_id = :uid', $u],
         ['DELETE FROM story_highlights WHERE owner_user_id = :uid', $u],
         ['DELETE FROM business_profiles WHERE user_id = :uid', $u],
-        // Identity documents.
+        // Identity documents: the KYC row, then the uploaded scans (files are
+        // deleted by the caller after commit, see account_deletion_files()).
         ['DELETE FROM user_kyc_identities WHERE user_id = :uid', $u],
+        ['DELETE FROM uploaded_documents WHERE uploader_user_id = :uid AND doc_category IN ("ID_CARD", "CERTIFICATE", "KYC_DOCUMENT")', $u],
+        // Bank details (IBAN) and other personal leftovers.
+        ['DELETE FROM pro_payout_profiles WHERE user_id = :uid', $u],
+        ['DELETE FROM user_notifications WHERE user_id = :uid', $u],
+        ['DELETE FROM story_views WHERE viewer_user_id = :uid', $u],
+        ['DELETE FROM user_blocks WHERE blocker_user_id = :uid OR blocked_user_id = :uid2', [':uid' => $userId, ':uid2' => $userId]],
+        ['DELETE FROM password_reset_tokens WHERE user_id = :uid', $u],
+        ['DELETE FROM dm_media_uploads WHERE uploader_user_id = :uid', $u],
+        // Requests stay (jobs/escrow reference them) but lose the phone number.
+        ['UPDATE leads SET phone = :lphone WHERE owner_customer_id = :uid', [':lphone' => $anonPhone, ':uid' => $userId]],
         // Apple/Google sign-in links: a leftover row would log the person
         // back into this anonymised account.
         ['DELETE FROM user_identities WHERE user_id = :uid', $u],
@@ -120,6 +133,52 @@ function account_deletion_tables(array $statements): array
         $out[] = $m[1];
     }
     return $out;
+}
+
+/**
+ * Files to remove with the account, collected BEFORE the statements run:
+ * KYC scans and the user's chat photos are deleted; post/story media are
+ * moved out of the public folders (includes/media-quarantine.php).
+ * @return array{delete: list<string>, quarantine: list<string>} paths under uploads/
+ */
+function account_deletion_files(PDO $pdo, int $userId): array
+{
+    $delete = [];
+    $q = $pdo->prepare('SELECT stored_filename FROM uploaded_documents WHERE uploader_user_id = :u AND doc_category IN ("ID_CARD", "CERTIFICATE", "KYC_DOCUMENT")');
+    $q->execute([':u' => $userId]);
+    foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $f) {
+        $delete[] = 'documents/' . $f;
+    }
+    $q = $pdo->prepare('SELECT media_filename FROM dm_messages WHERE sender_user_id = :u AND media_filename IS NOT NULL');
+    $q->execute([':u' => $userId]);
+    foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $f) {
+        $delete[] = 'dm/' . $f;
+    }
+    $quarantine = [];
+    $q = $pdo->prepare('SELECT id FROM talent_posts WHERE pro_user_id = :u AND moderation_state = "VISIBLE"');
+    $q->execute([':u' => $userId]);
+    foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $postId) {
+        $quarantine = array_merge($quarantine, post_media_paths($pdo, (int)$postId));
+    }
+    $q = $pdo->prepare('SELECT id FROM pro_stories WHERE pro_user_id = :u AND moderation_state = "VISIBLE"');
+    $q->execute([':u' => $userId]);
+    foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $storyId) {
+        $p = story_media_path($pdo, (int)$storyId);
+        if ($p !== null) {
+            $quarantine[] = $p;
+        }
+    }
+    return ['delete' => $delete, 'quarantine' => $quarantine];
+}
+
+/** Deletes uploads/<rel> for names we generate only. */
+function account_delete_upload_files(array $relPaths): void
+{
+    foreach ($relPaths as $rel) {
+        if (is_string($rel) && preg_match('#^(documents|dm)/[a-f0-9]{32}\.[a-z0-9]{2,4}$#', $rel) === 1) {
+            @unlink(dirname(__DIR__) . '/uploads/' . $rel);
+        }
+    }
 }
 
 /** Runs the list in order inside the caller's transaction. */

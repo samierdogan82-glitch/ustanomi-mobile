@@ -31,7 +31,7 @@ try {
         'SELECT COUNT(*) AS active_cnt
          FROM service_requests
          WHERE (customer_id = :uid1 OR master_id = :uid2)
-           AND escrow_status IN ("FUNDS_HELD_IN_POOL", "WORK_IN_PROGRESS", "DISPUTED")'
+           AND escrow_status IN ("PENDING_PAYMENT", "FUNDS_HELD_IN_POOL", "WORK_IN_PROGRESS", "DISPUTED")'
     );
     $activeEscrowStmt->execute([':uid1' => $uid, ':uid2' => $uid]);
     $activeRow = $activeEscrowStmt->fetch();
@@ -39,6 +39,19 @@ try {
     if ((int)($activeRow['active_cnt'] ?? 0) > 0) {
         throw new RuntimeException('Güvenli Havuzda devam eden veya bloke edilmiş bir işleminiz bulunuyor. Lütfen önce aktif iş/teslim sürecini tamamlayınız.');
     }
+
+    // A pro whose released earnings are not paid out yet keeps the account
+    // (and the IBAN) until the payout is done.
+    $unpaid = $pdo->prepare("SELECT COUNT(*) FROM escrow_transactions t JOIN service_requests r ON r.id = t.service_request_id
+        LEFT JOIN payout_batches b ON b.id = t.payout_batch_id
+        WHERE r.master_id = :uid AND t.status = 'RELEASED_TO_MASTER' AND (t.payout_batch_id IS NULL OR b.status <> 'PAID')");
+    $unpaid->execute([':uid' => $uid]);
+    if ((int)$unpaid->fetchColumn() > 0) {
+        throw new RuntimeException('Ödemesi henüz yapılmamış kazancınız var. Ödeme tamamlandıktan sonra hesabınızı silebilirsiniz.');
+    }
+
+    // Files to remove after commit (KYC scans, chat photos, public media).
+    $files = account_deletion_files($pdo, $uid);
 
     // The photo file goes too, once the row no longer points at it (after commit).
     $avatarStmt = $pdo->prepare('SELECT avatar_path FROM users WHERE id = :id');
@@ -54,6 +67,8 @@ try {
     run_account_deletion($pdo, $statements);
 
     $pdo->commit();
+    account_delete_upload_files($files['delete']);
+    quarantine_uploads($files['quarantine']);
     if (is_string($avatarFile) && preg_match('/^[a-f0-9]{32}\.jpg$/', $avatarFile) === 1) {
         @unlink(dirname(__DIR__) . '/uploads/avatars/' . $avatarFile);
     }
@@ -71,9 +86,11 @@ try {
     if ($pdo->inTransaction()) {
         $pdo->rollBack();
     }
-    json_response([
-        'status'    => 'error',
-        'errorCode' => 'ACTIVE_ESCROW_BLOCKS_DELETION',
-        'message'   => e($e->getMessage()),
-    ], 409);
+    // Only our own refusals are shown; anything else is a server error
+    // whose text (possibly SQL) never reaches the user.
+    if ($e instanceof RuntimeException && !($e instanceof PDOException)) {
+        json_response(['status' => 'error', 'errorCode' => 'ACTIVE_ESCROW_BLOCKS_DELETION', 'message' => $e->getMessage()], 409);
+    }
+    error_log('delete_account failed: ' . $e->getMessage());
+    json_response(['status' => 'error', 'errorCode' => 'SERVER_ERROR', 'message' => 'Hesap şu an silinemedi. Lütfen daha sonra tekrar deneyin.'], 500);
 }
