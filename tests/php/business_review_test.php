@@ -45,4 +45,13 @@ check('CLI goes through the same decision function', str_contains($cli, "busines
 $mig = (string)file_get_contents(__DIR__ . '/../../database/migrations/2026_12_14_business_profile_review.sql');
 check('migration keeps earlier verified rows verified, brand stays draft', str_contains($mig, "SET review_status = 'VERIFIED' WHERE verified_at IS NOT NULL") && !str_contains($mig, 'brand_mark_approved = 1'));
 
+$ht = (string)file_get_contents(__DIR__ . '/../../.htaccess');
+$allow = strpos($ht, 'RewriteRule ^includes/admin-rbac-policy\.json$ - [L]');
+$deny  = strpos($ht, 'RewriteRule ^(includes|');
+check('.htaccess: one exact policy file is allowed, before the includes/ deny', $allow !== false && $deny !== false && $allow < $deny
+    && substr_count($ht, 'RewriteRule ^includes/') === 1);
+check('.htaccess: includes/ deny is case-insensitive', str_contains($ht, '|\.agents)(/|$) - [F,L,NC]'));
+$policy = (string)file_get_contents(__DIR__ . '/../../includes/admin-rbac-policy.json');
+check('policy file holds no secrets', preg_match('/secret|password|token|key"|dsn|DB_/i', $policy) === 0);
+
 exit($failures === 0 ? 0 : 1);

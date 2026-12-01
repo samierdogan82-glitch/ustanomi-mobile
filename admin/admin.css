@@ -494,6 +494,13 @@ button {
 	border-color: var(--blue);
 }
 
+.biz-card:focus-visible,
+#view-business .btn:focus-visible,
+#modal-body .btn:focus-visible {
+	outline: 2px solid var(--blue);
+	outline-offset: 2px;
+}
+
 .biz-card-top {
 	display: flex;
 	align-items: flex-start;

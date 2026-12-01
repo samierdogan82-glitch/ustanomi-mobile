@@ -25,14 +25,14 @@ ServerSignature Off
     RewriteRule ^uploads/.*\.(?i:php|phtml|phar|pl|py|cgi|sh)$ - [F,L]
 
     # Close-friends story media: only through api/story_media.php (access-checked).
-    RewriteRule ^uploads/stories_private(/|$) - [F,L]
+    RewriteRule ^uploads/stories_private(/|$) - [F,L,NC]
 
     # The admin console fetches its RBAC policy (role -> permission map, no
     # secrets); the only file under includes/ that is served.
     RewriteRule ^includes/admin-rbac-policy\.json$ - [L]
 
     # Private folders: never served.
-    RewriteRule ^(includes|database|tests|flutter_app|scripts|android|ios|store-assets|node_modules|docs|\.git|\.github|\.claude|\.agents)(/|$) - [F,L]
+    RewriteRule ^(includes|database|tests|flutter_app|scripts|android|ios|store-assets|node_modules|docs|\.git|\.github|\.claude|\.agents)(/|$) - [F,L,NC]
     # Private files: dotfiles, env, lock files and the repo's markdown/json at the root.
     RewriteRule (^|/)\.[^/]+$ - [F,L]
     RewriteRule ^[^/]+\.(md|json|lock|yml|yaml|sql|sh|ini)$ - [F,L]

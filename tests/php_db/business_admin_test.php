@@ -128,10 +128,12 @@ check('CLI creation is in the audit log (actor CLI)', (int)$pdo->query("SELECT C
 $super  = make_admin($pdo, 'e2e-super@ustanomi.test', 'E2E Süper Yönetici', 'SUPER_ADMIN', null);
 $mod    = make_admin($pdo, 'e2e-mod@ustanomi.test', 'E2E Moderatör', 'MODERATOR', null);
 $supp   = make_admin($pdo, 'e2e-support@ustanomi.test', 'E2E Destek', 'SUPPORT', null);
+$fin    = make_admin($pdo, 'e2e-finance@ustanomi.test', 'E2E Finans', 'FINANCE', null);
 $linked = make_admin($pdo, "e2e-owner-admin-$run@ustanomi.test", 'E2E Sahip Yönetici', 'MODERATOR', $owner);
 $S = admin_login($base, $tmp, $super);
 $M = admin_login($base, $tmp, $mod);
 $P = admin_login($base, $tmp, $supp);
+$F = admin_login($base, $tmp, $fin);
 $L = admin_login($base, $tmp, $linked);
 
 // --- who may call it
@@ -152,6 +154,8 @@ check('app user cannot decide', $app->req('POST', '/api/admin/business.php', ['a
 check('SUPPORT role: list 403', $P->req('GET', '/api/admin/business.php?action=list')[0] === 403);
 check('SUPPORT role: decide 403, nothing changes', $P->req('POST', '/api/admin/business.php', ['action' => 'decide', 'id' => $owner, 'decision' => 'verify', 'version' => 1])[0] === 403
     && $pdo->query("SELECT review_status FROM business_profiles WHERE user_id = $owner")->fetchColumn() === 'PENDING');
+check('FINANCE role: list 403, decide 403', $F->req('GET', '/api/admin/business.php?action=list')[0] === 403
+    && $F->req('POST', '/api/admin/business.php', ['action' => 'decide', 'id' => $owner, 'decision' => 'verify', 'version' => 1])[0] === 403);
 check('admin linked to the owner cannot decide (self-dealing)', $L->req('POST', '/api/admin/business.php', ['action' => 'decide', 'id' => $owner, 'decision' => 'verify', 'version' => 1])[0] === 403);
 
 // --- list, filter, detail
@@ -239,11 +243,47 @@ check('history: needs_info by the moderator with its reason', ($ni['admin_name']
     && $ni['before']['status'] === 'PENDING' && $ni['after']['status'] === 'NEEDS_INFO');
 check('history: verify by the super admin', ($byAction['BUSINESS_VERIFY'][0]['admin_name'] ?? '') === 'E2E Süper Yönetici' && count($byAction['BUSINESS_VERIFY']) === 1);
 check('history: disable VERIFIED -> DISABLED', ($dis['before']['status'] ?? '') === 'VERIFIED' && ($dis['after']['status'] ?? '') === 'DISABLED');
-check('history: corrections logged', count($byAction['BUSINESS_UPDATED'] ?? []) === 2);
+check('history: corrections logged', count($byAction['BUSINESS_UPDATED'] ?? []) === 2, 'got ' . count($byAction['BUSINESS_UPDATED'] ?? []));
 $ids = $pdo->query("SELECT DISTINCT target_id FROM admin_audit_log WHERE action LIKE 'BUSINESS_%' AND admin_user_id IN ({$super['id']}, {$mod['id']}) AND id > $auditStart")->fetchAll(PDO::FETCH_COLUMN);
 check('these decisions are tied to this business only', $ids === [(string)$owner], json_encode($ids));
 [$vc2, $vj2] = $S->req('GET', '/api/admin/audit.php?action=verify_chain');
 check('audit hash chain still verifies', $vc2 === 200 && ($vj2['intact'] ?? false) === true, substr(json_encode($vj2), 0, 200));
+
+// --- decision fields from the client are ignored by corrections
+$cur = $pdo->query("SELECT review_status, reviewed_by_admin_id, version, brand_mark_approved FROM business_profiles WHERE user_id = $owner")->fetch();
+[$c, $j] = $S->req('POST', '/api/admin/business.php', ['action' => 'update', 'id' => $owner, 'version' => (int)$cur['version'], 'reason' => 'Alan enjeksiyonu denemesi.',
+    'legal_name' => '<script>alert(1)</script> Ltd', 'brand_mark' => 'e2e | TEST 2', 'categories' => ['TEA_BOILER'], 'service_area' => 'Türkiye geneli', 'website_url' => '',
+    'review_status' => 'VERIFIED', 'verified' => true, 'reviewed_by_admin_id' => 1, 'brand_mark_approved' => 1, 'user_id' => 1, 'version_override' => 99]);
+$aft = $pdo->query("SELECT review_status, reviewed_by_admin_id, version, brand_mark_approved FROM business_profiles WHERE user_id = $owner")->fetch();
+check('update ignores review_status / verified / reviewer / brand approval sent by the client', $c === 200
+    && $aft['review_status'] === $cur['review_status'] && $aft['reviewed_by_admin_id'] === $cur['reviewed_by_admin_id']
+    && $aft['brand_mark_approved'] === $cur['brand_mark_approved'], json_encode([$c, $j, $cur, $aft]));
+
+// --- an audit failure leaves no half-applied decision (isolated DB trigger)
+$pdo->exec('DROP TRIGGER IF EXISTS e2e_force_audit_fail');
+$pdo->exec("CREATE TRIGGER e2e_force_audit_fail BEFORE INSERT ON admin_audit_log FOR EACH ROW
+    BEGIN IF NEW.reason = 'E2E zorla denetim hatası' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced'; END IF; END");
+try {
+    $st = $pdo->query("SELECT review_status, version FROM business_profiles WHERE user_id = $owner")->fetch();
+    $n0 = audit_count($pdo, $owner);
+    [$c] = $S->req('POST', '/api/admin/business.php', ['action' => 'decide', 'id' => $owner, 'decision' => 'reopen', 'version' => (int)$st['version'], 'reason' => 'E2E zorla denetim hatası']);
+    $st2 = $pdo->query("SELECT review_status, version FROM business_profiles WHERE user_id = $owner")->fetch();
+    check('audit insert fails -> request fails, status/version unchanged, no audit row', $c >= 500 && $st2 == $st && audit_count($pdo, $owner) === $n0, "$c " . json_encode([$st, $st2]));
+} finally {
+    $pdo->exec('DROP TRIGGER IF EXISTS e2e_force_audit_fail');
+}
+
+// --- brand approval and its withdrawal reach the app profile API
+$v = (int)$pdo->query("SELECT version FROM business_profiles WHERE user_id = $owner")->fetchColumn();
+$S->req('POST', '/api/admin/business.php', ['action' => 'decide', 'id' => $owner, 'decision' => 'reopen', 'version' => $v, 'reason' => 'Yeniden inceleme (e2e).']);
+$S->req('POST', '/api/admin/business.php', ['action' => 'decide', 'id' => $owner, 'decision' => 'verify', 'version' => $v + 1]);
+$S->req('POST', '/api/admin/business.php', ['action' => 'decide', 'id' => $owner, 'decision' => 'approve_brand', 'version' => $v + 2, 'reason' => 'Test markası onayı (e2e).']);
+[, $pj] = $app->req('GET', '/api/social.php?action=profile&handle=' . $handle);
+check('re-verified + brand approved: mark published', ($pj['profile']['business']['brandMark'] ?? null) === 'e2e | TEST 2');
+[$c] = $S->req('POST', '/api/admin/business.php', ['action' => 'decide', 'id' => $owner, 'decision' => 'withdraw_brand', 'version' => $v + 3, 'reason' => 'Marka onayı geri alındı (e2e).']);
+[, $pj] = $app->req('GET', '/api/social.php?action=profile&handle=' . $handle);
+check('withdraw_brand: mark gone from the app profile, legal name stays', $c === 200 && array_key_exists('brandMark', $pj['profile']['business'] ?? [])
+    && $pj['profile']['business']['brandMark'] === null && $pj['profile']['business']['legalName'] === '<script>alert(1)</script> Ltd');
 
 // --- existing business + request flow untouched
 $mes = $pdo->query("SELECT p.handle FROM business_profiles b JOIN pro_social_profiles p ON p.user_id = b.user_id WHERE b.user_id <> $owner AND b.review_status = 'VERIFIED' LIMIT 1")->fetchColumn();

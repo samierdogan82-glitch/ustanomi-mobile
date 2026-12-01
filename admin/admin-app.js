@@ -1053,6 +1053,11 @@ async function adminApi(module, { method = "GET", query = {}, body } = {}) {
 		body: body ? JSON.stringify(body) : undefined,
 	});
 	const data = await res.json().catch(() => ({}));
+	// Idle/absolute timeout or revoked session: say so and go back to login.
+	if (res.status === 401 && !isPreview) {
+		toast("Oturum süresi doldu; yeniden giriş yapmanız gerekiyor.");
+		setTimeout(() => window.location.replace("login.html"), 1500);
+	}
 	if (!res.ok || data.success === false) {
 		throw new Error(data.message || data.error || `HTTP ${res.status}`);
 	}
@@ -1512,7 +1517,9 @@ function renderBusiness() {
 	if (biz.error) {
 		list.innerHTML = `<div class="biz-state"><p>İşletme profilleri yüklenemedi: ${esc(biz.error)}</p>
 			<button type="button" class="btn btn-sm" id="biz-retry">Tekrar dene</button></div>`;
-		document.getElementById("biz-retry").addEventListener("click", loadBusiness);
+		document
+			.getElementById("biz-retry")
+			.addEventListener("click", loadBusiness);
 		return;
 	}
 	if (!biz.rows.length) {
@@ -1544,7 +1551,9 @@ function renderBusiness() {
 		)
 		.join("");
 	list.querySelectorAll(".biz-card").forEach((el) => {
-		el.addEventListener("click", () => openBusinessDetail(Number(el.dataset.id)));
+		el.addEventListener("click", () =>
+			openBusinessDetail(Number(el.dataset.id)),
+		);
 	});
 	const pages = Math.max(1, Math.ceil(biz.total / biz.pageSize));
 	pager.innerHTML = `<span class="muted">${biz.total} kayıt · Sayfa ${biz.page}/${pages}</span>
@@ -1572,7 +1581,9 @@ function bizHistoryHtml(history) {
 	if (!history.length) return '<p class="muted">Henüz karar kaydı yok.</p>';
 	return `<ol class="biz-history">${history
 		.map(
-			(h) => `<li><strong>${esc(h.action)}</strong> · ${esc(h.created_at)} · ${esc(h.admin_name ?? h.admin_role)}
+			(
+				h,
+			) => `<li><strong>${esc(h.action)}</strong> · ${esc(h.created_at)} · ${esc(h.admin_name ?? h.admin_role)}
 			${h.before?.status || h.after?.status ? `<br><span class="muted">${esc(h.before?.status ?? "-")} → ${esc(h.after?.status ?? "-")}</span>` : ""}
 			${h.reason ? `<br>${esc(h.reason)}` : ""}</li>`,
 		)
@@ -1644,6 +1655,8 @@ async function openBusinessDetail(id) {
 			${bizHistoryHtml(d.history ?? [])}
 		</div>`;
 	const body = document.getElementById("modal-body");
+	// Keyboard users land in the dialog, not behind it.
+	document.getElementById("modal-close-btn").focus();
 	const reasonOf = () => body.querySelector("#biz-reason")?.value.trim() ?? "";
 	const busy = (on) => {
 		for (const b of body.querySelectorAll("button")) b.disabled = on;
@@ -1693,9 +1706,9 @@ async function openBusinessDetail(id) {
 					brand_mark: body.querySelector("#biz-mark").value,
 					service_area: body.querySelector("#biz-area").value,
 					website_url: body.querySelector("#biz-web").value,
-					categories: [...body.querySelectorAll(".biz-check input:checked")].map(
-						(i) => i.value,
-					),
+					categories: [
+						...body.querySelectorAll(".biz-check input:checked"),
+					].map((i) => i.value),
 				},
 			});
 			toast(out.unchanged ? "Değişiklik yok." : "Düzeltme kaydedildi.");

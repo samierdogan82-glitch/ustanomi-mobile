@@ -105,7 +105,7 @@ $media = (string)file_get_contents(__DIR__ . '/../../api/story_media.php');
 check('media: login, access rule, block, expiry, uniform 404', str_contains($media, '$viewer <= 0') && str_contains($media, 'story_access_sql(') && str_contains($media, 'is_blocked_between(') && str_contains($media, 'expires_at > UTC_TIMESTAMP()') && substr_count($media, 'story_media_not_found()') >= 4);
 check('media: never shared-cached', str_contains($media, "Cache-Control: private, no-store"));
 $ht = (string)file_get_contents(__DIR__ . '/../../.htaccess');
-check('.htaccess denies the private folder', str_contains($ht, 'RewriteRule ^uploads/stories_private(/|$) - [F,L]'));
+check('.htaccess denies the private folder (any letter case)', str_contains($ht, 'RewriteRule ^uploads/stories_private(/|$) - [F,L,NC]'));
 $soc = (string)file_get_contents(__DIR__ . '/../../api/social.php');
 check('block removes close friends both ways', str_contains($soc, 'DELETE FROM close_friends WHERE (owner_user_id = :a AND friend_user_id = :b)'));
 

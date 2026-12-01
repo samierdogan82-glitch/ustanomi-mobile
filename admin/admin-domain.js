@@ -508,7 +508,8 @@ export function buildBusinessDecision(row, decision, reason = "") {
 	const d = BUSINESS_DECISIONS[decision];
 	if (!d) return { valid: false, error: "INVALID_DECISION" };
 	const r = String(reason ?? "").trim();
-	if (d.reason && r.length < 10) return { valid: false, error: "REASON_REQUIRED" };
+	if (d.reason && r.length < 10)
+		return { valid: false, error: "REASON_REQUIRED" };
 	return {
 		valid: true,
 		body: {
