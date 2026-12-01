@@ -180,6 +180,10 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
             LegalScreen(slug: state.pathParameters['slug'] ?? ''),
       ),
       GoRoute(path: '/messages', builder: (_, __) => const InboxScreen()),
+      // Before /messages/:code, which would otherwise take "requests".
+      GoRoute(
+          path: kMessageRequestsPath,
+          builder: (_, __) => const MessageRequestsScreen()),
       GoRoute(
         path: '/messages/new/:userId',
         builder: (BuildContext context, GoRouterState state) => ChatScreen(

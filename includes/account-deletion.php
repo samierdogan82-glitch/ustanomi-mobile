@@ -80,6 +80,7 @@ function account_deletion_statements(int $userId, string $anonEmail, string $ano
         // DMs: rows stay (the other party keeps the thread), own words go.
         ['UPDATE dm_messages SET message_body = "", media_filename = NULL WHERE sender_user_id = :uid', $u],
         ['DELETE FROM dm_message_reactions WHERE user_id = :uid', $u],
+        ['DELETE FROM dm_thread_states WHERE user_id = :uid', $u],
         // Identity documents.
         ['DELETE FROM user_kyc_identities WHERE user_id = :uid', $u],
         // Apple/Google sign-in links: a leftover row would log the person

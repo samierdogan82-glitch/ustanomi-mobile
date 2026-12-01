@@ -43,8 +43,11 @@ class ChatThread {
     required this.lastAt,
     required this.lastMine,
     required this.unread,
+    this.isRequest = false,
   });
 
+  /// Waits in "Mesaj istekleri" until accepted (server: dm_is_request).
+  final bool isRequest;
   final String threadCode;
   final ChatPerson other;
   final String lastMessage;
@@ -61,6 +64,7 @@ class ChatThread {
         lastAt: parseServerTime(j['lastAt']),
         lastMine: j['lastMine'] == true,
         unread: int.tryParse('${j['unread'] ?? 0}') ?? 0,
+        isRequest: j['isRequest'] == true,
       );
 }
 

@@ -67,6 +67,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   ChatMessage? _replyTo;
   bool _sendingPhoto = false;
 
+  /// A message request for me: accept / delete / block on top.
+  bool _isRequest = false;
+
   ChatReplyQuote? _quote(ChatMessage? m) => m == null
       ? null
       : ChatReplyQuote(
@@ -114,6 +117,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ..addAll(p.messages);
         _other = p.other ?? _other;
         _revealed = p.contactRevealed;
+        _isRequest = p.isRequest;
         _loading = false;
       });
       _afterNewMessages();
@@ -187,6 +191,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       if (!mounted) return;
       setState(() {
         _threadCode ??= r.threadCode;
+        // Replying accepts a request (the server sees I wrote).
+        _isRequest = false;
         final int i = _messages.indexOf(pending);
         if (i >= 0) _messages[i] = r.message;
       });
@@ -222,6 +228,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       }
     } finally {
       if (mounted) setState(() => _sendingPhoto = false);
+    }
+  }
+
+  /// Accepts (to the main box) or deletes (hidden until they write again).
+  Future<void> _decideRequest({required bool accept}) async {
+    final String? code = _threadCode;
+    if (code == null) return;
+    try {
+      await _repo.decideRequest(code, accept: accept);
+      ref.invalidate(inboxProvider);
+      if (!mounted) return;
+      if (accept) {
+        setState(() => _isRequest = false);
+      } else {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('İstek silindi.')));
+        Navigator.of(context).maybePop();
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
     }
   }
 
@@ -400,6 +429,51 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ],
       ),
       body: Column(children: <Widget>[
+        if (_isRequest && o != null && !gone)
+          Container(
+            width: double.infinity,
+            color: UstanomiTokens.bgElevated,
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Text('${o.name} sana mesaj göndermek istiyor.',
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  const Text(
+                      'Kabul edersen ya da yanıtlarsan sohbet ana kutuna geçer.',
+                      style: TextStyle(
+                          fontSize: 12, color: UstanomiTokens.textMuted)),
+                  const SizedBox(height: 8),
+                  Row(children: <Widget>[
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => _blockOther(o),
+                        style: OutlinedButton.styleFrom(
+                            foregroundColor: UstanomiTokens.accentCoral),
+                        child: const Text('Engelle'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => _decideRequest(accept: false),
+                        child: const Text('Sil'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => _decideRequest(accept: true),
+                        style: FilledButton.styleFrom(
+                            backgroundColor: UstanomiTokens.accentAmber,
+                            foregroundColor: UstanomiTokens.bgPrimary),
+                        child: const Text('Kabul et'),
+                      ),
+                    ),
+                  ]),
+                ]),
+          ),
         if (!_revealed && !gone)
           Container(
             width: double.infinity,
