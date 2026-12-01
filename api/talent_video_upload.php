@@ -51,6 +51,21 @@ if (!is_finite($priceTl) || $priceTl < 0 || $priceTl > 10_000_000) {
 if (is_int($durationMs) && $durationMs > USTANOMI_VIDEO_MAX_DURATION_MS) {
     json_response(['status' => 'error', 'message' => 'Video en fazla 60 saniye olabilir.'], 400);
 }
+// Optional trim (cut on the server with ffmpeg) and cover frame position,
+// both in the original video's milliseconds.
+try {
+    $trim = parse_trim_range($_POST['trimStartMs'] ?? null, $_POST['trimEndMs'] ?? null);
+} catch (RuntimeException $ex) {
+    json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
+}
+if ($trim !== null && ffmpeg_binary() === null) {
+    json_response([
+        'status'    => 'error',
+        'errorCode' => 'TRIM_UNAVAILABLE',
+        'message'   => 'Kırpma şu an kullanılamıyor. Videoyu kırpmadan paylaşabilirsiniz.',
+    ], 503);
+}
+$coverMs = filter_var($_POST['coverMs'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 3_600_000]]);
 if (empty($_FILES['video']) || !is_array($_FILES['video']) || is_array($_FILES['video']['name'] ?? null)) {
     json_response(['status' => 'error', 'message' => 'Lütfen tek bir video seçin.'], 400);
 }
@@ -73,9 +88,13 @@ if (!empty($_FILES['poster']) && is_array($_FILES['poster']) && (int)($_FILES['p
 
 $pdo = db();
 
-// Same user, same bytes: return the existing post instead of storing a duplicate.
+// Same user, same bytes (and same trim): return the existing post instead of
+// storing a duplicate. A different trim of the same source is a new clip.
+$dedupeSha = $trim === null
+    ? $video['sha256']
+    : hash('sha256', $video['sha256'] . '|' . $trim['start'] . '-' . $trim['end']);
 $dup = $pdo->prepare('SELECT id, video_filename, poster_filename FROM talent_posts WHERE pro_user_id = :uid AND video_sha256 = :sha LIMIT 1');
-$dup->execute([':uid' => $user['id'], ':sha' => $video['sha256']]);
+$dup->execute([':uid' => $user['id'], ':sha' => $dedupeSha]);
 if ($existing = $dup->fetch()) {
     json_response([
         'status'    => 'ok',
@@ -96,6 +115,15 @@ if (!move_uploaded_file((string)$_FILES['video']['tmp_name'], $destPath)) {
     json_response(['status' => 'error', 'message' => 'Video kaydedilemedi.'], 500);
 }
 @chmod($destPath, 0640);
+if ($trim !== null) {
+    if (!trim_video_file($destPath, $trim['start'], $trim['end'])) {
+        @unlink($destPath);
+        log_security_audit('VIDEO_TRIM_FAILED', 'TALENT_POST', null, ['start' => $trim['start'], 'end' => $trim['end']]);
+        json_response(['status' => 'error', 'message' => 'Video kırpılamadı, lütfen tekrar deneyin.'], 500);
+    }
+    $video['size'] = (int)filesize($destPath);
+    $durationMs    = $trim['end'] - $trim['start'];
+}
 
 // Poster: the one the app sent, else a frame extracted with ffmpeg (if installed).
 $posterDir = dirname(__DIR__) . '/uploads/posters';
@@ -109,7 +137,9 @@ if (is_dir($posterDir) || mkdir($posterDir, 0750, true) || is_dir($posterDir)) {
         }
     } else {
         $candidate = bin2hex(random_bytes(16)) . '.jpg';
-        if (generate_video_poster($destPath, $posterDir . '/' . $candidate)) {
+        // Chosen cover frame, shifted into the (possibly trimmed) clip.
+        $atMs = is_int($coverMs) ? max(0, $coverMs - ($trim['start'] ?? 0)) : 500;
+        if (generate_video_poster($destPath, $posterDir . '/' . $candidate, $atMs)) {
             $posterFilename = $candidate;
         }
     }
@@ -140,7 +170,7 @@ try {
         ':file'     => $video['stored_filename'],
         ':mime'     => $video['mime'],
         ':size'     => $video['size'],
-        ':sha'      => $video['sha256'],
+        ':sha'      => $dedupeSha,
         ':duration' => is_int($durationMs) ? $durationMs : null,
         ':poster'   => $posterFilename,
     ]);

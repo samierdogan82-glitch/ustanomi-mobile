@@ -21,6 +21,25 @@ final Map<String, String> kShowcaseClusters = <String, String>{
     for (final String p in c.professions) p: c.code,
 };
 
+/// Shortest clip a trim may leave (server: USTANOMI_VIDEO_MIN_CLIP_MS).
+const Duration kMinClipDuration = Duration(seconds: 1);
+
+/// Trim range and cover frame chosen on the device, in the original video's
+/// time. The server cuts the clip with ffmpeg (talent_video_upload.php).
+class ClipEdit {
+  const ClipEdit({required this.start, required this.end, this.coverAt});
+  final Duration start;
+  final Duration end;
+
+  /// Frame used as the cover; null = the clip's first frame.
+  final Duration? coverAt;
+
+  Duration get length => end - start;
+
+  /// Whether this actually cuts something off a video of length [full].
+  bool trims(Duration full) => start > Duration.zero || end < full;
+}
+
 class VideoUploadDraft {
   const VideoUploadDraft({
     required this.filePath,
@@ -31,9 +50,16 @@ class VideoUploadDraft {
     required this.duration,
     required this.sizeBytes,
     this.posterPath,
+    this.edit,
   });
 
   final String filePath;
+
+  /// Trim / cover chosen in the clip editor; null = whole video.
+  final ClipEdit? edit;
+
+  /// Length after the trim.
+  Duration get clipDuration => edit?.length ?? duration;
 
   /// Cover image generated on the device (null when it could not be made).
   final String? posterPath;
@@ -47,9 +73,11 @@ class VideoUploadDraft {
   Map<String, String> validate() => <String, String>{
         if (title.trim().length < 4) 'title': 'Başlık en az 4 karakter olmalı.',
         if (category.isEmpty) 'category': 'Bir kategori seçin.',
-        if (duration > kMaxVideoDuration)
-          'video':
-              'Video en fazla ${kMaxVideoDuration.inSeconds} saniye olabilir.',
+        if (clipDuration > kMaxVideoDuration)
+          'video': 'Video en fazla ${kMaxVideoDuration.inSeconds} saniye '
+              'olabilir. "Kırp ve kapak seç" ile kısaltabilirsin.',
+        if (edit != null && edit!.length < kMinClipDuration)
+          'video': 'Kırpılan video en az 1 saniye olmalı.',
         if (sizeBytes > kMaxVideoBytes)
           'video':
               'Video en fazla ${kMaxVideoBytes ~/ (1024 * 1024)} MB olabilir.',
@@ -63,7 +91,12 @@ class VideoUploadDraft {
         'clusterCode': kShowcaseClusters[category] ?? 'HOME_TECH',
         'category': category,
         'startingPriceTl': (startingPriceKurus / 100).toStringAsFixed(2),
-        'durationMs': duration.inMilliseconds,
+        'durationMs': clipDuration.inMilliseconds,
+        if (edit != null && edit!.trims(duration)) ...<String, Object?>{
+          'trimStartMs': edit!.start.inMilliseconds,
+          'trimEndMs': edit!.end.inMilliseconds,
+        },
+        if (edit?.coverAt != null) 'coverMs': edit!.coverAt!.inMilliseconds,
       };
 }
 
