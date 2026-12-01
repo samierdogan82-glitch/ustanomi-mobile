@@ -20,27 +20,81 @@ class VideoPool extends ChangeNotifier {
   bool get muted => _muted;
   VideoPlayerController? controllerFor(int index) => _controllers[index];
 
+  /// The list changed (next page appended, a new upload on top, an edit):
+  /// controllers follow their video by id, so the one playing keeps playing
+  /// from where it was instead of being rebuilt from zero.
   void updateVideos(List<FeedVideo> videos, {int? focusIndex}) {
     if (identical(videos, _videos)) return;
+    final String? currentId = _current >= 0 && _current < _videos.length
+        ? _videos[_current].id
+        : null;
+    final Map<String, VideoPlayerController> byId =
+        <String, VideoPlayerController>{
+      for (final MapEntry<int, VideoPlayerController> e in _controllers.entries)
+        if (e.key < _videos.length &&
+            _videos[e.key].videoUrl ==
+                videos
+                    .firstWhere((FeedVideo v) => v.id == _videos[e.key].id,
+                        orElse: () => _videos[e.key])
+                    .videoUrl)
+          _videos[e.key].id: e.value,
+    };
     _videos = videos;
-    for (final VideoPlayerController c in _controllers.values) {
-      c.dispose();
+    final Map<int, VideoPlayerController> kept = <int, VideoPlayerController>{};
+    for (int i = 0; i < videos.length; i++) {
+      final VideoPlayerController? c = byId.remove(videos[i].id);
+      if (c != null) kept[i] = c;
     }
-    _controllers.clear();
+    for (final VideoPlayerController orphan in byId.values) {
+      orphan.dispose();
+    }
+    for (final MapEntry<int, VideoPlayerController> e in _controllers.entries) {
+      if (!kept.containsValue(e.value) && !byId.containsValue(e.value)) {
+        e.value.dispose();
+      }
+    }
+    _controllers
+      ..clear()
+      ..addAll(kept);
     if (videos.isEmpty) {
       _current = -1;
       return;
     }
-    final int target =
-        focusIndex ?? (_current < 0 ? 0 : _current.clamp(0, videos.length - 1));
+    final int sameVideo = currentId == null
+        ? -1
+        : videos.indexWhere((FeedVideo v) => v.id == currentId);
+    final int target = focusIndex ??
+        (sameVideo >= 0 ? sameVideo : _current.clamp(0, videos.length - 1));
+    if (target == sameVideo && focusIndex == null) {
+      // Still on the same clip: only make sure its neighbours are warm.
+      _current = target;
+      final Set<int> keep = <int>{target - 1, target, target + 1};
+      for (final int i in _controllers.keys.toList()) {
+        if (!keep.contains(i)) _controllers.remove(i)?.dispose();
+      }
+      for (final int i in keep) {
+        if (i >= 0 && i < _videos.length) _ensure(i);
+      }
+      notifyListeners();
+      return;
+    }
     _current = -1;
     focus(target);
+  }
+
+  /// Throws the failed controller away and loads the clip again.
+  void retry(int index) {
+    if (index < 0 || index >= _videos.length) return;
+    _controllers.remove(index)?.dispose();
+    _ensure(index);
+    notifyListeners();
   }
 
   /// Called when the visible page changes.
   Future<void> focus(int index) async {
     if (index == _current || index < 0 || index >= _videos.length) return;
     _current = index;
+    _userPaused = false;
     final Set<int> keep = <int>{index - 1, index, index + 1};
     for (final int i in _controllers.keys.toList()) {
       if (!keep.contains(i)) _controllers.remove(i)?.dispose();
@@ -87,9 +141,14 @@ class VideoPool extends ChangeNotifier {
     });
   }
 
+  /// True after the user paused by hand: coming back from the background
+  /// must not restart a clip they stopped.
+  bool _userPaused = false;
+
   void togglePlay() {
     final VideoPlayerController? c = _controllers[_current];
     if (c == null || !c.value.isInitialized) return;
+    _userPaused = c.value.isPlaying;
     c.value.isPlaying ? c.pause() : c.play();
     notifyListeners();
   }
@@ -104,7 +163,11 @@ class VideoPool extends ChangeNotifier {
   void setActive(bool active) {
     final VideoPlayerController? c = _controllers[_current];
     if (c == null || !c.value.isInitialized) return;
-    active ? c.play() : c.pause();
+    if (active) {
+      if (!_userPaused) c.play();
+    } else {
+      c.pause();
+    }
   }
 
   @override

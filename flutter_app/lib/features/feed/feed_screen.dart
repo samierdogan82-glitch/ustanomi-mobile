@@ -305,6 +305,7 @@ class _FeedPagerState extends ConsumerState<FeedPager>
           muted: _pool.muted,
           onTogglePlay: _pool.togglePlay,
           onToggleMute: _pool.toggleMute,
+          onRetry: () => _pool.retry(i),
         ),
       ),
     );
@@ -319,6 +320,7 @@ class FeedVideoPage extends ConsumerStatefulWidget {
     required this.muted,
     required this.onTogglePlay,
     required this.onToggleMute,
+    this.onRetry,
   });
 
   final FeedVideo video;
@@ -326,6 +328,9 @@ class FeedVideoPage extends ConsumerStatefulWidget {
   final bool muted;
   final VoidCallback onTogglePlay;
   final VoidCallback onToggleMute;
+
+  /// Reloads a clip whose controller failed (network hiccup).
+  final VoidCallback? onRetry;
 
   @override
   ConsumerState<FeedVideoPage> createState() => _FeedVideoPageState();
@@ -342,7 +347,17 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
     super.dispose();
   }
 
+  /// With a server, liking / saving needs an account: send guests to sign in
+  /// instead of showing them the 401 text. Demo mode keeps working as is.
+  bool _needsLogin() {
+    final bool guest = ref.read(apiClientProvider).isConfigured &&
+        !ref.read(authControllerProvider).isLoggedIn;
+    if (guest) context.push('/login');
+    return guest;
+  }
+
   void _doubleTapLike() {
+    if (_needsLogin()) return;
     HapticFeedback.lightImpact();
     _heart.forward(from: 0);
     _guard(
@@ -382,33 +397,59 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        GestureDetector(
-          onTap: widget.onTogglePlay,
-          onDoubleTap: _doubleTapLike,
-          child: v.isPhoto
-              ? PhotoCarousel(photos: v.photos)
-              : ready
-                  ? FittedBox(
-                      fit: BoxFit.cover,
-                      clipBehavior: Clip.hardEdge,
-                      child: SizedBox(
-                        width: c.value.size.width,
-                        height: c.value.size.height,
-                        child: VideoPlayer(c),
-                      ),
-                    )
-                  : Stack(fit: StackFit.expand, children: <Widget>[
-                      if (v.posterUrl != null)
-                        PosterImage(
-                            url: v.posterUrl,
-                            fallback: const ColoredBox(color: Colors.black)),
-                      Center(
-                        child: c != null && c.value.hasError
-                            ? const Icon(Icons.wifi_off,
-                                color: Colors.white54, size: 48)
-                            : const CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ]),
+        Semantics(
+          label: v.isPhoto
+              ? 'Fotoğraf gönderisi'
+              : (ready && c.value.isPlaying
+                  ? 'Videoyu duraklat'
+                  : 'Videoyu oynat'),
+          button: !v.isPhoto,
+          onTap: v.isPhoto ? null : widget.onTogglePlay,
+          child: GestureDetector(
+            onTap: widget.onTogglePlay,
+            onDoubleTap: _doubleTapLike,
+            child: v.isPhoto
+                ? PhotoCarousel(photos: v.photos)
+                : ready
+                    ? FittedBox(
+                        fit: BoxFit.cover,
+                        clipBehavior: Clip.hardEdge,
+                        child: SizedBox(
+                          width: c.value.size.width,
+                          height: c.value.size.height,
+                          child: VideoPlayer(c),
+                        ),
+                      )
+                    : Stack(fit: StackFit.expand, children: <Widget>[
+                        if (v.posterUrl != null)
+                          PosterImage(
+                              url: v.posterUrl,
+                              fallback: const ColoredBox(color: Colors.black)),
+                        Center(
+                          child: c != null && c.value.hasError
+                              ? Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    const Icon(Icons.wifi_off,
+                                        color: Colors.white54, size: 48),
+                                    const SizedBox(height: 8),
+                                    const Text('Video yüklenemedi.',
+                                        style:
+                                            TextStyle(color: Colors.white70)),
+                                    if (widget.onRetry != null)
+                                      TextButton.icon(
+                                        onPressed: widget.onRetry,
+                                        icon: const Icon(Icons.refresh),
+                                        label: const Text('Tekrar dene'),
+                                        style: TextButton.styleFrom(
+                                            foregroundColor: Colors.white),
+                                      ),
+                                  ],
+                                )
+                              : const CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      ]),
+          ),
         ),
         if (ready && !c.value.isPlaying)
           const IgnorePointer(
@@ -460,6 +501,7 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                   comments: comments,
                   muted: widget.muted,
                   onLike: () {
+                    if (_needsLogin()) return;
                     HapticFeedback.selectionClick();
                     _guard(ref.read(likedPostsProvider.notifier).toggle(v.id));
                   },
@@ -468,8 +510,12 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                       : () => showCommentsSheet(context, v.id, isOwner: own),
                   onSave: isLocal
                       ? null
-                      : () => _guard(
-                          ref.read(savedPostsProvider.notifier).toggle(v.id)),
+                      : () {
+                          if (_needsLogin()) return;
+                          _guard(ref
+                              .read(savedPostsProvider.notifier)
+                              .toggle(v.id));
+                        },
                   onShare: () => SharePlus.instance.share(
                     ShareParams(
                         text:
@@ -575,26 +621,28 @@ class _VideoInfo extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
             style: t.bodyMedium?.copyWith(color: Colors.white)),
         const SizedBox(height: 10),
-        FilledButton.icon(
-          onPressed: () => startQuoteFlow(
-            context,
-            loggedIn: ref.read(authControllerProvider).isLoggedIn,
-            serviceTitle: '${video.category} – ${video.proName}',
-            category: video.category,
-            city: video.city,
-            // Direct hire: server items carry the owner's id, demo ones do not.
-            proUserId: video.proUserId,
-            handle: video.handle,
-            postId: int.tryParse(video.id),
+        // Not on your own post: you cannot hire yourself.
+        if (!own)
+          FilledButton.icon(
+            onPressed: () => startQuoteFlow(
+              context,
+              loggedIn: ref.read(authControllerProvider).isLoggedIn,
+              serviceTitle: '${video.category} – ${video.proName}',
+              category: video.category,
+              city: video.city,
+              // Direct hire: server items carry the owner's id, demo ones do not.
+              proUserId: video.proUserId,
+              handle: video.handle,
+              postId: int.tryParse(video.id),
+            ),
+            icon: const Icon(Icons.handshake_outlined, size: 18),
+            label: const Text('Teklif al'),
+            style: FilledButton.styleFrom(
+              backgroundColor: UstanomiTokens.accentAmber,
+              foregroundColor: UstanomiTokens.bgPrimary,
+              textStyle: const TextStyle(fontWeight: FontWeight.w800),
+            ),
           ),
-          icon: const Icon(Icons.handshake_outlined, size: 18),
-          label: const Text('Teklif al'),
-          style: FilledButton.styleFrom(
-            backgroundColor: UstanomiTokens.accentAmber,
-            foregroundColor: UstanomiTokens.bgPrimary,
-            textStyle: const TextStyle(fontWeight: FontWeight.w800),
-          ),
-        ),
       ],
     );
   }

@@ -241,8 +241,15 @@ final feedProvider = Provider.family<AsyncValue<List<FeedVideo>>, FeedScope>(
       ? ref.watch(myUploadsProvider)
       : const <FeedVideo>[];
   final Map<String, FeedVideo?> overrides = ref.watch(postOverridesProvider);
-  return ref.watch(remoteFeedProvider(scope)).whenData((FeedPage page) =>
-      PostOverrides.apply(overrides, <FeedVideo>[...mine, ...page.items]));
+  // Once the server lists a fresh upload, the local copy steps aside, so a
+  // refresh never shows the same post twice.
+  return ref
+      .watch(remoteFeedProvider(scope))
+      .whenData((FeedPage page) => PostOverrides.apply(overrides, <FeedVideo>[
+            for (final FeedVideo v in mine)
+              if (!page.items.any((FeedVideo s) => s.id == v.id)) v,
+            ...page.items,
+          ]));
 });
 
 // Demo clips (H.264 MP4, byte-range capable). Big Buck Bunny and Sintel are

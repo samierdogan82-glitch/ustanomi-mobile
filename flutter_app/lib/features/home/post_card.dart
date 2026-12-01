@@ -38,6 +38,14 @@ class PostCard extends ConsumerWidget {
   final List<FeedVideo> videos;
   final int index;
 
+  /// With a server, liking / saving needs an account (demo keeps working).
+  bool _needsLogin(BuildContext context, WidgetRef ref) {
+    final bool guest = ref.read(apiClientProvider).isConfigured &&
+        !ref.read(authControllerProvider).isLoggedIn;
+    if (guest) context.push('/login');
+    return guest;
+  }
+
   Future<void> _guard(BuildContext context, Future<void> call) async {
     try {
       await call;
@@ -221,6 +229,7 @@ class PostCard extends ConsumerWidget {
                 video: v,
                 onOpen: () => openVideoList(context, videos, index),
                 onDoubleTap: () {
+                  if (_needsLogin(context, ref)) return;
                   HapticFeedback.lightImpact();
                   _guard(
                       context,
@@ -238,6 +247,7 @@ class PostCard extends ConsumerWidget {
                   count: likes,
                   semantic: liked ? 'Beğeniyi kaldır' : 'Beğen',
                   onTap: () {
+                    if (_needsLogin(context, ref)) return;
                     HapticFeedback.selectionClick();
                     _guard(context,
                         ref.read(likedPostsProvider.notifier).toggle(v.id));
@@ -262,8 +272,14 @@ class PostCard extends ConsumerWidget {
                   semantic: saved ? 'Kaydedilenlerden çıkar' : 'Kaydet',
                   onTap: isLocal
                       ? null
-                      : () => _guard(context,
-                          ref.read(savedPostsProvider.notifier).toggle(v.id)),
+                      : () {
+                          if (_needsLogin(context, ref)) return;
+                          _guard(
+                              context,
+                              ref
+                                  .read(savedPostsProvider.notifier)
+                                  .toggle(v.id));
+                        },
                 ),
               ]),
             ),
@@ -282,38 +298,41 @@ class PostCard extends ConsumerWidget {
                               height: 1.35,
                               color: UstanomiTokens.textPrimary)),
                     const SizedBox(height: 10),
-                    Row(children: <Widget>[
-                      FilledButton.icon(
-                        onPressed: () => startQuoteFlow(
-                          context,
-                          loggedIn: ref.read(authControllerProvider).isLoggedIn,
-                          serviceTitle: '${v.category} – ${v.proName}',
-                          category: v.category,
-                          city: v.city,
-                          proUserId: v.proUserId,
-                          handle: v.handle,
-                          postId: int.tryParse(v.id),
+                    // Not on your own post: you cannot hire yourself.
+                    if (!own)
+                      Row(children: <Widget>[
+                        FilledButton.icon(
+                          onPressed: () => startQuoteFlow(
+                            context,
+                            loggedIn:
+                                ref.read(authControllerProvider).isLoggedIn,
+                            serviceTitle: '${v.category} – ${v.proName}',
+                            category: v.category,
+                            city: v.city,
+                            proUserId: v.proUserId,
+                            handle: v.handle,
+                            postId: int.tryParse(v.id),
+                          ),
+                          icon: const Icon(Icons.handshake_outlined, size: 18),
+                          label: const Text('Teklif al'),
+                          style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 40),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 16)),
                         ),
-                        icon: const Icon(Icons.handshake_outlined, size: 18),
-                        label: const Text('Teklif al'),
-                        style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 40),
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 16)),
-                      ),
-                      if (v.startingPriceKurus > 0) ...<Widget>[
-                        const SizedBox(width: 12),
-                        Flexible(
-                          child: Text(
-                              '${UstanomiDomain.formatMoneyFromKurus(v.startingPriceKurus)} itibarıyla',
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: UstanomiTokens.textMuted)),
-                        ),
-                      ],
-                    ]),
+                        if (v.startingPriceKurus > 0) ...<Widget>[
+                          const SizedBox(width: 12),
+                          Flexible(
+                            child: Text(
+                                '${UstanomiDomain.formatMoneyFromKurus(v.startingPriceKurus)} itibarıyla',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: UstanomiTokens.textMuted)),
+                          ),
+                        ],
+                      ]),
                   ]),
             ),
           ]),

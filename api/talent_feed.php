@@ -25,19 +25,32 @@ if ($method === 'GET') {
         json_response(['status' => 'error', 'errorCode' => 'LOGIN_REQUIRED', 'message' => 'Takip akışı için giriş yapın.'], 401);
     }
 
-    $sql    = 'SELECT id, pro_user_id, pro_handle, cluster_code, skill_title, description,
-                      starting_price_kurus, media_type, video_filename, poster_filename, likes_count, views_count, work_requests_count, trending_score, created_at
+    // The author's name, city, rating and badge ride along so a card never
+    // shows "0.0" and no badge; comments are counted here, not on the client.
+    $sql    = 'SELECT talent_posts.id, talent_posts.pro_user_id, talent_posts.pro_handle, talent_posts.cluster_code,
+                      talent_posts.skill_title, talent_posts.description, talent_posts.starting_price_kurus,
+                      talent_posts.media_type, talent_posts.video_filename, talent_posts.poster_filename,
+                      talent_posts.likes_count, talent_posts.views_count, talent_posts.work_requests_count,
+                      talent_posts.trending_score, talent_posts.created_at,
+                      u.full_name AS pro_name, u.is_verified_master, sp.city, sp.rating_avg,
+                      (SELECT COUNT(*) FROM talent_comments c
+                        WHERE c.talent_post_id = talent_posts.id AND c.moderation_state = "VISIBLE") AS comments_count
                FROM talent_posts
-               WHERE moderation_state = "VISIBLE" AND ' . suspended_author_filter_sql('pro_user_id');
+               JOIN users u ON u.id = talent_posts.pro_user_id
+               LEFT JOIN pro_social_profiles sp ON sp.user_id = talent_posts.pro_user_id
+               WHERE talent_posts.moderation_state = "VISIBLE" AND ' . suspended_author_filter_sql('talent_posts.pro_user_id')
+            // A post needs something to show; text-only rows would be dropped
+            // by the app and leave holes (and empty pages) in the feed.
+            . ' AND (talent_posts.video_filename IS NOT NULL OR talent_posts.media_type = "PHOTO")';
     $params = [];
 
     if ($cluster !== '') {
-        $sql .= ' AND cluster_code = :cluster';
+        $sql .= ' AND talent_posts.cluster_code = :cluster';
         $params[':cluster'] = $cluster;
     }
     // Signed-in viewers never see pros they blocked or who blocked them.
     if ($viewer > 0) {
-        $sql .= ' AND ' . blocked_filter_sql('pro_user_id', ':me');
+        $sql .= ' AND ' . blocked_filter_sql('talent_posts.pro_user_id', ':me');
         $params[':me'] = $viewer;
     }
     // Hashtag page: posts carrying #tag (talent_post_hashtags).
@@ -52,7 +65,7 @@ if ($method === 'GET') {
     }
 
     // One extra row tells whether another page exists. Both are validated ints.
-    $sql .= feed_order_sql($scope) . ' LIMIT ' . (FEED_PAGE_SIZE + 1) . ' OFFSET ' . $offset;
+    $sql .= feed_order_sql($scope, 'talent_posts.') . ' LIMIT ' . (FEED_PAGE_SIZE + 1) . ' OFFSET ' . $offset;
     $stmt = db()->prepare($sql);
     $stmt->execute($params);
     $rows       = $stmt->fetchAll();
@@ -72,6 +85,11 @@ if ($method === 'GET') {
             'startingPriceTl'   => round(((int)$row['starting_price_kurus']) / 100, 2),
             'videoUrl'          => showcase_video_url($row['video_filename'] !== null ? (string)$row['video_filename'] : null),
             'posterUrl'         => showcase_poster_url($row['poster_filename'] !== null ? (string)$row['poster_filename'] : null),
+            'proName'           => e((string)($row['pro_name'] ?? '')),
+            'city'              => e((string)($row['city'] ?? '')),
+            'rating'            => round((float)($row['rating_avg'] ?? 0), 1),
+            'verifiedKyc'       => (int)($row['is_verified_master'] ?? 0) === 1,
+            'commentsCount'     => (int)($row['comments_count'] ?? 0),
             'likesCount'        => (int)$row['likes_count'],
             'viewsCount'        => (int)$row['views_count'],
             'workRequestsCount' => (int)$row['work_requests_count'],
@@ -212,86 +230,15 @@ if ($action === 'like_talent') {
 }
 
 if ($action === 'work_with_you') {
-    $user              = require_authenticated_user(['CUSTOMER', 'ADMIN']);
-    $talentPostId      = (int)($payload['talentPostId'] ?? 0);
-    $offeredBudgetTl   = max(0.0, (float)($payload['offeredBudgetTl'] ?? 0));
-    $customerNote      = trim((string)($payload['customerNote'] ?? ''));
-    $preferredSchedule = trim((string)($payload['preferredSchedule'] ?? 'En Kısa Sürede'));
-
-    $budgetKurus = (int)round($offeredBudgetTl * 100);
-    if ($talentPostId <= 0 || $budgetKurus <= 0) {
-        json_response(['status' => 'error', 'message' => 'Lütfen geçerli bir yetenek ilanı ve bütçe giriniz.'], 400);
-    }
-
-    $pdo = db();
-    $pdo->beginTransaction();
-
-    try {
-        $postStmt = $pdo->prepare('SELECT id, pro_user_id FROM talent_posts WHERE id = :id LIMIT 1 FOR UPDATE');
-        $postStmt->execute([':id' => $talentPostId]);
-        $post = $postStmt->fetch();
-
-        if (!$post) {
-            throw new RuntimeException('Yetenek ilanı bulunamadı.');
-        }
-
-        $feeKurus   = (int)round(($budgetKurus * 1200) / 10000);
-        $shareKurus = $budgetKurus - $feeKurus;
-        $reqCode    = 'HIRE-' . date('Ymd') . '-' . random_int(10000, 99999);
-
-        $insStmt = $pdo->prepare(
-            'INSERT INTO direct_hire_requests (
-                request_code, talent_post_id, customer_user_id, pro_user_id,
-                offered_budget_kurus, pro_net_share_kurus, platform_fee_kurus,
-                customer_note, preferred_schedule, status, created_at
-             ) VALUES (
-                :code, :tid, :cid, :pid,
-                :budget, :share, :fee,
-                :note, :sched, "SENT", NOW()
-             )'
-        );
-        $insStmt->execute([
-            ':code'   => $reqCode,
-            ':tid'    => $talentPostId,
-            ':cid'    => $user['id'],
-            ':pid'    => (int)$post['pro_user_id'],
-            ':budget' => $budgetKurus,
-            ':share'  => $shareKurus,
-            ':fee'    => $feeKurus,
-            ':note'   => mb_substr($customerNote, 0, 1500),
-            ':sched'  => mb_substr($preferredSchedule, 0, 120),
-        ]);
-
-        // Boost trending score by +18 on every direct work request
-        $boostStmt = $pdo->prepare(
-            'UPDATE talent_posts
-             SET work_requests_count = work_requests_count + 1,
-                 trending_score = trending_score + 18
-             WHERE id = :id'
-        );
-        $boostStmt->execute([':id' => $talentPostId]);
-
-        $pdo->commit();
-
-        log_security_audit('DIRECT_WORK_WITH_YOU_SENT', 'DIRECT_HIRE', $reqCode, [
-            'talent_post_id' => $talentPostId,
-            'budget_kurus'   => $budgetKurus,
-        ]);
-
-        json_response([
-            'status'          => 'ok',
-            'requestCode'     => e($reqCode),
-            'offeredBudgetTl' => round($budgetKurus / 100, 2),
-            'proNetShareTl'   => round($shareKurus / 100, 2),
-            'platformFeeTl'   => round($feeKurus / 100, 2),
-            'message'         => '🤝 "Seninle Çalışmak İstiyorum" talebiniz uzmana anında iletildi!',
-        ], 201);
-    } catch (Throwable $e) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-        json_response(['status' => 'error', 'message' => e($e->getMessage())], 409);
-    }
+    // Retired: it created a direct_hire_requests row outside the lead →
+    // offer → checkout → escrow flow, with no rate limit, visibility, block or
+    // self-hire check. The app uses /requests/new?proUserId=… instead.
+    require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
+    json_response([
+        'status'    => 'error',
+        'errorCode' => 'ENDPOINT_RETIRED',
+        'message'   => 'Bu işlem artık kullanılmıyor; ustaya talep oluşturarak ulaşabilirsiniz.',
+    ], 410);
 }
 
 json_response(['status' => 'error', 'message' => 'Bilinmeyen işlem.'], 400);
