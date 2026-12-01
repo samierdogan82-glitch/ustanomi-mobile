@@ -103,7 +103,8 @@ check('list: own only, blocked users hidden', str_contains($api, "WHERE cf.owner
 check('add: target must exist and not be blocked', str_contains($api, "is_blocked_between(\$pdo, \$uid, (int)\$target)"));
 $media = (string)file_get_contents(__DIR__ . '/../../api/story_media.php');
 check('media: login, access rule, block, expiry, uniform 404', str_contains($media, '$viewer <= 0') && str_contains($media, 'story_access_sql(') && str_contains($media, 'is_blocked_between(') && str_contains($media, 'expires_at > UTC_TIMESTAMP()') && substr_count($media, 'story_media_not_found()') >= 4);
-check('media: never shared-cached', str_contains($media, "Cache-Control: private, no-store"));
+$stream = (string)file_get_contents(__DIR__ . '/../../includes/media-stream.php');
+check('media: never shared-cached (shared streamer)', str_contains($media, 'media_stream_file(') && str_contains($stream, "Cache-Control: private, no-store"));
 $ht = (string)file_get_contents(__DIR__ . '/../../.htaccess');
 check('.htaccess denies the private folder (any letter case)', str_contains($ht, 'RewriteRule ^uploads/stories_private(/|$) - [F,L,NC]'));
 $soc = (string)file_get_contents(__DIR__ . '/../../api/social.php');

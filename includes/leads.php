@@ -253,14 +253,14 @@ function lead_photo_error(int $existingCount, int $sizeBytes, string $mime): ?ar
     return null;
 }
 
-/** Public URL for a stored lead photo; only names we generate pass. */
+/** Access-checked URL (api/media.php) for a stored lead photo; only names we generate pass. */
 function lead_photo_url(?string $storedFilename): ?string
 {
     if ($storedFilename === null
         || preg_match('/^[a-f0-9]{32}\.(jpg|png|webp)$/', $storedFilename) !== 1) {
         return null;
     }
-    return uploads_public_base() . '/uploads/documents/' . $storedFilename;
+    return uploads_public_base() . '/api/media.php?doc=' . $storedFilename;
 }
 
 /**

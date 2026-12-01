@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import '../session/session_store.dart';
 import 'session_interceptor.dart';
+import 'media_auth.dart';
 
 /// Base URL comes from `--dart-define=USTANOMI_API_BASE=...`; empty means offline demo mode.
 const String kApiBase = String.fromEnvironment('USTANOMI_API_BASE');
@@ -44,6 +45,7 @@ class ApiClient {
         _store = store {
     _dio.interceptors.add(_session);
     _session.onChanged = _persist;
+    MediaAuth.update(_session.cookies);
   }
 
   static const String _kCookies = 'session.cookies';
@@ -85,12 +87,14 @@ class ApiClient {
       final Map<String, String> cookies =
           (jsonDecode(raw) as Map<Object?, Object?>).cast<String, String>();
       _session.restore(cookies, await st.read(_kCsrf));
+      MediaAuth.update(_session.cookies);
     } on Object {
       await st.delete(_kCookies);
     }
   }
 
   void _persist() {
+    MediaAuth.update(_session.cookies);
     final SessionStore? st = _store;
     if (st == null) return;
     if (_session.cookies.isEmpty) {
@@ -144,7 +148,10 @@ class ApiClient {
         ));
   }
 
-  void resetSession() => _session.clear();
+  void resetSession() {
+    _session.clear();
+    MediaAuth.update(const <String, String>{});
+  }
 
   Future<Object?> _send(Future<Response<Object?>> Function() call) async {
     try {

@@ -21,6 +21,7 @@ declare(strict_types=1);
  * hidden everywhere (blocked_filter_sql in includes/social.php).
  */
 
+require_once __DIR__ . '/../includes/media-quarantine.php';
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/business_profile.php';
 require_once __DIR__ . '/../includes/video-upload.php';
@@ -580,6 +581,8 @@ if ($action === 'delete_post' || $action === 'update_post') {
         $pdo->prepare('UPDATE talent_posts SET moderation_state = "DELETED", deleted_at = UTC_TIMESTAMP()
              WHERE id = :id AND pro_user_id = :u AND moderation_state = "VISIBLE"')
             ->execute([':id' => $postId, ':u' => $uid]);
+        // Its public files stop answering at their old URLs (kept privately).
+        quarantine_uploads(post_media_paths($pdo, (int)$postId));
         log_security_audit('TALENT_POST_DELETED', 'TALENT_POST', (string)$postId);
         json_response(['status' => 'ok', 'postId' => $postId]);
     }

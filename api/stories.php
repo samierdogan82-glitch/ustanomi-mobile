@@ -27,6 +27,7 @@ declare(strict_types=1);
  *           highlight_delete {id}        -> owner only (uniform 404)
  */
 
+require_once __DIR__ . '/../includes/media-quarantine.php';
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/stories.php';
 require_once __DIR__ . '/../includes/social.php';
@@ -498,6 +499,7 @@ if ($action === 'delete') {
     if ($upd->rowCount() !== 1) {
         json_response(['status' => 'error', 'message' => 'Hikâye bulunamadı.'], 404);
     }
+    quarantine_uploads(array_filter([story_media_path($pdo, (int)$storyId)]));
     log_security_audit('STORY_DELETED', 'STORY', (string)$storyId);
     json_response(['status' => 'ok']);
 }

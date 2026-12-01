@@ -14,6 +14,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/stories.php';
 require_once __DIR__ . '/../includes/social.php';
+require_once __DIR__ . '/../includes/media-stream.php';
 
 init_secure_session();
 $viewer = (int)($_SESSION['user_id'] ?? 0);
@@ -46,40 +47,5 @@ $file = (string)$row['media_filename'];
 if (preg_match('/^[a-f0-9]{32}\.(jpg|png|webp|mp4|mov|3gp)$/', $file) !== 1) {
     story_media_not_found();
 }
-$path = dirname(__DIR__) . '/uploads/' . USTANOMI_STORY_PRIVATE_DIR . '/' . $file;
-$size = is_file($path) ? (int)filesize($path) : 0;
-if ($size <= 0) {
-    story_media_not_found();
-}
-
-header('Content-Type: ' . (string)$row['media_mime']);
-header('Cache-Control: private, no-store');
-header('X-Content-Type-Options: nosniff');
-header('Accept-Ranges: bytes');
-$range = story_byte_range($_SERVER['HTTP_RANGE'] ?? null, $size);
-if ($range === false) {
-    http_response_code(416);
-    header('Content-Range: bytes */' . $size);
-    exit;
-}
-[$start, $end] = $range ?? [0, $size - 1];
-if ($range !== null) {
-    http_response_code(206);
-    header("Content-Range: bytes $start-$end/$size");
-}
-header('Content-Length: ' . ($end - $start + 1));
-$fh = fopen($path, 'rb');
-if ($fh === false) {
-    story_media_not_found();
-}
-fseek($fh, $start);
-$left = $end - $start + 1;
-while ($left > 0 && !feof($fh)) {
-    $chunk = fread($fh, min(65536, $left));
-    if ($chunk === false) {
-        break;
-    }
-    echo $chunk;
-    $left -= strlen($chunk);
-}
-fclose($fh);
+// Shared streamer: releases the session lock, single Range, private cache.
+media_stream_file(dirname(__DIR__) . '/uploads/' . USTANOMI_STORY_PRIVATE_DIR . '/' . $file, (string)$row['media_mime']);

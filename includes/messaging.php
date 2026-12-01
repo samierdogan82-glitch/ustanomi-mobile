@@ -163,14 +163,14 @@ function dm_reaction_summary(array $rows, int $me): array
     return $out;
 }
 
-/** Stored chat photo name -> public URL (null for anything not ours). */
+/** Stored chat photo name -> access-checked URL (api/media.php; null for anything not ours). */
 function dm_media_url(?string $file): ?string
 {
     if ($file === null || preg_match('/^[a-f0-9]{32}\.jpg$/', $file) !== 1) {
         return null;
     }
     require_once __DIR__ . '/video-upload.php';
-    return uploads_public_base() . '/uploads/' . USTANOMI_DM_MEDIA_DIR . '/' . $file;
+    return uploads_public_base() . '/api/media.php?dm=' . $file;
 }
 
 /**

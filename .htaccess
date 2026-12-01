@@ -26,6 +26,9 @@ ServerSignature Off
 
     # Close-friends story media: only through api/story_media.php (access-checked).
     RewriteRule ^uploads/stories_private(/|$) - [F,L,NC]
+    # KYC documents, lead photos, dispute evidence and chat photos: only
+    # through api/media.php (access-checked).
+    RewriteRule ^uploads/(documents|dm|_removed)(/|$) - [F,L,NC]
 
     # The admin console fetches its RBAC policy (role -> permission map, no
     # secrets); the only file under includes/ that is served.

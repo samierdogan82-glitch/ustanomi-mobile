@@ -73,7 +73,8 @@ if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'dispute') {
         $evidence[] = [
             'id'             => (int)$d['id'],
             'uploaderUserId' => (int)$d['uploader_user_id'],
-            'url'            => e($base . '/uploads/documents/' . (string)$d['stored_filename']),
+            // Access-checked (api/media.php): only the job's two parties.
+            'url'            => $base . '/api/media.php?doc=' . (string)$d['stored_filename'],
             'mime'           => e((string)$d['detected_mime']),
             'createdAt'      => e((string)$d['created_at']),
         ];

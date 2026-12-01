@@ -15,6 +15,7 @@ import '../auth/auth_controller.dart';
 import '../social/social_models.dart' show relativeTimeTr;
 import 'job_models.dart';
 import 'jobs_repository.dart';
+import '../../core/network/media_auth.dart';
 
 /// Picks up to [remaining] photos; overridable in tests.
 typedef DisputePhotoPicker = Future<List<String>> Function(int remaining);
@@ -367,7 +368,9 @@ class _Thumb extends StatelessWidget {
     Widget img;
     if (url.startsWith('http')) {
       img = Image.network(url,
-          fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder());
+          headers: MediaAuth.headersFor(url),
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => placeholder());
     } else if (url.isNotEmpty && File(url).existsSync()) {
       img = Image.file(File(url),
           fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder());

@@ -38,7 +38,7 @@ if ($path === '/includes/admin-rbac-policy.json') {
 // Same denies as .htaccess: private story media, code in uploads, private dirs.
 // Case-insensitive: the Windows file system would otherwise serve
 // /uploads/STORIES_PRIVATE/... straight from disk.
-if (preg_match('#^/uploads/stories_private(/|$)#i', $path) === 1
+if (preg_match('#^/uploads/(stories_private|documents|dm|_removed)(/|$)#i', $path) === 1
     || preg_match('#^/uploads/.*\.(php|phtml|phar|pl|py|cgi|sh)$#i', $path) === 1
     || preg_match('#^/(includes|database|scripts|tests|vendor|docs|\.git|\.claude)(/|$)#i', $path) === 1
     || preg_match('#\.(env|sql|md|log|lock)$#i', $path) === 1) {
