@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../../includes/admin-security.php';
+require_once __DIR__ . '/../../includes/auth-sessions.php';
 
 admin_endpoint_headers();
 $method  = admin_method();
@@ -144,6 +145,10 @@ if ($action === 'suspend' || $action === 'unsuspend') {
         ':t'  => $flag === 1 ? gmdate('Y-m-d H:i:s') : null,
         ':id' => $userId,
     ]);
+    if ($flag === 1) {
+        // Signed out on every device: refresh tokens cannot bring the session back.
+        auth_sessions_revoke_user($pdo, $userId, 'SUSPENDED');
+    }
     admin_audit($admin, $action === 'suspend' ? 'USER_SUSPENDED' : 'USER_UNSUSPENDED', 'USER', (string)$userId,
         ['is_suspended' => (int)$before['is_suspended']], ['is_suspended' => $flag], $reason);
     json_response(['success' => true]);
