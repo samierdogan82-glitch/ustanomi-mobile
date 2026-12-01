@@ -22,8 +22,13 @@ abstract interface class SocialRepository {
   /// Posts the user liked ("Beğenilenler", visible only to them).
   Future<List<FeedVideo>> liked();
 
-  /// Which of [ids] the signed-in user already liked / saved on the server.
-  Future<({Set<String> liked, Set<String> saved})> state(List<String> ids);
+  /// Which of [ids] the signed-in user already liked / saved on the server,
+  /// and which of their authors (user ids) the user follows.
+  Future<SocialState> state(List<String> ids);
+
+  /// The signed-in user's own followers / followed pros, newest first.
+  Future<List<FollowUser>> followers();
+  Future<List<FollowUser>> following();
 
   /// Blocking hides the user's content both ways and drops any follow.
   Future<void> block(int userId);
@@ -52,6 +57,16 @@ Map<String, String> validatePostEdit(
         'description': 'Açıklama en fazla 1500 karakter olabilir.',
       if (priceKurus < 0) 'price': 'Fiyat negatif olamaz.',
     };
+
+/// Answer of [SocialRepository.state].
+typedef SocialState = ({
+  Set<String> liked,
+  Set<String> saved,
+  Set<int> following
+});
+
+const SocialState kEmptySocialState =
+    (liked: <String>{}, saved: <String>{}, following: <int>{});
 
 List<FeedVideo> _posts(Object? list) => list is List
     ? list
@@ -133,20 +148,48 @@ class ApiSocialRepository implements SocialRepository {
   }
 
   @override
-  Future<({Set<String> liked, Set<String> saved})> state(
-      List<String> ids) async {
+  Future<SocialState> state(List<String> ids) async {
     final List<int> numeric = ids.map(int.tryParse).whereType<int>().toList();
-    if (numeric.isEmpty) return (liked: <String>{}, saved: <String>{});
+    if (numeric.isEmpty) return kEmptySocialState;
     final Object? r = await _api.get(kSocialPath, query: <String, Object?>{
       'action': 'state',
       'ids': numeric.take(50).join(','),
     });
     Set<String> ids0(Object? l) =>
         l is List ? l.map((Object? e) => '$e').toSet() : <String>{};
+    final Object? f = r is Map ? r['following'] : null;
     return r is Map
-        ? (liked: ids0(r['liked']), saved: ids0(r['saved']))
-        : (liked: <String>{}, saved: <String>{});
+        ? (
+            liked: ids0(r['liked']),
+            saved: ids0(r['saved']),
+            following: f is List
+                ? f
+                    .map((Object? e) => int.tryParse('$e'))
+                    .whereType<int>()
+                    .toSet()
+                : <int>{},
+          )
+        : kEmptySocialState;
   }
+
+  Future<List<FollowUser>> _people(String action) async {
+    final Object? r =
+        await _api.get(kSocialPath, query: <String, Object?>{'action': action});
+    final Object? list = r is Map ? r['people'] : null;
+    return list is List
+        ? list
+            .whereType<Map<Object?, Object?>>()
+            .map((Map<Object?, Object?> m) =>
+                FollowUser.fromJson(m.cast<String, Object?>()))
+            .toList(growable: false)
+        : const <FollowUser>[];
+  }
+
+  @override
+  Future<List<FollowUser>> followers() => _people('followers');
+
+  @override
+  Future<List<FollowUser>> following() => _people('following');
 
   @override
   Future<List<FeedVideo>> saved() async {
@@ -356,9 +399,35 @@ class DemoSocialRepository implements SocialRepository {
   }
 
   @override
-  Future<({Set<String> liked, Set<String> saved})> state(
-          List<String> ids) async =>
-      (liked: <String>{}, saved: ids.where(_saved.contains).toSet());
+  Future<SocialState> state(List<String> ids) async => (
+        liked: <String>{},
+        saved: ids.where(_saved.contains).toSet(),
+        following: <int>{},
+      );
+
+  /// Demo pros are users 1..n in [demoFeed] order (see [profile]).
+  @override
+  Future<List<FollowUser>> following() async => <FollowUser>[
+        for (final int id in _following)
+          if (id >= 1 && id <= demoFeed.length)
+            FollowUser(
+              userId: id,
+              displayName: demoFeed[id - 1].proName,
+              handle: '@${demoFeed[id - 1].handle}',
+              canFollow: true,
+              isFollowing: true,
+            ),
+      ];
+
+  @override
+  Future<List<FollowUser>> followers() async => const <FollowUser>[
+        FollowUser(userId: 901, displayName: 'Zeynep K.'),
+        FollowUser(
+            userId: 3,
+            displayName: 'Ali Çelik',
+            handle: '@ali.tesisat',
+            canFollow: true),
+      ];
 }
 
 final Provider<SocialRepository> socialRepositoryProvider =

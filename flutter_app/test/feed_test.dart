@@ -31,9 +31,50 @@ class _FeedServer implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-FeedRepository _configured(_FeedServer server) => FeedRepository(ApiClient(
-    Dio(BaseOptions(baseUrl: 'https://example.invalid'))
+/// Records each request's query; answers with pages keyed by cursor.
+class _PagedServer implements HttpClientAdapter {
+  _PagedServer(this.pages);
+  final Map<String?, Map<String, Object?>> pages;
+  final List<Map<String, dynamic>> queries = <Map<String, dynamic>>[];
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options,
+      Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    queries.add(options.queryParameters);
+    return ResponseBody.fromString(
+        jsonEncode(pages[options.queryParameters['cursor'] as String?]), 200,
+        headers: <String, List<String>>{
+          Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+        });
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+Map<String, Object?> _page(List<int> ids, {String? next}) => <String, Object?>{
+      'status': 'ok',
+      'talents': <Object?>[
+        for (final int id in ids)
+          <String, Object?>{'id': id, 'videoUrl': 'https://cdn/$id.mp4'},
+      ],
+      'nextCursor': next,
+    };
+
+FeedRepository _configured(HttpClientAdapter server) => FeedRepository(
+    ApiClient(Dio(BaseOptions(baseUrl: 'https://example.invalid'))
       ..httpClientAdapter = server));
+
+/// Serves [remote] for every scope and page.
+class _FakeFeedRepository extends FeedRepository {
+  _FakeFeedRepository(this.remote) : super(ApiClient(Dio()));
+  final Future<List<FeedVideo>> Function() remote;
+
+  @override
+  Future<FeedPage> fetchPage(
+          {FeedScope scope = FeedScope.forYou, String? cursor}) async =>
+      FeedPage(await remote());
+}
 
 Future<void> _pumpFeed(
     WidgetTester tester, Future<List<FeedVideo>> Function() remote) {
@@ -44,7 +85,7 @@ Future<void> _pumpFeed(
     // No automatic retry: the test wants the error state, not a pending timer.
     retry: (int retryCount, Object error) => null,
     overrides: [
-      remoteFeedProvider.overrideWith((Ref ref) => remote()),
+      feedRepositoryProvider.overrideWithValue(_FakeFeedRepository(remote)),
     ],
     child: const MaterialApp(home: FeedScreen()),
   ));
@@ -182,6 +223,98 @@ void main() {
       });
       final List<FeedVideo> videos = await _configured(server).fetchFeed();
       expect(videos.map((FeedVideo v) => v.id), <String>['1']);
+    });
+  });
+
+  group('FeedRepository.fetchPage', () {
+    test('first "Senin için" page sends no scope or cursor', () async {
+      final _PagedServer server = _PagedServer(<String?, Map<String, Object?>>{
+        null: _page(<int>[1])
+      });
+      final FeedPage p = await _configured(server).fetchPage();
+      expect(server.queries.single, isEmpty);
+      expect(p.items.map((FeedVideo v) => v.id), <String>['1']);
+      expect(p.hasMore, isFalse);
+    });
+
+    test('"Takip" sends scope=following and passes the cursor', () async {
+      final _PagedServer server = _PagedServer(<String?, Map<String, Object?>>{
+        '20': _page(<int>[5], next: '40'),
+      });
+      final FeedPage p = await _configured(server)
+          .fetchPage(scope: FeedScope.following, cursor: '20');
+      expect(server.queries.single,
+          <String, dynamic>{'scope': 'following', 'cursor': '20'});
+      expect(p.nextCursor, '40');
+    });
+
+    test('demo has no follow graph: "Takip" is empty', () async {
+      final FeedRepository repo = FeedRepository(ApiClient(Dio()));
+      expect((await repo.fetchPage(scope: FeedScope.following)).items, isEmpty);
+      expect((await repo.fetchPage()).items, demoFeed);
+    });
+  });
+
+  group('FeedController.loadMore', () {
+    ProviderContainer container(_PagedServer server) {
+      final ProviderContainer c = ProviderContainer(overrides: [
+        feedRepositoryProvider.overrideWithValue(_configured(server)),
+      ]);
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    test('appends the next page, skips repeats, stops at the last page',
+        () async {
+      final _PagedServer server = _PagedServer(<String?, Map<String, Object?>>{
+        null: _page(<int>[1, 2], next: '2'),
+        // Trending moved: 2 shows up again on the next page.
+        '2': _page(<int>[2, 3]),
+      });
+      final ProviderContainer c = container(server);
+      final FeedController ctl =
+          c.read(remoteFeedProvider(FeedScope.forYou).notifier);
+      await c.read(remoteFeedProvider(FeedScope.forYou).future);
+
+      await ctl.loadMore();
+      final FeedPage p = c.read(remoteFeedProvider(FeedScope.forYou)).value!;
+      expect(p.items.map((FeedVideo v) => v.id), <String>['1', '2', '3']);
+      expect(p.hasMore, isFalse);
+
+      await ctl.loadMore();
+      expect(server.queries.length, 2, reason: 'no request after last page');
+    });
+
+    test('concurrent calls fetch a page once', () async {
+      final _PagedServer server = _PagedServer(<String?, Map<String, Object?>>{
+        null: _page(<int>[1], next: '1'),
+        '1': _page(<int>[2], next: '2'),
+      });
+      final ProviderContainer c = container(server);
+      await c.read(remoteFeedProvider(FeedScope.forYou).future);
+      final FeedController ctl =
+          c.read(remoteFeedProvider(FeedScope.forYou).notifier);
+      await Future.wait(<Future<void>>[ctl.loadMore(), ctl.loadMore()]);
+      expect(server.queries.length, 2);
+    });
+  });
+
+  group('FeedScreen tabs', () {
+    testWidgets('shows "Takip" and "Senin için"', (WidgetTester tester) async {
+      await _pumpFeed(tester, () async => <FeedVideo>[]);
+      await tester.pump();
+      expect(find.text('Takip'), findsOneWidget);
+      expect(find.text('Senin için'), findsOneWidget);
+    });
+
+    testWidgets('"Takip" asks a signed-out user to sign in',
+        (WidgetTester tester) async {
+      await _pumpFeed(tester, () async => <FeedVideo>[]);
+      await tester.pump();
+      await tester.tap(find.text('Takip'));
+      await tester.pump();
+      expect(find.text('Giriş yap'), findsOneWidget);
+      expect(find.text('Henüz video yok.'), findsNothing);
     });
   });
 

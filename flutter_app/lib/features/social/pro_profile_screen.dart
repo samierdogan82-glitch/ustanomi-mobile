@@ -19,6 +19,7 @@ import '../stories/stories_models.dart';
 import '../stories/stories_repository.dart';
 import '../stories/story_ring.dart';
 import '../stories/story_viewer_screen.dart';
+import 'social_controller.dart';
 import 'social_repository.dart';
 import 'video_grid.dart';
 
@@ -84,6 +85,9 @@ class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
           _followerDelta -= 1;
         }
       });
+      if (on) {
+        ref.read(followedProsProvider.notifier).mark('${p.userId}', on: false);
+      }
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(on ? 'Hesap engellendi.' : 'Engel kaldırıldı.')));
     } on ApiException catch (e) {
@@ -106,6 +110,8 @@ class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
     HapticFeedback.selectionClick();
     try {
       await ref.read(socialRepositoryProvider).setFollow(p.userId, on: !was);
+      // The feed's + badge on this pro's videos follows along.
+      ref.read(followedProsProvider.notifier).mark('${p.userId}', on: !was);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {

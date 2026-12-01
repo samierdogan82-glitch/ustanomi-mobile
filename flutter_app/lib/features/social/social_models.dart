@@ -125,6 +125,39 @@ class BlockedUser {
       );
 }
 
+/// A person in "Takipçiler" / "Takip edilenler". Customers have no handle
+/// and cannot be followed ([canFollow] false).
+class FollowUser {
+  const FollowUser({
+    required this.userId,
+    required this.displayName,
+    this.handle,
+    this.avatarUrl,
+    this.canFollow = false,
+    this.isFollowing = false,
+  });
+
+  final int userId;
+  final String displayName;
+  final String? handle; // with '@'
+  final String? avatarUrl;
+  final bool canFollow;
+  final bool isFollowing;
+
+  factory FollowUser.fromJson(Map<String, Object?> j) {
+    final String? handle = j['handle'] as String?;
+    final String? avatar = j['avatarUrl'] as String?;
+    return FollowUser(
+      userId: int.tryParse('${j['userId'] ?? 0}') ?? 0,
+      displayName: '${j['displayName'] ?? 'Kullanıcı'}',
+      handle: handle == null || handle.isEmpty ? null : handle,
+      avatarUrl: avatar == null || avatar.isEmpty ? null : avatar,
+      canFollow: j['canFollow'] == true,
+      isFollowing: j['isFollowing'] == true,
+    );
+  }
+}
+
 /// "2 dk", "3 sa", "5 g" — compact relative time for comments.
 String relativeTimeTr(DateTime t, {DateTime? now}) {
   final Duration d = (now ?? DateTime.now()).difference(t);

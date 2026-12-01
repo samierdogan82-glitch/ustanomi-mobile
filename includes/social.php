@@ -176,3 +176,26 @@ function counter_delta_sql(string $column, bool $increment): string
     }
     return $increment ? "$column = $column + 1" : "$column = GREATEST($column, 1) - 1";
 }
+
+/** Most rows a follower / following list returns. */
+const SOCIAL_FOLLOW_LIST_LIMIT = 500;
+
+/**
+ * One person in a follower / following list. $avatarUrl is resolved by the
+ * caller (includes/avatar.php). Handle only for pros; customers have none.
+ */
+function follow_list_row(array $r, ?string $avatarUrl): array
+{
+    // Same escaping as e() in the bootstrap; this file stays DB/bootstrap-free.
+    $esc    = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $handle = $r['handle'] ?? null;
+    return [
+        'userId'      => (int)$r['user_id'],
+        'displayName' => $esc((string)$r['full_name']),
+        'handle'      => $handle !== null && $handle !== '' ? '@' . $esc((string)$handle) : null,
+        'avatarUrl'   => $avatarUrl,
+        // Only pros can be followed; isFollowing is the viewer's own follow.
+        'canFollow'   => $handle !== null && $handle !== '',
+        'isFollowing' => (int)($r['i_follow'] ?? 0) === 1,
+    ];
+}

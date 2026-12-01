@@ -37,6 +37,12 @@ abstract class _OptimisticSet extends Notifier<Set<String>> {
 
   bool contains(String id) => state.contains(id);
 
+  /// Local-only update after a change the server already has (no request).
+  void mark(String id, {required bool on}) {
+    if (state.contains(id) == on) return;
+    state = on ? <String>{...state, id} : (<String>{...state}..remove(id));
+  }
+
   Future<void> toggle(String id) => set(id, on: !state.contains(id));
 
   Future<void> set(String id, {required bool on}) async {
@@ -63,6 +69,18 @@ class SavedPosts extends _OptimisticSet {
   Future<void> send(SocialRepository repo, String id, bool on) =>
       repo.setSave(id, on: on);
 }
+
+/// Pros (user ids as strings) the signed-in user follows, as far as this
+/// session knows: hydrated from the feed's state call, flipped by the feed's
+/// + badge and by the pro profile's follow button.
+class FollowedPros extends _OptimisticSet {
+  @override
+  Future<void> send(SocialRepository repo, String id, bool on) =>
+      repo.setFollow(int.parse(id), on: on);
+}
+
+final NotifierProvider<FollowedPros, Set<String>> followedProsProvider =
+    NotifierProvider<FollowedPros, Set<String>>(FollowedPros.new);
 
 final NotifierProvider<LikedPosts, Set<String>> likedPostsProvider =
     NotifierProvider<LikedPosts, Set<String>>(LikedPosts.new);

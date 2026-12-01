@@ -13,6 +13,7 @@ import '../feed/feed_models.dart';
 import '../feed/feed_repository.dart';
 import '../pro_onboarding/kyc_status_card.dart';
 import '../pro_onboarding/payout_profile_screen.dart';
+import '../social/follow_list_screen.dart';
 import '../social/own_posts.dart';
 import '../social/social_controller.dart';
 import '../social/social_repository.dart';
@@ -147,21 +148,29 @@ class _CountsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget cell(int n, String label) => Expanded(
-          child: Column(children: <Widget>[
-            Text(formatCompactCount(n),
-                style:
-                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-            Text(label,
-                style: const TextStyle(
-                    color: UstanomiTokens.textMuted, fontSize: 12)),
-          ]),
+    Widget cell(int n, String label, [FollowListKind? list]) => Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(UstanomiTokens.radiusSm),
+            onTap: list == null
+                ? null
+                : () => context.push(list == FollowListKind.followers
+                    ? '$kFollowListPath?tab=followers'
+                    : kFollowListPath),
+            child: Column(children: <Widget>[
+              Text(formatCompactCount(n),
+                  style: const TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.w800)),
+              Text(label,
+                  style: const TextStyle(
+                      color: UstanomiTokens.textMuted, fontSize: 12)),
+            ]),
+          ),
         );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
       child: Row(children: <Widget>[
-        cell(user.followingCount, 'Takip'),
-        cell(user.followersCount, 'Takipçi'),
+        cell(user.followingCount, 'Takip', FollowListKind.following),
+        cell(user.followersCount, 'Takipçi', FollowListKind.followers),
         cell(user.likesCount, 'Beğeni'),
       ]),
     );
