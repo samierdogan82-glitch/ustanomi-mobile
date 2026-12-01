@@ -7,7 +7,7 @@ import '../features/auth/auth_controller.dart';
 import '../features/auth/otp_login_screen.dart';
 import '../features/auth/suspended_screen.dart';
 import '../features/explore/explore_screen.dart';
-import '../features/feed/feed_screen.dart';
+import '../features/home/home_screen.dart';
 import '../features/jobs/dispute_screen.dart';
 import '../features/jobs/jobs_screen.dart';
 import '../features/legal/legal_screen.dart';
@@ -289,7 +289,10 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
             UstanomiShell(shell: shell),
         branches: <StatefulShellBranch>[
           StatefulShellBranch(routes: <RouteBase>[
-            GoRoute(path: '/feed', builder: (_, __) => const FeedScreen()),
+            // Home: posts first; the vertical video feed is its second tab.
+            // The path stays `/feed` so every "go home" in the app and in
+            // notifications keeps working.
+            GoRoute(path: '/feed', builder: (_, __) => const HomeScreen()),
           ]),
           StatefulShellBranch(routes: <RouteBase>[
             GoRoute(
@@ -322,9 +325,9 @@ class UstanomiShell extends StatelessWidget {
 
   static const List<FloatingNavItem> _tabs = <FloatingNavItem>[
     FloatingNavItem(
-        icon: Icons.play_circle_outline,
-        selectedIcon: Icons.play_circle,
-        label: 'Akış'),
+        icon: Icons.home_outlined,
+        selectedIcon: Icons.home,
+        label: 'Ana Sayfa'),
     FloatingNavItem(
         icon: Icons.search, selectedIcon: Icons.manage_search, label: 'Keşfet'),
     FloatingNavItem(

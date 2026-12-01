@@ -58,13 +58,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         child: Stack(children: <Widget>[
           Positioned.fill(
             child: needsLogin
-                ? _FeedMessage(
+                ? FeedMessage(
                     text: 'Takip ettiğin ustaların videolarını görmek için '
                         'giriş yap.',
                     actionLabel: 'Giriş yap',
                     onAction: () => context.push('/login'),
                   )
-                : _ScopeFeed(key: ValueKey<FeedScope>(_scope), scope: _scope),
+                : ScopeFeed(key: ValueKey<FeedScope>(_scope), scope: _scope),
           ),
           Positioned(
             top: 0,
@@ -88,8 +88,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 }
 
 /// One tab's list: loading / error / empty states and the paged pager.
-class _ScopeFeed extends ConsumerWidget {
-  const _ScopeFeed({super.key, required this.scope});
+class ScopeFeed extends ConsumerWidget {
+  const ScopeFeed({super.key, required this.scope});
   final FeedScope scope;
 
   @override
@@ -98,25 +98,51 @@ class _ScopeFeed extends ConsumerWidget {
     return feed.when(
       data: (List<FeedVideo> videos) => videos.isEmpty
           ? (scope == FeedScope.following
-              ? _FeedMessage(
+              ? FeedMessage(
                   text: 'Henüz kimseyi takip etmiyorsun.\n'
                       'Beğendiğin ustaları takip et, videoları burada çıksın.',
                   actionLabel: 'Keşfet\'te usta bul',
                   onAction: () => context.go('/explore'),
                 )
-              : const _FeedMessage(text: 'Henüz video yok.'))
+              : const FeedMessage(text: 'Henüz video yok.'))
           : FeedPager(
               videos: videos,
               onNearEnd: () =>
                   ref.read(remoteFeedProvider(scope).notifier).loadMore(),
             ),
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (Object e, _) => _FeedMessage(
+      error: (Object e, _) => FeedMessage(
         text: 'Akış yüklenemedi.',
         actionLabel: 'Tekrar dene',
         onAction: () => ref.invalidate(remoteFeedProvider(scope)),
       ),
     );
+  }
+}
+
+/// Asks the server which of [videos] the signed-in user already liked /
+/// saved and which authors they follow, so the buttons start in the right
+/// state. Shared by the vertical pager and the home cards. Failures are
+/// silent: counts fall back to the server numbers, toggles still work.
+Future<void> hydrateSocialState(WidgetRef ref, List<FeedVideo> videos) async {
+  if (!ref.read(authControllerProvider).isLoggedIn) return;
+  final List<String> ids =
+      videos.map((FeedVideo v) => v.id).toList(growable: false);
+  try {
+    final SocialState st = await ref.read(socialRepositoryProvider).state(ids);
+    if (!ref.context.mounted) return;
+    ref.read(likedPostsProvider.notifier).hydrate(ids, st.liked);
+    ref.read(savedPostsProvider.notifier).hydrate(ids, st.saved);
+    // Authors on these pages: the ones followed lose the + badge.
+    final Set<String> authors = <String>{
+      for (final FeedVideo v in videos)
+        if (v.proUserId != null) '${v.proUserId}'
+    };
+    ref
+        .read(followedProsProvider.notifier)
+        .hydrate(authors, <String>{for (final int id in st.following) '$id'});
+  } on ApiException {
+    // Counts fall back to the server numbers; toggles still work.
   }
 }
 
@@ -222,26 +248,8 @@ class _FeedPagerState extends ConsumerState<FeedPager>
 
   /// Ask the server which of these videos I already liked / saved.
   Future<void> _hydrate() async {
-    if (!mounted || !ref.read(authControllerProvider).isLoggedIn) return;
-    final List<String> ids =
-        widget.videos.map((FeedVideo v) => v.id).toList(growable: false);
-    try {
-      final SocialState st =
-          await ref.read(socialRepositoryProvider).state(ids);
-      if (!mounted) return;
-      ref.read(likedPostsProvider.notifier).hydrate(ids, st.liked);
-      ref.read(savedPostsProvider.notifier).hydrate(ids, st.saved);
-      // Authors on these pages: the ones followed lose the + badge.
-      final Set<String> authors = <String>{
-        for (final FeedVideo v in widget.videos)
-          if (v.proUserId != null) '${v.proUserId}'
-      };
-      ref
-          .read(followedProsProvider.notifier)
-          .hydrate(authors, <String>{for (final int id in st.following) '$id'});
-    } on ApiException {
-      // Counts fall back to the server numbers; toggles still work.
-    }
+    if (!mounted) return;
+    await hydrateSocialState(ref, widget.videos);
   }
 
   @override
@@ -796,8 +804,9 @@ class _RailButton extends StatelessWidget {
   }
 }
 
-class _FeedMessage extends StatelessWidget {
-  const _FeedMessage({required this.text, this.actionLabel, this.onAction});
+class FeedMessage extends StatelessWidget {
+  const FeedMessage(
+      {super.key, required this.text, this.actionLabel, this.onAction});
   final String text;
   final String? actionLabel;
   final VoidCallback? onAction;
