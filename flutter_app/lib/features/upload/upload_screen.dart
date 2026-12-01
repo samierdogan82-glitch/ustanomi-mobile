@@ -15,6 +15,7 @@ import '../../core/network/api_client.dart';
 import '../feed/feed_models.dart';
 import '../feed/poster_image.dart';
 import 'clip_edit_screen.dart';
+import 'drafts.dart';
 import 'recorder_screen.dart';
 import 'upload_repository.dart';
 
@@ -75,9 +76,20 @@ final Provider<Future<PickedVideo?> Function(ImageSource)> videoPickerProvider =
 });
 
 class UploadScreen extends ConsumerStatefulWidget {
-  const UploadScreen({super.key, this.onPublished, this.showPreview = true});
+  const UploadScreen(
+      {super.key,
+      this.onPublished,
+      this.showPreview = true,
+      this.draft,
+      this.onDraftSaved});
 
   final void Function(FeedVideo video)? onPublished;
+
+  /// Opens with this draft's video and form filled in.
+  final VideoDraft? draft;
+
+  /// Called after "Taslak olarak kaydet".
+  final VoidCallback? onDraftSaved;
 
   /// Off in widget tests (no native video player there).
   final bool showPreview;
@@ -120,12 +132,27 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
 
     final String? poster = await ref.read(posterGeneratorProvider)(v.path);
     if (!mounted) return;
-    v = PickedVideo(
+    await _attach(PickedVideo(
         path: v.path,
         sizeBytes: v.sizeBytes,
         duration: v.duration,
-        posterPath: poster);
+        posterPath: poster));
+  }
 
+  @override
+  void initState() {
+    super.initState();
+    final VideoDraft? d = widget.draft;
+    if (d != null) {
+      _video = d.picked;
+      Future<void>.microtask(() => _attach(d.picked));
+    }
+  }
+
+  /// Shows [v]: starts the muted looping preview (when enabled) and reads the
+  /// real duration from it.
+  Future<void> _attach(PickedVideo picked) async {
+    PickedVideo v = picked;
     _preview?.dispose();
     _preview = null;
     if (widget.showPreview) {
@@ -176,6 +203,8 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
                 video: v,
                 preview: _preview,
                 onPublished: widget.onPublished,
+                draft: widget.draft,
+                onDraftSaved: widget.onDraftSaved,
               ),
       ),
     );
@@ -247,7 +276,16 @@ class _SourcePicker extends StatelessWidget {
 /// Title, category, price and publish with progress.
 class UploadDetailsForm extends ConsumerStatefulWidget {
   const UploadDetailsForm(
-      {super.key, required this.video, this.preview, this.onPublished});
+      {super.key,
+      required this.video,
+      this.preview,
+      this.onPublished,
+      this.draft,
+      this.onDraftSaved});
+
+  /// Prefills the form; publishing deletes it, saving updates it.
+  final VideoDraft? draft;
+  final VoidCallback? onDraftSaved;
 
   final PickedVideo video;
   final VideoPlayerController? preview;
@@ -269,6 +307,51 @@ class _UploadDetailsFormState extends ConsumerState<UploadDetailsForm> {
   /// Trim / cover from the clip editor, and the cover image it made.
   ClipEdit? _edit;
   String? _coverPath;
+  bool _savingDraft = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final VideoDraft? d = widget.draft;
+    if (d != null) {
+      _title.text = d.title;
+      _desc.text = d.description;
+      if (d.priceKurus > 0) _price.text = '${d.priceKurus ~/ 100}';
+      _category = d.category;
+      _edit = d.edit;
+    }
+  }
+
+  Future<void> _saveDraft() async {
+    if (_savingDraft || _progress != null) return;
+    setState(() => _savingDraft = true);
+    final VideoUploadDraft f = _draft;
+    try {
+      await ref.read(draftsProvider.notifier).save(VideoDraft(
+            id: widget.draft?.id ?? newDraftId(),
+            videoPath: f.filePath,
+            posterPath: f.posterPath,
+            title: f.title.trim(),
+            category: f.category,
+            description: f.description.trim(),
+            priceKurus: f.startingPriceKurus,
+            duration: f.duration,
+            sizeBytes: f.sizeBytes,
+            edit: f.edit,
+            savedAt: DateTime.now(),
+          ));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Taslak kaydedildi. Profilinde "Taslaklar"da.')));
+      widget.onDraftSaved?.call();
+    } on Object {
+      if (mounted) {
+        setState(() => _submitError = 'Taslak kaydedilemedi, tekrar deneyin.');
+      }
+    } finally {
+      if (mounted) setState(() => _savingDraft = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -324,6 +407,11 @@ class _UploadDetailsFormState extends ConsumerState<UploadDetailsForm> {
         },
       );
       ref.read(myUploadsProvider.notifier).add(v);
+      // A published draft is done.
+      final String? draftId = widget.draft?.id;
+      if (draftId != null) {
+        await ref.read(draftsProvider.notifier).delete(draftId);
+      }
       HapticFeedback.mediumImpact();
       if (mounted) widget.onPublished?.call(v);
     } on ApiException catch (e) {
@@ -471,17 +559,32 @@ class _UploadDetailsFormState extends ConsumerState<UploadDetailsForm> {
               textAlign: TextAlign.center,
               style: const TextStyle(color: UstanomiTokens.textMuted)),
         ] else
-          FilledButton(
-            onPressed: _publish,
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-              backgroundColor: UstanomiTokens.accentAmber,
-              foregroundColor: UstanomiTokens.bgPrimary,
-              textStyle:
-                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          Row(children: <Widget>[
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _savingDraft ? null : _saveDraft,
+                icon: const Icon(Icons.drafts_outlined),
+                label: const Text('Taslak'),
+                style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52)),
+              ),
             ),
-            child: const Text('Paylaş'),
-          ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 2,
+              child: FilledButton(
+                onPressed: _publish,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  backgroundColor: UstanomiTokens.accentAmber,
+                  foregroundColor: UstanomiTokens.bgPrimary,
+                  textStyle: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 16),
+                ),
+                child: const Text('Paylaş'),
+              ),
+            ),
+          ]),
       ],
     );
   }

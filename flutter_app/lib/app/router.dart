@@ -34,6 +34,8 @@ import '../features/social/hashtag_screen.dart';
 import '../features/social/linked_text.dart';
 import '../features/social/pro_profile_screen.dart';
 import '../features/stories/story_upload_screen.dart';
+import '../features/upload/drafts.dart';
+import '../features/upload/drafts_screen.dart';
 import '../features/upload/upload_screen.dart';
 import 'floating_nav.dart';
 
@@ -121,8 +123,14 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
       GoRoute(
         path: '/upload',
         builder: (BuildContext context, GoRouterState state) => UploadScreen(
+          draft: state.extra is VideoDraft ? state.extra! as VideoDraft : null,
           onPublished: (_) => context.go('/feed'),
+          onDraftSaved: () => context.go('/profile'),
         ),
+      ),
+      GoRoute(
+        path: kDraftsPath,
+        builder: (_, __) => const DraftsScreen(),
       ),
       GoRoute(path: '/jobs', builder: (_, __) => const JobsScreen()),
       GoRoute(
