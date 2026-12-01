@@ -180,6 +180,7 @@ function marketplace_notification(string $event, array $ctx): array
                 'deepLink' => $jobId > 0 ? '/jobs/' . $jobId . '/dispute' : '/jobs',
             ];
         case 'JOB_RESOLVED':
+            $resolvedId = preg_match('/^[0-9]+$/', (string)($ctx['jobCode'] ?? '')) === 1 ? (int)$ctx['jobCode'] : 0;
             $decision = (string)($ctx['decision'] ?? '');
             $refund   = (int)($ctx['refundKurus'] ?? 0);
             $payout   = (int)($ctx['payoutKurus'] ?? 0);
@@ -193,7 +194,7 @@ function marketplace_notification(string $event, array $ctx): array
                 'type'     => 'JOB_STATUS',
                 'title'    => 'İtiraz sonuçlandı',
                 'body'     => $jobLabel . ' · ' . $detail,
-                'deepLink' => '/jobs',
+                'deepLink' => $resolvedId > 0 ? '/jobs/' . $resolvedId . '/dispute' : '/jobs',
             ];
         case 'KYC_APPROVED':
             return [

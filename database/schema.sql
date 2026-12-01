@@ -843,6 +843,7 @@ CREATE TABLE IF NOT EXISTS job_reviews (
   replied_at DATETIME NULL,
   moderation_state ENUM('VISIBLE', 'HIDDEN', 'DELETED') NOT NULL DEFAULT 'VISIBLE',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  edited_at DATETIME NULL,
   INDEX idx_review_pro (pro_user_id, moderation_state, created_at),
   INDEX idx_review_reviewer (reviewer_user_id),
   CONSTRAINT chk_review_stars CHECK (stars BETWEEN 1 AND 5),

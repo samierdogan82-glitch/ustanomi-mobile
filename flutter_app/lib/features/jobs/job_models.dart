@@ -17,6 +17,8 @@ class EscrowJob {
     this.createdAt,
     this.workDoneAt,
     this.autoReleaseDays = 7,
+    this.paymentReference,
+    this.paidAt,
   });
 
   final int id;
@@ -37,6 +39,11 @@ class EscrowJob {
 
   /// Days after [workDoneAt] before the money is released automatically.
   final int autoReleaseDays;
+
+  /// Receipt: the payment provider's reference and when it was taken
+  /// (escrow_transactions); null before the payment went through.
+  final String? paymentReference;
+  final DateTime? paidAt;
 
   /// When an unanswered finished job is released by itself.
   DateTime? get autoReleaseAt =>
@@ -61,6 +68,11 @@ class EscrowJob {
             ? null
             : parseServerTime(j['work_done_at']),
         autoReleaseDays: int.tryParse('${j['auto_release_days'] ?? 7}') ?? 7,
+        paymentReference: j['payment_reference'] is String &&
+                '${j['payment_reference']}'.isNotEmpty
+            ? j['payment_reference'] as String
+            : null,
+        paidAt: j['paid_at'] == null ? null : parseServerTime(j['paid_at']),
       );
 
   EscrowJob withStatus(String status) => EscrowJob(
@@ -78,6 +90,8 @@ class EscrowJob {
         createdAt: createdAt,
         workDoneAt: workDoneAt,
         autoReleaseDays: autoReleaseDays,
+        paymentReference: paymentReference,
+        paidAt: paidAt,
       );
 
   EscrowJob withWorkDone(DateTime at) => EscrowJob(
@@ -95,6 +109,8 @@ class EscrowJob {
         createdAt: createdAt,
         workDoneAt: at,
         autoReleaseDays: autoReleaseDays,
+        paymentReference: paymentReference,
+        paidAt: paidAt,
       );
 
   String get statusLabel => escrowStatusLabel(escrowStatus);
@@ -374,9 +390,14 @@ class DisputeDetail {
     this.disputeCase,
     this.evidence = const <DisputeEvidence>[],
     this.decision,
+    this.job,
   });
   final int jobId;
   final String escrowStatus;
+
+  /// The job itself (server `job`), so the dispute screen also works for a
+  /// job that is not among the first 100 of the jobs list.
+  final EscrowJob? job;
   final DisputeCase? disputeCase;
   final List<DisputeEvidence> evidence;
   final DisputeDecision? decision;
@@ -385,9 +406,11 @@ class DisputeDetail {
     final Object? c = j['case'];
     final Object? d = j['decision'];
     final Object? ev = j['evidence'];
+    final Object? jb = j['job'];
     return DisputeDetail(
       jobId: int.tryParse('${j['jobId'] ?? 0}') ?? 0,
       escrowStatus: '${j['escrowStatus'] ?? ''}',
+      job: jb is Map ? EscrowJob.fromJson(jb.cast<String, Object?>()) : null,
       disputeCase:
           c is Map ? DisputeCase.fromJson(c.cast<String, Object?>()) : null,
       decision:

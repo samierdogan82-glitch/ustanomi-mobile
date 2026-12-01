@@ -277,6 +277,9 @@ void main() {
         container: pro,
         child: const MaterialApp(home: DisputeScreen(jobId: 99))));
     await _settle(tester, 300);
+    // The screen now also asks the dispute endpoint for the job (one more
+    // round trip) before giving up.
+    await _settle(tester, 300);
     expect(find.text('İş kaydı bulunamadı.'), findsOneWidget);
   });
 }

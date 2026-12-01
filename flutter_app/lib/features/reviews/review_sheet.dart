@@ -67,7 +67,7 @@ const List<String> _starHints = <String>[
 /// Asks the customer to rate the pro after releasing the escrow. Opens on
 /// the root navigator; returns null when skipped.
 Future<ReviewDraft?> showReviewSheet(BuildContext context,
-    {required String jobTitle, String? proName}) {
+    {required String jobTitle, String? proName, ReviewDraft? initial}) {
   return showModalBottomSheet<ReviewDraft>(
     context: context,
     useRootNavigator: true,
@@ -75,22 +75,27 @@ Future<ReviewDraft?> showReviewSheet(BuildContext context,
     showDragHandle: true,
     backgroundColor: UstanomiTokens.bgSurface,
     builder: (BuildContext ctx) =>
-        ReviewSheet(jobTitle: jobTitle, proName: proName),
+        ReviewSheet(jobTitle: jobTitle, proName: proName, initial: initial),
   );
 }
 
 class ReviewSheet extends StatefulWidget {
-  const ReviewSheet({super.key, required this.jobTitle, this.proName});
+  const ReviewSheet(
+      {super.key, required this.jobTitle, this.proName, this.initial});
   final String jobTitle;
   final String? proName;
+
+  /// Editing an existing review: its stars and text to start from.
+  final ReviewDraft? initial;
 
   @override
   State<ReviewSheet> createState() => _ReviewSheetState();
 }
 
 class _ReviewSheetState extends State<ReviewSheet> {
-  int _stars = 0;
-  final TextEditingController _comment = TextEditingController();
+  late int _stars = widget.initial?.stars ?? 0;
+  late final TextEditingController _comment =
+      TextEditingController(text: widget.initial?.comment ?? '');
 
   @override
   void dispose() {
@@ -120,8 +125,12 @@ class _ReviewSheetState extends State<ReviewSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            const Text('Uzmanı değerlendir',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            Text(
+                widget.initial == null
+                    ? 'Uzmanı değerlendir'
+                    : 'Değerlendirmeni düzenle',
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             Text(
                 widget.proName == null || widget.proName!.isEmpty

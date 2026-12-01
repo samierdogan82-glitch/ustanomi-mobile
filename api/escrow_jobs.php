@@ -32,6 +32,10 @@ function dispute_job_for(PDO $pdo, array $user, int $requestId, bool $lock = fal
     return $req;
 }
 
+/** Payment reference and time of the held/released/refunded transaction. */
+const ESCROW_RECEIPT_COLUMNS = "(SELECT et.provider_reference FROM escrow_transactions et WHERE et.service_request_id = r.id AND et.status <> 'FAILED' ORDER BY et.id DESC LIMIT 1) AS payment_reference,
+                    (SELECT et.created_at FROM escrow_transactions et WHERE et.service_request_id = r.id AND et.status <> 'FAILED' ORDER BY et.id DESC LIMIT 1) AS paid_at";
+
 /** @return array<string,mixed>|null dispute_cases row */
 function dispute_case_row(PDO $pdo, int $requestId): ?array
 {
@@ -87,10 +91,33 @@ if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'dispute') {
     $dec->execute([':id' => $requestId]);
     $decisionRow = $dec->fetch() ?: null;
 
+    // The job itself, so the screen works for a job beyond the list's first 100.
+    $jr = $pdo->prepare('SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
+                                r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at
+                         FROM service_requests r WHERE r.id = :id');
+    $jr->execute([':id' => $requestId]);
+    $jobRow = $jr->fetch() ?: null;
+
     json_response([
         'success'      => true,
         'jobId'        => $requestId,
         'escrowStatus' => e((string)$req['escrow_status']),
+        'job'          => $jobRow === null ? null : [
+            'id'                  => (int)$jobRow['id'],
+            'request_code'        => e((string)$jobRow['request_code']),
+            'customer_id'         => (int)$jobRow['customer_id'],
+            'master_id'           => $jobRow['master_id'] !== null ? (int)$jobRow['master_id'] : null,
+            'category'            => e((string)$jobRow['category']),
+            'city'                => e((string)$jobRow['city']),
+            'district'            => e((string)$jobRow['district']),
+            'title'               => e((string)$jobRow['title']),
+            'description'         => e((string)$jobRow['description']),
+            'agreed_amount_cents' => (int)$jobRow['agreed_amount_cents'],
+            'escrow_status'       => e((string)$jobRow['escrow_status']),
+            'created_at'          => (string)$jobRow['created_at'],
+            'work_done_at'        => $jobRow['work_done_at'] !== null ? (string)$jobRow['work_done_at'] : null,
+            'auto_release_days'   => ESCROW_AUTO_RELEASE_DAYS,
+        ],
         'case'         => $case === null ? null : [
             'id'             => (int)$case['id'],
             'jobId'          => $requestId,
@@ -124,7 +151,8 @@ if ($method === 'GET') {
     if ($user['role'] === 'ADMIN') {
         $stmt = db()->prepare(
             'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
-                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at
+                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at,
+                    ' . ESCROW_RECEIPT_COLUMNS . '
              FROM service_requests r
              ORDER BY r.created_at DESC
              LIMIT 100'
@@ -133,7 +161,8 @@ if ($method === 'GET') {
     } elseif ($user['role'] === 'MASTER') {
         $stmt = db()->prepare(
             'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
-                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at
+                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at,
+                    ' . ESCROW_RECEIPT_COLUMNS . '
              FROM service_requests r
              WHERE r.master_id = :master_id OR r.customer_id = :customer_id
              ORDER BY r.created_at DESC
@@ -144,7 +173,8 @@ if ($method === 'GET') {
     } else {
         $stmt = db()->prepare(
             'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
-                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at
+                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at,
+                    ' . ESCROW_RECEIPT_COLUMNS . '
              FROM service_requests r
              WHERE r.customer_id = :customer_id
              ORDER BY r.created_at DESC
@@ -171,6 +201,9 @@ if ($method === 'GET') {
             // Pro said "finished" (UTC); auto-release after ESCROW_AUTO_RELEASE_DAYS.
             'work_done_at'        => $row['work_done_at'] !== null ? (string)$row['work_done_at'] : null,
             'auto_release_days'   => ESCROW_AUTO_RELEASE_DAYS,
+            // Receipt: the payment's reference and time (escrow_transactions).
+            'payment_reference'   => $row['payment_reference'] !== null ? e((string)$row['payment_reference']) : null,
+            'paid_at'             => $row['paid_at'] !== null ? (string)$row['paid_at'] : null,
         ];
     }
 

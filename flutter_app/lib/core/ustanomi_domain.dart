@@ -199,7 +199,9 @@ class UstanomiDomain {
       throw ArgumentError('coins and quantity must be positive integers.');
     }
     final int totalKurus = coins * quantity * liveCoinValueKurus;
-    final int platformFeeKurus = (totalKurus * liveGiftPlatformFeeBps) ~/ 10000;
+    // Rounded like the server (PHP round()): half up, never 1 kuruş apart.
+    final int platformFeeKurus =
+        (totalKurus * liveGiftPlatformFeeBps + 5000) ~/ 10000;
     final int proPayoutKurus = totalKurus - platformFeeKurus;
     return EscrowSplitResult(
       totalKurus: totalKurus,
@@ -222,7 +224,10 @@ class UstanomiDomain {
     if (totalKurus <= 0) {
       throw ArgumentError('totalKurus must be a positive integer in kurus.');
     }
-    final int platformFeeKurus = (totalKurus * platformCommissionBps) ~/ 10000;
+    // Rounded like the server (includes/payments/checkout_intent.php
+    // checkout_split: PHP round()): half up, never 1 kuruş apart.
+    final int platformFeeKurus =
+        (totalKurus * platformCommissionBps + 5000) ~/ 10000;
     final int proPayoutKurus = totalKurus - platformFeeKurus;
     return EscrowSplitResult(
       totalKurus: totalKurus,
