@@ -12,7 +12,7 @@ const AVATAR_MAX_SIDE = 512;
 const AVATAR_DIR = 'avatars';
 
 /** Re-encoded JPEG bytes, or null when the bytes are not a decodable image (or GD is missing). */
-function avatar_reencode(string $bytes): ?string
+function avatar_reencode(string $bytes, int $maxSide = AVATAR_MAX_SIDE): ?string
 {
     if ($bytes === '' || !function_exists('imagecreatefromstring')) {
         return null;
@@ -23,7 +23,7 @@ function avatar_reencode(string $bytes): ?string
     }
     $w = imagesx($src);
     $h = imagesy($src);
-    $scale = min(1.0, AVATAR_MAX_SIDE / max($w, $h));
+    $scale = min(1.0, $maxSide / max($w, $h));
     $nw = max(1, (int)round($w * $scale));
     $nh = max(1, (int)round($h * $scale));
     $dst = imagecreatetruecolor($nw, $nh);

@@ -15,6 +15,7 @@ class FeedVideo {
     required this.verifiedKyc,
     this.commentsCount = 0,
     this.viewsCount = 0,
+    this.photos = const <String>[],
     this.proUserId,
     this.posterUrl,
     this.title = '',
@@ -35,6 +36,12 @@ class FeedVideo {
 
   /// Counted views (one per viewer per day, server side).
   final int viewsCount;
+
+  /// Photo post (carousel): its photo URLs (or local paths), in order.
+  /// Empty for a video post.
+  final List<String> photos;
+
+  bool get isPhoto => photos.isNotEmpty;
 
   /// Owner's user id (needed to follow them); null for demo/local items.
   final int? proUserId;
@@ -67,6 +74,7 @@ class FeedVideo {
         verifiedKyc: verifiedKyc,
         commentsCount: commentsCount,
         viewsCount: viewsCount,
+        photos: photos,
         proUserId: proUserId,
         posterUrl: posterUrl,
         title: title ?? this.title,
@@ -114,6 +122,12 @@ class FeedVideo {
       commentsCount:
           int.tryParse(s(<String>['commentsCount', 'comments_count'], '0')) ??
               0,
+      photos: j['photos'] is List
+          ? <String>[
+              for (final Object? p in j['photos']! as List<Object?>)
+                if (p is String && p.isNotEmpty) p
+            ]
+          : const <String>[],
       viewsCount: int.tryParse(
               s(<String>['viewsCount', 'views_count', 'views'], '0')) ??
           0,

@@ -72,7 +72,8 @@ class FeedRepository {
           .whereType<Map<Object?, Object?>>()
           .map((Map<Object?, Object?> m) =>
               FeedVideo.fromJson(m.cast<String, Object?>()))
-          .where((FeedVideo v) => v.videoUrl.isNotEmpty)
+          // A post needs something to show: a video or its photos.
+          .where((FeedVideo v) => v.videoUrl.isNotEmpty || v.isPhoto)
           .toList(growable: false),
       nextCursor: next == null || '$next'.isEmpty ? null : '$next',
     );

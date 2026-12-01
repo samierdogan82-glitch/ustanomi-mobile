@@ -5,6 +5,7 @@ require_once __DIR__ . '/../includes/video-upload.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/feed.php';
 require_once __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/photo-posts.php';
 
 init_secure_session();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -25,7 +26,7 @@ if ($method === 'GET') {
     }
 
     $sql    = 'SELECT id, pro_user_id, pro_handle, cluster_code, skill_title, description,
-                      starting_price_kurus, video_filename, poster_filename, likes_count, views_count, work_requests_count, trending_score, created_at
+                      starting_price_kurus, media_type, video_filename, poster_filename, likes_count, views_count, work_requests_count, trending_score, created_at
                FROM talent_posts
                WHERE moderation_state = "VISIBLE" AND ' . suspended_author_filter_sql('pro_user_id');
     $params = [];
@@ -81,6 +82,11 @@ if ($method === 'GET') {
         $rank++;
     }
 
+    $types = [];
+    foreach ($rows as $row) {
+        $types[(int)$row['id']] = (string)$row['media_type'];
+    }
+    $talents = with_post_photos(db(), $talents, $types);
     json_response(['status' => 'ok', 'talents' => $talents, 'nextCursor' => $nextCursor]);
 }
 

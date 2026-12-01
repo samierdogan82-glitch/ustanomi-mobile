@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/network/api_client.dart';
 import '../features/auth/auth_controller.dart';
+import '../features/upload/photo_upload_screen.dart' show kPhotoUploadRoute;
 import 'theme.dart';
 
 const String kCreateVideo = 'Video paylaş';
+const String kCreatePhoto = 'Fotoğraf paylaş';
 const String kCreateStory = 'Hikaye paylaş';
 const String kCreateRequest = 'Hizmet talebi oluştur';
 
@@ -20,6 +22,8 @@ Future<void> showCreateSheet(BuildContext context) async {
     context: context,
     backgroundColor: UstanomiTokens.bgElevated,
     showDragHandle: true,
+    // As tall as its items (four for a pro), scrolling on small screens.
+    isScrollControlled: true,
     builder: (BuildContext sheet) {
       Widget item(IconData icon, String label, String sub, String to) =>
           ListTile(
@@ -30,16 +34,22 @@ Future<void> showCreateSheet(BuildContext context) async {
             onTap: () => Navigator.of(sheet).pop(guest ? '/login' : to),
           );
       return SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+        child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
           item(Icons.videocam_outlined, kCreateVideo,
               'İşini ya da yeteneğini kısa videoyla göster', '/upload'),
+          item(
+              Icons.photo_library_outlined,
+              kCreatePhoto,
+              'Önce / sonra fotoğraflarını kaydırmalı paylaş',
+              kPhotoUploadRoute),
           if (auth.isPro)
             item(Icons.amp_stories_outlined, kCreateStory,
                 '24 saat görünen kısa paylaşım', '/stories/new'),
           item(Icons.assignment_outlined, kCreateRequest,
               'İhtiyacını yaz, uzmanlardan teklif al', '/requests/new'),
           const SizedBox(height: 8),
-        ]),
+        ])),
       );
     },
   );
