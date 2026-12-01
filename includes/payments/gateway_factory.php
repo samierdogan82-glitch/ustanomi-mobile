@@ -33,3 +33,9 @@ function payment_gateway_from_env(?string $provider = null): PaymentGateway
     }
     throw new RuntimeException('PAYMENT_GATEWAY_NOT_CONFIGURED');
 }
+
+/** escrow_transactions.provider value for a gateway. */
+function payment_provider_code(PaymentGateway $gateway): string
+{
+    return $gateway instanceof PaytrGateway ? 'PAYTR' : 'FAKE';
+}

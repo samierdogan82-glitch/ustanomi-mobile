@@ -307,7 +307,8 @@ function validate_uploaded_file_magic(array $file, bool $allowPdf = false, int $
 /** Ustanomi "Güvenli Havuz" (Escrow) State Machine Guard */
 function can_transition_escrow(string $from, string $to): bool {
     $allowed = [
-        'PENDING_PAYMENT'            => ['FUNDS_HELD_IN_POOL'],
+        'PENDING_PAYMENT'            => ['FUNDS_HELD_IN_POOL', 'PAYMENT_FAILED'],
+        'PAYMENT_FAILED'             => [], // lead and offers are reopened; a retry is a new job
         'FUNDS_HELD_IN_POOL'         => ['WORK_IN_PROGRESS', 'REFUNDED'],
         'WORK_IN_PROGRESS'           => ['CUSTOMER_APPROVED_RELEASED', 'DISPUTED'],
         'DISPUTED'                   => ['CUSTOMER_APPROVED_RELEASED', 'REFUNDED'],

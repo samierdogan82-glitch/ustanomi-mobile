@@ -36,7 +36,8 @@ check('checkout.php returns paymentUrl when a redirect is required', str_contain
 // insert, before the commit that follows it, so admin refund always has a
 // provider_reference to act on. ---
 $ledgerInsertPos = strpos($checkout, '// 6. Insert ledger transaction');
-$escrowTxInsertPos = strpos($checkout, 'INSERT INTO escrow_transactions');
+// Last occurrence: the requiresAction branch writes a PENDING row earlier (PayTR).
+$escrowTxInsertPos = strrpos($checkout, 'INSERT INTO escrow_transactions');
 check('checkout.php (G2) writes the escrow_transactions row', $escrowTxInsertPos !== false);
 check('checkout.php (G2) writes it after the ledger insert', $ledgerInsertPos !== false && $escrowTxInsertPos > $ledgerInsertPos);
 if ($escrowTxInsertPos !== false) {
