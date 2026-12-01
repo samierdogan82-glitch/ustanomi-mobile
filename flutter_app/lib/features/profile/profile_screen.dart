@@ -14,6 +14,7 @@ import '../feed/feed_repository.dart';
 import '../pro_onboarding/kyc_status_card.dart';
 import '../pro_onboarding/payout_profile_screen.dart';
 import '../social/follow_list_screen.dart';
+import '../upload/drafts_screen.dart';
 import '../social/own_posts.dart';
 import '../social/social_controller.dart';
 import '../social/social_repository.dart';
@@ -44,12 +45,16 @@ class _MyPosts extends ConsumerWidget {
               padding: EdgeInsets.all(16),
               child: Text('Paylaşımlar yüklenemedi.',
                   style: TextStyle(color: UstanomiTokens.textMuted))),
-          data: (List<FeedVideo> v) => VideoGrid(
-            videos: v,
-            emptyText: 'Paylaştığın videolar burada görünür.',
-            onOptions: (FeedVideo video) =>
-                showOwnPostSheet(context, ref, video),
-          ),
+          data: (List<FeedVideo> v) => Column(children: <Widget>[
+            // Unpublished videos on this device, above the posts (TikTok).
+            const DraftsEntry(),
+            VideoGrid(
+              videos: v,
+              emptyText: 'Paylaştığın videolar burada görünür.',
+              onOptions: (FeedVideo video) =>
+                  showOwnPostSheet(context, ref, video),
+            ),
+          ]),
         );
   }
 }
