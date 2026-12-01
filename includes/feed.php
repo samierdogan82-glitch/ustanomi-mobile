@@ -52,6 +52,25 @@ function feed_order_sql(string $scope): string
         : ' ORDER BY trending_score DESC, likes_count DESC, created_at DESC, id DESC';
 }
 
+/** Counted views per client per minute; a fast swiper sees ~1 video a second. */
+const FEED_VIEW_RATE_PER_MIN = 120;
+
+/**
+ * Dedupe key for talent_post_views: one view per viewer per post per day.
+ * Signed-in viewers count once across devices; guests per session. The raw
+ * session id never reaches the database. Null when there is nothing to key on.
+ */
+function feed_view_key(int $userId, string $sessionId): ?string
+{
+    if ($userId > 0) {
+        return hash('sha256', 'u:' . $userId);
+    }
+    if (!preg_match('/^[A-Za-z0-9,-]{16,128}$/', $sessionId)) {
+        return null;
+    }
+    return hash('sha256', 's:' . $sessionId);
+}
+
 /** Restricts talent_posts to authors the viewer follows (viewer bound to $param). */
 function feed_following_filter_sql(string $param): string
 {

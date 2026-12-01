@@ -14,6 +14,7 @@ class FeedVideo {
     required this.likesCount,
     required this.verifiedKyc,
     this.commentsCount = 0,
+    this.viewsCount = 0,
     this.proUserId,
     this.posterUrl,
     this.title = '',
@@ -31,6 +32,9 @@ class FeedVideo {
   final int likesCount;
   final bool verifiedKyc;
   final int commentsCount;
+
+  /// Counted views (one per viewer per day, server side).
+  final int viewsCount;
 
   /// Owner's user id (needed to follow them); null for demo/local items.
   final int? proUserId;
@@ -62,6 +66,7 @@ class FeedVideo {
         likesCount: likesCount,
         verifiedKyc: verifiedKyc,
         commentsCount: commentsCount,
+        viewsCount: viewsCount,
         proUserId: proUserId,
         posterUrl: posterUrl,
         title: title ?? this.title,
@@ -109,6 +114,9 @@ class FeedVideo {
       commentsCount:
           int.tryParse(s(<String>['commentsCount', 'comments_count'], '0')) ??
               0,
+      viewsCount: int.tryParse(
+              s(<String>['viewsCount', 'views_count', 'views'], '0')) ??
+          0,
       proUserId: int.tryParse(s(<String>['proUserId', 'pro_user_id'])),
       posterUrl: s(<String>['posterUrl', 'poster_url', 'thumbnail_url']).isEmpty
           ? null

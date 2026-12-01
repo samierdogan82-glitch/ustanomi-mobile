@@ -57,4 +57,27 @@ try {
 }
 check('following filter rejects bad placeholder', $threw);
 
+// view dedupe key
+$sid = 'abcdef0123456789abcdef0123456789';
+check('signed-in key ignores the session', feed_view_key(7, $sid) === feed_view_key(7, 'zzzzzzzzzzzzzzzzzzzz'));
+check('signed-in key is per user', feed_view_key(7, $sid) !== feed_view_key(8, $sid));
+check('guest key is per session', feed_view_key(0, $sid) !== feed_view_key(0, strrev($sid)));
+check('guest and user keys never collide', feed_view_key(0, $sid) !== feed_view_key(7, $sid));
+check('key is a sha256 hex', preg_match('/^[a-f0-9]{64}$/', (string)feed_view_key(0, $sid)) === 1);
+check('raw session id is not stored', !str_contains((string)feed_view_key(0, $sid), $sid));
+check('guest without session gets no key', feed_view_key(0, '') === null);
+check('malformed session id gets no key', feed_view_key(0, "x' OR 1=1 --") === null);
+
+// record_view wiring in the endpoint (no DB here: read the source)
+$src = (string)file_get_contents(__DIR__ . '/../../api/talent_feed.php');
+$view = substr($src, (int)strpos($src, "'record_view'"), 1800);
+check('record_view action exists', str_contains($src, "\$action === 'record_view'"));
+check('record_view is rate limited', str_contains($view, "enforce_waf_rate_limit('talent_view'"));
+check('record_view dedupes with INSERT IGNORE', str_contains($view, 'INSERT IGNORE INTO talent_post_views'));
+check('own videos never count', str_contains($view, 'pro_user_id <> :self'));
+check('only visible videos count', str_contains($view, 'moderation_state = "VISIBLE"'));
+check('counter moves only on a new row', str_contains($view, 'rowCount() === 1') && str_contains($view, 'views_count = views_count + 1'));
+check('POST body is CSRF-checked before actions', strpos($src, 'require_valid_csrf') < strpos($src, "'record_view'"));
+check('feed returns viewsCount', str_contains($src, "'viewsCount'"));
+
 exit($failures === 0 ? 0 : 1);

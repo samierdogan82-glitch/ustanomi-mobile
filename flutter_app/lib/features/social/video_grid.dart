@@ -78,7 +78,8 @@ class _Tile extends StatelessWidget {
     final int hue = video.category.hashCode % 360;
     return Semantics(
       button: true,
-      label: '${video.caption}, ${video.likesCount} beğeni',
+      label: '${video.caption}, ${video.viewsCount} izlenme, '
+          '${video.likesCount} beğeni',
       child: InkWell(
         onTap: onTap,
         onLongPress: onOptions,
@@ -139,6 +140,14 @@ class _Tile extends StatelessWidget {
                             fontWeight: FontWeight.w600)),
                     const SizedBox(height: 2),
                     Row(children: <Widget>[
+                      // Views first, as on TikTok's grid; likes after.
+                      const Icon(Icons.play_arrow_outlined,
+                          size: 12, color: Colors.white70),
+                      const SizedBox(width: 2),
+                      Text(formatCompactCount(video.viewsCount),
+                          style: const TextStyle(
+                              fontSize: 11, color: Colors.white70)),
+                      const SizedBox(width: 8),
                       const Icon(Icons.favorite,
                           size: 11, color: Colors.white70),
                       const SizedBox(width: 3),

@@ -22,7 +22,7 @@ if ($method === 'GET') {
     }
 
     $sql    = 'SELECT id, pro_user_id, pro_handle, cluster_code, skill_title, description,
-                      starting_price_kurus, video_filename, poster_filename, likes_count, work_requests_count, trending_score, created_at
+                      starting_price_kurus, video_filename, poster_filename, likes_count, views_count, work_requests_count, trending_score, created_at
                FROM talent_posts
                WHERE moderation_state = "VISIBLE" AND ' . suspended_author_filter_sql('pro_user_id');
     $params = [];
@@ -63,6 +63,7 @@ if ($method === 'GET') {
             'videoUrl'          => showcase_video_url($row['video_filename'] !== null ? (string)$row['video_filename'] : null),
             'posterUrl'         => showcase_poster_url($row['poster_filename'] !== null ? (string)$row['poster_filename'] : null),
             'likesCount'        => (int)$row['likes_count'],
+            'viewsCount'        => (int)$row['views_count'],
             'workRequestsCount' => (int)$row['work_requests_count'],
             'trendingScore'     => (int)$row['trending_score'],
             'trendingRank'      => $rank,
@@ -122,6 +123,39 @@ if ($action === 'share_talent') {
         'id'      => $newId,
         'message' => 'Yetenek paylaşımınız vitrine eklendi! Beğeni aldıkça üst sıralara yükselecek.',
     ], 201);
+}
+
+if ($action === 'record_view') {
+    // Guests count too (per session), so no login; CSRF above still applies.
+    enforce_waf_rate_limit('talent_view', FEED_VIEW_RATE_PER_MIN, 60);
+    $postId = social_id($payload['talentPostId'] ?? null);
+    if ($postId === null) {
+        json_response(['status' => 'error', 'message' => 'Geçersiz video.'], 400);
+    }
+    $viewer = (int)($_SESSION['user_id'] ?? 0);
+    $key    = feed_view_key($viewer, session_id());
+    if ($key === null) {
+        json_response(['status' => 'ok', 'counted' => false]);
+    }
+
+    // First view of the day by this viewer counts; own videos never do.
+    // The counter moves only when the dedupe row was actually inserted.
+    $pdo = db();
+    $pdo->beginTransaction();
+    $ins = $pdo->prepare(
+        'INSERT IGNORE INTO talent_post_views (talent_post_id, viewer_key, view_date, viewer_user_id)
+         SELECT id, :k, UTC_DATE(), :u FROM talent_posts
+         WHERE id = :id AND moderation_state = "VISIBLE" AND pro_user_id <> :self'
+    );
+    $ins->execute([':k' => $key, ':u' => $viewer > 0 ? $viewer : null, ':id' => $postId, ':self' => $viewer]);
+    $counted = $ins->rowCount() === 1;
+    if ($counted) {
+        $pdo->prepare('UPDATE talent_posts SET views_count = views_count + 1 WHERE id = :id')
+            ->execute([':id' => $postId]);
+    }
+    $pdo->commit();
+
+    json_response(['status' => 'ok', 'counted' => $counted]);
 }
 
 if ($action === 'like_talent') {

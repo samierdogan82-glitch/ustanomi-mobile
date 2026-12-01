@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
@@ -67,11 +69,82 @@ class FeedRepository {
       nextCursor: next == null || '$next'.isEmpty ? null : '$next',
     );
   }
+
+  /// Reports one view of server post [postId]. The server dedupes per viewer
+  /// per day and ignores the owner's own views; demo has nothing to count.
+  Future<void> recordView(int postId) async {
+    if (!_api.isConfigured) return;
+    await _api.post(kFeedPath, <String, Object?>{
+      'action': 'record_view',
+      'talentPostId': postId,
+    });
+  }
 }
 
 final Provider<FeedRepository> feedRepositoryProvider =
     Provider<FeedRepository>(
         (Ref ref) => FeedRepository(ref.watch(apiClientProvider)));
+
+/// How long a video must stay on screen before it counts as a view.
+const Duration kViewThreshold = Duration(seconds: 2);
+
+/// Sends each server video's view at most once per app session, so swiping
+/// back and forth does not spam the endpoint. Failures are dropped: a view
+/// count is not worth a retry or a snackbar.
+class ViewRecorder {
+  ViewRecorder(this._repo);
+  final FeedRepository _repo;
+  final Set<String> _sent = <String>{};
+
+  /// Whether [videoId] is sent: server ids only (not demo `d1` / `local_`).
+  Future<bool> record(String videoId) async {
+    final int? id = int.tryParse(videoId);
+    if (id == null || id <= 0 || !_sent.add(videoId)) return false;
+    try {
+      await _repo.recordView(id);
+    } on ApiException {
+      // Counted or not, never retried this session.
+    }
+    return true;
+  }
+}
+
+/// Fires [onView] once a video has stayed on screen for [threshold]. Moving
+/// to another video, or hiding the app / tab, cancels the pending view;
+/// showing it again restarts the wait.
+class ViewWatch {
+  ViewWatch(this.onView, {this.threshold = kViewThreshold});
+  final void Function(String id) onView;
+  final Duration threshold;
+  Timer? _timer;
+  String? _id;
+  bool _visible = true;
+
+  /// The video now on screen; null when there is none.
+  void show(String? id) {
+    _id = id;
+    _arm();
+  }
+
+  void setVisible(bool visible) {
+    if (visible == _visible) return;
+    _visible = visible;
+    _arm();
+  }
+
+  void _arm() {
+    _timer?.cancel();
+    _timer = null;
+    final String? id = _id;
+    if (!_visible || id == null) return;
+    _timer = Timer(threshold, () => onView(id));
+  }
+
+  void dispose() => _timer?.cancel();
+}
+
+final Provider<ViewRecorder> viewRecorderProvider = Provider<ViewRecorder>(
+    (Ref ref) => ViewRecorder(ref.watch(feedRepositoryProvider)));
 
 /// Paged server (or demo) feed per tab; invalidate to retry or refresh.
 class FeedController extends AsyncNotifier<FeedPage> {

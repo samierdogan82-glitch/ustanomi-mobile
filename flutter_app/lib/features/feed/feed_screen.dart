@@ -197,12 +197,25 @@ class _FeedPagerState extends ConsumerState<FeedPager>
   late final PageController _page =
       PageController(initialPage: widget.initialIndex);
 
+  /// Turns a video that stays on screen into a view (see [ViewWatch]).
+  late final ViewWatch _views =
+      ViewWatch((String id) => ref.read(viewRecorderProvider).record(id));
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _pool.focus(widget.initialIndex);
+    _showView(widget.initialIndex);
     Future<void>.microtask(_hydrate);
+  }
+
+  void _showView(int i) =>
+      _views.show(i < widget.videos.length ? widget.videos[i].id : null);
+
+  void _setVisible(bool visible) {
+    _pool.setActive(visible);
+    _views.setVisible(visible);
   }
 
   /// Ask the server which of these videos I already liked / saved.
@@ -234,19 +247,20 @@ class _FeedPagerState extends ConsumerState<FeedPager>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _pool.setActive(state == AppLifecycleState.resumed);
+    _setVisible(state == AppLifecycleState.resumed);
   }
 
   /// IndexedStack tabs stay mounted; TickerMode turns false when this tab is hidden.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _pool.setActive(TickerMode.valuesOf(context).enabled);
+    _setVisible(TickerMode.valuesOf(context).enabled);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _views.dispose();
     _page.dispose();
     _pool.dispose();
     super.dispose();
@@ -262,6 +276,7 @@ class _FeedPagerState extends ConsumerState<FeedPager>
         itemCount: widget.videos.length,
         onPageChanged: (int i) {
           _pool.focus(i);
+          _showView(i);
           if (i >= widget.videos.length - kFeedPrefetchThreshold) {
             widget.onNearEnd?.call();
           }

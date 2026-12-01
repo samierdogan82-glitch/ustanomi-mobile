@@ -42,6 +42,7 @@ function social_post_row(array $r): array
         'description'   => e((string)$r['description']),
         'startingPriceKurus' => (int)($r['starting_price_kurus'] ?? 0),
         'likesCount'    => (int)$r['likes_count'],
+        'viewsCount'    => (int)($r['views_count'] ?? 0),
         'commentsCount' => (int)($r['comments_count'] ?? 0),
         'videoUrl'      => showcase_video_url($r['video_filename'] !== null ? (string)$r['video_filename'] : null),
         'posterUrl'     => showcase_poster_url(($r['poster_filename'] ?? null) !== null ? (string)$r['poster_filename'] : null),
@@ -50,7 +51,7 @@ function social_post_row(array $r): array
 }
 
 const SOCIAL_POST_COLUMNS = 'p.id, p.pro_user_id, p.pro_handle, p.cluster_code, p.skill_title, p.description,
-    p.starting_price_kurus, p.likes_count, p.comments_count, p.video_filename, p.poster_filename, p.created_at';
+    p.starting_price_kurus, p.likes_count, p.views_count, p.comments_count, p.video_filename, p.poster_filename, p.created_at';
 
 if ($method === 'GET') {
     $action = (string)($_GET['action'] ?? '');

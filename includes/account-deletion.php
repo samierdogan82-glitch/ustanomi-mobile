@@ -71,6 +71,8 @@ function account_deletion_statements(int $userId, string $anonEmail, string $ano
           WHERE l.user_id = :uid', $u],
         ['DELETE FROM talent_likes WHERE user_id = :uid', $u],
         ['DELETE FROM talent_saves WHERE user_id = :uid', $u],
+        // Watch history (KVKK); the posts' views_count totals stay.
+        ['DELETE FROM talent_post_views WHERE viewer_user_id = :uid', $u],
         // Devices and the public pro profile (handle is freed).
         ['DELETE FROM device_push_tokens WHERE user_id = :uid', $u],
         ['DELETE FROM pro_social_profiles WHERE user_id = :uid', $u],
