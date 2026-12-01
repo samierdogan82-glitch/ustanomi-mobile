@@ -8,6 +8,9 @@ declare(strict_types=1);
  * GET  ?threadCode=DM-1-2[&afterId=N]     -> messages (participants only), oldest first
  * POST {recipientUserId, messageBody[, messageType, proformaTotalTl]}  -> send
  * POST {action: "read", threadCode, lastMessageId}                    -> mark read
+ * POST {action: "react", messageId, emoji|null}                       -> set / clear my reaction
+ * Send also takes replyToMessageId, and messageType PHOTO + mediaToken (from
+ * api/dm_media_upload.php).
  *
  * Contact details (phone, IBAN, e-mail) are masked until money for a job
  * between the two users is held in escrow. That is decided here from
@@ -66,9 +69,41 @@ function dm_people(PDO $pdo, array $ids): array
     return $out;
 }
 
-function dm_message_row(array $r, int $me): array
+/**
+ * Messages of one thread with their reply quotes and reactions ($rows from
+ * DM_MESSAGE_SELECT). One extra query for all reactions.
+ */
+function dm_message_rows(PDO $pdo, array $rows, int $me): array
 {
+    $ids = array_map(static fn(array $r): int => (int)$r['id'], $rows);
+    $reactions = [];
+    if ($ids !== []) {
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $q  = $pdo->prepare("SELECT message_id, user_id, emoji FROM dm_message_reactions WHERE message_id IN ($in)");
+        $q->execute($ids);
+        $reactions = dm_reaction_summary($q->fetchAll(), $me);
+    }
+    return array_map(static fn(array $r): array => dm_message_row($r, $me, $reactions[(int)$r['id']] ?? []), $rows);
+}
+
+/** Message columns plus the quoted message (reply_*) it answers. */
+const DM_MESSAGE_SELECT = 'SELECT m.*, rm.message_body AS reply_body, rm.sender_user_id AS reply_sender,
+        rm.moderation_state AS reply_state
+    FROM dm_messages m LEFT JOIN dm_messages rm ON rm.id = m.reply_to_message_id';
+
+function dm_message_row(array $r, int $me, array $reactions = []): array
+{
+    $replyId = ($r['reply_to_message_id'] ?? null) !== null ? (int)$r['reply_to_message_id'] : null;
     return [
+        // Quote of the answered message; a removed one reads as such.
+        'replyTo'         => $replyId === null ? null : [
+            'id'           => $replyId,
+            'senderUserId' => (int)($r['reply_sender'] ?? 0),
+            'preview'      => ($r['reply_state'] ?? 'VISIBLE') === 'VISIBLE' && isset($r['reply_body'])
+                ? e(dm_preview((string)$r['reply_body'], 60)) : 'Mesaj kaldırıldı',
+        ],
+        'mediaUrl'        => dm_media_url(isset($r['media_filename']) ? (string)$r['media_filename'] : null),
+        'reactions'       => $reactions,
         'id'              => (int)$r['id'],
         'threadCode'      => e((string)$r['thread_code']),
         'senderUserId'    => (int)$r['sender_user_id'],
@@ -138,12 +173,12 @@ if ($method === 'GET') {
     }
     $afterId = max(0, (int)($_GET['afterId'] ?? 0));
     $stmt = $pdo->prepare(
-        'SELECT * FROM dm_messages
-         WHERE thread_code = :t AND id > :after AND moderation_state = "VISIBLE"
-         ORDER BY id DESC LIMIT 100'
+        DM_MESSAGE_SELECT . '
+         WHERE m.thread_code = :t AND m.id > :after AND m.moderation_state = "VISIBLE"
+         ORDER BY m.id DESC LIMIT 100'
     );
     $stmt->execute([':t' => $threadCode, ':after' => $afterId]);
-    $messages = array_reverse(array_map(static fn(array $r): array => dm_message_row($r, $uid), $stmt->fetchAll()));
+    $messages = array_reverse(dm_message_rows($pdo, $stmt->fetchAll(), $uid));
     $otherId = $parts[0] === $uid ? $parts[1] : $parts[0];
     json_response([
         'status'          => 'ok',
@@ -176,6 +211,33 @@ if ($action === 'read') {
     json_response(['status' => 'ok']);
 }
 
+if ($action === 'react') {
+    enforce_waf_rate_limit('dm_react', 60, 60);
+    $messageId = (int)($payload['messageId'] ?? 0);
+    $emoji     = $payload['emoji'] ?? null;
+    if ($emoji !== null && !dm_reaction_ok($emoji)) {
+        json_response(['status' => 'error', 'message' => 'Geçersiz tepki.'], 400);
+    }
+    $q = $pdo->prepare('SELECT thread_code FROM dm_messages WHERE id = :id AND moderation_state = "VISIBLE"');
+    $q->execute([':id' => $messageId]);
+    $parts = dm_thread_participants((string)($q->fetchColumn() ?: ''));
+    // Anti-IDOR: same answer for "missing" and "not your thread".
+    if ($parts === null || !in_array($uid, $parts, true)) {
+        json_response(['status' => 'error', 'message' => 'Mesaj bulunamadı.'], 404);
+    }
+    if ($emoji === null) {
+        $pdo->prepare('DELETE FROM dm_message_reactions WHERE message_id = :m AND user_id = :u')
+            ->execute([':m' => $messageId, ':u' => $uid]);
+    } else {
+        $pdo->prepare('INSERT INTO dm_message_reactions (message_id, user_id, emoji) VALUES (:m, :u, :e)
+             ON DUPLICATE KEY UPDATE emoji = VALUES(emoji), created_at = CURRENT_TIMESTAMP')
+            ->execute([':m' => $messageId, ':u' => $uid, ':e' => $emoji]);
+    }
+    $r = $pdo->prepare('SELECT message_id, user_id, emoji FROM dm_message_reactions WHERE message_id = :m');
+    $r->execute([':m' => $messageId]);
+    json_response(['status' => 'ok', 'messageId' => $messageId, 'reactions' => dm_reaction_summary($r->fetchAll(), $uid)[$messageId] ?? []]);
+}
+
 if ($action !== 'send') {
     json_response(['status' => 'error', 'message' => 'Bilinmeyen işlem.'], 400);
 }
@@ -184,9 +246,12 @@ enforce_waf_rate_limit('dm_send', 30, 60);
 $recipientId = (int)($payload['recipientUserId'] ?? 0);
 $messageType = strtoupper(trim((string)($payload['messageType'] ?? 'TEXT')));
 $totalTl     = max(0.0, (float)($payload['proformaTotalTl'] ?? 0));
+if (!in_array($messageType, ['TEXT', 'PROFORMA_ESCROW_CARD', 'LOCATION_PIN', 'PHOTO'], true)) {
+    $messageType = 'TEXT';
+}
 
 try {
-    $body = normalize_dm_body((string)($payload['messageBody'] ?? ''));
+    $body = dm_send_body((string)($payload['messageBody'] ?? ''), $messageType);
 } catch (InvalidArgumentException $ex) {
     json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
 }
@@ -204,9 +269,6 @@ if (!$recipient || (int)$recipient['is_active'] !== 1) {
 if (is_blocked_between($pdo, $uid, $recipientId)) {
     json_response(['status' => 'error', 'message' => 'Bu kullanıcıya mesaj gönderemezsiniz.'], 403);
 }
-if (!in_array($messageType, ['TEXT', 'PROFORMA_ESCROW_CARD', 'LOCATION_PIN'], true)) {
-    $messageType = 'TEXT';
-}
 // Price cards are offers: only pros send them.
 if ($messageType === 'PROFORMA_ESCROW_CARD' && $user['role'] !== 'MASTER') {
     json_response(['status' => 'error', 'message' => 'Teklif kartını yalnızca ustalar gönderebilir.'], 403);
@@ -217,6 +279,29 @@ $revealed = dm_contact_revealed($pdo, $uid, $recipientId);
 $safeBody = $revealed ? $body : dm_mask_contact_info($body);
 $threadCode = dm_thread_code($uid, $recipientId);
 
+// Reply: the quoted message must be a visible one of this same thread.
+$replyTo = null;
+if (($payload['replyToMessageId'] ?? null) !== null) {
+    $replyTo = (int)$payload['replyToMessageId'];
+    $rq = $pdo->prepare('SELECT 1 FROM dm_messages WHERE id = :id AND thread_code = :t AND moderation_state = "VISIBLE"');
+    $rq->execute([':id' => $replyTo, ':t' => $threadCode]);
+    if (!$rq->fetchColumn()) {
+        json_response(['status' => 'error', 'message' => 'Yanıtlanan mesaj bulunamadı.'], 404);
+    }
+}
+
+// Photo: a file this user uploaded and has not sent yet (single use).
+$mediaFile = null;
+if ($messageType === 'PHOTO') {
+    $token = (string)($payload['mediaToken'] ?? '');
+    $mq = $pdo->prepare('SELECT filename FROM dm_media_uploads WHERE filename = :f AND uploader_user_id = :u AND message_id IS NULL');
+    $mq->execute([':f' => $token, ':u' => $uid]);
+    $mediaFile = $mq->fetchColumn() ?: null;
+    if ($mediaFile === null) {
+        json_response(['status' => 'error', 'message' => 'Fotoğraf bulunamadı, tekrar seçin.'], 404);
+    }
+}
+
 $totalKurus = $messageType === 'PROFORMA_ESCROW_CARD' ? (int)round($totalTl * 100) : 0;
 $feeKurus   = (int)round(($totalKurus * 1200) / 10000);
 $netKurus   = $totalKurus - $feeKurus;
@@ -224,8 +309,9 @@ $netKurus   = $totalKurus - $feeKurus;
 $stmt = $pdo->prepare(
     'INSERT INTO dm_messages (
         thread_code, sender_user_id, recipient_user_id, message_type,
-        message_body, proforma_total_kurus, pro_net_share_kurus, is_escrow_locked, created_at
-     ) VALUES (:t, :s, :r, :type, :body, :total, :net, :locked, NOW())'
+        message_body, reply_to_message_id, media_filename,
+        proforma_total_kurus, pro_net_share_kurus, is_escrow_locked, created_at
+     ) VALUES (:t, :s, :r, :type, :body, :reply, :media, :total, :net, :locked, NOW())'
 );
 $stmt->execute([
     ':t'      => $threadCode,
@@ -233,11 +319,16 @@ $stmt->execute([
     ':r'      => $recipientId,
     ':type'   => $messageType,
     ':body'   => $safeBody,
+    ':reply'  => $replyTo,
+    ':media'  => $mediaFile,
     ':total'  => $totalKurus,
     ':net'    => $netKurus,
     ':locked' => $revealed ? 1 : 0,
 ]);
 $msgId = (int)$pdo->lastInsertId();
+if ($mediaFile !== null) {
+    $pdo->prepare('UPDATE dm_media_uploads SET message_id = :m WHERE filename = :f')->execute([':m' => $msgId, ':f' => $mediaFile]);
+}
 log_security_audit('DM_MESSAGE_SENT', 'DM_THREAD', $threadCode, ['type' => $messageType, 'masked' => $safeBody !== $body]);
 
 // Sending a message also marks the thread read for the sender.
@@ -249,7 +340,7 @@ $pdo->prepare(
 notify_user($pdo, $recipientId, 'NEW_MESSAGE', ($user['full_name'] ?? 'Bir kullanıcı') . ' sana mesaj gönderdi',
     dm_preview($safeBody), '/messages/' . $threadCode);
 
-$row = $pdo->prepare('SELECT * FROM dm_messages WHERE id = :id');
+$row = $pdo->prepare(DM_MESSAGE_SELECT . ' WHERE m.id = :id');
 $row->execute([':id' => $msgId]);
 
 json_response([

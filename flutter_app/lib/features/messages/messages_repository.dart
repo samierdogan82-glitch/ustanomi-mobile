@@ -5,6 +5,10 @@ import 'messages_models.dart';
 
 const String kDmPath = String.fromEnvironment('USTANOMI_DM_PATH',
     defaultValue: '/api/dm_chat_escrow.php');
+
+/// Multipart upload of a chat photo (field `photo`) -> mediaToken.
+const String kDmMediaPath = String.fromEnvironment('USTANOMI_DM_MEDIA_PATH',
+    defaultValue: '/api/dm_media_upload.php');
 const String kNotificationsPath = String.fromEnvironment(
     'USTANOMI_NOTIFICATIONS_PATH',
     defaultValue: '/api/notifications.php');
@@ -20,8 +24,18 @@ typedef SendResult = ({ChatMessage message, String threadCode, bool masked});
 abstract interface class MessagesRepository {
   Future<({List<ChatThread> threads, int totalUnread})> inbox();
   Future<ThreadPage> thread(String threadCode, {int afterId = 0});
-  Future<SendResult> send(int recipientUserId, String body);
+
+  /// [replyToId] quotes a message of the thread; [mediaToken] (from
+  /// [uploadPhoto]) makes it a photo message, [body] then being its caption.
+  Future<SendResult> send(int recipientUserId, String body,
+      {int? replyToId, String? mediaToken});
   Future<void> markRead(String threadCode, int lastMessageId);
+
+  /// Sets ([emoji]) or clears (null) my reaction; returns the new totals.
+  Future<List<ChatReaction>> react(int messageId, String? emoji);
+
+  /// Uploads a chat photo; returns the single-use token to send it with.
+  Future<String> uploadPhoto(String path);
 }
 
 abstract interface class NotificationsRepository {
@@ -72,10 +86,16 @@ class ApiMessagesRepository implements MessagesRepository {
   }
 
   @override
-  Future<SendResult> send(int recipientUserId, String body) async {
+  Future<SendResult> send(int recipientUserId, String body,
+      {int? replyToId, String? mediaToken}) async {
     final Object? r = await _api.post(kDmPath, <String, Object?>{
       'recipientUserId': recipientUserId,
       'messageBody': body,
+      if (replyToId != null) 'replyToMessageId': replyToId,
+      if (mediaToken != null) ...<String, Object?>{
+        'messageType': 'PHOTO',
+        'mediaToken': mediaToken,
+      },
     });
     if (r is! Map || r['message'] is! Map) {
       throw ApiException('Mesaj gönderilemedi.');
@@ -95,6 +115,27 @@ class ApiMessagesRepository implements MessagesRepository {
         'threadCode': threadCode,
         'lastMessageId': lastMessageId
       });
+
+  @override
+  Future<List<ChatReaction>> react(int messageId, String? emoji) async {
+    final Object? r = await _api.post(kDmPath, <String, Object?>{
+      'action': 'react',
+      'messageId': messageId,
+      'emoji': emoji,
+    });
+    return chatReactionsFrom(r is Map ? r['reactions'] : null);
+  }
+
+  @override
+  Future<String> uploadPhoto(String path) async {
+    final Object? r = await _api.upload(kDmMediaPath,
+        fileField: 'photo', filePath: path, fields: const <String, Object?>{});
+    final Object? token = r is Map ? r['mediaToken'] : null;
+    if (token is! String || token.isEmpty) {
+      throw ApiException('Fotoğraf gönderilemedi.');
+    }
+    return token;
+  }
 }
 
 class ApiNotificationsRepository implements NotificationsRepository {
@@ -189,13 +230,57 @@ class DemoMessagesRepository implements MessagesRepository {
       );
 
   @override
-  Future<SendResult> send(int recipientUserId, String body) async {
-    final String safe = maskContactInfo(body.trim());
+  Future<SendResult> send(int recipientUserId, String body,
+      {int? replyToId, String? mediaToken}) async {
+    final String text = body.trim().isEmpty && mediaToken != null
+        ? kDmPhotoPlaceholder
+        : body.trim();
+    final String safe = maskContactInfo(text);
+    final List<ChatMessage> thread = _threads['DM-1-2'] ??= <ChatMessage>[];
+    final ChatMessage? quoted =
+        thread.where((ChatMessage m) => m.id == replyToId).firstOrNull;
     final ChatMessage m = ChatMessage(
-        id: _nextId++, body: safe, mine: true, createdAt: DateTime.now());
-    (_threads['DM-1-2'] ??= <ChatMessage>[]).add(m);
-    return (message: m, threadCode: 'DM-1-2', masked: safe != body.trim());
+      id: _nextId++,
+      body: safe,
+      mine: true,
+      createdAt: DateTime.now(),
+      // Demo: the "token" is the local file itself.
+      mediaUrl: mediaToken,
+      replyTo: quoted == null
+          ? null
+          : ChatReplyQuote(
+              id: quoted.id,
+              preview:
+                  quoted.caption.isEmpty ? kDmPhotoPlaceholder : quoted.caption,
+              senderUserId: quoted.mine ? 1 : 2),
+    );
+    thread.add(m);
+    return (message: m, threadCode: 'DM-1-2', masked: safe != text);
   }
+
+  /// Demo: my reaction per message id.
+  final Map<int, String> _myReactions = <int, String>{};
+
+  @override
+  Future<List<ChatReaction>> react(int messageId, String? emoji) async {
+    if (emoji == null) {
+      _myReactions.remove(messageId);
+    } else {
+      _myReactions[messageId] = emoji;
+    }
+    final List<ChatReaction> out = <ChatReaction>[
+      if (emoji != null) ChatReaction(emoji: emoji, count: 1, mine: true),
+    ];
+    for (final List<ChatMessage> t in _threads.values) {
+      for (int i = 0; i < t.length; i++) {
+        if (t[i].id == messageId) t[i] = t[i].withReactions(out);
+      }
+    }
+    return out;
+  }
+
+  @override
+  Future<String> uploadPhoto(String path) async => path;
 
   @override
   Future<void> markRead(String threadCode, int lastMessageId) async {

@@ -61,13 +61,21 @@ class _DeletedCounterpartRepo implements MessagesRepository {
       );
 
   @override
-  Future<SendResult> send(int recipientUserId, String body) async {
+  Future<SendResult> send(int recipientUserId, String body,
+      {int? replyToId, String? mediaToken}) async {
     sendCalls++;
     throw StateError('server refuses: recipient deleted');
   }
 
   @override
   Future<void> markRead(String threadCode, int lastMessageId) async {}
+
+  @override
+  Future<List<ChatReaction>> react(int messageId, String? emoji) async =>
+      const <ChatReaction>[];
+
+  @override
+  Future<String> uploadPhoto(String path) async => path;
 }
 
 void _phone(WidgetTester tester) {
