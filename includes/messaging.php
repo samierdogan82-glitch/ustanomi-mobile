@@ -119,3 +119,68 @@ function dm_preview(string $body, int $max = 80): string
     $one = preg_replace('/\s+/u', ' ', trim($body)) ?? '';
     return mb_strlen($one) > $max ? mb_substr($one, 0, $max - 1) . '…' : $one;
 }
+
+/** Reactions a message can get (one per person per message). */
+const USTANOMI_DM_REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🙏'];
+
+/** Folder (under uploads/) of photos sent in chats; names are random. */
+const USTANOMI_DM_MEDIA_DIR = 'dm';
+
+/** Placeholder body of a photo message sent without a caption. */
+const USTANOMI_DM_PHOTO_PREVIEW = '📷 Fotoğraf';
+
+/** True for an emoji from USTANOMI_DM_REACTIONS. */
+function dm_reaction_ok(mixed $emoji): bool
+{
+    return is_string($emoji) && in_array($emoji, USTANOMI_DM_REACTIONS, true);
+}
+
+/**
+ * Reaction rows (message_id, user_id, emoji) -> per message:
+ * [{emoji, count, mine}] in USTANOMI_DM_REACTIONS order.
+ * @return array<int, list<array{emoji:string,count:int,mine:bool}>>
+ */
+function dm_reaction_summary(array $rows, int $me): array
+{
+    $by = [];
+    foreach ($rows as $r) {
+        $mid = (int)$r['message_id'];
+        $e   = (string)$r['emoji'];
+        if (!dm_reaction_ok($e)) {
+            continue;
+        }
+        $by[$mid][$e]['count'] = ($by[$mid][$e]['count'] ?? 0) + 1;
+        $by[$mid][$e]['mine']  = ($by[$mid][$e]['mine'] ?? false) || (int)$r['user_id'] === $me;
+    }
+    $out = [];
+    foreach ($by as $mid => $emojis) {
+        foreach (USTANOMI_DM_REACTIONS as $e) {
+            if (isset($emojis[$e])) {
+                $out[$mid][] = ['emoji' => $e, 'count' => $emojis[$e]['count'], 'mine' => $emojis[$e]['mine']];
+            }
+        }
+    }
+    return $out;
+}
+
+/** Stored chat photo name -> public URL (null for anything not ours). */
+function dm_media_url(?string $file): ?string
+{
+    if ($file === null || preg_match('/^[a-f0-9]{32}\.jpg$/', $file) !== 1) {
+        return null;
+    }
+    require_once __DIR__ . '/video-upload.php';
+    return uploads_public_base() . '/uploads/' . USTANOMI_DM_MEDIA_DIR . '/' . $file;
+}
+
+/**
+ * Body of a message to send: a photo may come without a caption (then it
+ * reads "📷 Fotoğraf" in previews), every other type needs text.
+ */
+function dm_send_body(string $raw, string $type): string
+{
+    if ($type === 'PHOTO' && trim($raw) === '') {
+        return USTANOMI_DM_PHOTO_PREVIEW;
+    }
+    return normalize_dm_body($raw);
+}

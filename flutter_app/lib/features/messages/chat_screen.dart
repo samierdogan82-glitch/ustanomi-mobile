@@ -1,12 +1,15 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
+import '../feed/poster_image.dart';
 import '../moderation/report_sheet.dart';
 import '../social/social_repository.dart';
 import 'messages_models.dart';
@@ -37,6 +40,17 @@ class ChatScreen extends ConsumerStatefulWidget {
   ConsumerState<ChatScreen> createState() => _ChatScreenState();
 }
 
+/// Picks one photo for a chat message; null when cancelled. Overridable in
+/// tests.
+final Provider<Future<String?> Function()> chatPhotoPickerProvider =
+    Provider<Future<String?> Function()>((Ref ref) {
+  return () async {
+    final XFile? f = await ImagePicker().pickImage(
+        source: ImageSource.gallery, maxWidth: 2048, imageQuality: 90);
+    return f?.path;
+  };
+});
+
 class _ChatScreenState extends ConsumerState<ChatScreen> {
   final TextEditingController _input = TextEditingController();
   final ScrollController _scroll = ScrollController();
@@ -48,6 +62,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   String? _error;
   Timer? _poll;
   int _tempId = -1;
+
+  /// The message the next send answers (quoted above the input).
+  ChatMessage? _replyTo;
+  bool _sendingPhoto = false;
+
+  ChatReplyQuote? _quote(ChatMessage? m) => m == null
+      ? null
+      : ChatReplyQuote(
+          id: m.id,
+          preview: m.caption.isEmpty ? kDmPhotoPlaceholder : m.caption,
+          senderUserId: m.mine ? 0 : (_other?.userId ?? 0));
 
   MessagesRepository get _repo => ref.read(messagesRepositoryProvider);
   int get _lastId => _messages
@@ -134,21 +159,31 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     });
   }
 
-  Future<void> _send() async {
+  Future<void> _send({String? photoPath}) async {
     final String body = _input.text.trim();
     final int? to = widget.recipientUserId ?? _other?.userId;
-    if (body.isEmpty || to == null) return;
+    if ((body.isEmpty && photoPath == null) || to == null) return;
+    final ChatMessage? replyTo = _replyTo;
     final ChatMessage pending = ChatMessage(
         id: _tempId--,
         body: _revealed ? body : maskContactInfo(body),
         mine: true,
         createdAt: DateTime.now(),
-        pending: true);
+        pending: true,
+        mediaUrl: photoPath,
+        replyTo: _quote(replyTo));
     _input.clear();
-    setState(() => _messages.add(pending));
+    setState(() {
+      _messages.add(pending);
+      _replyTo = null;
+    });
     _afterNewMessages();
     try {
-      final SendResult r = await _repo.send(to, body);
+      final String? token =
+          photoPath == null ? null : await _repo.uploadPhoto(photoPath);
+      final SendResult r = await _repo.send(to, body,
+          replyToId: replyTo != null && replyTo.id > 0 ? replyTo.id : null,
+          mediaToken: token);
       if (!mounted) return;
       setState(() {
         _threadCode ??= r.threadCode;
@@ -163,10 +198,51 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ref.invalidate(inboxProvider);
     } on ApiException catch (e) {
       if (!mounted) return;
-      setState(() => _messages.remove(pending));
+      setState(() {
+        _messages.remove(pending);
+        _replyTo ??= replyTo;
+      });
       _input.text = body;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  /// Picks a photo and sends it, with the typed text as its caption.
+  Future<void> _sendPhoto() async {
+    if (_sendingPhoto) return;
+    setState(() => _sendingPhoto = true);
+    try {
+      final String? path = await ref.read(chatPhotoPickerProvider)();
+      if (path != null && mounted) await _send(photoPath: path);
+    } on PlatformException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Fotoğraflara erişim izni verilmedi.')));
+      }
+    } finally {
+      if (mounted) setState(() => _sendingPhoto = false);
+    }
+  }
+
+  /// Sets / clears my reaction; tapping the same emoji again removes it.
+  Future<void> _react(ChatMessage m, String emoji) async {
+    final bool mineAlready =
+        m.reactions.any((ChatReaction r) => r.mine && r.emoji == emoji);
+    HapticFeedback.selectionClick();
+    try {
+      final List<ChatReaction> next =
+          await _repo.react(m.id, mineAlready ? null : emoji);
+      if (!mounted) return;
+      setState(() {
+        final int i = _messages.indexWhere((ChatMessage x) => x.id == m.id);
+        if (i >= 0) _messages[i] = _messages[i].withReactions(next);
+      });
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
     }
   }
 
@@ -207,8 +283,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
-  /// Long-press on the other party's message: offers to report it
-  /// (spam / harassment) through the shared moderation sheet.
+  /// Long-press on a message: a reaction, "Yanıtla", and for the other
+  /// party's messages "Şikâyet et" (spam / harassment, moderation sheet).
   Future<void> _messageActions(ChatMessage m) async {
     final String? action = await showModalBottomSheet<String>(
       context: context,
@@ -217,18 +293,55 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       backgroundColor: UstanomiTokens.bgSurface,
       builder: (BuildContext sheet) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-          ListTile(
-            leading: const Icon(Icons.flag_outlined,
-                color: UstanomiTokens.accentCoral),
-            title: const Text('Şikâyet et'),
-            subtitle: const Text('Spam, taciz veya uygunsuz içerik'),
-            onTap: () => Navigator.of(sheet).pop('report'),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: <Widget>[
+              for (final String e in kDmReactions)
+                Semantics(
+                  button: true,
+                  label: 'Tepki $e',
+                  excludeSemantics: true,
+                  selected: m.reactions
+                      .any((ChatReaction r) => r.mine && r.emoji == e),
+                  child: InkResponse(
+                    onTap: () => Navigator.of(sheet).pop('react:$e'),
+                    radius: 26,
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text(e, style: const TextStyle(fontSize: 28)),
+                    ),
+                  ),
+                ),
+            ],
           ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.reply),
+            title: const Text('Yanıtla'),
+            onTap: () => Navigator.of(sheet).pop('reply'),
+          ),
+          if (!m.mine)
+            ListTile(
+              leading: const Icon(Icons.flag_outlined,
+                  color: UstanomiTokens.accentCoral),
+              title: const Text('Şikâyet et'),
+              subtitle: const Text('Spam, taciz veya uygunsuz içerik'),
+              onTap: () => Navigator.of(sheet).pop('report'),
+            ),
           const SizedBox(height: 8),
         ]),
       ),
     );
-    if (action != 'report' || !mounted) return;
+    if (action == null || !mounted) return;
+    if (action.startsWith('react:')) {
+      await _react(m, action.substring(6));
+      return;
+    }
+    if (action == 'reply') {
+      setState(() => _replyTo = m);
+      return;
+    }
+    if (action != 'report') return;
     await showReportSheet(
       context,
       targetType: 'DM_MESSAGE',
@@ -324,13 +437,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           itemCount: _messages.length,
                           itemBuilder: (BuildContext context, int i) {
                             final ChatMessage m = _messages[i];
-                            // Only the other party's saved messages can be reported.
-                            // A deleted account's messages are blank; nothing left to report.
+                            // Saved messages get reactions / reply (and report,
+                            // for the other party's); a deleted account's chat
+                            // is read-only.
                             return _Bubble(
                               message: m,
-                              onLongPress: m.mine || m.id <= 0 || gone
+                              onLongPress: m.id <= 0 || gone
                                   ? null
                                   : () => _messageActions(m),
+                              onReaction: m.id <= 0 || gone
+                                  ? null
+                                  : (String e) => _react(m, e),
                             );
                           },
                         ),
@@ -364,12 +481,43 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               ]),
             ),
           )
-        else
+        else ...<Widget>[
+          if (_replyTo != null)
+            Container(
+              color: UstanomiTokens.bgElevated,
+              padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+              child: Row(children: <Widget>[
+                const Icon(Icons.reply,
+                    size: 16, color: UstanomiTokens.accentAmber),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Yanıt: ${_quote(_replyTo)!.preview}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 12, color: UstanomiTokens.textMuted),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Yanıtı iptal et',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.close, size: 16),
+                  onPressed: () => setState(() => _replyTo = null),
+                ),
+              ]),
+            ),
           SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 4, 8),
+              padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
               child: Row(children: <Widget>[
+                IconButton(
+                  tooltip: 'Fotoğraf gönder',
+                  onPressed: _sendingPhoto ? null : _sendPhoto,
+                  icon: const Icon(Icons.image_outlined,
+                      color: UstanomiTokens.accentAmber),
+                ),
                 Expanded(
                   child: TextField(
                     controller: _input,
@@ -388,31 +536,40 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 ),
                 IconButton(
                   tooltip: 'Gönder',
-                  onPressed: _input.text.trim().isEmpty ? null : _send,
+                  onPressed: _input.text.trim().isEmpty ? null : () => _send(),
                   icon: const Icon(Icons.send_rounded,
                       color: UstanomiTokens.accentAmber),
                 ),
               ]),
             ),
           ),
+        ],
       ]),
     );
   }
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, this.onLongPress});
+  const _Bubble({required this.message, this.onLongPress, this.onReaction});
   final ChatMessage message;
 
-  /// Set only for the other party's messages; opens the message actions.
+  /// Opens the message actions (reactions, reply, report).
   final VoidCallback? onLongPress;
+
+  /// Tapping a reaction chip toggles that reaction.
+  final void Function(String emoji)? onReaction;
 
   @override
   Widget build(BuildContext context) {
     final bool mine = message.mine;
     // The server blanks a deleted account's messages; keep the slot readable.
-    final bool blank = message.body.isEmpty;
-    return Align(
+    final bool blank = message.body.isEmpty && !message.isPhoto;
+    final String text = message.caption;
+    final ChatReplyQuote? q = message.replyTo;
+    final Color muted = mine
+        ? UstanomiTokens.bgPrimary.withValues(alpha: 0.6)
+        : UstanomiTokens.textMuted;
+    final Widget bubble = Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
         constraints:
@@ -435,14 +592,49 @@ class _Bubble extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: <Widget>[
-                Text(blank ? kDeletedMessageLabel : message.body,
-                    style: TextStyle(
-                        fontStyle: blank ? FontStyle.italic : null,
-                        color: blank
-                            ? UstanomiTokens.textMuted
-                            : mine
-                                ? UstanomiTokens.bgPrimary
-                                : UstanomiTokens.textPrimary)),
+                if (q != null)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border(left: BorderSide(color: muted, width: 3)),
+                    ),
+                    child: Text(q.preview,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: muted)),
+                  ),
+                if (message.isPhoto)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: ConstrainedBox(
+                      constraints:
+                          const BoxConstraints(maxHeight: 260, minWidth: 120),
+                      child: Semantics(
+                        image: true,
+                        label: 'Fotoğraf',
+                        excludeSemantics: true,
+                        child: PosterImage(
+                            url: message.mediaUrl,
+                            fit: BoxFit.cover,
+                            fallback: const SizedBox(
+                                width: 160,
+                                height: 120,
+                                child: Icon(Icons.image_outlined))),
+                      ),
+                    ),
+                  ),
+                if (text.isNotEmpty || blank)
+                  Text(blank ? kDeletedMessageLabel : text,
+                      style: TextStyle(
+                          fontStyle: blank ? FontStyle.italic : null,
+                          color: blank
+                              ? UstanomiTokens.textMuted
+                              : mine
+                                  ? UstanomiTokens.bgPrimary
+                                  : UstanomiTokens.textPrimary)),
                 const SizedBox(height: 2),
                 Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
                   Text(chatTimeLabel(message.createdAt),
@@ -463,6 +655,40 @@ class _Bubble extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (message.reactions.isEmpty) return bubble;
+    return Column(
+      crossAxisAlignment:
+          mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: <Widget>[
+        bubble,
+        Wrap(spacing: 4, children: <Widget>[
+          for (final ChatReaction r in message.reactions)
+            Semantics(
+              button: onReaction != null,
+              label: '${r.emoji} ${r.count}',
+              excludeSemantics: true,
+              child: InkWell(
+                onTap: onReaction == null ? null : () => onReaction!(r.emoji),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: UstanomiTokens.bgElevated,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: r.mine
+                            ? UstanomiTokens.accentAmber
+                            : Colors.transparent),
+                  ),
+                  child: Text(r.count > 1 ? '${r.emoji} ${r.count}' : r.emoji,
+                      style: const TextStyle(fontSize: 13)),
+                ),
+              ),
+            ),
+        ]),
+      ],
     );
   }
 }

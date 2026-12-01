@@ -64,6 +64,48 @@ class ChatThread {
       );
 }
 
+/// Reactions a chat message can get (server: USTANOMI_DM_REACTIONS).
+const List<String> kDmReactions = <String>['❤️', '😂', '😮', '😢', '👍', '🙏'];
+
+/// Body the server stores for a photo sent without a caption.
+const String kDmPhotoPlaceholder = '📷 Fotoğraf';
+
+class ChatReaction {
+  const ChatReaction(
+      {required this.emoji, required this.count, this.mine = false});
+  final String emoji;
+  final int count;
+  final bool mine;
+
+  factory ChatReaction.fromJson(Map<String, Object?> j) => ChatReaction(
+        emoji: '${j['emoji'] ?? ''}',
+        count: int.tryParse('${j['count'] ?? 0}') ?? 0,
+        mine: j['mine'] == true,
+      );
+}
+
+/// The message a reply answers, as quoted above the reply.
+class ChatReplyQuote {
+  const ChatReplyQuote(
+      {required this.id, required this.preview, required this.senderUserId});
+  final int id;
+  final String preview;
+  final int senderUserId;
+
+  factory ChatReplyQuote.fromJson(Map<String, Object?> j) => ChatReplyQuote(
+        id: int.tryParse('${j['id'] ?? 0}') ?? 0,
+        preview: '${j['preview'] ?? ''}',
+        senderUserId: int.tryParse('${j['senderUserId'] ?? 0}') ?? 0,
+      );
+}
+
+List<ChatReaction> chatReactionsFrom(Object? l) => l is List
+    ? <ChatReaction>[
+        for (final Object? e in l)
+          if (e is Map) ChatReaction.fromJson(e.cast<String, Object?>())
+      ]
+    : const <ChatReaction>[];
+
 class ChatMessage {
   const ChatMessage({
     required this.id,
@@ -73,7 +115,35 @@ class ChatMessage {
     this.type = 'TEXT',
     this.proformaTotalKurus = 0,
     this.pending = false,
+    this.replyTo,
+    this.mediaUrl,
+    this.reactions = const <ChatReaction>[],
   });
+
+  /// Quoted message this one answers.
+  final ChatReplyQuote? replyTo;
+
+  /// Photo message: its image (URL, or a local path while sending).
+  final String? mediaUrl;
+  final List<ChatReaction> reactions;
+
+  bool get isPhoto => mediaUrl != null;
+
+  /// The caption to show (a photo sent without one has none).
+  String get caption => isPhoto && body == kDmPhotoPlaceholder ? '' : body;
+
+  ChatMessage withReactions(List<ChatReaction> r) => ChatMessage(
+        id: id,
+        body: body,
+        mine: mine,
+        createdAt: createdAt,
+        type: type,
+        proformaTotalKurus: proformaTotalKurus,
+        pending: pending,
+        replyTo: replyTo,
+        mediaUrl: mediaUrl,
+        reactions: r,
+      );
 
   final int id;
   final String body;
@@ -94,6 +164,14 @@ class ChatMessage {
         proformaTotalKurus:
             ((double.tryParse('${j['proformaTotalTl'] ?? 0}') ?? 0) * 100)
                 .round(),
+        replyTo: j['replyTo'] is Map
+            ? ChatReplyQuote.fromJson((j['replyTo']! as Map<Object?, Object?>)
+                .cast<String, Object?>())
+            : null,
+        mediaUrl: (j['mediaUrl'] is String && '${j['mediaUrl']}'.isNotEmpty)
+            ? j['mediaUrl']! as String
+            : null,
+        reactions: chatReactionsFrom(j['reactions']),
       );
 }
 

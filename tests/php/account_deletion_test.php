@@ -60,6 +60,7 @@ check('table order', $tables === [
     'device_push_tokens',
     'pro_social_profiles',
     'dm_messages',
+    'dm_message_reactions',
     'user_kyc_identities',
     'user_identities',
     'users',
