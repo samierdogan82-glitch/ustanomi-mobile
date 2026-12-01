@@ -4,13 +4,13 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/network/api_client.dart';
 import 'payment_return.dart';
 
-/// 3DS checkout step (docs/ROADMAP.md:726-727): pushed only when the server
-/// answers checkout with `requiresAction: true` (never with FakeGateway, so
-/// this never shows today). Loads [paymentUrl]; once the provider redirects
-/// back to our own site (isPaymentReturnUrl), pops with `true` so the caller
-/// can send the user to `/jobs`. Escrow confirmation itself happens
-/// server-side (api/payment_webhook.php) — this screen only shows the
-/// provider's page.
+/// 3DS checkout step: pushed when the server answers checkout with
+/// `requiresAction: true` (PayTR hosted page). Loads [paymentUrl]; once the
+/// provider redirects back to our own site (isPaymentReturnUrl), pops with
+/// the [PaymentReturnResult] read from that URL. Closing the screen pops
+/// null. Escrow confirmation itself happens server-side
+/// (api/payment_webhook_paytr.php) — this screen only shows the provider's
+/// page.
 class ThreeDSecureScreen extends StatefulWidget {
   const ThreeDSecureScreen({super.key, required this.paymentUrl});
 
@@ -26,7 +26,7 @@ class _ThreeDSecureScreenState extends State<ThreeDSecureScreen> {
     ..setNavigationDelegate(NavigationDelegate(
       onNavigationRequest: (NavigationRequest request) {
         if (isPaymentReturnUrl(request.url, kApiBase)) {
-          Navigator.of(context).pop(true);
+          Navigator.of(context).pop(paymentReturnResult(request.url));
           return NavigationDecision.prevent;
         }
         return NavigationDecision.navigate;

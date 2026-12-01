@@ -26,7 +26,7 @@ if ($method === 'GET') {
                        (SELECT t.status FROM escrow_transactions t WHERE t.service_request_id = r.id ORDER BY t.id DESC LIMIT 1) AS tx_status
                 FROM service_requests r';
         $params = [];
-        if (in_array($status, ['PENDING_PAYMENT', 'FUNDS_HELD_IN_POOL', 'WORK_IN_PROGRESS', 'CUSTOMER_APPROVED_RELEASED', 'DISPUTED', 'REFUNDED'], true)) {
+        if (in_array($status, ['PENDING_PAYMENT', 'FUNDS_HELD_IN_POOL', 'WORK_IN_PROGRESS', 'CUSTOMER_APPROVED_RELEASED', 'DISPUTED', 'REFUNDED', 'PAYMENT_FAILED'], true)) {
             $sql .= ' WHERE r.escrow_status = :st';
             $params[':st'] = $status;
         }

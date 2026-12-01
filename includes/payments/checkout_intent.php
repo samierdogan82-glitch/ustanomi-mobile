@@ -44,3 +44,15 @@ function escrow_transaction_row(string $providerReference, int $amountKurus): ar
         'webhook_verified'   => 0,
     ];
 }
+
+/**
+ * Kurus-exact 88% sub-merchant / 12% platform split, shared by api/checkout.php
+ * (immediate) and the PayTR callback (after 3DS).
+ *
+ * @return array{commission: int, master: int}
+ */
+function checkout_split(int $totalKurus): array
+{
+    $commission = (int)round(($totalKurus * 1200) / 10000);
+    return ['commission' => $commission, 'master' => $totalKurus - $commission];
+}

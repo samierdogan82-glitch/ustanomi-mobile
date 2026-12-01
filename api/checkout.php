@@ -6,6 +6,7 @@ require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/consent.php';
 require_once __DIR__ . '/../includes/payments/gateway_factory.php';
 require_once __DIR__ . '/../includes/payments/checkout_intent.php';
+require_once __DIR__ . '/../includes/payments/paytr_callback.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -97,8 +98,9 @@ try {
 
     // 4. Kuruş-exact 88% Sub-Merchant / 12% Platform Commission Split-Payment calculation
     $totalKurus      = (int)$offer['price_kurus'];
-    $commissionKurus = (int)round(($totalKurus * 1200) / 10000);
-    $masterKurus     = $totalKurus - $commissionKurus;
+    $split           = checkout_split($totalKurus);
+    $commissionKurus = $split['commission'];
+    $masterKurus     = $split['master'];
     $transactionId   = 'UST-TX-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(4)));
     $assignedJobId   = 'JOB-' . $leadId . '-' . $offerId;
 
@@ -116,7 +118,13 @@ try {
         log_security_audit('PAYMENT_GATEWAY_NOT_CONFIGURED', 'SERVICE_REQUEST', null);
         json_response(['status' => 'error', 'message' => 'Ödeme sistemi şu anda kullanılamıyor.'], 503);
     }
-    $intent  = $gateway->initializeCheckout($transactionId, $totalKurus);
+    // Hosted-page providers (PayTR) need the payer's contact data.
+    $buyerStmt = $pdo->prepare('SELECT id, email, full_name, phone FROM users WHERE id = :id LIMIT 1');
+    $buyerStmt->execute([':id' => (int)$user['id']]);
+    $buyerRow = ($buyerStmt->fetch() ?: $user) + ['city' => (string)($lead['city'] ?? '')]; // address: the job's city
+    $publicBase = (string)(getenv('USTANOMI_PUBLIC_BASE_URL') ?: ('https://' . (string)($_SERVER['HTTP_HOST'] ?? 'ustanomi.com')));
+    $buyer = checkout_buyer_for($buyerRow, $consentIp, (string)($lead['service_title'] ?? ''), $publicBase);
+    $intent  = $gateway->initializeCheckout($transactionId, $totalKurus, $buyer);
     if (!$intent->ok) {
         throw new RuntimeException('Ödeme başlatılamadı: ' . ($intent->error ?? 'bilinmeyen hata'));
     }
@@ -124,14 +132,6 @@ try {
     // 5. Transition winning offer -> ACCEPTED, sibling offers -> REJECTED, lead -> OFFER_ACCEPTED
     $accStmt = $pdo->prepare('UPDATE pro_offers SET state = "ACCEPTED" WHERE id = :id');
     $accStmt->execute([':id' => $offerId]);
-
-    // Remember who loses before the UPDATE so they can be told afterwards.
-    $losersStmt = $pdo->prepare('SELECT DISTINCT pro_user_id FROM pro_offers WHERE lead_id = :lead_id AND id != :id AND state = "PENDING"');
-    $losersStmt->execute([':lead_id' => $leadId, ':id' => $offerId]);
-    $rejectedProIds = array_map('intval', array_column($losersStmt->fetchAll(), 'pro_user_id'));
-
-    $rejStmt = $pdo->prepare('UPDATE pro_offers SET state = "REJECTED" WHERE lead_id = :lead_id AND id != :id AND state = "PENDING"');
-    $rejStmt->execute([':lead_id' => $leadId, ':id' => $offerId]);
 
     $updLead = $pdo->prepare(
         'UPDATE leads
@@ -174,10 +174,22 @@ try {
     record_checkout_consent($pdo, (int)$user['id'], $consentIp, $jobId);
 
     if ($intent->requiresAction) {
-        // 3DS required (never true with FakeGateway): the ledger entry and
-        // escrow_transactions HELD row wait for api/payment_webhook.php
-        // (stage 2) to confirm the charge; notifications wait too, so no one
-        // is told "accepted" before payment actually succeeds.
+        // 3DS required (PayTR): a PENDING escrow row links the provider's
+        // reference to this job. The ledger entry, rejecting the other offers
+        // and every notification wait for the callback
+        // (api/payment_webhook_paytr.php); a failed payment reopens the lead.
+        $pending = pending_escrow_transaction_row(payment_provider_code($gateway), $intent->providerReference, $totalKurus);
+        $pdo->prepare(
+            'INSERT INTO escrow_transactions (service_request_id, provider, provider_reference, amount_cents, status, webhook_verified, created_at)
+             VALUES (:req_id, :provider, :ref, :amount, :status, :verified, NOW())'
+        )->execute([
+            ':req_id'   => $jobId,
+            ':provider' => $pending['provider'],
+            ':ref'      => $pending['provider_reference'],
+            ':amount'   => $pending['amount_cents'],
+            ':status'   => $pending['status'],
+            ':verified' => $pending['webhook_verified'],
+        ]);
         $pdo->commit();
         log_security_audit('SPLIT_PAYMENT_CHECKOUT_PENDING', 'SERVICE_REQUEST', (string)$jobId, [
             'lead_id'     => $leadId,
@@ -193,6 +205,14 @@ try {
             'jobCode'        => e($assignedJobId),
         ]);
     }
+
+    // Funds held: the other offers lose now. Remember who before the UPDATE so they can be told.
+    $losersStmt = $pdo->prepare('SELECT DISTINCT pro_user_id FROM pro_offers WHERE lead_id = :lead_id AND id != :id AND state = "PENDING"');
+    $losersStmt->execute([':lead_id' => $leadId, ':id' => $offerId]);
+    $rejectedProIds = array_map('intval', array_column($losersStmt->fetchAll(), 'pro_user_id'));
+
+    $rejStmt = $pdo->prepare('UPDATE pro_offers SET state = "REJECTED" WHERE lead_id = :lead_id AND id != :id AND state = "PENDING"');
+    $rejStmt->execute([':lead_id' => $leadId, ':id' => $offerId]);
 
     // 6. Insert ledger transaction
     $txStmt = $pdo->prepare(

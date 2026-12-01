@@ -150,7 +150,7 @@ class DemoJobsRepository implements JobsRepository {
 
   /// Same table as the server (`can_transition_escrow`).
   static const Map<String, List<String>> allowed = <String, List<String>>{
-    'PENDING_PAYMENT': <String>['FUNDS_HELD_IN_POOL'],
+    'PENDING_PAYMENT': <String>['FUNDS_HELD_IN_POOL', 'PAYMENT_FAILED'],
     'FUNDS_HELD_IN_POOL': <String>['WORK_IN_PROGRESS', 'REFUNDED'],
     'WORK_IN_PROGRESS': <String>['CUSTOMER_APPROVED_RELEASED', 'DISPUTED'],
     'DISPUTED': <String>['CUSTOMER_APPROVED_RELEASED', 'REFUNDED'],

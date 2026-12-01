@@ -23,7 +23,7 @@ final class FakeGateway implements PaymentGateway
     /** @var list<array{providerReference: string, kurus: int}> */
     private static array $refunds = [];
 
-    public function initializeCheckout(string $transactionId, int $amountKurus): CheckoutIntent
+    public function initializeCheckout(string $transactionId, int $amountKurus, ?CheckoutBuyer $buyer = null): CheckoutIntent
     {
         self::$checkouts[] = ['transactionId' => $transactionId, 'amountKurus' => $amountKurus];
         return CheckoutIntent::immediate('FAKE-PAY-' . $transactionId);

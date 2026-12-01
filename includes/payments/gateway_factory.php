@@ -3,15 +3,14 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/payment_gateway.php';
 require_once __DIR__ . '/fake_gateway.php';
+require_once __DIR__ . '/paytr_gateway.php';
 
 /**
- * USTANOMI_PAYMENT_PROVIDER values this factory understands. Only 'fake' is
- * implemented: provider choice (iyzico, PayTR, …), the merchant account and
- * API keys are outside this codebase (see docs/ROADMAP.md:727). Add a case
- * here (and a new *Gateway::fromEnv() class next to fake_gateway.php) once
- * one is chosen — nothing else needs to change, same as sms_sender_from_env().
+ * USTANOMI_PAYMENT_PROVIDER values this factory understands: 'fake' (tests,
+ * opt-in only) and 'paytr' (PaytrGateway::fromEnv(); the merchant account
+ * and keys come from the server env, never this codebase).
  */
-const PAYMENT_PROVIDERS = ['fake'];
+const PAYMENT_PROVIDERS = ['fake', 'paytr'];
 
 /**
  * Picks the PaymentGateway for USTANOMI_PAYMENT_PROVIDER (or the given
@@ -29,5 +28,14 @@ function payment_gateway_from_env(?string $provider = null): PaymentGateway
     if ($provider === 'fake' && getenv('ALLOW_FAKE_GATEWAY') === '1') {
         return new FakeGateway();
     }
+    if ($provider === 'paytr') {
+        return PaytrGateway::fromEnv(); // throws PAYTR_CREDENTIALS_MISSING when unset
+    }
     throw new RuntimeException('PAYMENT_GATEWAY_NOT_CONFIGURED');
+}
+
+/** escrow_transactions.provider value for a gateway. */
+function payment_provider_code(PaymentGateway $gateway): string
+{
+    return $gateway instanceof PaytrGateway ? 'PAYTR' : 'FAKE';
 }
