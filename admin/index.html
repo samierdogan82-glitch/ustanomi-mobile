@@ -37,6 +37,7 @@
 			<div class="nav-group-label">Sistem</div>
 			<button type="button" class="nav-item" data-view="settings" data-perm="settings.view"><span>Ayarlar &amp; Katalog</span></button>
 			<button type="button" class="nav-item" data-view="audit" data-perm="audit.view"><span>Denetim Kaydı</span></button>
+			<button type="button" class="nav-item" data-view="crashes" data-perm="errors.view"><span>Uygulama Hataları</span></button>
 			<button type="button" class="nav-item" data-view="admins" data-perm="admins.manage"><span>Yöneticiler</span></button>
 		</aside>
 
@@ -249,6 +250,16 @@
 							</div>
 						</div>
 						<div id="table-audit"></div>
+					</div>
+				</section>
+
+				<section class="view-pane" id="view-crashes">
+					<div class="card">
+						<div class="card-head">
+							<h2>Uygulama Hataları (son 30 gün)</h2>
+							<span id="crashes-summary" style="color: var(--muted)"></span>
+						</div>
+						<div id="table-crashes"></div>
 					</div>
 				</section>
 

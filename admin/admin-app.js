@@ -335,6 +335,31 @@ function createPreviewData() {
 				platformFeeKurus: 10200,
 			},
 		],
+		crashes: [
+			{
+				fingerprint: "a".repeat(64),
+				kind: "flutter",
+				message:
+					"RangeError (index): Invalid value: Not in inclusive range 0..3: 7",
+				occurrences: 42,
+				versions: "1.4.0+12, 1.4.1+13",
+				platforms: "android, ios",
+				users: 17,
+				firstSeenAt: "2026-11-28 08:12",
+				lastSeenAt: "2026-12-01 09:40",
+			},
+			{
+				fingerprint: "b".repeat(64),
+				kind: "zone",
+				message: "SocketException: Failed host lookup: '<secret>'",
+				occurrences: 5,
+				versions: "1.4.1+13",
+				platforms: "android",
+				users: 4,
+				firstSeenAt: "2026-11-30 21:05",
+				lastSeenAt: "2026-12-01 07:58",
+			},
+		],
 		batches: [
 			{
 				id: 3,
@@ -1125,6 +1150,7 @@ function renderAll() {
 	renderFinance();
 	renderSettings();
 	renderAudit();
+	renderCrashes();
 	renderAdmins();
 }
 
@@ -1620,6 +1646,88 @@ function renderAudit() {
 	]);
 }
 
+const CRASH_KIND_LABEL = {
+	flutter: "Arayüz",
+	async: "Asenkron",
+	platform: "Platform",
+	zone: "Yakalanmamış",
+};
+
+function renderCrashes() {
+	const rows = state.data.crashes ?? [];
+	const total = rows.reduce((t, r) => t + r.occurrences, 0);
+	document.getElementById("crashes-summary").textContent =
+		`${rows.length} farklı hata · ${total} kez`;
+	makeTable(
+		"table-crashes",
+		rows.map((r) => ({
+			...r,
+			kindLabel: CRASH_KIND_LABEL[r.kind] ?? r.kind,
+		})),
+		[
+			{
+				title: "Hata",
+				field: "message",
+				minWidth: 260,
+				formatter: "plaintext",
+			},
+			{ title: "Tür", field: "kindLabel", width: 105 },
+			{ title: "Kez", field: "occurrences", width: 65 },
+			{ title: "Kullanıcı", field: "users", width: 85 },
+			{ title: "Sürüm", field: "versions", width: 120 },
+			{ title: "Platform", field: "platforms", width: 105 },
+			{ title: "Son görülme", field: "lastSeenAt", width: 145 },
+			{
+				title: "",
+				width: 80,
+				headerSort: false,
+				formatter: () =>
+					`<button class="btn btn-sm" data-act="detail">Detay</button>`,
+				cellClick: (e, cell) => {
+					if (e.target.dataset.act === "detail")
+						openCrashDetail(cell.getRow().getData());
+				},
+			},
+		],
+	);
+}
+
+async function openCrashDetail(row) {
+	let detail = [];
+	try {
+		detail = isPreview
+			? [
+					{
+						app_version: row.versions.split(", ")[0] ?? "",
+						platform: row.platforms.split(", ")[0] ?? "",
+						os_version: "Android 14",
+						occurrences: row.occurrences,
+						stack:
+							"#0 FeedScreen.build (package:ustanomi_flutter/features/feed/feed_screen.dart:120:5)\n#1 StatelessElement.build (package:flutter/src/widgets/framework.dart:5687:49)",
+					},
+				]
+			: ((
+					await adminApi("crashes", {
+						query: { action: "detail", fingerprint: row.fingerprint },
+					})
+				).rows ?? []);
+	} catch (err) {
+		return toast(`Ayrıntı alınamadı: ${err.message}`);
+	}
+	openModal(
+		"Hata ayrıntısı",
+		`<p><b>${esc(row.message)}</b></p>
+		<p>İlk görülme: ${esc(row.firstSeenAt)} · Son: ${esc(row.lastSeenAt)}</p>
+		${detail
+			.map(
+				(d) =>
+					`<p><b>${esc(d.app_version)}</b> · ${esc(d.platform)} ${esc(d.os_version ?? "")} · ${esc(String(d.occurrences))} kez</p>
+				<pre style="white-space:pre-wrap;max-height:220px;overflow:auto;font-size:12px">${esc(d.stack ?? "")}</pre>`,
+			)
+			.join("")}`,
+	);
+}
+
 document.getElementById("verify-chain-btn").addEventListener("click", () => {
 	if (isPreview) return toast("Önizleme: hash zinciri sunucuda doğrulanır.");
 	adminApi("audit", { query: { action: "verify_chain" } })
@@ -1680,6 +1788,7 @@ if (await bootstrapAuth()) {
 	renderFinance();
 	renderSettings();
 	renderAudit();
+	renderCrashes();
 	renderAdmins();
 	const view = params.get("view");
 	if (view) switchView(view);

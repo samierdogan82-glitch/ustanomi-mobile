@@ -29,6 +29,7 @@
 		"settings.view": ["SUPER_ADMIN", "FINANCE"],
 		"settings.edit": ["SUPER_ADMIN"],
 		"audit.view": ["SUPER_ADMIN"],
+		"errors.view": ["SUPER_ADMIN"],
 		"admins.manage": ["SUPER_ADMIN"]
 	},
 	"moneyMovingPermissions": [
