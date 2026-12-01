@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
@@ -316,7 +317,9 @@ class ApiAuthRepository implements AuthRepository {
 
   @override
   Future<AuthUser?> currentUser() async {
-    if (!_api.hasSession) return null;
+    // On the web the browser keeps the (HttpOnly) session cookie and the app
+    // cannot see it, so only the server can tell whether one exists.
+    if (!kIsWeb && !_api.hasSession) return null;
     try {
       final Object? r = await _api.get(kMePath);
       final Object? u = r is Map ? r['user'] : null;

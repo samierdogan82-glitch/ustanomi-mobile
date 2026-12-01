@@ -21,7 +21,7 @@ declare(strict_types=1);
  * GET  ?action=highlights&userId=N      -> that profile's highlights I may see
  * GET  ?action=highlight&id=N           -> its stories I may see (404 if none)
  * GET  ?action=archive                  -> my own stories, expired too
- * POST JSON highlight_create {title, storyIds[], coverStoryId?}
+ * POST JSON highlight_create {title, storyIds[], coverStoryId?, clientRequestId?}
  *           highlight_update {id, title?, coverStoryId?}
  *           highlight_items  {id, add[], remove[]}
  *           highlight_delete {id}        -> owner only (uniform 404)
@@ -202,7 +202,7 @@ if ($method === 'GET') {
         foreach ($rows as $r) {
             $view = highlight_view($items[(int)$r['id']] ?? [], $r['cover_story_id'] !== null ? (int)$r['cover_story_id'] : null, $viewer === $owner);
             if ($view !== null) {
-                $out[] = ['id' => (int)$r['id'], 'title' => e((string)$r['title'])] + $view;
+                $out[] = ['id' => (int)$r['id'], 'title' => (string)$r['title']] + $view;
             }
         }
         json_response(['status' => 'ok', 'highlights' => $out]);
@@ -220,7 +220,7 @@ if ($method === 'GET') {
             json_response(['status' => 'error', 'message' => 'Öne çıkan bulunamadı.'], 404);
         }
         $groups = story_with_interactions($pdo, story_groups($items, $viewer), $viewer);
-        json_response(['status' => 'ok', 'highlight' => ['id' => (int)$hl['id'], 'title' => e((string)$hl['title'])], 'group' => $groups[0] ?? null]);
+        json_response(['status' => 'ok', 'highlight' => ['id' => (int)$hl['id'], 'title' => (string)$hl['title']], 'group' => $groups[0] ?? null]);
     }
 
     if ($action === 'archive') {
@@ -319,6 +319,20 @@ if (str_starts_with($action, 'highlight_')) {
             if ($ids === []) {
                 throw new InvalidArgumentException('En az bir hikâye seçin.');
             }
+            // A retry with the same key gets the first highlight, not a copy.
+            $requestId = story_client_request_id($payload['clientRequestId'] ?? null);
+            $again = static function () use ($pdo, $uid, $requestId): ?int {
+                if ($requestId === null) {
+                    return null;
+                }
+                $q = $pdo->prepare('SELECT id FROM story_highlights WHERE owner_user_id = :u AND client_request_id = :r');
+                $q->execute([':u' => $uid, ':r' => $requestId]);
+                $id = $q->fetchColumn();
+                return $id === false ? null : (int)$id;
+            };
+            if (($prev = $again()) !== null) {
+                json_response(['status' => 'ok', 'id' => $prev]);
+            }
             $own = own_story_ids($pdo, $ids, $uid);
             if (count($own) !== count($ids)) {
                 json_response(['status' => 'error', 'message' => 'Hikâye bulunamadı.'], 404);
@@ -331,8 +345,17 @@ if (str_starts_with($action, 'highlight_')) {
             $cover = (int)($payload['coverStoryId'] ?? 0);
             $cover = in_array($cover, $own, true) ? $cover : $own[0];
             $pdo->beginTransaction();
-            $pdo->prepare('INSERT INTO story_highlights (owner_user_id, title, cover_story_id) VALUES (:u, :t, :c)')
-                ->execute([':u' => $uid, ':t' => $title, ':c' => $cover]);
+            try {
+                $pdo->prepare('INSERT INTO story_highlights (owner_user_id, title, cover_story_id, client_request_id) VALUES (:u, :t, :c, :r)')
+                    ->execute([':u' => $uid, ':t' => $title, ':c' => $cover, ':r' => $requestId]);
+            } catch (PDOException $dup) {
+                // Two copies of the same request raced: the other one won.
+                $pdo->rollBack();
+                if ($dup->getCode() === '23000' && ($prev = $again()) !== null) {
+                    json_response(['status' => 'ok', 'id' => $prev]);
+                }
+                throw $dup;
+            }
             $hid = (int)$pdo->lastInsertId();
             $ins = $pdo->prepare('INSERT IGNORE INTO story_highlight_items (highlight_id, story_id) VALUES (:h, :s)');
             foreach ($own as $sid) {

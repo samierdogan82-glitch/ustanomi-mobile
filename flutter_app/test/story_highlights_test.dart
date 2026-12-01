@@ -241,6 +241,26 @@ void main() {
     expect(find.text('Oluştur'), findsOneWidget, reason: 'still on screen');
   });
 
+  testWidgets('editor: a retried save reuses its request key',
+      (WidgetTester tester) async {
+    final _Flaky repo = _Flaky();
+    await tester.runAsync(() => repo.publish(_photo));
+    final ProviderContainer c = _with(repo);
+    addTearDown(c.dispose);
+    await _host(tester, const HighlightEditorScreen(), container: c);
+    await tester.enterText(find.byType(TextField), 'A');
+    await tester.tap(find.bySemanticsLabel('Fotoğraf hikâye').first);
+    await tester.pump();
+    await tester.tap(find.text('Oluştur'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bağlantı koptu.'), findsOneWidget);
+    await tester.tap(find.text('Tekrar dene'));
+    await tester.pumpAndSettle();
+    expect(repo.keys.length, 2);
+    expect(repo.keys.toSet().length, 1, reason: 'same key both times');
+    expect((await repo.highlights(1)).length, 1);
+  });
+
   testWidgets('editor (edit): rename, delete keeps the story',
       (WidgetTester tester) async {
     final ProviderContainer c = _container();
@@ -344,6 +364,20 @@ class _Failing extends DemoStoriesRepository {
 class _FailCreate extends DemoStoriesRepository {
   @override
   Future<int> createHighlight(String title, List<int> storyIds,
-          {int? coverStoryId}) async =>
+          {int? coverStoryId, String? requestId}) async =>
       throw ApiException('Sunucuya ulaşılamadı.');
+}
+
+/// First create fails after reaching the server; the retry must not copy.
+class _Flaky extends DemoStoriesRepository {
+  final List<String?> keys = <String?>[];
+  @override
+  Future<int> createHighlight(String title, List<int> storyIds,
+      {int? coverStoryId, String? requestId}) async {
+    keys.add(requestId);
+    final int id = await super.createHighlight(title, storyIds,
+        coverStoryId: coverStoryId, requestId: requestId);
+    if (keys.length == 1) throw ApiException('Bağlantı koptu.');
+    return id;
+  }
 }

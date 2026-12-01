@@ -1151,9 +1151,11 @@ CREATE TABLE IF NOT EXISTS story_highlights (
   owner_user_id INT UNSIGNED NOT NULL,
   title VARCHAR(40) NOT NULL,
   cover_story_id BIGINT UNSIGNED NULL,
+  client_request_id VARCHAR(64) NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_highlight_owner (owner_user_id, id),
+  UNIQUE KEY uq_highlight_request (owner_user_id, client_request_id),
   CONSTRAINT fk_hl_owner FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE CASCADE,
   CONSTRAINT fk_hl_cover FOREIGN KEY (cover_story_id) REFERENCES pro_stories(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -68,8 +68,11 @@ abstract interface class StoriesRepository {
 
   /// My own stories, expired ones too (the source for highlights).
   Future<List<ArchivedStory>> archive();
+
+  ///
+  /// [requestId]: a retry with the same key returns the first highlight.
   Future<int> createHighlight(String title, List<int> storyIds,
-      {int? coverStoryId});
+      {int? coverStoryId, String? requestId});
   Future<void> updateHighlight(int id, {String? title, int? coverStoryId});
   Future<void> editHighlightItems(int id,
       {List<int> add = const <int>[], List<int> remove = const <int>[]});
@@ -197,12 +200,13 @@ class ApiStoriesRepository implements StoriesRepository {
 
   @override
   Future<int> createHighlight(String title, List<int> storyIds,
-      {int? coverStoryId}) async {
+      {int? coverStoryId, String? requestId}) async {
     final Object? r = await _api.post(kStoriesPath, <String, Object?>{
       'action': 'highlight_create',
       'title': title,
       'storyIds': storyIds,
       if (coverStoryId != null) 'coverStoryId': coverStoryId,
+      if (requestId != null) 'clientRequestId': requestId,
     });
     final int? id = r is Map ? int.tryParse('${r['id']}') : null;
     if (id == null) throw ApiException('Öne çıkan oluşturulamadı.');
@@ -342,6 +346,7 @@ class DemoStoriesRepository implements StoriesRepository {
   final Map<int, ({String title, List<int> items, int? cover})> _highlights =
       <int, ({String title, List<int> items, int? cover})>{};
   final Map<int, int> _highlightOwner = <int, int>{};
+  final Map<String, int> _highlightByRequest = <String, int>{};
 
   ({String title, List<int> items, int? cover})? _own(int id) =>
       _highlightOwner[id] == _currentUserId() ? _highlights[id] : null;
@@ -412,7 +417,10 @@ class DemoStoriesRepository implements StoriesRepository {
 
   @override
   Future<int> createHighlight(String title, List<int> storyIds,
-      {int? coverStoryId}) async {
+      {int? coverStoryId, String? requestId}) async {
+    final int? again =
+        requestId == null ? null : _highlightByRequest[requestId];
+    if (again != null && _own(again) != null) return again;
     _checkTitle(title);
     final Set<int> mine = _myStories.map((StoryItem s) => s.id).toSet();
     if (storyIds.isEmpty || !storyIds.every(mine.contains)) {
@@ -420,6 +428,7 @@ class DemoStoriesRepository implements StoriesRepository {
     }
     final int id = _nextHighlight++;
     _highlightOwner[id] = _currentUserId();
+    if (requestId != null) _highlightByRequest[requestId] = id;
     _highlights[id] = (
       title: title.trim(),
       items: List<int>.of(storyIds),

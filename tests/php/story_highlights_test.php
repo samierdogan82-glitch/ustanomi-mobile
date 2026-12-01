@@ -112,7 +112,9 @@ if (extension_loaded('pdo_sqlite')) {
 
 // Endpoint wiring (read the sources)
 $api = (string)file_get_contents(__DIR__ . '/../../api/stories.php');
-$w   = substr($api, (int)strpos($api, "str_starts_with(\$action, 'highlight_')"), 6000);
+// The whole highlight_* block: from its guard to its closing "unknown action".
+$hs  = (int)strpos($api, "str_starts_with(\$action, 'highlight_')");
+$w   = substr($api, $hs, (int)strpos($api, "'Bilinmeyen işlem.'], 400);", $hs) - $hs);
 check('writes are owner-only with a uniform 404', str_contains($w, 'own_highlight($pdo, (int)($payload[\'id\'] ?? 0), $uid)') && str_contains($w, "'Öne çıkan bulunamadı.'], 404"));
 check('create/add accept only my own stories', substr_count($w, 'own_story_ids($pdo,') === 2);
 check('writes are rate limited', str_contains($w, "enforce_waf_rate_limit('story_highlight'"));
@@ -125,5 +127,11 @@ check('one highlight: 404 when nothing is visible', str_contains($api, "\$items 
 check('archive is the owner\'s own only', str_contains($api, 'FROM pro_stories WHERE pro_user_id = :u AND moderation_state = "VISIBLE"'));
 $media = (string)file_get_contents(__DIR__ . '/../../api/story_media.php');
 check('expired private media: owner or highlight only, access rule still applies', str_contains($media, 'OR s.pro_user_id = :own OR EXISTS') && str_contains($media, 'story_highlight_items hi') && str_contains($media, 'story_access_sql('));
+
+check('a retried create returns the first highlight (clientRequestId)', str_contains($w, "story_client_request_id(\$payload['clientRequestId'] ?? null)") && str_contains($w, "getCode() === '23000'"));
+check('duplicate item links are ignored', substr_count($w, 'INSERT IGNORE INTO story_highlight_items') === 2);
+$mig = (string)file_get_contents(__DIR__ . '/../../database/migrations/2026_12_12_story_highlights.sql');
+check('migration: one highlight per (owner, request key)', str_contains($mig, 'UNIQUE KEY uq_highlight_request (owner_user_id, client_request_id)'));
+check('titles go out as plain JSON text, not HTML-escaped', !str_contains($api, "e((string)\$r['title'])") && !str_contains($api, "e((string)\$hl['title'])"));
 
 exit($failures === 0 ? 0 : 1);

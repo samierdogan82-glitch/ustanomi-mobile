@@ -84,7 +84,7 @@ class _OfflineStories implements StoriesRepository {
 
   @override
   Future<int> createHighlight(String title, List<int> storyIds,
-          {int? coverStoryId}) async =>
+          {int? coverStoryId, String? requestId}) async =>
       1;
 
   @override

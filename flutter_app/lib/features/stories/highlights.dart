@@ -8,6 +8,7 @@ import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
 import 'stories_models.dart';
 import 'stories_repository.dart';
+import 'story_upload_screen.dart' show newStoryRequestId;
 import 'story_viewer_screen.dart';
 
 const String kHighlightNewPath = '/profile/highlights/new';
@@ -335,7 +336,8 @@ Future<void> showAddToHighlightSheet(
     if (choice == 'new') {
       final String? title = await askHighlightTitle(context);
       if (title == null) return;
-      await repo.createHighlight(title, <int>[storyId]);
+      await repo.createHighlight(title, <int>[storyId],
+          requestId: newStoryRequestId());
       done = '"$title" öne çıkanı oluşturuldu.';
     } else if (choice is StoryHighlight) {
       await repo.editHighlightItems(choice.id, add: <int>[storyId]);
@@ -372,6 +374,9 @@ class _HighlightEditorScreenState extends ConsumerState<HighlightEditorScreen> {
   int? _origCover;
 
   late Future<void> _loading = _load();
+
+  /// One key per new highlight: a retried save never makes a second one.
+  final String _requestId = newStoryRequestId();
   bool _busy = false;
 
   bool get _isNew => widget.highlightId == null;
@@ -435,7 +440,7 @@ class _HighlightEditorScreenState extends ConsumerState<HighlightEditorScreen> {
     try {
       if (_isNew) {
         await repo.createHighlight(title, List<int>.of(_selected),
-            coverStoryId: _cover);
+            coverStoryId: _cover, requestId: _requestId);
       } else {
         final int id = widget.highlightId!;
         final List<int> add =
@@ -460,7 +465,14 @@ class _HighlightEditorScreenState extends ConsumerState<HighlightEditorScreen> {
       Navigator.of(context).maybePop();
     } on ApiException catch (e) {
       _refresh(); // part of an edit may have landed: show the truth
-      if (mounted) _toast(e.message);
+      if (mounted) {
+        // Floating, so it never covers the save button; retry keeps the key.
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(e.message),
+          action: SnackBarAction(label: 'Tekrar dene', onPressed: _save),
+        ));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
