@@ -359,7 +359,7 @@ class QuickActions extends ConsumerWidget {
             _QuickAction(Icons.add_task_rounded, 'Talep oluştur', 'Teklif al',
                 '/requests/new'),
             _QuickAction(
-                Icons.search_rounded, 'Usta bul', 'Şehrinde', '/explore'),
+                Icons.search_rounded, 'Uzman bul', 'Şehrinde', '/explore'),
             _QuickAction(Icons.verified_user_outlined, 'İşlerim',
                 'Güvenli ödeme', '/jobs'),
           ];

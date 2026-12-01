@@ -10,6 +10,7 @@ import '../../core/areas.dart';
 import '../../core/network/api_client.dart';
 import '../../core/professions.dart';
 import '../../core/ustanomi_domain.dart';
+import '../feed/poster_image.dart';
 import '../reviews/review_models.dart' show formatRating;
 import '../stories/stories_bar.dart';
 import 'area_picker.dart';
@@ -189,7 +190,7 @@ class ExploreScreen extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           sliver: SliverToBoxAdapter(
             child: SearchBar(
-              hintText: 'Hizmet, usta veya ilçe ara',
+              hintText: 'Hizmet, uzman veya ilçe ara',
               leading: const Icon(Icons.search),
               trailing: <Widget>[
                 if (results.isLoading)
@@ -530,7 +531,7 @@ class _CategoriesTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
-        const _SectionTitle('Alanlar', subtitle: 'Keşfet gibi gez, ustaya in'),
+        const _SectionTitle('Alanlar', subtitle: 'Keşfet gibi gez, uzmana in'),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: _ClusterMosaic(selected: search.cluster, onCluster: onCluster),
@@ -633,14 +634,12 @@ class _PillChip extends StatelessWidget {
       label: label,
       excludeSemantics: true,
       child: Material(
-        color: selected
-            ? UstanomiTokens.accentAmber.withValues(alpha: 0.22)
-            : UstanomiTokens.bgElevated,
+        color:
+            selected ? UstanomiTokens.accentAmber : UstanomiTokens.bgElevated,
         shape: StadiumBorder(
             side: selected
-                ? BorderSide(
-                    color: UstanomiTokens.accentAmber.withValues(alpha: 0.7))
-                : BorderSide.none),
+                ? BorderSide.none
+                : const BorderSide(color: UstanomiTokens.borderSubtle)),
         child: InkWell(
           onTap: onTap,
           customBorder: const StadiumBorder(),
@@ -648,22 +647,27 @@ class _PillChip extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
               if (icon != null) ...<Widget>[
-                Icon(icon, size: 15, color: iconColor ?? Colors.white70),
+                Icon(icon,
+                    size: 15,
+                    color: selected
+                        ? UstanomiTokens.bgPrimary
+                        : (iconColor ?? Colors.white70)),
                 const SizedBox(width: 6),
               ],
               if (hashtag)
-                const Text('#',
+                Text('#',
                     style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
-                        color: UstanomiTokens.accentAmber)),
+                        color: selected
+                            ? UstanomiTokens.bgPrimary
+                            : UstanomiTokens.accentAmber)),
               Text(label,
                   style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: selected
-                          ? UstanomiTokens.accentAmber
-                          : Colors.white)),
+                      fontWeight: FontWeight.w700,
+                      color:
+                          selected ? UstanomiTokens.bgPrimary : Colors.white)),
             ]),
           ),
         ),
@@ -1369,8 +1373,8 @@ class _EmptyResults extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             !search.area.isAll
-                ? 'Bu bölgede eşleşen usta yok. Aramayı genişlet ya da talep aç; ustalar sana teklif versin.'
-                : 'Filtreleri gevşet ya da talep aç; ustalar sana teklif versin.',
+                ? 'Bu bölgede eşleşen uzman yok. Aramayı genişlet ya da talep aç; uzmanlar sana teklif versin.'
+                : 'Filtreleri gevşet ya da talep aç; uzmanlar sana teklif versin.',
             textAlign: TextAlign.center,
             style: const TextStyle(color: UstanomiTokens.textMuted),
           ),
@@ -1463,21 +1467,20 @@ class _Chip extends StatelessWidget {
             ? null
             : Icon(icon,
                 size: 16,
-                color: selected ? UstanomiTokens.accentAmber : Colors.white),
+                color: selected ? UstanomiTokens.bgPrimary : Colors.white),
         selected: selected,
         showCheckmark: false,
         visualDensity: dense ? VisualDensity.compact : VisualDensity.standard,
         onSelected: onTap == null ? null : (_) => onTap!(),
-        selectedColor: UstanomiTokens.accentAmber.withValues(alpha: 0.25),
+        selectedColor: UstanomiTokens.accentAmber,
         backgroundColor: UstanomiTokens.bgElevated,
         side: selected
-            ? BorderSide(
-                color: UstanomiTokens.accentAmber.withValues(alpha: 0.6))
-            : BorderSide.none,
+            ? BorderSide.none
+            : const BorderSide(color: UstanomiTokens.borderSubtle),
         labelStyle: TextStyle(
             fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: selected ? UstanomiTokens.accentAmber : Colors.white),
+            fontWeight: FontWeight.w700,
+            color: selected ? UstanomiTokens.bgPrimary : Colors.white),
       ),
     );
   }
@@ -1511,12 +1514,6 @@ Future<void> _openFilterSheet(
   int? minHires = search.minHires;
   String? mediaType = search.mediaType;
   int? joinedDays = search.joinedWithinDays;
-  const TextStyle label = TextStyle(
-      fontSize: 12,
-      fontWeight: FontWeight.w700,
-      letterSpacing: 0.3,
-      color: UstanomiTokens.textMuted);
-
   int? parseTl(String raw) {
     final int? tl = int.tryParse(raw.trim().replaceAll('.', ''));
     return tl == null || tl <= 0 ? null : tl * 100;
@@ -1529,7 +1526,7 @@ Future<void> _openFilterSheet(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: UstanomiTokens.bgSurface,
+    backgroundColor: UstanomiTokens.bgPrimary,
     shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
             top: Radius.circular(UstanomiTokens.radiusLg))),
@@ -1555,7 +1552,8 @@ Future<void> _openFilterSheet(
               ),
             ]),
             const SizedBox(height: 8),
-            const Text('Bölge', style: label),
+            const _SheetHeader(
+                Icons.place_rounded, UstanomiTokens.accentAmber, 'Bölge'),
             const SizedBox(height: 6),
             Material(
               color: UstanomiTokens.bgElevated,
@@ -1583,7 +1581,10 @@ Future<void> _openFilterSheet(
               ),
             ),
             const SizedBox(height: 16),
-            const Text('Fiyat aralığı (başlangıç fiyatı)', style: label),
+            const _SheetHeader(
+                Icons.payments_rounded,
+                UstanomiTokens.accentSecondary,
+                'Fiyat aralığı (başlangıç fiyatı)'),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
               for (final (int?, int?, String) b in kMarketplacePriceBands)
@@ -1625,7 +1626,8 @@ Future<void> _openFilterSheet(
               ),
             ]),
             const SizedBox(height: 16),
-            const Text('En az puan', style: label),
+            const _SheetHeader(
+                Icons.star_rounded, UstanomiTokens.accentAmber, 'En az puan'),
             const SizedBox(height: 8),
             Row(children: <Widget>[
               for (final (double, String) r in kMarketplaceMinRatings)
@@ -1639,7 +1641,8 @@ Future<void> _openFilterSheet(
                 ),
             ]),
             const SizedBox(height: 16),
-            const Text('Yanıt süresi', style: label),
+            const _SheetHeader(
+                Icons.bolt_rounded, Color(0xFF5BC0EB), 'Yanıt süresi'),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
               for (final (int, String) r in kMarketplaceResponseTimes)
@@ -1652,7 +1655,8 @@ Future<void> _openFilterSheet(
                 ),
             ]),
             const SizedBox(height: 16),
-            const Text('Çalışma şekli', style: label),
+            const _SheetHeader(
+                Icons.home_work_rounded, Color(0xFFB388FF), 'Çalışma şekli'),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
               for (final (String, String, IconData) m in kMarketplaceWorkModes)
@@ -1671,7 +1675,8 @@ Future<void> _openFilterSheet(
                 style:
                     TextStyle(fontSize: 11, color: UstanomiTokens.textMuted)),
             const SizedBox(height: 16),
-            const Text('Güvence: işçilik garantisi', style: label),
+            const _SheetHeader(Icons.verified_user_rounded,
+                UstanomiTokens.accentSecondary, 'Güvence: işçilik garantisi'),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
               for (final (int, String) w in kMarketplaceWarranties)
@@ -1685,7 +1690,8 @@ Future<void> _openFilterSheet(
                 ),
             ]),
             const SizedBox(height: 16),
-            const Text('Deneyim', style: label),
+            const _SheetHeader(
+                Icons.workspace_premium_rounded, Color(0xFFF59E0B), 'Deneyim'),
             const SizedBox(height: 8),
             Row(children: <Widget>[
               const SizedBox(
@@ -1725,7 +1731,8 @@ Future<void> _openFilterSheet(
               ),
             ]),
             const SizedBox(height: 16),
-            const Text('İlan ve katılım', style: label),
+            const _SheetHeader(
+                Icons.videocam_rounded, Color(0xFFFF8AD1), 'İlan ve katılım'),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
               for (final (String, String) t in kMarketplaceMediaTypes)
@@ -1752,7 +1759,8 @@ Future<void> _openFilterSheet(
                 ),
             ]),
             const SizedBox(height: 16),
-            const Text('Durum ve güven', style: label),
+            const _SheetHeader(
+                Icons.schedule_rounded, Color(0xFF5BC0EB), 'Durum ve güven'),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
               FilterChip(
@@ -1778,7 +1786,8 @@ Future<void> _openFilterSheet(
               ),
             ]),
             const SizedBox(height: 16),
-            const Text('Sırala', style: label),
+            const _SheetHeader(
+                Icons.swap_vert_rounded, UstanomiTokens.textMuted, 'Sırala'),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
               for (final MarketplaceSort s in MarketplaceSort.values)
@@ -1932,18 +1941,37 @@ class _ExploreTile extends StatelessWidget {
           '${item.ratingCount > 0 ? ', puan ${formatRating(item.ratingAvg)}' : ''}'
           '${item.verifiedKyc ? ', onaylı' : ''}',
       excludeSemantics: true,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: <Color>[
-              HSLColor.fromAHSL(1, hue.toDouble(), 0.45, 0.30).toColor(),
-              UstanomiTokens.bgSurface,
-            ],
+      child: Stack(fit: StackFit.expand, children: <Widget>[
+        // Cover photo of the post (server poster / demo picture); the tinted
+        // stage stays underneath for posts without one.
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[
+                HSLColor.fromAHSL(1, hue.toDouble(), 0.45, 0.30).toColor(),
+                UstanomiTokens.bgSurface,
+              ],
+            ),
           ),
         ),
-        child: Padding(
+        if (item.coverUrl != null) PosterImage(url: item.coverUrl),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: <double>[0, 0.35, 1],
+              colors: <Color>[
+                Color(0x66000000),
+                Color(0x00000000),
+                Color(0xCC000000)
+              ],
+            ),
+          ),
+        ),
+        Padding(
           padding: const EdgeInsets.all(8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2062,7 +2090,38 @@ class _ExploreTile extends StatelessWidget {
             ],
           ),
         ),
-      ),
+      ]),
     );
+  }
+}
+
+/// Filter-sheet section header: a tinted icon in front of the title so the
+/// sections read at a glance.
+class _SheetHeader extends StatelessWidget {
+  const _SheetHeader(this.icon, this.color, this.text);
+  final IconData icon;
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(children: <Widget>[
+      Container(
+        width: 24,
+        height: 24,
+        decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.18),
+            borderRadius: BorderRadius.circular(7)),
+        child: Icon(icon, size: 14, color: color),
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(text,
+            style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: UstanomiTokens.textPrimary)),
+      ),
+    ]);
   }
 }

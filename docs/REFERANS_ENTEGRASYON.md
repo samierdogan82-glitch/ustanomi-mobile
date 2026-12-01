@@ -71,8 +71,16 @@ Durum işaretleri: ✅ yapıldı · 🔜 sırada (sunucu değişikliği gerekmez
 | Taslaklar | ✅ (vardı) | |
 | Hikâye çıkartmaları: anket, soru, geri sayım, konum, bahset | 🛠 kısmen | `story_sticker.dart` temel; anket/soru sunucu yanıt tablosu ister |
 
-## 6. Canlı yayın (tt-live, ig-create → Canlı)
-Bugün yalnız hediye kataloğu ekranı var; yayın, izleyici, sohbet, moderasyon ve ödeme yok.
+## 6. Canlı yayın ve hediyeler (tt-live, ig-create → Canlı)
+Bugün hediye kataloğu + seviye ekranı var (`/live/gifts`, Ayarlar → "Hediyeler ve seviyeler"); yayın, izleyici, sohbet, moderasyon ve ödeme yok.
+
+**Hediyeler yalnız canlı yayında değil (✅ tasarlandı, cüzdan bekliyor):** bir paylaşım, arkasındaki iş kanıtlandıkça hediye alabilir (`includes/post_gifts.php`, `api/post_gift.php`, `features/gifts/post_gifts.dart`):
+| Seviye | Eşik (beğeni **veya** tamamlanan iş) | Açılan hediye katmanı |
+|---|---|---|
+| Bronz | 100 / 5 | standart |
+| Gümüş | 1.000 / 25 | + pro |
+| Altın | 10.000 / 100 | + efsane |
+Kimliği onaylanmamış profesyonel hiçbir seviyeye ulaşmaz. Katalog canlı yayınla aynı (alan başına 4 hediye + 2 evrensel, Sanat & Yaratıcılık dahil), bölüşüm %85 / %15 kuruş-tam (`post_gift_split`). Akış kartında seviye rozeti + hediye düğmesi; sayfa, kilitli hediyeleri hangi seviyede açılacağıyla gösterir ve bir sonraki seviyeye kaç beğeni/iş kaldığını söyler. Defter `post_gift_transactions` INSERT-only; `talent_posts.total_gift_coins` toplam. **Gönderim kapalı** (`post_gifts_sending_enabled()` = canlıyla aynı kapı, 503): jeton cüzdanı IAP/Play Billing ile gelince açılır; gerçek sunucuda düğme `USTANOMI_GIFTS=true` bayrağıyla görünür, demo sürümde oyun bakiyesi (2.000 jeton) ile denenir.
 Gerçek yayın bir medya sunucusu/CDN ister (Agora, LiveKit, Mux ya da kendi SRS) → **ücretli servis, onay kapısı**.
 Değişmezler: 18 altı kapalı; hediye/ödeme yalnız IAP/Play Billing, varsayılan kapalı bayrakla.
 Seçenekler (karar bekliyor):

@@ -9,7 +9,7 @@ import '../../core/professions.dart';
 /// two agree). Icons are Ustanomi's own drawings in assets/gifts/.
 const String kUniversalGiftCluster = 'ALL';
 const String kLiveGiftsPath = '/live/gifts';
-const String kLiveGiftsTitle = 'Canlı yayın hediyeleri';
+const String kLiveGiftsTitle = 'Hediyeler ve seviyeler';
 
 enum LiveGiftTier { standard, pro, legend }
 
@@ -55,6 +55,10 @@ const List<LiveGift> kLiveGifts = <LiveGift>[
   LiveGift('ARCH_COMPASS', 'EDUCATION_CONSULT', 'Mimari Pergel', _s, 80),
   LiveGift('GOLD_FOUNTAIN_PEN', 'EDUCATION_CONSULT', 'Dolma Kalem', _p, 250),
   LiveGift('MASTER_CHARTER', 'EDUCATION_CONSULT', 'Başusta Beratı', _l, 700),
+  LiveGift('PAINT_BRUSH', 'ARTS_CREATIVE', 'Fırça', _s, 10),
+  LiveGift('GOLDEN_PALETTE', 'ARTS_CREATIVE', 'Altın Palet', _s, 80),
+  LiveGift('VELVET_CURTAIN', 'ARTS_CREATIVE', 'Kadife Perde', _p, 300),
+  LiveGift('LAUREL_CROWN', 'ARTS_CREATIVE', 'Defne Tacı', _l, 800),
 ];
 
 /// Gifts on a stream of [cluster]: its own ladder plus the universal ones.
@@ -142,6 +146,15 @@ class _LiveGiftCatalogScreenState extends State<LiveGiftCatalogScreen> {
         backgroundColor: UstanomiTokens.bgPrimary,
       ),
       body: Column(children: <Widget>[
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: Text(
+              'Canlı yayında her zaman; paylaşımlarda ise iş kanıtlandıkça: '
+              'Bronz (100 beğeni ya da 5 iş) standart, Gümüş (1.000 / 25) pro, '
+              'Altın (10.000 / 100) efsane hediyeleri açar. Hediye verilen '
+              'profesyonel %85 alır.',
+              style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
+        ),
         SizedBox(
           height: 52,
           child: ListView(
@@ -174,8 +187,8 @@ class _LiveGiftCatalogScreenState extends State<LiveGiftCatalogScreen> {
         const Padding(
           padding: EdgeInsets.fromLTRB(16, 4, 16, 20),
           child: Text(
-              'Canlı yayında izleyiciler bu hediyelerle destek olabilecek. '
-              'Jeton satışı açıldığında gönderim başlar.',
+              'Jeton satışı (mağaza içi satın alma) açıldığında gönderim '
+              'başlar; demo sürümde oyun bakiyesiyle denenir.',
               textAlign: TextAlign.center,
               style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
         ),

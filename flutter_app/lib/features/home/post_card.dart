@@ -15,6 +15,7 @@ import '../feed/feed_screen.dart' show FollowBadge;
 import '../feed/like_burst.dart' show PopOnChange;
 import '../feed/photo_carousel.dart';
 import '../feed/poster_image.dart';
+import '../gifts/post_gifts.dart';
 import '../moderation/report_sheet.dart';
 import '../social/comments_sheet.dart';
 import '../social/linked_text.dart';
@@ -125,6 +126,13 @@ class PostCard extends ConsumerWidget {
         ref.watch(
             commentDeltasProvider.select((Map<String, int> m) => m[v.id] ?? 0));
     final bool isLocal = v.id.startsWith('local_');
+    final bool giftsVisible = ref.watch(giftsVisibleProvider);
+    // Server level wins; the demo derives it from likes (no job count).
+    final PostGiftLevel? giftLevel = postGiftLevelFromCode(v.giftLevel) ??
+        (ref.watch(apiClientProvider).isConfigured
+            ? null
+            : postGiftLevelFor(
+                likes: v.likesCount, jobs: 0, verified: v.verifiedKyc));
     final bool own = isOwnPost(
         v, ref.watch(authControllerProvider.select((AuthState a) => a.user)));
     final bool canOpenProfile = v.handle.isNotEmpty && !isLocal;
@@ -186,7 +194,7 @@ class PostCard extends ConsumerWidget {
                             if (v.verifiedKyc) ...<Widget>[
                               const SizedBox(width: 4),
                               const Tooltip(
-                                message: 'Kimliği doğrulanmış usta',
+                                message: 'Kimliği doğrulanmış profesyonel',
                                 child: Icon(Icons.verified,
                                     size: 16,
                                     color: UstanomiTokens.accentPrimary),
@@ -211,6 +219,11 @@ class PostCard extends ConsumerWidget {
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w700,
                                       color: UstanomiTokens.textPrimary)),
+                            ],
+                            if (giftLevel != null) ...<Widget>[
+                              const SizedBox(width: 6),
+                              PostGiftLevelBadge(
+                                  level: giftLevel, compact: true),
                             ],
                           ]),
                         ]),
@@ -265,6 +278,23 @@ class PostCard extends ConsumerWidget {
                     icon: Icons.send_outlined,
                     semantic: 'Paylaş',
                     onTap: _share),
+                if (giftsVisible && !isLocal)
+                  _ActionButton(
+                    icon: giftLevel == null
+                        ? Icons.card_giftcard_outlined
+                        : Icons.card_giftcard_rounded,
+                    color: giftLevel?.color,
+                    count: v.totalGiftCoins > 0 ? v.totalGiftCoins : null,
+                    semantic: giftLevel == null
+                        ? 'Hediye seviyesi'
+                        : 'Hediye gönder (${giftLevel.label} seviye)',
+                    onTap: own
+                        ? () => showGiftSheet(context, v)
+                        : () {
+                            if (_needsLogin(context, ref)) return;
+                            showGiftSheet(context, v);
+                          },
+                  ),
                 const Spacer(),
                 _ActionButton(
                   icon: saved ? Icons.bookmark : Icons.bookmark_border,

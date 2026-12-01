@@ -6,6 +6,7 @@ require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/feed.php';
 require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/photo-posts.php';
+require_once __DIR__ . '/../includes/post_gifts.php';
 
 init_secure_session();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -31,7 +32,7 @@ if ($method === 'GET') {
                       talent_posts.skill_title, talent_posts.description, talent_posts.starting_price_kurus,
                       talent_posts.media_type, talent_posts.video_filename, talent_posts.poster_filename,
                       talent_posts.likes_count, talent_posts.views_count, talent_posts.work_requests_count,
-                      talent_posts.trending_score, talent_posts.created_at,
+                      talent_posts.total_gift_coins, talent_posts.trending_score, talent_posts.created_at,
                       talent_posts.comments_count,
                       u.full_name AS pro_name, u.is_verified_master, sp.city, sp.rating_avg
                FROM talent_posts
@@ -92,6 +93,9 @@ if ($method === 'GET') {
             'likesCount'        => (int)$row['likes_count'],
             'viewsCount'        => (int)$row['views_count'],
             'workRequestsCount' => (int)$row['work_requests_count'],
+            // Gift level of the post (includes/post_gifts.php); null = not yet.
+            'giftLevel'         => post_gift_level((int)$row['likes_count'], (int)$row['work_requests_count'], (int)($row['is_verified_master'] ?? 0) === 1),
+            'totalGiftCoins'    => (int)($row['total_gift_coins'] ?? 0),
             'trendingScore'     => (int)$row['trending_score'],
             'trendingRank'      => $rank,
             'isFeaturedTop'     => $scope === 'foryou' && $rank === 1,

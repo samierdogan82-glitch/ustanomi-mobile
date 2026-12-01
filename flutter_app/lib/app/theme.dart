@@ -118,12 +118,24 @@ ThemeData buildUstanomiTheme() {
           foregroundColor: UstanomiTokens.accentAmber,
           textStyle: const TextStyle(fontWeight: FontWeight.w700)),
     ),
+    // Chips: a selected chip is solid amber with dark text (not a faint tint
+    // on navy), unselected ones sit on the elevated surface with a thin edge.
     chipTheme: base.chipTheme.copyWith(
       shape: pill,
       side: const BorderSide(color: UstanomiTokens.borderSubtle),
-      backgroundColor: UstanomiTokens.bgSurface,
-      selectedColor: UstanomiTokens.accentAmber.withValues(alpha: 0.22),
-      labelStyle: const TextStyle(fontWeight: FontWeight.w600),
+      backgroundColor: UstanomiTokens.bgElevated,
+      selectedColor: UstanomiTokens.accentAmber,
+      secondarySelectedColor: UstanomiTokens.accentAmber,
+      checkmarkColor: UstanomiTokens.bgPrimary,
+      iconTheme: const IconThemeData(color: UstanomiTokens.textMuted, size: 16),
+      labelStyle: WidgetStateTextStyle.resolveWith((Set<WidgetState> states) =>
+          TextStyle(
+              fontWeight: FontWeight.w700,
+              color: states.contains(WidgetState.selected)
+                  ? UstanomiTokens.bgPrimary
+                  : UstanomiTokens.textPrimary)),
+      secondaryLabelStyle: const TextStyle(
+          fontWeight: FontWeight.w700, color: UstanomiTokens.bgPrimary),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,

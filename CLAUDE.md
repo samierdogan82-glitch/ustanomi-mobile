@@ -95,6 +95,7 @@ iOS yalnızca CI'da (macos-latest): `.github/workflows/flutter-app.yml`. Her pus
 - Checkout onayı: `on-bilgilendirme` + `mesafeli-sozlesme` (`includes/consent.php` `checkout_consent_errors`, `CONSENT_REQUIRED`); pazar yeri bildirimleri `includes/notifications.php` `marketplace_notification`
 - Marka: `flutter test tool/brand/gen_brand_assets.dart` → `assets/brand`, sonra `dart run flutter_launcher_icons` ve `dart run flutter_native_splash:create`
 - Video kapakları: yüklemede `video_thumbnail`; sunucu `poster` alanı ya da ffmpeg (`USTANOMI_FFMPEG`), geriye dönük `php scripts/make-posters.php`
+- `lib/features/gifts/post_gifts.dart` — paylaşım hediyeleri: seviye (Bronz/Gümüş/Altın = beğeni veya iş eşiği, yalnız onaylı), `GiftSheet`, demo oyun cüzdanı; sunucu `includes/post_gifts.php` + `api/post_gift.php` (gönderim cüzdan gelene dek 503); canlı katalog `lib/features/live/live_gifts.dart`
 - `lib/features/stories/` — 24 saatlik hikâyeler (`stories.php`): çubuk Keşfet'te, izleyici kök Navigator'da, `/stories/new`
 - Tam ekran deneyimler ve alt pencereler **kök Navigator**'a açılır (`rootNavigator: true` / `useRootNavigator: true`), yoksa yüzen menü üstte kalır.
 - Her repository'nin Api + Demo sürümü var; `USTANOMI_API_BASE` boşsa demo (OTP `123456`). Demo'da 555 ile başlayan numara doğrulanmış usta (MASTER) olarak girer; Talepler sekmesi usta paneline döner (`/requests/:leadId/offer`).

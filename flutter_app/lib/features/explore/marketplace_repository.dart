@@ -419,7 +419,7 @@ final List<ExploreCollection> kExploreCollections = <ExploreCollection>[
   ExploreCollection(
     code: 'URGENT',
     title: 'Acil & 7/24',
-    subtitle: 'Şu an nöbetçi, hemen yola çıkan ustalar',
+    subtitle: 'Şu an nöbetçi, hemen yola çıkan uzmanlar',
     icon: Icons.emergency_rounded,
     hue: 0,
     apply: (MarketplaceSearch b) =>
@@ -428,7 +428,7 @@ final List<ExploreCollection> kExploreCollections = <ExploreCollection>[
   ExploreCollection(
     code: 'TOP_RATED',
     title: 'En yüksek puan',
-    subtitle: 'Müşterilerin 4,5 ve üzeri verdiği ustalar',
+    subtitle: 'Müşterilerin 4,5 ve üzeri verdiği uzmanlar',
     icon: Icons.star_rounded,
     hue: 42,
     apply: (MarketplaceSearch b) =>
@@ -455,7 +455,7 @@ final List<ExploreCollection> kExploreCollections = <ExploreCollection>[
   ExploreCollection(
     code: 'TRUSTED',
     title: 'Onaylı & e-Fatura',
-    subtitle: 'Kimliği doğrulanmış, fatura kesen ustalar',
+    subtitle: 'Kimliği doğrulanmış, fatura kesen uzmanlar',
     icon: Icons.verified_rounded,
     hue: 262,
     apply: (MarketplaceSearch b) =>
@@ -473,14 +473,14 @@ final List<ExploreCollection> kExploreCollections = <ExploreCollection>[
   ExploreCollection(
     code: 'WARRANTY',
     title: 'Garantili işler',
-    subtitle: 'En az 6 ay garanti veren ustalar',
+    subtitle: 'En az 6 ay garanti veren uzmanlar',
     icon: Icons.verified_user_rounded,
     hue: 120,
     apply: (MarketplaceSearch b) => b.copyWith(minWarrantyMonths: 6),
   ),
   ExploreCollection(
     code: 'EXPERIENCED',
-    title: 'Deneyimli ustalar',
+    title: 'Deneyimli profesyoneller',
     subtitle: 'En az 50 iş, en az 10 değerlendirme',
     icon: Icons.workspace_premium_rounded,
     hue: 20,
@@ -489,7 +489,7 @@ final List<ExploreCollection> kExploreCollections = <ExploreCollection>[
   ),
   ExploreCollection(
     code: 'NEW',
-    title: 'Yeni ustalar',
+    title: 'Yeni katılanlar',
     subtitle: 'Son 30 günde katılan uzmanlar',
     icon: Icons.new_releases_rounded,
     hue: 300,
@@ -564,6 +564,7 @@ MarketplaceItem marketplaceItemFromJson(Map<String, Object?> j) {
     escrowEligible: true,
     corporateInvoice: j['hasEfatura'] == true,
     warrantyMonths: i('warrantyMonths'),
+    coverUrl: s('posterUrl').isEmpty ? null : s('posterUrl'),
     likesCount: i('likesCount'),
     hiresCount: i('workRequestsCount'),
   );
@@ -662,6 +663,7 @@ final Provider<MarketplaceRepository> marketplaceRepositoryProvider =
 const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
   MarketplaceItem(
       id: 'm1',
+      coverUrl: 'https://picsum.photos/seed/ustanomi-m1/600/900',
       title: 'Sigorta panosu yenileme',
       proName: 'Mehmet Kaya',
       handle: 'mehmet.elektrik',
@@ -683,6 +685,7 @@ const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
       hiresCount: 310),
   MarketplaceItem(
       id: 'm2',
+      coverUrl: 'https://picsum.photos/seed/ustanomi-m2/600/900',
       title: 'Salon boya badana',
       proName: 'Ayşe Demir',
       handle: 'ayse.boya',
@@ -704,6 +707,7 @@ const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
       hiresCount: 122),
   MarketplaceItem(
       id: 'm3',
+      coverUrl: 'https://picsum.photos/seed/ustanomi-m3/600/900',
       title: 'Kırmadan su kaçağı tespiti',
       proName: 'Ali Çelik',
       handle: 'ali.tesisat',
@@ -725,6 +729,7 @@ const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
       hiresCount: 540),
   MarketplaceItem(
       id: 'm4',
+      coverUrl: 'https://picsum.photos/seed/ustanomi-m4/600/900',
       title: 'Gardırop ve mutfak montajı',
       proName: 'Zeynep Arslan',
       handle: 'zeynep.montaj',
@@ -747,6 +752,7 @@ const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
   // Not only home services: events and education.
   MarketplaceItem(
       id: 'm5',
+      coverUrl: 'https://picsum.photos/seed/ustanomi-m5/600/900',
       title: 'Düğün fotoğraf ve video çekimi',
       proName: 'Elif Yıldız',
       handle: 'elif.foto',
@@ -768,6 +774,7 @@ const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
       hiresCount: 95),
   MarketplaceItem(
       id: 'm6',
+      coverUrl: 'https://picsum.photos/seed/ustanomi-m6/600/900',
       title: 'LGS matematik özel ders',
       proName: 'Burak Aydın',
       handle: 'burak.ders',
@@ -790,6 +797,7 @@ const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
   // Logistics, climate, digital and personal care so every cluster has a tile.
   MarketplaceItem(
       id: 'm7',
+      coverUrl: 'https://picsum.photos/seed/ustanomi-m7/600/900',
       title: 'Evden eve asansörlü nakliyat',
       proName: 'Hasan Koç',
       handle: 'hasan.nakliyat',
@@ -811,6 +819,7 @@ const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
       hiresCount: 203),
   MarketplaceItem(
       id: 'm8',
+      coverUrl: 'https://picsum.photos/seed/ustanomi-m8/600/900',
       title: 'Klima montajı ve gaz dolumu',
       proName: 'Kerem Şahin',
       handle: 'kerem.klima',
@@ -832,6 +841,7 @@ const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
       hiresCount: 31),
   MarketplaceItem(
       id: 'm9',
+      coverUrl: 'https://picsum.photos/seed/ustanomi-m9/600/900',
       title: 'Kurumsal web sitesi ve e-ticaret',
       proName: 'Deniz Acar',
       handle: 'deniz.web',
@@ -853,6 +863,7 @@ const List<MarketplaceItem> demoMarketplace = <MarketplaceItem>[
       hiresCount: 88),
   MarketplaceItem(
       id: 'm10',
+      coverUrl: 'https://picsum.photos/seed/ustanomi-m10/600/900',
       title: 'Evde saç kesimi ve bakım',
       proName: 'Selin Kurt',
       handle: 'selin.kuafor',

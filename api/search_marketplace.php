@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/marketplace.php';
+require_once __DIR__ . '/../includes/video-upload.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
@@ -43,7 +44,7 @@ $fxRates = [
 ];
 $fxRate = $fxRates[$currency] ?? 1.0;
 
-$sql = 'SELECT t.id, t.pro_user_id, t.pro_handle, t.cluster_code, t.media_type, t.skill_title, t.description,
+$sql = 'SELECT t.id, t.pro_user_id, t.pro_handle, t.cluster_code, t.media_type, t.poster_filename, t.skill_title, t.description,
                t.starting_price_kurus, t.likes_count, t.work_requests_count, t.trending_score, t.created_at,
                p.city, p.district, p.profession_title, p.work_mode, p.warranty_months,
                p.availability_mode, p.open_hour, p.close_hour, p.response_time_minutes,
@@ -167,6 +168,7 @@ foreach ($stmt->fetchAll() as $row) {
         'workMode'            => in_array($row['work_mode'] ?? null, MARKETPLACE_WORK_MODES, true) ? (string)$row['work_mode'] : 'ONSITE',
         'warrantyMonths'      => (int)($row['warranty_months'] ?? 0),
         'mediaType'           => e((string)($row['media_type'] ?? 'VIDEO')),
+        'posterUrl'           => showcase_poster_url($row['poster_filename'] !== null ? (string)$row['poster_filename'] : null),
         'createdAt'           => e((string)$row['created_at']),
         'joinedAt'            => e((string)($row['joined_at'] ?? '')),
         'availabilityMode'    => e((string)($row['availability_mode'] ?? 'OPEN')),

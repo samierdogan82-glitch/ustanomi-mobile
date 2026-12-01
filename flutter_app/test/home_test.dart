@@ -41,7 +41,7 @@ void main() {
     expect(find.text('Teklif al'), findsWidgets);
     // Guest quick actions
     expect(find.text('Talep oluştur'), findsOneWidget);
-    expect(find.text('Usta bul'), findsOneWidget);
+    expect(find.text('Uzman bul'), findsOneWidget);
     expect(find.text('İşlerim'), findsOneWidget);
     expect(find.text('Ustalardan'), findsOneWidget);
   });

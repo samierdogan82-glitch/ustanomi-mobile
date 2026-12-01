@@ -251,6 +251,7 @@ CREATE TABLE IF NOT EXISTS talent_posts (
   poster_filename VARCHAR(80) NULL,
   likes_count INT UNSIGNED NOT NULL DEFAULT 0,
   work_requests_count INT UNSIGNED NOT NULL DEFAULT 0,
+  total_gift_coins BIGINT UNSIGNED NOT NULL DEFAULT 0,
   trending_score INT UNSIGNED NOT NULL DEFAULT 100,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_talent_video_sha (pro_user_id, video_sha256),
@@ -409,7 +410,7 @@ CREATE TABLE IF NOT EXISTS live_work_streams (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   stream_code VARCHAR(32) NOT NULL UNIQUE,
   streamer_user_id INT UNSIGNED NOT NULL,
-  cluster_code ENUM('HOME_TECH', 'AUTO_LOGISTICS', 'EVENTS_MEDIA', 'DIGITAL_AI', 'PERSONAL_WELLNESS', 'EDUCATION_CONSULT') NOT NULL DEFAULT 'HOME_TECH',
+  cluster_code ENUM('HOME_TECH', 'AUTO_LOGISTICS', 'EVENTS_MEDIA', 'DIGITAL_AI', 'PERSONAL_WELLNESS', 'EDUCATION_CONSULT', 'ARTS_CREATIVE') NOT NULL DEFAULT 'HOME_TECH',
   work_title VARCHAR(180) NOT NULL,
   current_stage_label VARCHAR(140) NOT NULL,
   city VARCHAR(80) NOT NULL DEFAULT 'İstanbul',
@@ -429,7 +430,7 @@ CREATE TABLE IF NOT EXISTS live_gift_transactions (
   stream_id BIGINT UNSIGNED NOT NULL,
   sender_user_id INT UNSIGNED NOT NULL,
   streamer_user_id INT UNSIGNED NOT NULL,
-  cluster_code ENUM('HOME_TECH', 'AUTO_LOGISTICS', 'EVENTS_MEDIA', 'DIGITAL_AI', 'PERSONAL_WELLNESS', 'EDUCATION_CONSULT') NOT NULL,
+  cluster_code ENUM('HOME_TECH', 'AUTO_LOGISTICS', 'EVENTS_MEDIA', 'DIGITAL_AI', 'PERSONAL_WELLNESS', 'EDUCATION_CONSULT', 'ARTS_CREATIVE') NOT NULL,
   gift_code VARCHAR(40) NOT NULL,
   gift_tier ENUM('STANDARD', 'PRO', 'LEGEND') NOT NULL DEFAULT 'STANDARD',
   quantity SMALLINT UNSIGNED NOT NULL DEFAULT 1,
@@ -1210,4 +1211,33 @@ CREATE TABLE IF NOT EXISTS business_profiles (
   version INT UNSIGNED NOT NULL DEFAULT 1,
   INDEX idx_business_review (review_status, updated_at),
   CONSTRAINT fk_business_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- Gifts on showcase posts (includes/post_gifts.php): level by likes / jobs,
+-- INSERT-only ledger, 85/15 split like live gifts.
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS post_gift_transactions (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  receipt_code VARCHAR(64) NOT NULL UNIQUE,
+  talent_post_id INT UNSIGNED NOT NULL,
+  sender_user_id INT UNSIGNED NOT NULL,
+  pro_user_id INT UNSIGNED NOT NULL,
+  cluster_code VARCHAR(40) NOT NULL,
+  gift_code VARCHAR(40) NOT NULL,
+  gift_tier ENUM('STANDARD', 'PRO', 'LEGEND') NOT NULL DEFAULT 'STANDARD',
+  post_level ENUM('BRONZE', 'SILVER', 'GOLD') NOT NULL,
+  quantity SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+  total_coins INT UNSIGNED NOT NULL,
+  gross_amount_kurus BIGINT UNSIGNED NOT NULL,
+  creator_net_kurus BIGINT UNSIGNED NOT NULL,
+  platform_fee_kurus BIGINT UNSIGNED NOT NULL,
+  supporter_note VARCHAR(240) NOT NULL DEFAULT '',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_post_gift_post FOREIGN KEY (talent_post_id) REFERENCES talent_posts(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT fk_post_gift_sender FOREIGN KEY (sender_user_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT fk_post_gift_pro FOREIGN KEY (pro_user_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  INDEX idx_post_gift_pro_created (pro_user_id, created_at),
+  INDEX idx_post_gift_post (talent_post_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
