@@ -165,6 +165,18 @@ export const mapAudit = (r) => ({
 	ip: r.ip_address ?? "",
 });
 
+export const mapCrash = (r) => ({
+	fingerprint: r.fingerprint ?? "",
+	kind: r.kind ?? "",
+	message: r.message ?? "",
+	occurrences: num(r.occurrences),
+	versions: r.versions ?? "",
+	platforms: r.platforms ?? "",
+	users: num(r.users),
+	firstSeenAt: r.first_seen_at ?? "",
+	lastSeenAt: r.last_seen_at ?? "",
+});
+
 export const mapAdmin = (r) => ({
 	id: num(r.id),
 	fullName: r.full_name ?? "",
@@ -290,6 +302,14 @@ export const LIVE_SOURCES = [
 		}),
 	},
 	{
+		perm: "errors.view",
+		load: async (api) => ({
+			crashes: (
+				(await api("crashes", { query: { action: "list" } })).rows ?? []
+			).map(mapCrash),
+		}),
+	},
+	{
 		perm: "admins.manage",
 		load: async (api) => ({
 			admins: (
@@ -337,5 +357,6 @@ export const EMPTY_LIVE_DATA = Object.freeze({
 	batches: [],
 	efatura: [],
 	audit: [],
+	crashes: [],
 	admins: [],
 });
