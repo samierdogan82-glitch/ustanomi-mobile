@@ -65,7 +65,7 @@ class BusinessCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(business.brandMark,
+          Text(business.displayName,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style:
@@ -78,9 +78,10 @@ class BusinessCard extends StatelessWidget {
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
           ]),
           const SizedBox(height: 4),
-          Text(business.legalName,
-              style: const TextStyle(
-                  fontSize: 12, color: UstanomiTokens.textMuted)),
+          if (business.brandMark != null)
+            Text(business.legalName,
+                style: const TextStyle(
+                    fontSize: 12, color: UstanomiTokens.textMuted)),
           const SizedBox(height: 10),
           Wrap(spacing: 6, runSpacing: 6, children: <Widget>[
             for (final BusinessCategory c in business.categories)

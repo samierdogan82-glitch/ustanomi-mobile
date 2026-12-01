@@ -1,6 +1,9 @@
 import { getProfessionGiftCatalog } from "../www/capacitor-bridge.js";
 import {
 	aggregateGiftSplit,
+	BUSINESS_DECISIONS,
+	BUSINESS_STATUS_LABELS,
+	buildBusinessDecision,
 	buildDisputeSettlement,
 	buildEscrowApprovalRequest,
 	csvSafeCell,
@@ -22,7 +25,11 @@ import {
 	validateKycDecision,
 	validateSettingChange,
 } from "./admin-domain.js";
-import { EMPTY_LIVE_DATA, loadLiveData } from "./admin-live-data.js";
+import {
+	EMPTY_LIVE_DATA,
+	loadLiveData,
+	mapBusiness,
+} from "./admin-live-data.js";
 
 const POLICY = await fetch("../includes/admin-rbac-policy.json").then((r) =>
 	r.json(),
@@ -1418,6 +1425,294 @@ document.getElementById("logout-btn").addEventListener("click", () => {
 	window.location.replace("login.html");
 });
 
+/* ---------------- İşletme Profilleri (api/admin/business.php) ---------------- */
+
+const biz = {
+	q: "",
+	status: "",
+	page: 1,
+	pageSize: 25,
+	total: 0,
+	rows: [],
+	labels: {},
+	loading: false,
+	error: "",
+	loaded: false,
+};
+
+const BIZ_PILL = {
+	PENDING: "warn",
+	NEEDS_INFO: "warn",
+	VERIFIED: "ok",
+	REJECTED: "danger",
+	DISABLED: "danger",
+};
+
+function bizStatusPill(status) {
+	return `<span class="pill ${BIZ_PILL[status] ?? ""}">${esc(BUSINESS_STATUS_LABELS[status] ?? status)}</span>`;
+}
+
+function bizCategories(codes, labels) {
+	return codes.map((c) => esc(labels[c] ?? c)).join(" · ");
+}
+
+/** Bekleyen başvuru sayısı (rozet). Önizlemede örnek veri yok. */
+async function loadBusinessBadge() {
+	if (isPreview || !hasPerm("business.view")) return;
+	try {
+		const d = await adminApi("business", {
+			query: { action: "list", status: "PENDING", page: 1 },
+		});
+		document.getElementById("badge-business").textContent = String(
+			d.total ?? 0,
+		);
+	} catch {
+		/* the list view shows the error itself */
+	}
+}
+
+async function loadBusiness() {
+	if (!hasPerm("business.view")) return;
+	biz.loaded = true;
+	if (isPreview) {
+		biz.rows = [];
+		biz.total = 0;
+		biz.error = "";
+		renderBusiness();
+		return;
+	}
+	biz.loading = true;
+	renderBusiness();
+	try {
+		const d = await adminApi("business", {
+			query: { action: "list", q: biz.q, status: biz.status, page: biz.page },
+		});
+		biz.rows = (d.rows ?? []).map(mapBusiness);
+		biz.total = Number(d.total ?? 0);
+		biz.pageSize = Number(d.page_size ?? 25);
+		biz.labels = d.category_labels ?? {};
+		biz.error = "";
+	} catch (err) {
+		biz.error = err.message;
+	}
+	biz.loading = false;
+	renderBusiness();
+	loadBusinessBadge();
+}
+
+function renderBusiness() {
+	const list = document.getElementById("biz-list");
+	const pager = document.getElementById("biz-pager");
+	if (!list || !pager) return;
+	pager.innerHTML = "";
+	if (biz.loading) {
+		list.innerHTML = '<p class="muted biz-state">Yükleniyor…</p>';
+		return;
+	}
+	if (biz.error) {
+		list.innerHTML = `<div class="biz-state"><p>İşletme profilleri yüklenemedi: ${esc(biz.error)}</p>
+			<button type="button" class="btn btn-sm" id="biz-retry">Tekrar dene</button></div>`;
+		document.getElementById("biz-retry").addEventListener("click", loadBusiness);
+		return;
+	}
+	if (!biz.rows.length) {
+		list.innerHTML = `<p class="muted biz-state">${
+			isPreview
+				? "Önizleme modunda işletme verisi gösterilmez; gerçek kayıtlar yalnız sunucuya bağlıyken listelenir."
+				: biz.q || biz.status
+					? "Bu aramaya uyan işletme profili yok."
+					: "Henüz işletme profili yok."
+		}</p>`;
+		return;
+	}
+	list.innerHTML = biz.rows
+		.map(
+			(r) => `<button type="button" class="biz-card" data-id="${r.userId}">
+			<span class="biz-card-top">
+				<strong class="biz-name">${esc(r.legalName)}</strong>
+				${bizStatusPill(r.status)}
+			</span>
+			<span class="biz-line">Sahip: ${esc(r.ownerName)}${r.ownerHandle ? ` · @${esc(r.ownerHandle)}` : ""} · #${r.userId}</span>
+			<span class="biz-line">Marka işareti: ${esc(r.brandMark)} ${
+				r.brandMarkApproved
+					? '<span class="pill ok">onaylı</span>'
+					: '<span class="pill warn">taslak</span>'
+			}</span>
+			<span class="biz-line">${bizCategories(r.categories, biz.labels)}</span>
+			<span class="biz-line muted">Bölge: ${esc(r.serviceArea)} · Oluşturma: ${esc(r.createdAt)} · Güncelleme: ${esc(r.updatedAt)}</span>
+		</button>`,
+		)
+		.join("");
+	list.querySelectorAll(".biz-card").forEach((el) => {
+		el.addEventListener("click", () => openBusinessDetail(Number(el.dataset.id)));
+	});
+	const pages = Math.max(1, Math.ceil(biz.total / biz.pageSize));
+	pager.innerHTML = `<span class="muted">${biz.total} kayıt · Sayfa ${biz.page}/${pages}</span>
+		<button type="button" class="btn btn-sm" id="biz-prev" ${biz.page <= 1 ? "disabled" : ""}>Önceki</button>
+		<button type="button" class="btn btn-sm" id="biz-next" ${biz.page >= pages ? "disabled" : ""}>Sonraki</button>`;
+	document.getElementById("biz-prev").addEventListener("click", () => {
+		biz.page -= 1;
+		loadBusiness();
+	});
+	document.getElementById("biz-next").addEventListener("click", () => {
+		biz.page += 1;
+		loadBusiness();
+	});
+}
+
+document.getElementById("biz-filters").addEventListener("submit", (e) => {
+	e.preventDefault();
+	biz.q = document.getElementById("biz-q").value.trim();
+	biz.status = document.getElementById("biz-status").value;
+	biz.page = 1;
+	loadBusiness();
+});
+
+function bizHistoryHtml(history) {
+	if (!history.length) return '<p class="muted">Henüz karar kaydı yok.</p>';
+	return `<ol class="biz-history">${history
+		.map(
+			(h) => `<li><strong>${esc(h.action)}</strong> · ${esc(h.created_at)} · ${esc(h.admin_name ?? h.admin_role)}
+			${h.before?.status || h.after?.status ? `<br><span class="muted">${esc(h.before?.status ?? "-")} → ${esc(h.after?.status ?? "-")}</span>` : ""}
+			${h.reason ? `<br>${esc(h.reason)}` : ""}</li>`,
+		)
+		.join("")}</ol>`;
+}
+
+async function openBusinessDetail(id) {
+	openModal("İşletme profili", '<p class="muted">Yükleniyor…</p>');
+	let d;
+	try {
+		d = await adminApi("business", { query: { action: "detail", id } });
+	} catch (err) {
+		document.getElementById("modal-body").innerHTML =
+			`<p>Ayrıntı yüklenemedi: ${esc(err.message)}</p>`;
+		return;
+	}
+	const r = mapBusiness(d.row);
+	const labels = d.categories ?? {};
+	const canDecide = hasPerm("business.decide");
+	const pv = d.public_view;
+	const decisions = [
+		...r.decisions,
+		r.brandMarkApproved ? "withdraw_brand" : "approve_brand",
+	];
+	document.getElementById("modal-title").textContent =
+		`İşletme #${r.userId} · ${r.legalName}`;
+	document.getElementById("modal-body").innerHTML = `
+		<div class="biz-detail">
+			<p>${bizStatusPill(r.status)} <span class="muted">sürüm ${r.version}</span></p>
+			<p><strong>Unvan:</strong> ${esc(r.legalName)}<br>
+			<strong>Marka işareti:</strong> ${esc(r.brandMark)} ${r.brandMarkApproved ? '<span class="pill ok">onaylı</span>' : '<span class="pill warn">taslak, uygulamada gösterilmez</span>'}<br>
+			<strong>Sahip:</strong> ${esc(r.ownerName)}${r.ownerHandle ? ` (@${esc(r.ownerHandle)})` : ""} · #${r.userId}<br>
+			<strong>Kategoriler:</strong> ${bizCategories(r.categories, labels)}<br>
+			<strong>Hizmet bölgesi:</strong> ${esc(r.serviceArea)}<br>
+			<strong>Mağaza bağlantısı:</strong> ${r.websiteUrl ? esc(r.websiteUrl) : "-"}<br>
+			<strong>Oluşturma / güncelleme:</strong> ${esc(r.createdAt)} / ${esc(r.updatedAt)}<br>
+			<strong>Son karar:</strong> ${r.reviewedAt ? `${esc(r.reviewedAt)} · ${esc(r.reviewerName ?? "CLI")}` : "-"}${r.reviewNote ? `<br><strong>Açıklama:</strong> ${esc(r.reviewNote)}` : ""}</p>
+			<p class="biz-public"><strong>Uygulamadaki profil şu an:</strong> ${
+				pv
+					? `görünür · başlık "${esc(pv.brandMark ?? pv.legalName)}"`
+					: "işletme bilgisi gizli (doğrulanmamış)"
+			}</p>
+			${
+				canDecide
+					? `<div class="field"><label for="biz-reason">Açıklama (doğrulama dışındaki kararlarda en az 10 karakter; denetim kaydına yazılır)</label>
+				<textarea id="biz-reason" class="textarea" rows="3" maxlength="500"></textarea></div>
+				<div class="toolbar">${decisions
+					.map(
+						(k) =>
+							`<button type="button" class="btn btn-sm ${BUSINESS_DECISIONS[k]?.tone ?? ""}" data-decision="${esc(k)}">${esc(BUSINESS_DECISIONS[k]?.label ?? k)}</button>`,
+					)
+					.join("")}</div>
+				<details class="biz-edit"><summary>Bilgileri düzelt</summary>
+					<div class="field"><label>Unvan<input class="input" id="biz-legal" maxlength="200" value="${esc(r.legalName)}"></label></div>
+					<div class="field"><label>Marka işareti (taslak; değişirse onayı kalkar)<input class="input" id="biz-mark" maxlength="80" value="${esc(r.brandMark)}"></label></div>
+					<div class="field"><span>Kategoriler</span>${Object.entries(labels)
+						.map(
+							([code, label]) =>
+								`<label class="biz-check"><input type="checkbox" value="${esc(code)}" ${r.categories.includes(code) ? "checked" : ""}> ${esc(label)}</label>`,
+						)
+						.join("")}</div>
+					<div class="field"><label>Hizmet bölgesi<input class="input" id="biz-area" maxlength="120" value="${esc(r.serviceArea)}"></label></div>
+					<div class="field"><label>Mağaza bağlantısı (https)<input class="input" id="biz-web" maxlength="255" value="${esc(r.websiteUrl ?? "")}"></label></div>
+					<button type="button" class="btn btn-sm btn-primary" id="biz-save">Düzeltmeyi kaydet (açıklama zorunlu)</button>
+				</details>`
+					: '<p class="muted">Karar vermek için business.decide yetkisi gerekir.</p>'
+			}
+			<h4>Karar geçmişi</h4>
+			${bizHistoryHtml(d.history ?? [])}
+		</div>`;
+	const body = document.getElementById("modal-body");
+	const reasonOf = () => body.querySelector("#biz-reason")?.value.trim() ?? "";
+	const busy = (on) => {
+		for (const b of body.querySelectorAll("button")) b.disabled = on;
+	};
+	body.querySelectorAll("button[data-decision]").forEach((btn) => {
+		btn.addEventListener("click", async () => {
+			const check = buildBusinessDecision(r, btn.dataset.decision, reasonOf());
+			if (!check.valid)
+				return toast(
+					check.error === "REASON_REQUIRED"
+						? "Bu karar için en az 10 karakterlik açıklama yazın."
+						: "Geçersiz karar.",
+				);
+			busy(true);
+			try {
+				const out = await adminApi("business", {
+					method: "POST",
+					body: check.body,
+				});
+				toast(
+					out.unchanged
+						? "Profil zaten bu durumda; değişiklik yapılmadı."
+						: `Karar kaydedildi: ${BUSINESS_STATUS_LABELS[out.status] ?? out.status}`,
+				);
+			} catch (err) {
+				toast(`Karar kaydedilemedi: ${err.message}`);
+			}
+			// Always show what the server has now (also after a 409).
+			await openBusinessDetail(r.userId);
+			loadBusiness();
+		});
+	});
+	body.querySelector("#biz-save")?.addEventListener("click", async () => {
+		const reason = reasonOf();
+		if (reason.length < 10)
+			return toast("Düzeltme için en az 10 karakterlik açıklama yazın.");
+		busy(true);
+		try {
+			const out = await adminApi("business", {
+				method: "POST",
+				body: {
+					action: "update",
+					id: r.userId,
+					version: r.version,
+					reason,
+					legal_name: body.querySelector("#biz-legal").value,
+					brand_mark: body.querySelector("#biz-mark").value,
+					service_area: body.querySelector("#biz-area").value,
+					website_url: body.querySelector("#biz-web").value,
+					categories: [...body.querySelectorAll(".biz-check input:checked")].map(
+						(i) => i.value,
+					),
+				},
+			});
+			toast(out.unchanged ? "Değişiklik yok." : "Düzeltme kaydedildi.");
+		} catch (err) {
+			toast(`Kaydedilemedi: ${err.message}`);
+		}
+		await openBusinessDetail(r.userId);
+		loadBusiness();
+	});
+}
+
+document
+	.querySelector('.nav-item[data-view="business"]')
+	?.addEventListener("click", () => {
+		if (!biz.loaded) loadBusiness();
+	});
+
 if (await bootstrapAuth()) {
 	applyRbacToNav();
 	await loadAll();
@@ -1435,4 +1730,6 @@ if (await bootstrapAuth()) {
 	renderAdmins();
 	const view = params.get("view");
 	if (view) switchView(view);
+	loadBusinessBadge();
+	if (view === "business") loadBusiness();
 }

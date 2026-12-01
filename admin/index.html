@@ -25,6 +25,7 @@
 			<div class="nav-group-label">Kullanıcı &amp; Güven</div>
 			<button type="button" class="nav-item" data-view="users" data-perm="users.view"><span>Kullanıcılar &amp; Ustalar</span></button>
 			<button type="button" class="nav-item" data-view="kyc" data-perm="kyc.view"><span>KYC Onay Kuyruğu</span><span class="nav-badge" id="badge-kyc">0</span></button>
+			<button type="button" class="nav-item" data-view="business" data-perm="business.view"><span>İşletme Profilleri</span><span class="nav-badge" id="badge-business">0</span></button>
 			<button type="button" class="nav-item" data-view="moderation" data-perm="moderation.view"><span>İçerik Moderasyonu</span><span class="nav-badge" id="badge-mod">0</span></button>
 
 			<div class="nav-group-label">Ticaret &amp; Finans</div>
@@ -109,6 +110,30 @@
 							<span class="pill blue">Varsayılan Maskeli Görünüm</span>
 						</div>
 						<div id="table-kyc"></div>
+					</div>
+				</section>
+
+				<!-- İşletme Profilleri (api/admin/business.php) -->
+				<section class="view-pane" id="view-business">
+					<div class="card">
+						<div class="card-head">
+							<h2>İşletme Profilleri</h2>
+							<span class="pill blue">Yalnız doğrulanmış profil uygulamada görünür</span>
+						</div>
+						<form class="toolbar biz-filters" id="biz-filters">
+							<input class="input" id="biz-q" type="search" maxlength="80" placeholder="İşletme, sahip, @kullanıcı veya ID" aria-label="Ara">
+							<select class="select" id="biz-status" aria-label="Durum">
+								<option value="">Tüm durumlar</option>
+								<option value="PENDING">Beklemede</option>
+								<option value="NEEDS_INFO">Eksik bilgi</option>
+								<option value="VERIFIED">Doğrulandı</option>
+								<option value="REJECTED">Reddedildi</option>
+								<option value="DISABLED">Devre dışı</option>
+							</select>
+							<button type="submit" class="btn btn-sm btn-primary">Ara</button>
+						</form>
+						<div id="biz-list" class="biz-list" aria-live="polite"></div>
+						<div class="toolbar biz-pager" id="biz-pager"></div>
 					</div>
 				</section>
 

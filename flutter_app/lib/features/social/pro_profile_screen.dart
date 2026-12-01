@@ -355,7 +355,7 @@ class _ProfileBody extends ConsumerWidget {
           onRequest: (BusinessCategory c) => startQuoteFlow(
             context,
             loggedIn: ref.read(authControllerProvider).isLoggedIn,
-            serviceTitle: '${c.label} – ${p.business!.brandMark}',
+            serviceTitle: '${c.label} – ${p.business!.displayName}',
             category: c.requestCategory,
             city: p.city,
             // Direct hire: the lead goes to this business's account alone.

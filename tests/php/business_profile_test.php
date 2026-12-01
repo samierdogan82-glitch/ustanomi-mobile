@@ -40,7 +40,13 @@ $row = [
 ];
 check('unverified business is not shown', business_profile_view($row) === null);
 check('missing row is not shown', business_profile_view(null) === null);
-$v = business_profile_view(['verified_at' => '2026-12-01 10:00:00'] + $row);
+check('verified_at alone is not enough (review_status decides)', business_profile_view(['verified_at' => '2026-12-01 10:00:00'] + $row) === null);
+foreach (['PENDING', 'NEEDS_INFO', 'REJECTED', 'DISABLED'] as $st) {
+    check("status $st is not public", business_profile_view(['review_status' => $st] + $row) === null);
+}
+$draft = business_profile_view(['review_status' => 'VERIFIED', 'brand_mark_approved' => 0] + $row);
+check('verified, brand mark not approved: legal name only, no mark', $draft !== null && $draft['brandMark'] === null && $draft['legalName'] === $row['legal_name']);
+$v = business_profile_view(['review_status' => 'VERIFIED', 'brand_mark_approved' => 1] + $row);
 check('verified view: names as stored', $v !== null && $v['legalName'] === $row['legal_name'] && $v['brandMark'] === 'örnek | MARKA');
 check('verified view: unknown category dropped, request category kept', $v !== null
     && array_column($v['categories'], 'code') === ['TEA_BOILER', 'SPARE_PARTS']

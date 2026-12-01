@@ -465,3 +465,126 @@ button {
 		grid-template-columns: minmax(0, 1fr);
 	}
 }
+
+/* İşletme Profilleri: kart listesi (dar ekranda da taşmaz) */
+.biz-list {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin-top: 12px;
+}
+
+.biz-card {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	width: 100%;
+	padding: 12px;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	background: var(--bg);
+	color: var(--fg);
+	text-align: left;
+	cursor: pointer;
+	min-width: 0;
+}
+
+.biz-card:hover,
+.biz-card:focus-visible {
+	border-color: var(--blue);
+}
+
+.biz-card-top {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.biz-name,
+.biz-line {
+	overflow-wrap: anywhere;
+	min-width: 0;
+}
+
+.biz-line {
+	font-size: 13px;
+}
+
+.biz-state {
+	padding: 16px 4px;
+}
+
+.biz-pager {
+	margin-top: 12px;
+}
+
+.biz-detail p,
+.biz-detail li {
+	overflow-wrap: anywhere;
+}
+
+.biz-detail .field {
+	margin: 8px 0;
+}
+
+.biz-check {
+	display: block;
+	margin: 4px 0;
+}
+
+.biz-history {
+	padding-left: 18px;
+	max-height: 260px;
+	overflow-y: auto;
+}
+
+.biz-public {
+	padding: 8px 10px;
+	border-radius: 8px;
+	background: var(--faint);
+}
+
+/* Dar ekran (telefon): menü üstte yatay kayar, içerik tam genişlik. */
+@media (max-width: 760px) {
+	.admin-layout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.sidebar {
+		position: static;
+		height: auto;
+		flex-direction: row;
+		overflow-x: auto;
+		border-right: 0;
+		border-bottom: 1px solid var(--line);
+		padding: 8px;
+		align-items: center;
+	}
+	.sidebar .nav-group-label,
+	.sidebar .brand-row {
+		display: none;
+	}
+	.nav-item {
+		width: auto;
+		white-space: nowrap;
+		flex: 0 0 auto;
+	}
+	.topbar {
+		height: auto;
+		min-height: 56px;
+		flex-wrap: wrap;
+		padding: 8px 12px;
+	}
+	.content {
+		padding: 12px;
+	}
+	.toolbar .input,
+	.toolbar .select {
+		min-width: 0;
+		width: 100%;
+	}
+	.modal-card {
+		max-height: 92vh;
+		overflow-y: auto;
+	}
+}

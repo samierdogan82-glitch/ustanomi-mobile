@@ -322,3 +322,24 @@ export const EMPTY_LIVE_DATA = Object.freeze({
 	audit: [],
 	admins: [],
 });
+
+/** api/admin/business.php satırı. Durum ve karar listesi sunucudan gelir. */
+export const mapBusiness = (r) => ({
+	userId: num(r.user_id),
+	legalName: r.legal_name ?? "",
+	brandMark: r.brand_mark ?? "",
+	brandMarkApproved: bool(r.brand_mark_approved),
+	categories: Array.isArray(r.categories) ? r.categories : [],
+	serviceArea: r.service_area ?? "",
+	websiteUrl: r.website_url ?? null,
+	status: r.status ?? "",
+	reviewNote: r.review_note ?? null,
+	reviewedAt: r.reviewed_at ?? null,
+	reviewerName: r.reviewer_name ?? null,
+	createdAt: r.created_at ?? null,
+	updatedAt: r.updated_at ?? null,
+	version: num(r.version),
+	ownerName: r.owner_name ?? "",
+	ownerHandle: r.owner_handle ?? null,
+	decisions: Array.isArray(r.decisions) ? r.decisions : [],
+});

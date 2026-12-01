@@ -26,6 +26,15 @@ if (str_contains($path, '..') || str_contains($path, "\0")) {
     return true;
 }
 
+// The admin console reads its RBAC policy (no secrets) from includes/; the
+// one file under includes/ that is served (same exception in .htaccess).
+if ($path === '/includes/admin-rbac-policy.json') {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    readfile($root . $path);
+    return true;
+}
+
 // Same denies as .htaccess: private story media, code in uploads, private dirs.
 if (preg_match('#^/uploads/stories_private(/|$)#', $path) === 1
     || preg_match('#^/uploads/.*\.(php|phtml|phar|pl|py|cgi|sh)$#i', $path) === 1
@@ -41,6 +50,11 @@ if (preg_match('#^/api/[A-Za-z0-9_/-]+\.php$#', $path) === 1 && is_file($root . 
     chdir(dirname($root . $path));
     require $root . $path;
     return true;
+}
+
+// Admin console and the static assets it imports, straight from the repo.
+if (preg_match('#^/(admin|www)/#', $path) === 1 && is_file($root . $path)) {
+    return false;
 }
 
 if (str_starts_with($path, '/uploads/')) {

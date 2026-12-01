@@ -176,7 +176,7 @@ class BusinessCategory {
 class BusinessProfile {
   const BusinessProfile({
     required this.legalName,
-    required this.brandMark,
+    this.brandMark,
     required this.categories,
     required this.serviceArea,
     this.websiteUrl,
@@ -184,7 +184,12 @@ class BusinessProfile {
   });
 
   final String legalName;
-  final String brandMark;
+
+  /// Shown only after an admin approved the mark; null = legal name only.
+  final String? brandMark;
+
+  /// What the card leads with: the approved mark, else the legal name.
+  String get displayName => brandMark ?? legalName;
   final List<BusinessCategory> categories;
   final String serviceArea;
   final String? websiteUrl;
@@ -195,7 +200,10 @@ class BusinessProfile {
 
   factory BusinessProfile.fromJson(Map<String, Object?> j) => BusinessProfile(
         legalName: '${j['legalName'] ?? ''}',
-        brandMark: '${j['brandMark'] ?? ''}',
+        brandMark:
+            j['brandMark'] is String && (j['brandMark']! as String).isNotEmpty
+                ? j['brandMark']! as String
+                : null,
         categories: <BusinessCategory>[
           if (j['categories'] is List)
             for (final Object? c in j['categories']! as List<Object?>)

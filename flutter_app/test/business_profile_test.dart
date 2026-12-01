@@ -47,6 +47,17 @@ void main() {
         isNull);
   });
 
+  testWidgets('unapproved brand mark: card leads with the legal name only',
+      (WidgetTester tester) async {
+    final BusinessProfile b = BusinessProfile.fromJson(
+        <String, Object?>{..._json, 'brandMark': null});
+    expect(b.brandMark, isNull);
+    expect(b.displayName, b.legalName);
+    await _host(tester, BusinessCard(business: b, onRequest: (_) {}), 390);
+    expect(find.text(b.legalName), findsOneWidget);
+    expect(find.textContaining('MARKA'), findsNothing);
+  });
+
   test('non-https website is dropped', () {
     final BusinessProfile b = BusinessProfile.fromJson(
         <String, Object?>{..._json, 'websiteUrl': 'javascript:alert(1)'});

@@ -478,3 +478,45 @@ export function csvSafeCell(value) {
 	const s = String(value ?? "");
 	return /^[=+\-@]/.test(s) ? `'${s}` : s;
 }
+
+/** İşletme profili durumları (business_profiles.review_status). */
+export const BUSINESS_STATUS_LABELS = Object.freeze({
+	PENDING: "Beklemede",
+	NEEDS_INFO: "Eksik bilgi",
+	VERIFIED: "Doğrulandı",
+	REJECTED: "Reddedildi",
+	DISABLED: "Devre dışı",
+});
+
+/**
+ * Karar düğmeleri. Hangi düğmenin gösterileceğini sunucu söyler
+ * (row.decisions, includes/business_profile.php USTANOMI_BUSINESS_DECISIONS);
+ * burada yalnız etiket ve açıklama zorunluluğu var.
+ */
+export const BUSINESS_DECISIONS = Object.freeze({
+	verify: { label: "Doğrula", reason: false, tone: "btn-ok" },
+	needs_info: { label: "Eksik bilgi: beklemeye al", reason: true, tone: "" },
+	reject: { label: "Reddet", reason: true, tone: "btn-danger" },
+	disable: { label: "Doğrulamayı kaldır", reason: true, tone: "btn-danger" },
+	reopen: { label: "Yeniden incelemeye al", reason: true, tone: "" },
+	approve_brand: { label: "Marka işaretini onayla", reason: true, tone: "" },
+	withdraw_brand: { label: "Marka onayını geri al", reason: true, tone: "" },
+});
+
+/** Karar isteği gövdesi; açıklama gerekiyorsa en az 10 karakter. */
+export function buildBusinessDecision(row, decision, reason = "") {
+	const d = BUSINESS_DECISIONS[decision];
+	if (!d) return { valid: false, error: "INVALID_DECISION" };
+	const r = String(reason ?? "").trim();
+	if (d.reason && r.length < 10) return { valid: false, error: "REASON_REQUIRED" };
+	return {
+		valid: true,
+		body: {
+			action: "decide",
+			id: row.userId,
+			decision,
+			version: row.version,
+			...(r ? { reason: r } : {}),
+		},
+	};
+}
