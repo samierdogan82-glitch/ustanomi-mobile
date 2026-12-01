@@ -14,6 +14,7 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../feed/feed_models.dart';
 import '../feed/poster_image.dart';
+import 'recorder_screen.dart';
 import 'upload_repository.dart';
 
 /// A video chosen from camera or gallery, with what we know about it.
@@ -91,7 +92,14 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
     setState(() => _pickError = null);
     PickedVideo? v;
     try {
-      v = await ref.read(videoPickerProvider)(source);
+      // "Kamerayla çek" opens the in-app recorder (flip, torch, countdown);
+      // its own "Yükle" button still reaches the gallery.
+      v = source == ImageSource.camera
+          ? await Navigator.of(context, rootNavigator: true).push<PickedVideo>(
+              MaterialPageRoute<PickedVideo>(
+                  fullscreenDialog: true,
+                  builder: (_) => const RecorderScreen()))
+          : await ref.read(videoPickerProvider)(source);
     } on PlatformException catch (e) {
       setState(() => _pickError =
           e.code == 'camera_access_denied' || e.code == 'photo_access_denied'
