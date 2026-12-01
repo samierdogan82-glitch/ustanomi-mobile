@@ -84,7 +84,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
       if (widget.onSaved != null) {
         widget.onSaved!();
       } else {
-        backOrHome(context);
+        goBackOrHome(context);
       }
     } on ApiException catch (e) {
       setState(() => _errors = <String, String>{'form': e.message});
@@ -126,9 +126,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _seed(auth.user);
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => backOrHome(context)),
+        leading: backOrHome(context),
         title: const Text('Profili düzenle'),
         backgroundColor: UstanomiTokens.bgPrimary,
       ),

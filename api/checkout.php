@@ -218,7 +218,8 @@ try {
             'status'         => 'ok',
             'escrowStatus'   => 'PENDING_PAYMENT',
             'requiresAction' => true,
-            'paymentUrl'     => e((string)$intent->paymentUrl),
+            // A URL for the webview, not HTML: never entity-escape it.
+            'paymentUrl'     => (string)$intent->paymentUrl,
             'jobId'          => $jobId,
             'jobCode'        => e($assignedJobId),
         ]);

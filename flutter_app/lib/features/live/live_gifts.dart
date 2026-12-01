@@ -137,9 +137,7 @@ class _LiveGiftCatalogScreenState extends State<LiveGiftCatalogScreen> {
     final List<LiveGift> gifts = liveGiftsForCluster(_cluster);
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => backOrHome(context)),
+        leading: backOrHome(context),
         title: const Text(kLiveGiftsTitle),
         backgroundColor: UstanomiTokens.bgPrimary,
       ),

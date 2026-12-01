@@ -6,6 +6,7 @@ import 'dart:convert';
 import '../session/session_store.dart';
 import 'session_interceptor.dart';
 import 'media_auth.dart';
+import 'html_unescape.dart';
 
 /// Base URL comes from `--dart-define=USTANOMI_API_BASE=...`; empty means offline demo mode.
 const String kApiBase = String.fromEnvironment('USTANOMI_API_BASE');
@@ -182,7 +183,7 @@ class ApiClient {
   static String? _messageOf(Object? body) {
     if (body is! Map) return null;
     final Object? m = body['message'] ?? body['error'];
-    return m is String && m.isNotEmpty ? m : null;
+    return m is String && m.isNotEmpty ? htmlUnescape(m) : null;
   }
 
   static String? _codeOf(Object? body) {
@@ -191,7 +192,10 @@ class ApiClient {
     return c is String && c.isNotEmpty ? c : null;
   }
 
-  static Object? unwrapEnvelope(Object? body, int? statusCode) {
+  /// The server HTML-escapes every text it returns (`e()` → `&#039;`, `&amp;`);
+  /// the app renders plain text, so every string is decoded once here.
+  static Object? unwrapEnvelope(Object? rawBody, int? statusCode) {
+    final Object? body = htmlUnescapeDeep(rawBody);
     if (body is! Map) return body;
     if (body['status'] == 'error' || body['success'] == false) {
       throw ApiException(_messageOf(body) ?? 'Sunucu hatası',

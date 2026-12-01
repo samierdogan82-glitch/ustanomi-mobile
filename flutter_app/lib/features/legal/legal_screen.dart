@@ -14,9 +14,7 @@ class LegalScreen extends StatelessWidget {
     final LegalDoc? doc = LegalDoc.bySlug(slug);
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => backOrHome(context)),
+        leading: backOrHome(context),
         title: Text(doc?.title ?? 'Belge'),
         backgroundColor: UstanomiTokens.bgPrimary,
       ),
