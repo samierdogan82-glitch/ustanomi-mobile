@@ -199,3 +199,48 @@ function follow_list_row(array $r, ?string $avatarUrl): array
         'isFollowing' => (int)($r['i_follow'] ?? 0) === 1,
     ];
 }
+
+/**
+ * Top-level comment a new reply attaches to. Replies are one level deep
+ * (TikTok/Instagram): answering a reply attaches to that reply's parent.
+ * Null when the parent is missing, hidden or on another post.
+ */
+function comment_reply_root(array|false|null $parent, int $postId): ?int
+{
+    if (!$parent || ($parent['moderation_state'] ?? '') !== 'VISIBLE'
+        || (int)($parent['talent_post_id'] ?? 0) !== $postId) {
+        return null;
+    }
+    return ($parent['parent_comment_id'] ?? null) !== null
+        ? (int)$parent['parent_comment_id']
+        : (int)$parent['id'];
+}
+
+/** Only the post's owner pins, and only a visible top-level comment. */
+function can_pin_comment(array|false|null $comment, int $postOwnerId, int $uid): bool
+{
+    return (bool)$comment
+        && $uid > 0 && $postOwnerId === $uid
+        && ($comment['moderation_state'] ?? '') === 'VISIBLE'
+        && ($comment['parent_comment_id'] ?? null) === null;
+}
+
+/** A comment as the app expects it ($me = viewer id, 0 for guests). */
+function comment_row(array $r, int $me): array
+{
+    $esc    = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $handle = $r['handle'] ?? null;
+    return [
+        'id'           => (int)$r['id'],
+        'parentId'     => ($r['parent_comment_id'] ?? null) !== null ? (int)$r['parent_comment_id'] : null,
+        'authorName'   => $esc((string)$r['full_name']),
+        'authorHandle' => $handle !== null && $handle !== '' ? '@' . $esc((string)$handle) : null,
+        'body'         => $esc((string)$r['body']),
+        'createdAt'    => (string)$r['created_at'],
+        'mine'         => $me > 0 && (int)$r['user_id'] === $me,
+        'likesCount'   => (int)($r['likes_count'] ?? 0),
+        'repliesCount' => (int)($r['replies_count'] ?? 0),
+        'likedByMe'    => (int)($r['liked_by_me'] ?? 0) === 1,
+        'pinned'       => ($r['pinned_at'] ?? null) !== null,
+    ];
+}

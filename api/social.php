@@ -51,6 +51,13 @@ function social_post_row(array $r): array
     ];
 }
 
+/** Comment columns for comment_row(); binds :viewer (0 for guests). */
+const SOCIAL_COMMENT_COLUMNS = 'c.id, c.user_id, c.parent_comment_id, c.body, c.created_at, c.pinned_at,
+    u.full_name, sp.handle,
+    (SELECT COUNT(*) FROM talent_comment_likes cl WHERE cl.comment_id = c.id) AS likes_count,
+    (SELECT COUNT(*) FROM talent_comments rc WHERE rc.parent_comment_id = c.id AND rc.moderation_state = "VISIBLE") AS replies_count,
+    EXISTS (SELECT 1 FROM talent_comment_likes ml WHERE ml.comment_id = c.id AND ml.user_id = :viewer) AS liked_by_me';
+
 const SOCIAL_POST_COLUMNS = 'p.id, p.pro_user_id, p.pro_handle, p.cluster_code, p.skill_title, p.description,
     p.starting_price_kurus, p.likes_count, p.views_count, p.comments_count, p.video_filename, p.poster_filename, p.created_at';
 
@@ -69,24 +76,48 @@ if ($method === 'GET') {
             $filter        = ' AND ' . blocked_filter_sql('c.user_id', ':me');
             $params[':me'] = $me;
         }
+        // Top-level comments only (replies load per comment); pinned first.
+        $params[':viewer'] = $me;
         $stmt = $pdo->prepare(
-            'SELECT c.id, c.user_id, c.body, c.created_at, u.full_name, sp.handle
+            'SELECT ' . SOCIAL_COMMENT_COLUMNS . '
              FROM talent_comments c
              JOIN users u ON u.id = c.user_id AND u.is_suspended = 0
              LEFT JOIN pro_social_profiles sp ON sp.user_id = c.user_id
-             WHERE c.talent_post_id = :p AND c.moderation_state = "VISIBLE"' . $filter . '
-             ORDER BY c.id DESC LIMIT 100'
+             WHERE c.talent_post_id = :p AND c.parent_comment_id IS NULL
+               AND c.moderation_state = "VISIBLE"' . $filter . '
+             ORDER BY (c.pinned_at IS NULL), c.pinned_at DESC, c.id DESC LIMIT 100'
         );
         $stmt->execute($params);
-        $comments = array_map(static fn(array $r): array => [
-            'id'         => (int)$r['id'],
-            'authorName' => e((string)$r['full_name']),
-            'authorHandle' => $r['handle'] !== null ? '@' . e((string)$r['handle']) : null,
-            'body'       => e((string)$r['body']),
-            'createdAt'  => (string)$r['created_at'],
-            'mine'       => $me > 0 && (int)$r['user_id'] === $me,
-        ], $stmt->fetchAll());
+        $comments = array_map(static fn(array $r): array => comment_row($r, $me), $stmt->fetchAll());
         json_response(['status' => 'ok', 'comments' => $comments]);
+    }
+
+    if ($action === 'comment_replies') {
+        $parentId = social_id($_GET['commentId'] ?? null);
+        if ($parentId === null) {
+            json_response(['status' => 'error', 'message' => 'Geçersiz yorum.'], 400);
+        }
+        $me     = (int)($_SESSION['user_id'] ?? 0);
+        $params = [':c' => $parentId, ':viewer' => $me];
+        $filter = '';
+        if ($me > 0) {
+            $filter        = ' AND ' . blocked_filter_sql('c.user_id', ':me');
+            $params[':me'] = $me;
+        }
+        // Oldest first, as a conversation reads; parent must still be visible.
+        $stmt = $pdo->prepare(
+            'SELECT ' . SOCIAL_COMMENT_COLUMNS . '
+             FROM talent_comments c
+             JOIN talent_comments pc ON pc.id = c.parent_comment_id AND pc.moderation_state = "VISIBLE"
+             JOIN talent_posts tp ON tp.id = pc.talent_post_id AND tp.moderation_state = "VISIBLE"
+             JOIN users u ON u.id = c.user_id AND u.is_suspended = 0
+             LEFT JOIN pro_social_profiles sp ON sp.user_id = c.user_id
+             WHERE c.parent_comment_id = :c AND c.moderation_state = "VISIBLE"' . $filter . '
+             ORDER BY c.id ASC LIMIT 100'
+        );
+        $stmt->execute($params);
+        $replies = array_map(static fn(array $r): array => comment_row($r, $me), $stmt->fetchAll());
+        json_response(['status' => 'ok', 'comments' => $replies]);
     }
 
     if ($action === 'profile') {
@@ -331,10 +362,30 @@ if ($action === 'comment') {
     if (is_blocked_between($pdo, $uid, (int)$post['pro_user_id'])) {
         json_response(['status' => 'error', 'message' => 'Bu videoya yorum yapamazsınız.'], 403);
     }
+    // Reply: attaches to the top-level comment (one level deep).
+    $rootId      = null;
+    $replyTarget = null;
+    if (($payload['parentCommentId'] ?? null) !== null) {
+        $parentId = social_id($payload['parentCommentId']);
+        $parent   = false;
+        if ($parentId !== null) {
+            $pq = $pdo->prepare('SELECT id, talent_post_id, parent_comment_id, user_id, moderation_state FROM talent_comments WHERE id = :id');
+            $pq->execute([':id' => $parentId]);
+            $parent = $pq->fetch();
+        }
+        $rootId = comment_reply_root($parent, $postId);
+        if ($rootId === null) {
+            json_response(['status' => 'error', 'message' => 'Yanıtlanan yorum bulunamadı.'], 404);
+        }
+        $replyTarget = (int)$parent['user_id'];
+        if (is_blocked_between($pdo, $uid, $replyTarget)) {
+            json_response(['status' => 'error', 'message' => 'Bu yoruma yanıt veremezsiniz.'], 403);
+        }
+    }
     $pdo->beginTransaction();
     try {
-        $ins = $pdo->prepare('INSERT INTO talent_comments (talent_post_id, user_id, body) VALUES (:p, :u, :b)');
-        $ins->execute([':p' => $postId, ':u' => $uid, ':b' => $body]);
+        $ins = $pdo->prepare('INSERT INTO talent_comments (talent_post_id, user_id, parent_comment_id, body) VALUES (:p, :u, :pc, :b)');
+        $ins->execute([':p' => $postId, ':u' => $uid, ':pc' => $rootId, ':b' => $body]);
         $id = (int)$pdo->lastInsertId();
         $pdo->prepare('UPDATE talent_posts SET ' . counter_delta_sql('comments_count', true) . ' WHERE id = :p')
             ->execute([':p' => $postId]);
@@ -345,22 +396,28 @@ if ($action === 'comment') {
         }
         throw $ex;
     }
-    if ((int)$post['pro_user_id'] !== $uid) {
+    $link = '/pro/' . ltrim((string)$post['pro_handle'], '@');
+    if ($replyTarget !== null && $replyTarget !== $uid) {
+        notify_user($pdo, $replyTarget, 'NEW_COMMENT',
+            ($user['full_name'] ?? 'Bir kullanıcı') . ' yorumuna yanıt verdi', mb_substr($body, 0, 120), $link);
+    }
+    if ((int)$post['pro_user_id'] !== $uid && (int)$post['pro_user_id'] !== $replyTarget) {
         notify_user($pdo, (int)$post['pro_user_id'], 'NEW_COMMENT',
             ($user['full_name'] ?? 'Bir kullanıcı') . ' videona yorum yaptı',
-            mb_substr($body, 0, 120), '/pro/' . ltrim((string)$post['pro_handle'], '@'));
+            mb_substr($body, 0, 120), $link);
     }
-    json_response(['status' => 'ok', 'comment' => [
-        'id' => $id, 'authorName' => e((string)($user['full_name'] ?? '')), 'authorHandle' => null,
-        'body' => e($body), 'createdAt' => gmdate('Y-m-d H:i:s'), 'mine' => true,
-    ]], 201);
+    json_response(['status' => 'ok', 'comment' => comment_row([
+        'id' => $id, 'user_id' => $uid, 'parent_comment_id' => $rootId,
+        'full_name' => (string)($user['full_name'] ?? ''), 'handle' => null,
+        'body' => $body, 'created_at' => gmdate('Y-m-d H:i:s'),
+    ], $uid)], 201);
 }
 
 if ($action === 'delete_comment') {
     $commentId = social_id($payload['commentId'] ?? null);
     $row = null;
     if ($commentId !== null) {
-        $q = $pdo->prepare('SELECT talent_post_id, user_id, moderation_state FROM talent_comments WHERE id = :id');
+        $q = $pdo->prepare('SELECT talent_post_id, user_id, parent_comment_id, moderation_state FROM talent_comments WHERE id = :id');
         $q->execute([':id' => $commentId]);
         $row = $q->fetch();
     }
@@ -370,9 +427,17 @@ if ($action === 'delete_comment') {
     }
     $pdo->beginTransaction();
     try {
-        $pdo->prepare('UPDATE talent_comments SET moderation_state = "DELETED" WHERE id = :id')->execute([':id' => $commentId]);
-        $pdo->prepare('UPDATE talent_posts SET ' . counter_delta_sql('comments_count', false) . ' WHERE id = :p')
-            ->execute([':p' => (int)$row['talent_post_id']]);
+        // A top-level comment takes its visible replies with it; the post's
+        // comments_count drops by all of them.
+        $removed = 1;
+        if ($row['parent_comment_id'] === null) {
+            $r = $pdo->prepare('UPDATE talent_comments SET moderation_state = "DELETED" WHERE parent_comment_id = :id AND moderation_state = "VISIBLE"');
+            $r->execute([':id' => $commentId]);
+            $removed += $r->rowCount();
+        }
+        $pdo->prepare('UPDATE talent_comments SET moderation_state = "DELETED", pinned_at = NULL WHERE id = :id')->execute([':id' => $commentId]);
+        $pdo->prepare('UPDATE talent_posts SET comments_count = GREATEST(comments_count, :n) - :n2 WHERE id = :p')
+            ->execute([':n' => $removed, ':n2' => $removed, ':p' => (int)$row['talent_post_id']]);
         $pdo->commit();
     } catch (Throwable $ex) {
         if ($pdo->inTransaction()) {
@@ -381,6 +446,61 @@ if ($action === 'delete_comment') {
         throw $ex;
     }
     json_response(['status' => 'ok', 'commentId' => $commentId]);
+}
+
+if ($action === 'like_comment') {
+    enforce_waf_rate_limit('social_toggle', 120, 60);
+    $commentId = social_id($payload['commentId'] ?? null);
+    $on        = filter_var($payload['on'] ?? true, FILTER_VALIDATE_BOOLEAN);
+    $row       = false;
+    if ($commentId !== null) {
+        $q = $pdo->prepare('SELECT c.user_id FROM talent_comments c
+             JOIN talent_posts p ON p.id = c.talent_post_id AND p.moderation_state = "VISIBLE"
+             WHERE c.id = :id AND c.moderation_state = "VISIBLE"');
+        $q->execute([':id' => $commentId]);
+        $row = $q->fetch();
+    }
+    if (!$row || is_blocked_between($pdo, $uid, (int)$row['user_id'])) {
+        json_response(['status' => 'error', 'message' => 'Yorum bulunamadı.'], 404);
+    }
+    $w = $on
+        ? $pdo->prepare('INSERT IGNORE INTO talent_comment_likes (user_id, comment_id) VALUES (:u, :c)')
+        : $pdo->prepare('DELETE FROM talent_comment_likes WHERE user_id = :u AND comment_id = :c');
+    $w->execute([':u' => $uid, ':c' => $commentId]);
+    json_response(['status' => 'ok', 'commentId' => $commentId, 'on' => $on]);
+}
+
+if ($action === 'pin_comment') {
+    $commentId = social_id($payload['commentId'] ?? null);
+    $on        = filter_var($payload['on'] ?? true, FILTER_VALIDATE_BOOLEAN);
+    $row       = false;
+    if ($commentId !== null) {
+        $q = $pdo->prepare('SELECT c.talent_post_id, c.parent_comment_id, c.moderation_state, p.pro_user_id
+             FROM talent_comments c JOIN talent_posts p ON p.id = c.talent_post_id
+             WHERE c.id = :id');
+        $q->execute([':id' => $commentId]);
+        $row = $q->fetch();
+    }
+    // Same 404 for "missing" and "not your post".
+    if (!$row || !can_pin_comment($row, (int)$row['pro_user_id'], $uid)) {
+        json_response(['status' => 'error', 'message' => 'Yorum bulunamadı.'], 404);
+    }
+    $pdo->beginTransaction();
+    try {
+        // One pinned comment per post.
+        $pdo->prepare('UPDATE talent_comments SET pinned_at = NULL WHERE talent_post_id = :p AND pinned_at IS NOT NULL')
+            ->execute([':p' => (int)$row['talent_post_id']]);
+        if ($on) {
+            $pdo->prepare('UPDATE talent_comments SET pinned_at = UTC_TIMESTAMP() WHERE id = :id')->execute([':id' => $commentId]);
+        }
+        $pdo->commit();
+    } catch (Throwable $ex) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $ex;
+    }
+    json_response(['status' => 'ok', 'commentId' => $commentId, 'pinned' => $on]);
 }
 
 if ($action === 'block' || $action === 'unblock') {

@@ -9,6 +9,11 @@ class VideoComment {
     required this.createdAt,
     this.authorHandle,
     this.mine = false,
+    this.parentId,
+    this.likesCount = 0,
+    this.repliesCount = 0,
+    this.likedByMe = false,
+    this.pinned = false,
   });
 
   final int id;
@@ -18,14 +23,53 @@ class VideoComment {
   final DateTime createdAt;
   final bool mine;
 
-  factory VideoComment.fromJson(Map<String, Object?> j) => VideoComment(
-        id: int.tryParse('${j['id'] ?? 0}') ?? 0,
-        authorName: '${j['authorName'] ?? 'Kullanıcı'}',
-        authorHandle: j['authorHandle'] as String?,
-        body: '${j['body'] ?? ''}',
-        createdAt: parseServerTime(j['createdAt']),
-        mine: j['mine'] == true,
+  /// Top-level comment this reply belongs to; null for a top-level comment.
+  final int? parentId;
+  final int likesCount;
+  final int repliesCount;
+  final bool likedByMe;
+
+  /// Pinned by the video's owner; shown first.
+  final bool pinned;
+
+  bool get isReply => parentId != null;
+
+  VideoComment copyWith(
+          {int? likesCount,
+          int? repliesCount,
+          bool? likedByMe,
+          bool? pinned}) =>
+      VideoComment(
+        id: id,
+        authorName: authorName,
+        authorHandle: authorHandle,
+        body: body,
+        createdAt: createdAt,
+        mine: mine,
+        parentId: parentId,
+        likesCount: likesCount ?? this.likesCount,
+        repliesCount: repliesCount ?? this.repliesCount,
+        likedByMe: likedByMe ?? this.likedByMe,
+        pinned: pinned ?? this.pinned,
       );
+
+  factory VideoComment.fromJson(Map<String, Object?> j) {
+    int n(String k) => int.tryParse('${j[k] ?? 0}') ?? 0;
+    final int parent = n('parentId');
+    return VideoComment(
+      id: n('id'),
+      authorName: '${j['authorName'] ?? 'Kullanıcı'}',
+      authorHandle: j['authorHandle'] as String?,
+      body: '${j['body'] ?? ''}',
+      createdAt: parseServerTime(j['createdAt']),
+      mine: j['mine'] == true,
+      parentId: parent > 0 ? parent : null,
+      likesCount: n('likesCount'),
+      repliesCount: n('repliesCount'),
+      likedByMe: j['likedByMe'] == true,
+      pinned: j['pinned'] == true,
+    );
+  }
 }
 
 class ProProfile {

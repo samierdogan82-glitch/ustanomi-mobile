@@ -13,8 +13,19 @@ abstract interface class SocialRepository {
   Future<void> setLike(String postId, {required bool on});
   Future<void> setSave(String postId, {required bool on});
   Future<void> setFollow(int proUserId, {required bool on});
+
+  /// Top-level comments, pinned first.
   Future<List<VideoComment>> comments(String postId);
-  Future<VideoComment> addComment(String postId, String body);
+
+  /// Replies of top-level comment [commentId], oldest first.
+  Future<List<VideoComment>> replies(int commentId);
+
+  /// [parentId] makes it a reply (the server attaches it to the top-level).
+  Future<VideoComment> addComment(String postId, String body, {int? parentId});
+  Future<void> setCommentLike(int commentId, {required bool on});
+
+  /// Video owner only; one pinned comment per video.
+  Future<void> pinComment(int commentId, {required bool on});
   Future<void> deleteComment(int commentId);
   Future<ProProfile> profile(String handle);
   Future<List<FeedVideo>> saved();
@@ -120,11 +131,45 @@ class ApiSocialRepository implements SocialRepository {
   }
 
   @override
-  Future<VideoComment> addComment(String postId, String body) async {
+  Future<List<VideoComment>> replies(int commentId) async {
+    final Object? r = await _api.get(kSocialPath, query: <String, Object?>{
+      'action': 'comment_replies',
+      'commentId': commentId,
+    });
+    final Object? list = r is Map ? r['comments'] : null;
+    return list is List
+        ? list
+            .whereType<Map<Object?, Object?>>()
+            .map((Map<Object?, Object?> m) =>
+                VideoComment.fromJson(m.cast<String, Object?>()))
+            .toList(growable: false)
+        : const <VideoComment>[];
+  }
+
+  @override
+  Future<void> setCommentLike(int commentId, {required bool on}) =>
+      _api.post(kSocialPath, <String, Object?>{
+        'action': 'like_comment',
+        'commentId': commentId,
+        'on': on,
+      });
+
+  @override
+  Future<void> pinComment(int commentId, {required bool on}) =>
+      _api.post(kSocialPath, <String, Object?>{
+        'action': 'pin_comment',
+        'commentId': commentId,
+        'on': on,
+      });
+
+  @override
+  Future<VideoComment> addComment(String postId, String body,
+      {int? parentId}) async {
     final Object? r = await _api.post(kSocialPath, <String, Object?>{
       'action': 'comment',
       'talentPostId': _id(postId),
       'body': body,
+      if (parentId != null) 'parentCommentId': parentId,
     });
     final Object? c = r is Map ? r['comment'] : null;
     if (c is! Map) throw ApiException('Yorum gönderilemedi.');
@@ -297,26 +342,90 @@ class DemoSocialRepository implements SocialRepository {
   Future<void> setFollow(int proUserId, {required bool on}) async =>
       on ? _following.add(proUserId) : _following.remove(proUserId);
 
-  @override
-  Future<List<VideoComment>> comments(String postId) async =>
-      List<VideoComment>.of(_comments[postId] ?? const <VideoComment>[]);
+  /// Comment ids this session liked, and the pinned comment per post.
+  final Set<int> _likedComments = <int>{};
+  final Map<String, int> _pinned = <String, int>{};
+
+  VideoComment _withCounts(String postId, VideoComment c) => c.copyWith(
+        likedByMe: _likedComments.contains(c.id),
+        likesCount: c.likesCount + (_likedComments.contains(c.id) ? 1 : 0),
+        repliesCount: (_comments[postId] ?? const <VideoComment>[])
+            .where((VideoComment r) => r.parentId == c.id)
+            .length,
+        pinned: _pinned[postId] == c.id,
+      );
+
+  String? _postOf(int commentId) {
+    for (final MapEntry<String, List<VideoComment>> e in _comments.entries) {
+      if (e.value.any((VideoComment c) => c.id == commentId)) return e.key;
+    }
+    return null;
+  }
 
   @override
-  Future<VideoComment> addComment(String postId, String body) async {
+  Future<List<VideoComment>> comments(String postId) async {
+    final List<VideoComment> top = <VideoComment>[
+      for (final VideoComment c in _comments[postId] ?? const <VideoComment>[])
+        if (!c.isReply) _withCounts(postId, c),
+    ];
+    // Pinned first, then newest first (the list is kept newest first).
+    top.sort((VideoComment a, VideoComment b) =>
+        (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+    return top;
+  }
+
+  @override
+  Future<List<VideoComment>> replies(int commentId) async {
+    final String? postId = _postOf(commentId);
+    if (postId == null) return const <VideoComment>[];
+    return <VideoComment>[
+      for (final VideoComment c in _comments[postId]!.reversed)
+        if (c.parentId == commentId) _withCounts(postId, c),
+    ];
+  }
+
+  @override
+  Future<VideoComment> addComment(String postId, String body,
+      {int? parentId}) async {
+    int? root;
+    if (parentId != null) {
+      final VideoComment? parent = (_comments[postId] ?? const <VideoComment>[])
+          .where((VideoComment c) => c.id == parentId)
+          .firstOrNull;
+      if (parent == null) throw ApiException('Yanıtlanan yorum bulunamadı.');
+      root = parent.parentId ?? parent.id;
+    }
     final VideoComment c = VideoComment(
         id: _nextId++,
         authorName: 'Siz',
         body: body.trim(),
         createdAt: DateTime.now(),
-        mine: true);
+        mine: true,
+        parentId: root);
     (_comments[postId] ??= <VideoComment>[]).insert(0, c);
     return c;
   }
 
   @override
+  Future<void> setCommentLike(int commentId, {required bool on}) async =>
+      on ? _likedComments.add(commentId) : _likedComments.remove(commentId);
+
+  @override
+  Future<void> pinComment(int commentId, {required bool on}) async {
+    final String? postId = _postOf(commentId);
+    if (postId == null) throw ApiException('Yorum bulunamadı.');
+    if (on) {
+      _pinned[postId] = commentId;
+    } else {
+      _pinned.remove(postId);
+    }
+  }
+
+  @override
   Future<void> deleteComment(int commentId) async {
     for (final List<VideoComment> l in _comments.values) {
-      l.removeWhere((VideoComment c) => c.id == commentId);
+      l.removeWhere(
+          (VideoComment c) => c.id == commentId || c.parentId == commentId);
     }
   }
 
