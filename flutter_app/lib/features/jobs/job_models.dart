@@ -63,7 +63,8 @@ class EscrowJob {
   String get statusLabel => escrowStatusLabel(escrowStatus);
   bool get isFinal =>
       escrowStatus == 'CUSTOMER_APPROVED_RELEASED' ||
-      escrowStatus == 'REFUNDED';
+      escrowStatus == 'REFUNDED' ||
+      escrowStatus == 'PAYMENT_FAILED';
 }
 
 String escrowStatusLabel(String status) => switch (status) {
@@ -73,6 +74,7 @@ String escrowStatusLabel(String status) => switch (status) {
       'CUSTOMER_APPROVED_RELEASED' => 'Ödeme serbest bırakıldı',
       'DISPUTED' => 'İtiraz açıldı',
       'REFUNDED' => 'İade edildi',
+      'PAYMENT_FAILED' => 'Ödeme başarısız',
       _ => status,
     };
 

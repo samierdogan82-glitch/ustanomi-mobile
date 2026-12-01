@@ -9,6 +9,7 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../../core/ustanomi_domain.dart';
 import '../legal/legal_texts.dart';
+import '../payments/payment_return.dart';
 import '../payments/three_d_secure_screen.dart';
 import 'leads_repository.dart';
 import 'offer_models.dart';
@@ -40,18 +41,34 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
       final CheckoutResult r = await ref
           .read(offersRepositoryProvider)
           .accept(offer, consent: consent);
-      // 3DS required (never true with FakeGateway, docs/ROADMAP.md:726-727):
-      // the webview is the only step left before the usual "held in escrow"
-      // flow below — api/payment_webhook.php confirms the rest server-side.
+      // 3DS required (PayTR): the server callback
+      // (api/payment_webhook_paytr.php) holds the money or, on failure,
+      // reopens the lead. The return URL only tells us what to say.
       if (r.requiresAction && r.paymentUrl != null) {
         if (!mounted) return;
-        await Navigator.of(context, rootNavigator: true)
-            .push(MaterialPageRoute<bool>(
+        final PaymentReturnResult? result =
+            await Navigator.of(context, rootNavigator: true)
+                .push(MaterialPageRoute<PaymentReturnResult>(
           builder: (_) => ThreeDSecureScreen(paymentUrl: r.paymentUrl!),
         ));
         if (!mounted) return;
         ref.invalidate(offersProvider(widget.leadId));
-        ref.read(leadsProvider.notifier).markOfferAccepted(widget.leadId);
+        final bool paid = result == PaymentReturnResult.ok;
+        if (paid) {
+          HapticFeedback.mediumImpact();
+          ref.read(leadsProvider.notifier).markOfferAccepted(widget.leadId);
+        }
+        messenger.showSnackBar(SnackBar(
+          content: Text(paymentReturnMessage(result)),
+          backgroundColor: paid ? null : UstanomiTokens.accentCoral,
+          action: paid
+              ? SnackBarAction(
+                  label: 'İşlerim',
+                  onPressed: () {
+                    if (mounted) context.push('/jobs');
+                  })
+              : null,
+        ));
         return;
       }
       HapticFeedback.mediumImpact();
