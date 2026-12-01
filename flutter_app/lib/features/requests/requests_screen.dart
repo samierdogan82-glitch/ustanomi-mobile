@@ -7,9 +7,12 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
 import '../jobs/jobs_screen.dart';
+import '../../core/ustanomi_domain.dart';
 import 'lead_models.dart';
 import 'lead_photo_strip.dart';
 import 'leads_repository.dart';
+import 'offer_models.dart';
+import 'offers_repository.dart';
 
 /// The customer's requests, or in pro mode the open leads and assigned jobs.
 /// Signed-out users see a prompt to verify by SMS.
@@ -254,7 +257,8 @@ Future<void> _confirmCancel(
   }
 }
 
-/// Pro mode: "Açık talepler" to bid on and "İşlerim" assigned to this pro.
+/// Pro mode: "Açık talepler" to bid on, "Tekliflerim" made so far and
+/// "İşlerim" assigned to this pro.
 class _ProHome extends ConsumerWidget {
   const _ProHome();
 
@@ -262,13 +266,14 @@ class _ProHome extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AsyncValue<List<Lead>> leads = ref.watch(proLeadsProvider);
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Uzman paneli'),
           backgroundColor: UstanomiTokens.bgPrimary,
           bottom: const TabBar(tabs: <Widget>[
             Tab(text: 'Açık talepler'),
+            Tab(text: 'Tekliflerim'),
             Tab(text: 'İşlerim'),
           ]),
         ),
@@ -290,8 +295,77 @@ class _ProHome extends ConsumerWidget {
               empty: 'Şu an açık talep yok.',
             ),
           ),
+          const _MyOffersList(),
           const JobsList(),
         ]),
+      ),
+    );
+  }
+}
+
+/// "Tekliflerim": every offer with the lead it was made on; a pending one can
+/// be taken back here, the row opens the lead.
+class _MyOffersList extends ConsumerWidget {
+  const _MyOffersList();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<List<Offer>> offers = ref.watch(myAllOffersProvider);
+    return offers.when(
+      loading: () => const SkeletonList(),
+      error: (Object e, _) => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          Text(userMessage(e),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: UstanomiTokens.textMuted)),
+          TextButton(
+              onPressed: () => ref.invalidate(myAllOffersProvider),
+              child: const Text('Tekrar dene')),
+        ]),
+      ),
+      data: (List<Offer> list) => RefreshIndicator(
+        onRefresh: () => ref.refresh(myAllOffersProvider.future),
+        child: list.isEmpty
+            ? ListView(children: const <Widget>[
+                SizedBox(height: 120),
+                Center(
+                    child: Text('Henüz teklif vermedin.',
+                        style: TextStyle(color: UstanomiTokens.textMuted))),
+              ])
+            : ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                itemCount: list.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (BuildContext context, int i) {
+                  final Offer o = list[i];
+                  final bool live = o.isAcceptable;
+                  return EntranceAnimation(
+                    index: i,
+                    child: Card(
+                      child: ListTile(
+                        onTap: () =>
+                            context.push('/requests/${o.leadId}/offer'),
+                        title: Text(o.leadTitle ?? 'Talep #${o.leadId}',
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text(
+                            '${UstanomiDomain.formatMoneyFromKurus(o.priceKurus)} · ${o.estimatedDuration}'),
+                        trailing: Text(
+                            live
+                                ? o.stateLabel
+                                : (o.isPending && o.leadState != null
+                                    ? 'Talep kapandı'
+                                    : o.stateLabel),
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: o.isAccepted
+                                    ? UstanomiTokens.accentSecondary
+                                    : UstanomiTokens.textMuted)),
+                      ),
+                    ),
+                  );
+                },
+              ),
       ),
     );
   }

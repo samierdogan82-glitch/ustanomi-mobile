@@ -28,7 +28,7 @@ function notif_muted_parse(?string $raw): array
 
 /** Marketplace events marketplace_notification() knows how to phrase. */
 const USTANOMI_MARKETPLACE_EVENTS = [
-    'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'LEAD_CANCELLED', 'NEW_LEAD_FOR_YOU',
+    'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'LEAD_CANCELLED', 'LEAD_EXPIRED', 'NEW_LEAD_FOR_YOU',
     'JOB_STARTED', 'JOB_DONE', 'JOB_AUTO_RELEASED', 'JOB_APPROVED', 'JOB_DISPUTED', 'JOB_RESOLVED',
     'KYC_APPROVED', 'KYC_REJECTED', 'PAYOUT_SENT',
 ];
@@ -122,6 +122,13 @@ function marketplace_notification(string $event, array $ctx): array
                 'type'     => 'OFFER_REJECTED',
                 'title'    => 'Talep iptal edildi',
                 'body'     => $leadTxt . ' müşteri tarafından iptal edildi; teklifin kapandı. Yeni talepler seni bekliyor.',
+                'deepLink' => '/requests',
+            ];
+        case 'LEAD_EXPIRED':
+            return [
+                'type'     => 'OFFER_REJECTED',
+                'title'    => 'Talebin süresi doldu',
+                'body'     => $leadTxt . ' için teklif süresi geçti; teklifin kapandı. Yeni talepler seni bekliyor.',
                 'deepLink' => '/requests',
             ];
         case 'NEW_LEAD_FOR_YOU':

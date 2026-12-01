@@ -176,7 +176,12 @@ class LeadDraft {
     this.targetProUserId,
     this.targetProHandle,
     this.sourceTalentPostId,
+    this.clientRequestId,
   });
+
+  /// Retry key (leads.php clientRequestId): a timeout + retry never opens
+  /// two leads and never notifies the pro twice.
+  final String? clientRequestId;
 
   final String serviceTitle;
   final String category;
@@ -216,6 +221,7 @@ class LeadDraft {
         'details': details.trim(),
         'urgency': urgency,
         'publishImmediately': true,
+        if (clientRequestId != null) 'clientRequestId': clientRequestId,
         if (isTargeted) 'targetProUserId': targetProUserId,
         if (isTargeted && sourceTalentPostId != null)
           'sourceTalentPostId': sourceTalentPostId,

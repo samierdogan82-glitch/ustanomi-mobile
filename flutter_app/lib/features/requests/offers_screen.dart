@@ -160,7 +160,7 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
                       child: _OfferCard(
                         offer: o,
                         isCheapest: o.priceKurus == cheapest && list.length > 1,
-                        canAccept: !anyAccepted,
+                        canAccept: !anyAccepted && o.isAcceptable,
                         onAccept: () => _confirmAndAccept(o),
                       )),
                   const SizedBox(height: 10),

@@ -72,7 +72,8 @@ function lead_cancel_error(array $row, int $userId, ?DateTimeImmutable $nowUtc =
         ];
     }
     $state = lead_effective_state($row, $nowUtc ?? new DateTimeImmutable('now', new DateTimeZone('UTC')));
-    if ($state !== 'OPEN_FOR_OFFERS') {
+    // A draft that was never published can be dropped as well.
+    if ($state !== 'OPEN_FOR_OFFERS' && $state !== 'DRAFT') {
         return [
             'errorCode'    => 'LEAD_NOT_OPEN',
             'status'       => 409,
@@ -282,4 +283,41 @@ function lead_photo_map(array $rows): array
         $out[$leadId][] = $url;
     }
     return $out;
+}
+
+// Shared by api/leads.php and api/pro_offers.php (needs a PDO; the rest of
+// this file stays pure).
+/**
+ * Writes EXPIRED back for open leads whose expires_at has passed (no cron),
+ * closes the offers still pending on them and tells those pros once.
+ */
+function expire_open_leads(PDO $pdo, string $nowSql, ?int $ownerId): void
+{
+    try {
+        $sql = 'UPDATE leads SET state = "EXPIRED", version = version + 1
+                WHERE state = "OPEN_FOR_OFFERS" AND expires_at IS NOT NULL AND expires_at <= :now';
+        $params = [':now' => $nowSql];
+        if ($ownerId !== null) {
+            $sql .= ' AND owner_customer_id = :owner_id';
+            $params[':owner_id'] = $ownerId;
+        }
+        $pdo->prepare($sql)->execute($params);
+        // Offers left PENDING on an expired lead: close them and notify.
+        $stale = $pdo->query('SELECT o.id, o.lead_id, o.pro_user_id, l.service_title
+                              FROM pro_offers o JOIN leads l ON l.id = o.lead_id
+                              WHERE o.state = "PENDING" AND l.state = "EXPIRED" LIMIT 200')->fetchAll();
+        if ($stale !== []) {
+            $ids = array_map(static fn(array $r): int => (int)$r['id'], $stale);
+            $pdo->prepare('UPDATE pro_offers SET state = "EXPIRED" WHERE id IN (' . implode(',', $ids) . ') AND state = "PENDING"')->execute();
+            if (function_exists('notify_marketplace')) {
+                foreach ($stale as $r) {
+                    notify_marketplace($pdo, [(int)$r['pro_user_id']], 0, 'LEAD_EXPIRED', [
+                        'leadId' => (int)$r['lead_id'], 'leadTitle' => (string)$r['service_title'],
+                    ]);
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('expire_open_leads failed: ' . $e->getMessage()); // read-side bookkeeping never blocks the list
+    }
 }

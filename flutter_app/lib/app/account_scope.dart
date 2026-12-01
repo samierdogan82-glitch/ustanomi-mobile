@@ -30,6 +30,7 @@ final List<ProviderOrFamily> kAccountScopedProviders = <ProviderOrFamily>[
   proLeadsProvider,
   offersProvider,
   myOffersProvider,
+  myAllOffersProvider,
   jobsProvider,
   disputeProvider,
   payoutProfileProvider,

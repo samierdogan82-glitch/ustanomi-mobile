@@ -75,7 +75,12 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
     super.dispose();
   }
 
+  /// One key per form visit: retries of the same submit stay one lead.
+  late final String _requestId =
+      'l${DateTime.now().microsecondsSinceEpoch}${identityHashCode(this)}';
+
   LeadDraft get _draft => LeadDraft(
+        clientRequestId: _requestId,
         serviceTitle: _title.text,
         category: _category,
         city: _city,

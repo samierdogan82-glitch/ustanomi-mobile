@@ -33,6 +33,10 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
   bool _sending = false;
   int _priceKurus = 0;
 
+  /// Set when the server says the lead is closed (opened from an old
+  /// notification): the form gives way to this notice.
+  String? _closedNotice;
+
   @override
   void dispose() {
     _price.dispose();
@@ -76,6 +80,12 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
       if (e.errorCode == kErrorPayoutProfileRequired) {
         // 409 from pro_offers.php: no READY/ACTIVE payout profile yet.
         if (mounted) await showPayoutRequiredSheet(context);
+      } else if (const <String>{
+        'LEAD_EXPIRED',
+        'LEAD_CANCELLED',
+        'LEAD_NOT_OPEN'
+      }.contains(e.errorCode)) {
+        if (mounted) setState(() => _closedNotice = e.message);
       } else {
         messenger.showSnackBar(SnackBar(content: Text(e.message)));
       }
@@ -89,7 +99,14 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
     final Lead? lead = _lead();
     final AsyncValue<List<Offer>> mine =
         ref.watch(myOffersProvider(widget.leadId));
-    final bool open = lead?.isOpen ?? true;
+    // Opened from a notification without the lead: the pro's own offers
+    // carry the lead's state, else assume open until the server says no.
+    final String? knownState = mine.value
+        ?.map((Offer o) => o.leadState)
+        .firstWhere((String? s) => s != null, orElse: () => null);
+    final bool open = _closedNotice == null &&
+        (lead?.isOpen ??
+            (knownState == null || knownState == 'OPEN_FOR_OFFERS'));
     return Scaffold(
       appBar: AppBar(
         leading: backOrHome(context),
@@ -113,7 +130,12 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
                           style: TextStyle(color: UstanomiTokens.textMuted))
                     ]
                   : <Widget>[
-                      for (final Offer o in value) _MyOfferTile(offer: o)
+                      for (final Offer o in value)
+                        _MyOfferTile(
+                            offer: o,
+                            onWithdraw: o.isPending
+                                ? () => _withdraw(context, ref, o)
+                                : null),
                     ],
             AsyncValue<List<Offer>>(hasError: true, :final error) => <Widget>[
                 Text(userMessage(error),
@@ -124,7 +146,8 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
           const SizedBox(height: 20),
           if (!open)
             _Banner(
-                text: 'Bu talep yeni tekliflere kapalı (${lead!.stateLabel}).')
+                text: _closedNotice ??
+                    'Bu talep yeni tekliflere kapalı (${lead?.stateLabel ?? 'kapalı'}).')
           else
             _OfferForm(
               price: _price,
@@ -186,9 +209,44 @@ class _LeadDetails extends StatelessWidget {
   }
 }
 
+/// Takes a pending offer back after a confirmation.
+Future<void> _withdraw(BuildContext context, WidgetRef ref, Offer o) async {
+  final bool? ok = await showDialog<bool>(
+    context: context,
+    useRootNavigator: true,
+    builder: (BuildContext ctx) => AlertDialog(
+      title: const Text('Teklifi geri çek'),
+      content: Text(
+          '${UstanomiDomain.formatMoneyFromKurus(o.priceKurus)} tutarındaki teklifin kapanacak; istersen yeni teklif verebilirsin.'),
+      actions: <Widget>[
+        TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Vazgeç')),
+        FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+                backgroundColor: UstanomiTokens.accentCoral),
+            child: const Text('Geri çek')),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+  try {
+    await ref.read(offersRepositoryProvider).withdraw(o.offerId);
+    ref.invalidate(myOffersProvider(o.leadId));
+    ref.invalidate(myAllOffersProvider);
+    messenger
+        .showSnackBar(const SnackBar(content: Text('Teklif geri çekildi.')));
+  } on ApiException catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text(e.message)));
+  }
+}
+
 class _MyOfferTile extends StatelessWidget {
-  const _MyOfferTile({required this.offer});
+  const _MyOfferTile({required this.offer, this.onWithdraw});
   final Offer offer;
+  final VoidCallback? onWithdraw;
 
   @override
   Widget build(BuildContext context) {
@@ -199,18 +257,29 @@ class _MyOfferTile extends StatelessWidget {
       subtitle: Text('${offer.estimatedDuration} · ${offer.warrantyLabel}\n'
           '${offer.proposalNote}'),
       isThreeLine: true,
-      trailing: Text(
-          switch (offer.state) {
-            'ACCEPTED' => 'Kabul edildi',
-            'REJECTED' => 'Reddedildi',
-            _ => 'Bekliyor',
-          },
-          style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: offer.isAccepted
-                  ? UstanomiTokens.accentSecondary
-                  : UstanomiTokens.textMuted)),
+      // Tight: the tile gives its trailing slot 56 px.
+      trailing: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[
+            Text(offer.stateLabel,
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: offer.isAccepted
+                        ? UstanomiTokens.accentSecondary
+                        : UstanomiTokens.textMuted)),
+            if (onWithdraw != null)
+              TextButton(
+                  onPressed: onWithdraw,
+                  style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 28),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      foregroundColor: UstanomiTokens.accentCoral),
+                  child: const Text('Geri çek')),
+          ]),
     );
   }
 }

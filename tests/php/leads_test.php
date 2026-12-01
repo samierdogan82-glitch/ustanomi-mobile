@@ -51,7 +51,7 @@ check('OFFER_ACCEPTED state blocks cancel', lead_cancel_error($open(['state' => 
 check('already cancelled is 409', lead_cancel_error($open(['state' => 'CANCELLED']), 7, $now)['errorCode'] === 'LEAD_NOT_OPEN'
     && str_contains(lead_cancel_error($open(['state' => 'CANCELLED']), 7, $now)['message'], 'zaten'));
 check('expired lead cannot be cancelled', lead_cancel_error($open(), 7, new DateTimeImmutable('2027-01-01', $utc))['status'] === 409);
-check('draft cannot be cancelled', !lead_cancel_allowed($open(['state' => 'DRAFT']), 7, $now));
+check('draft can be dropped too (never published, nothing to notify)', lead_cancel_allowed($open(['state' => 'DRAFT']), 7, $now));
 
 // Photo limits.
 $limits = lead_photo_limits();

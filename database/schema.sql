@@ -133,8 +133,10 @@ CREATE TABLE IF NOT EXISTS leads (
   assigned_pro_user_id INT UNSIGNED NULL,
   assigned_job_id VARCHAR(48) NULL,
   version INT UNSIGNED NOT NULL DEFAULT 1,
+  client_request_id VARCHAR(64) NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_leads_client_request (owner_customer_id, client_request_id),
   CONSTRAINT fk_lead_owner FOREIGN KEY (owner_customer_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE CASCADE,
   INDEX idx_leads_state_category (state, category, city),
   INDEX idx_leads_owner (owner_customer_id, state)

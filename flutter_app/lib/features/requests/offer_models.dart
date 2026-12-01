@@ -14,6 +14,8 @@ class Offer {
     required this.proposalNote,
     required this.state,
     this.proUserId = 0,
+    this.leadTitle,
+    this.leadState,
   });
 
   final int offerId;
@@ -27,6 +29,42 @@ class Offer {
   final String warrantyLabel;
   final String proposalNote;
   final String state;
+
+  /// With `?mine=1` and the per-lead list the server adds the lead's title
+  /// and effective state, so a card can say "Süresi doldu" by itself.
+  final String? leadTitle;
+  final String? leadState;
+
+  bool get isPending => state == 'PENDING';
+
+  /// The customer may still accept: the offer waits and the lead is open.
+  bool get isAcceptable =>
+      isPending && (leadState == null || leadState == 'OPEN_FOR_OFFERS');
+
+  Offer copyWith({String? state}) => Offer(
+        offerId: offerId,
+        leadId: leadId,
+        subMerchantId: subMerchantId,
+        proDisplayName: proDisplayName,
+        category: category,
+        priceKurus: priceKurus,
+        estimatedDuration: estimatedDuration,
+        warrantyLabel: warrantyLabel,
+        proposalNote: proposalNote,
+        state: state ?? this.state,
+        proUserId: proUserId,
+        leadTitle: leadTitle,
+        leadState: leadState,
+      );
+
+  String get stateLabel => switch (state) {
+        'ACCEPTED' => 'Kabul edildi',
+        'COMPLETED' => 'Tamamlandı',
+        'REJECTED' => 'Seçilmedi',
+        'WITHDRAWN' => 'Geri çekildi',
+        'EXPIRED' => 'Süresi doldu',
+        _ => 'Bekliyor',
+      };
 
   /// Backend sends `priceTl` as a decimal; keep money in integer kuruş.
   factory Offer.fromJson(Map<String, Object?> j) => Offer(
@@ -42,6 +80,10 @@ class Offer {
         proposalNote: '${j['proposalNote'] ?? ''}',
         state: '${j['state'] ?? 'PENDING'}',
         proUserId: int.tryParse('${j['proUserId'] ?? 0}') ?? 0,
+        leadTitle: j['leadTitle'] is String ? j['leadTitle'] as String : null,
+        leadState: j['leadState'] is String && '${j['leadState']}'.isNotEmpty
+            ? j['leadState'] as String
+            : null,
       );
 
   /// First number in the warranty label ("12 Ay ..." -> 12); 0 when none.
