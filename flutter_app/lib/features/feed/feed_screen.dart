@@ -224,11 +224,19 @@ class _FeedPagerState extends ConsumerState<FeedPager>
     final List<String> ids =
         widget.videos.map((FeedVideo v) => v.id).toList(growable: false);
     try {
-      final ({Set<String> liked, Set<String> saved}) st =
+      final SocialState st =
           await ref.read(socialRepositoryProvider).state(ids);
       if (!mounted) return;
       ref.read(likedPostsProvider.notifier).hydrate(ids, st.liked);
       ref.read(savedPostsProvider.notifier).hydrate(ids, st.saved);
+      // Authors on these pages: the ones followed lose the + badge.
+      final Set<String> authors = <String>{
+        for (final FeedVideo v in widget.videos)
+          if (v.proUserId != null) '${v.proUserId}'
+      };
+      ref
+          .read(followedProsProvider.notifier)
+          .hydrate(authors, <String>{for (final int id in st.following) '$id'});
     } on ApiException {
       // Counts fall back to the server numbers; toggles still work.
     }
@@ -431,7 +439,7 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: <Widget>[
-                Expanded(child: _VideoInfo(video: v)),
+                Expanded(child: _VideoInfo(video: v, own: own)),
                 const SizedBox(width: 8),
                 _ActionRail(
                   liked: liked,
@@ -472,8 +480,11 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
 }
 
 class _VideoInfo extends ConsumerWidget {
-  const _VideoInfo({required this.video});
+  const _VideoInfo({required this.video, required this.own});
   final FeedVideo video;
+
+  /// The signed-in user's own video: no follow badge.
+  final bool own;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -492,25 +503,33 @@ class _VideoInfo extends ConsumerWidget {
             // Known web-preview limitation: over the <video> platform view some
             // overlay taps are not delivered. iOS/Android render video as a
             // texture, where this works (see test/app_nav_test.dart).
-            InkWell(
-              onTap: openProfile,
-              customBorder: const CircleBorder(),
-              child: Hero(
-                tag: 'pro-avatar-${video.id}',
-                child: CircleAvatar(
-                  radius: 16,
-                  backgroundColor: UstanomiTokens.accentAmber,
-                  child: Text(
-                    video.proName.isEmpty
-                        ? '?'
-                        : video.proName.characters.first,
-                    style: const TextStyle(
-                        color: UstanomiTokens.bgPrimary,
-                        fontWeight: FontWeight.w900),
+            Stack(clipBehavior: Clip.none, children: <Widget>[
+              InkWell(
+                onTap: openProfile,
+                customBorder: const CircleBorder(),
+                child: Hero(
+                  tag: 'pro-avatar-${video.id}',
+                  child: CircleAvatar(
+                    radius: 16,
+                    backgroundColor: UstanomiTokens.accentAmber,
+                    child: Text(
+                      video.proName.isEmpty
+                          ? '?'
+                          : video.proName.characters.first,
+                      style: const TextStyle(
+                          color: UstanomiTokens.bgPrimary,
+                          fontWeight: FontWeight.w900),
+                    ),
                   ),
                 ),
               ),
-            ),
+              if (video.proUserId != null && !own)
+                Positioned(
+                  right: -12,
+                  bottom: -12,
+                  child: FollowBadge(proUserId: video.proUserId!),
+                ),
+            ]),
             const SizedBox(width: 8),
           ],
           Flexible(
@@ -564,6 +583,66 @@ class _VideoInfo extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// TikTok's + on the author's avatar: one tap follows. Shown until followed;
+/// a signed-out tap goes to sign-in.
+class FollowBadge extends ConsumerWidget {
+  const FollowBadge({super.key, required this.proUserId});
+  final int proUserId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final String id = '$proUserId';
+    final bool followed = ref
+        .watch(followedProsProvider.select((Set<String> s) => s.contains(id)));
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 200),
+      transitionBuilder: (Widget child, Animation<double> a) =>
+          ScaleTransition(scale: a, child: child),
+      child: followed
+          ? const SizedBox.shrink(key: ValueKey<bool>(true))
+          : Semantics(
+              key: const ValueKey<bool>(false),
+              button: true,
+              label: 'Takip et',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () async {
+                  if (!ref.read(authControllerProvider).isLoggedIn) {
+                    context.push('/login');
+                    return;
+                  }
+                  HapticFeedback.selectionClick();
+                  try {
+                    await ref
+                        .read(followedProsProvider.notifier)
+                        .set(id, on: true);
+                  } on ApiException catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text(e.message)));
+                    }
+                  }
+                },
+                // 6 px padding: a 30 px hit area around the 18 px dot.
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: UstanomiTokens.accentCoral,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 1.5),
+                    ),
+                    child: const Icon(Icons.add, size: 12, color: Colors.white),
+                  ),
+                ),
+              ),
+            ),
     );
   }
 }

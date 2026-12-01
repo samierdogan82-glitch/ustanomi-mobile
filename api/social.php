@@ -25,6 +25,7 @@ require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/video-upload.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/avatar.php';
 init_secure_session();
 
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -160,17 +161,23 @@ if ($method === 'GET') {
     if ($action === 'state') {
         $ids = parse_id_list((string)($_GET['ids'] ?? ''));
         if ($ids === []) {
-            json_response(['status' => 'ok', 'liked' => [], 'saved' => []]);
+            json_response(['status' => 'ok', 'liked' => [], 'saved' => [], 'following' => []]);
         }
         $in = implode(',', array_fill(0, count($ids), '?'));
         $liked = $pdo->prepare("SELECT talent_post_id FROM talent_likes WHERE user_id = ? AND talent_post_id IN ($in)");
         $liked->execute([$user['id'], ...$ids]);
         $saved = $pdo->prepare("SELECT talent_post_id FROM talent_saves WHERE user_id = ? AND talent_post_id IN ($in)");
         $saved->execute([$user['id'], ...$ids]);
+        // Authors of these posts the viewer follows (drives the feed's + badge).
+        $following = $pdo->prepare("SELECT DISTINCT p.pro_user_id FROM talent_posts p
+             JOIN pro_follows f ON f.pro_user_id = p.pro_user_id AND f.follower_user_id = ?
+             WHERE p.id IN ($in)");
+        $following->execute([$user['id'], ...$ids]);
         json_response([
-            'status' => 'ok',
-            'liked'  => array_map('intval', $liked->fetchAll(PDO::FETCH_COLUMN)),
-            'saved'  => array_map('intval', $saved->fetchAll(PDO::FETCH_COLUMN)),
+            'status'    => 'ok',
+            'liked'     => array_map('intval', $liked->fetchAll(PDO::FETCH_COLUMN)),
+            'saved'     => array_map('intval', $saved->fetchAll(PDO::FETCH_COLUMN)),
+            'following' => array_map('intval', $following->fetchAll(PDO::FETCH_COLUMN)),
         ]);
     }
 
@@ -210,6 +217,29 @@ if ($method === 'GET') {
             'displayName' => e((string)$r['full_name']),
         ], $stmt->fetchAll());
         json_response(['status' => 'ok', 'blocked' => $blocked]);
+    }
+
+    // Own lists only: a customer has no handle, so a public list would show
+    // real names. Nobody else's followers / following are ever returned.
+    if ($action === 'followers' || $action === 'following') {
+        $mine  = $action === 'followers' ? 'f.pro_user_id' : 'f.follower_user_id';
+        $other = $action === 'followers' ? 'f.follower_user_id' : 'f.pro_user_id';
+        $stmt  = $pdo->prepare(
+            "SELECT $other AS user_id, u.full_name, u.avatar_path, sp.handle,
+                    EXISTS (SELECT 1 FROM pro_follows mf
+                            WHERE mf.follower_user_id = :me2 AND mf.pro_user_id = $other) AS i_follow
+             FROM pro_follows f
+             JOIN users u ON u.id = $other AND u.is_suspended = 0 AND u.is_active = 1
+             LEFT JOIN pro_social_profiles sp ON sp.user_id = $other
+             WHERE $mine = :me
+             ORDER BY f.created_at DESC LIMIT " . SOCIAL_FOLLOW_LIST_LIMIT
+        );
+        $stmt->execute([':me' => $user['id'], ':me2' => $user['id']]);
+        $people = array_map(
+            static fn(array $r): array => follow_list_row($r, avatar_public_url($r['avatar_path'] !== null ? (string)$r['avatar_path'] : null)),
+            $stmt->fetchAll()
+        );
+        json_response(['status' => 'ok', 'people' => $people]);
     }
 
     json_response(['status' => 'error', 'message' => 'Bilinmeyen işlem.'], 400);
