@@ -73,6 +73,8 @@ function finance_admin(PDO $pdo, string $base, string $tmp, string $email, strin
         ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash), totp_secret_enc = VALUES(totp_secret_enc),
           role = "FINANCE", is_active = 1, failed_login_count = 0, locked_until = NULL, linked_user_id = NULL')
         ->execute([':e' => $email, ':p' => password_hash($password, PASSWORD_DEFAULT), ':n' => $name, ':t' => admin_encrypt_totp_secret($secret)]);
+    // Past the 24 h money cooling-off (tested separately below).
+    $pdo->prepare('UPDATE admin_users SET created_at = NOW() - INTERVAL 2 DAY, role_changed_at = NULL, last_totp_step = NULL WHERE email = :e')->execute([':e' => $email]);
     $h = new AdminHttp($base, $tmp);
     $h->req('POST', '/api/admin/auth.php', ['action' => 'login', 'email' => $email, 'password' => $password]);
     $h->req('POST', '/api/admin/auth.php', ['action' => 'totp', 'code' => admin_totp_code($secret, time())]);
@@ -102,6 +104,11 @@ $pdo->prepare('INSERT INTO dispute_cases (service_request_id, opened_by_user_id,
     ->execute([':r' => $job, ':u' => $cust]);
 
 $f1 = finance_admin($pdo, $base, $tmp, 'e2e-fin1@ustanomi.test', 'E2E Finans 1');
+// K11: a brand-new FINANCE account cannot move money for 24 h.
+$fresh = finance_admin($pdo, $base, $tmp, "e2e-finnew-$run@ustanomi.test", 'E2E Yeni Finans');
+$pdo->prepare('UPDATE admin_users SET created_at = NOW() WHERE email = :e')->execute([':e' => "e2e-finnew-$run@ustanomi.test"]);
+[$c, $j] = $fresh->req('POST', '/api/admin/disputes.php', ['action' => 'decide', 'service_request_id' => $job, 'final_decision' => 'FULL_REFUND_TO_CUSTOMER', 'reason' => 'E2E: yeni hesapla deneme.']);
+check('new money admin is cooling off (403)', $c === 403 && ($j['error'] ?? '') === 'ADMIN_COOLING_OFF', json_encode([$c, $j]));
 $f2 = finance_admin($pdo, $base, $tmp, 'e2e-fin2@ustanomi.test', 'E2E Finans 2');
 
 [$c, $j] = $f1->req('POST', '/api/admin/disputes.php', ['action' => 'decide', 'service_request_id' => $job, 'final_decision' => 'PARTIAL_SETTLEMENT', 'completion_pct' => 60, 'reason' => 'E2E: iş %60 tamamlandı.']);
