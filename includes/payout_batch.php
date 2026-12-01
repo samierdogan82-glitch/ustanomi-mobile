@@ -17,6 +17,26 @@ require_once __DIR__ . '/payout.php';
 const PAYOUT_BANK_CSV_HEADER = ['Alıcı Unvanı', 'IBAN', 'Tutar', 'Açıklama'];
 
 /** Turkish money format for bank sheets: 1234,56 (no thousands separator). */
+/**
+ * What a released job pays out. A dispute decision (escrow_dispute_decisions)
+ * wins over the held amount: after a partial settlement the customer got
+ * part of it back, so only the decided pro share + fee is payable. Without a
+ * decision the held amount is split at $feeBps.
+ * @return array{gross_kurus:int, pro_net_kurus:int, platform_fee_kurus:int}
+ */
+function payout_payable_split(int $heldKurus, int $feeBps, ?int $decisionProKurus, ?int $decisionFeeKurus): array
+{
+    if ($decisionProKurus !== null && $decisionFeeKurus !== null) {
+        return [
+            'gross_kurus'        => $decisionProKurus + $decisionFeeKurus,
+            'pro_net_kurus'      => $decisionProKurus,
+            'platform_fee_kurus' => $decisionFeeKurus,
+        ];
+    }
+    $fee = intdiv($heldKurus * $feeBps + 5000, 10000);
+    return ['gross_kurus' => $heldKurus, 'pro_net_kurus' => $heldKurus - $fee, 'platform_fee_kurus' => $fee];
+}
+
 function payout_amount_tr(int $kurus): string
 {
     $kurus = max(0, $kurus);
