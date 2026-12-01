@@ -40,12 +40,14 @@ CREATE TABLE IF NOT EXISTS service_requests (
     'REFUNDED',
     'PAYMENT_FAILED'
   ) NOT NULL DEFAULT 'PENDING_PAYMENT',
+  work_done_at DATETIME NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_req_customer FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT fk_req_master FOREIGN KEY (master_id) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE,
   INDEX idx_req_customer_status (customer_id, escrow_status),
-  INDEX idx_req_master_status (master_id, escrow_status)
+  INDEX idx_req_master_status (master_id, escrow_status),
+  INDEX idx_sr_auto_release (escrow_status, work_done_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS escrow_transactions (

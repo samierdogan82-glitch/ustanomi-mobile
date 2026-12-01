@@ -124,7 +124,7 @@ if ($method === 'GET') {
     if ($user['role'] === 'ADMIN') {
         $stmt = db()->prepare(
             'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
-                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.created_at
+                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at
              FROM service_requests r
              ORDER BY r.created_at DESC
              LIMIT 100'
@@ -133,7 +133,7 @@ if ($method === 'GET') {
     } elseif ($user['role'] === 'MASTER') {
         $stmt = db()->prepare(
             'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
-                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.created_at
+                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at
              FROM service_requests r
              WHERE r.master_id = :master_id OR r.customer_id = :customer_id
              ORDER BY r.created_at DESC
@@ -144,7 +144,7 @@ if ($method === 'GET') {
     } else {
         $stmt = db()->prepare(
             'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
-                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.created_at
+                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at
              FROM service_requests r
              WHERE r.customer_id = :customer_id
              ORDER BY r.created_at DESC
@@ -168,6 +168,9 @@ if ($method === 'GET') {
             'agreed_amount_cents' => (int)$row['agreed_amount_cents'],
             'escrow_status'       => e((string)$row['escrow_status']),
             'created_at'          => e((string)$row['created_at']),
+            // Pro said "finished" (UTC); auto-release after ESCROW_AUTO_RELEASE_DAYS.
+            'work_done_at'        => $row['work_done_at'] !== null ? (string)$row['work_done_at'] : null,
+            'auto_release_days'   => ESCROW_AUTO_RELEASE_DAYS,
         ];
     }
 
@@ -189,6 +192,34 @@ if ($action === 'create_request') {
     // amount and no pro was a way to fake "held" work.
     require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
     json_response(['success' => false, 'message' => 'İşler yalnız teklif kabulüyle oluşturulur.'], 410);
+}
+
+// The assigned pro says the work is finished. The customer is told and has
+// ESCROW_AUTO_RELEASE_DAYS to approve or dispute; after that
+// scripts/escrow-auto-release.php releases the money.
+if ($action === 'mark_done') {
+    $user      = require_authenticated_user(['MASTER', 'ADMIN']);
+    $requestId = (int)($payload['request_id'] ?? 0);
+    enforce_waf_rate_limit('escrow_mark_done', 20, 3600);
+    $pdo = db();
+    $q = $pdo->prepare('SELECT id, customer_id, master_id, title, escrow_status, work_done_at FROM service_requests WHERE id = :id');
+    $q->execute([':id' => $requestId]);
+    $req = $q->fetch();
+    if (!$req || (int)($req['master_id'] ?? 0) !== (int)$user['id']) {
+        json_response(['success' => false, 'message' => 'İş kaydı bulunamadı.'], 404);
+    }
+    if ($req['escrow_status'] !== 'WORK_IN_PROGRESS') {
+        json_response(['success' => false, 'message' => 'Yalnız devam eden iş için bildirilebilir.'], 409);
+    }
+    if ($req['work_done_at'] === null) {
+        $pdo->prepare("UPDATE service_requests SET work_done_at = UTC_TIMESTAMP() WHERE id = :id AND escrow_status = 'WORK_IN_PROGRESS' AND work_done_at IS NULL")
+            ->execute([':id' => $requestId]);
+        notify_marketplace($pdo, [(int)$req['customer_id']], (int)$user['id'], 'JOB_DONE', [
+            'jobTitle' => (string)$req['title'], 'jobCode' => (string)$requestId, 'proName' => (string)($user['full_name'] ?? ''),
+        ]);
+        log_security_audit('ESCROW_WORK_DONE', 'SERVICE_REQUEST', (string)$requestId);
+    }
+    json_response(['success' => true, 'request_id' => $requestId, 'escrow_status' => 'WORK_IN_PROGRESS', 'work_done' => true]);
 }
 
 if ($action === 'transition_escrow') {
@@ -238,17 +269,31 @@ if ($action === 'transition_escrow') {
         if ($denied !== null) {
             log_security_audit('IDOR_ESCROW_TRANSITION_BLOCKED', 'SERVICE_REQUEST', (string)$requestId,
                 ['attempted_state' => $nextState, 'reason' => $denied]);
-            throw new RuntimeException(match ($denied) {
+            $pdo->rollBack();
+            // 403 for "not yours / not from the app", 409 for "not now".
+            json_response(['success' => false, 'errorCode' => $denied, 'message' => match ($denied) {
                 'NOT_FROM_APP' => 'Bu durum değişikliği uygulamadan yapılamaz.',
                 'NOT_PARTY'    => 'Bu iş üzerinde bu işlemi yapma yetkiniz yok.',
-                default        => 'Geçersiz Güvenli Havuz durum geçişi.',
-            });
+                default        => 'Bu işlem işin şu anki durumunda yapılamaz.',
+            }], $denied === 'INVALID_TRANSITION' ? 409 : 403);
         }
 
         $upd = $pdo->prepare(
             'UPDATE service_requests SET escrow_status = :next_status, updated_at = NOW() WHERE id = :id'
         );
         $upd->execute([':next_status' => $nextState, ':id' => $requestId]);
+
+        if ($nextState === 'CUSTOMER_APPROVED_RELEASED') {
+            // The held payment becomes payable to the pro (payout batches).
+            $pdo->prepare("UPDATE escrow_transactions SET status = 'RELEASED_TO_MASTER' WHERE service_request_id = :id AND status = 'HELD'")
+                ->execute([':id' => $requestId]);
+            // Releasing from a dispute ends it: the customer withdrew it.
+            if ($currentStatus === 'DISPUTED') {
+                $pdo->prepare("UPDATE dispute_cases SET status = 'RESOLVED_PRO', resolved_at = NOW(),
+                        decision_note = 'Müşteri itirazı geri çekip ödemeyi onayladı.' WHERE service_request_id = :id AND status IN ('OPEN', 'PRO_REPLIED')")
+                    ->execute([':id' => $requestId]);
+            }
+        }
 
         // The dispute case lives in the same transaction as the status flip.
         if ($nextState === 'DISPUTED') {

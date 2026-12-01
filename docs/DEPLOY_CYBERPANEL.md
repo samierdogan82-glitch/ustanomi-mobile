@@ -123,6 +123,18 @@ okunamaz, bu dosyanın bir kopyasını yedeklerden ayrı (şifre yöneticisi) sa
    "restore ok" görünce tatbikat veritabanını ve klasörü silin. Canlıya geri dönmek ayrı ve onaylı
    bir adımdır: geri yüklenen veritabanını `DB_NAME` ile gösterin, eskisini kontrol bitene kadar silmeyin.
 
+## Otomatik ödeme serbest bırakma (iş bitti, müşteri yanıt vermedi)
+Usta "İşi bitirdim" dedikten 7 gün sonra (`ESCROW_AUTO_RELEASE_DAYS`) müşteri onaylamamış veya itiraz
+etmemişse ödeme ustaya geçer. İtirazlı işlere ve yönetici onayı bekleyen işlere dokunmaz.
+Migration: `database/migrations/2026_12_17_job_completion.sql`. Önce `--dry-run` ile bakın:
+```
+php /home/ustanomi.com/public_html/scripts/escrow-auto-release.php --dry-run
+```
+Saatlik crontab:
+```
+7 * * * * php /home/ustanomi.com/public_html/scripts/escrow-auto-release.php >> /home/ustanomi.com/logs/auto-release.log 2>&1
+```
+
 ## Notlar
 - Yükleme sınırı: `.user.ini` 100 MB ister; ayrıca CyberPanel → PHP → Edit PHP Configs
   (lsphp82) içinde `upload_max_filesize=100M`, `post_max_size=105M` ayarlayın; OpenLiteSpeed

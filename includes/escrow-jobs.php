@@ -51,7 +51,7 @@ function escrow_actions_for(string $status, string $role): array
     // (four-eyes + provider refund). An app-side ADMIN gets the party moves.
     if ($role === 'ADMIN') {
         return match ($status) {
-            'FUNDS_HELD_IN_POOL' => ['WORK_IN_PROGRESS'],
+            'FUNDS_HELD_IN_POOL' => ['WORK_IN_PROGRESS', 'DISPUTED'],
             'WORK_IN_PROGRESS'   => ['CUSTOMER_APPROVED_RELEASED', 'DISPUTED'],
             'DISPUTED'           => ['CUSTOMER_APPROVED_RELEASED'],
             default              => [],
@@ -62,6 +62,8 @@ function escrow_actions_for(string $status, string $role): array
     }
     if ($role === 'CUSTOMER') {
         return match ($status) {
+            // Paid but the pro never started: the customer can dispute (refund via the dispute center).
+            'FUNDS_HELD_IN_POOL' => ['DISPUTED'],
             'WORK_IN_PROGRESS' => ['CUSTOMER_APPROVED_RELEASED', 'DISPUTED'],
             'DISPUTED'         => ['CUSTOMER_APPROVED_RELEASED'],
             default            => [],
@@ -105,6 +107,9 @@ const DISPUTE_REASON_CODES = ['NOT_STARTED', 'INCOMPLETE', 'POOR_QUALITY', 'DAMA
 const DISPUTE_DESCRIPTION_MIN = 20;
 const DISPUTE_TEXT_MAX = 2000; // dispute_cases.description / pro_reply VARCHAR(2000)
 const DISPUTE_EVIDENCE_MAX = 5;
+
+/** Days after "işi bitirdim" before an unanswered job is released automatically. */
+const ESCROW_AUTO_RELEASE_DAYS = 7;
 
 /** Turkish label of a reason code; unknown codes fall back to "Diğer". */
 function dispute_reason_label(string $code): string

@@ -18,6 +18,9 @@ abstract interface class JobsRepository {
   /// `transition_escrow`; returns the status the server stored.
   Future<String> transition(int jobId, String nextStatus);
 
+  /// The assigned pro says the work is finished (`mark_done`).
+  Future<void> markDone(int jobId);
+
   /// Customer moves the job to DISPUTED with a reason and a description
   /// (>= [kDisputeDescriptionMin] chars); returns the stored status.
   Future<String> openDispute(int jobId,
@@ -64,6 +67,10 @@ class ApiJobsRepository implements JobsRepository {
         'request_id': jobId,
         'next_status': nextStatus,
       });
+
+  @override
+  Future<void> markDone(int jobId) => _api.post(kEscrowJobsPath,
+      <String, Object?>{'action': 'mark_done', 'request_id': jobId});
 
   @override
   Future<String> openDispute(int jobId,
@@ -151,7 +158,7 @@ class DemoJobsRepository implements JobsRepository {
   /// Same table as the server (`can_transition_escrow`).
   static const Map<String, List<String>> allowed = <String, List<String>>{
     'PENDING_PAYMENT': <String>['FUNDS_HELD_IN_POOL', 'PAYMENT_FAILED'],
-    'FUNDS_HELD_IN_POOL': <String>['WORK_IN_PROGRESS', 'REFUNDED'],
+    'FUNDS_HELD_IN_POOL': <String>['WORK_IN_PROGRESS', 'REFUNDED', 'DISPUTED'],
     'WORK_IN_PROGRESS': <String>['CUSTOMER_APPROVED_RELEASED', 'DISPUTED'],
     'DISPUTED': <String>['CUSTOMER_APPROVED_RELEASED', 'REFUNDED'],
   };
@@ -166,6 +173,17 @@ class DemoJobsRepository implements JobsRepository {
     final int i = _jobs.indexWhere((EscrowJob j) => j.id == jobId);
     if (i < 0) throw ApiException('İş kaydı bulunamadı.', statusCode: 403);
     return i;
+  }
+
+  @override
+  Future<void> markDone(int jobId) async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final int i = _index(jobId);
+    if (_jobs[i].escrowStatus != 'WORK_IN_PROGRESS') {
+      throw ApiException('Yalnız devam eden iş için bildirilebilir.',
+          statusCode: 409);
+    }
+    _jobs[i] = _jobs[i].withWorkDone(DateTime.now());
   }
 
   @override
@@ -285,6 +303,15 @@ class JobsController extends AsyncNotifier<List<EscrowJob>> {
   /// Applies the transition and shows the stored status at once; rethrows so
   /// the screen can report the server's message.
   Future<void> apply(EscrowJob job, JobAction action) async {
+    if (action == JobAction.markDone) {
+      await ref.read(jobsRepositoryProvider).markDone(job.id);
+      final List<EscrowJob> list = state.value ?? const <EscrowJob>[];
+      state = AsyncData<List<EscrowJob>>(<EscrowJob>[
+        for (final EscrowJob j in list)
+          j.id == job.id ? j.withWorkDone(DateTime.now()) : j
+      ]);
+      return;
+    }
     final String stored = await ref
         .read(jobsRepositoryProvider)
         .transition(job.id, action.nextStatus);

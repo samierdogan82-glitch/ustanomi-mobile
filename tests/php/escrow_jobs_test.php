@@ -46,7 +46,16 @@ check('zero amount rejected', $threw);
 check('pro starts work', escrow_actions_for('FUNDS_HELD_IN_POOL', 'MASTER') === ['WORK_IN_PROGRESS']);
 check('pro cannot release', escrow_actions_for('WORK_IN_PROGRESS', 'MASTER') === []);
 check('customer releases or disputes', escrow_actions_for('WORK_IN_PROGRESS', 'CUSTOMER') === ['CUSTOMER_APPROVED_RELEASED', 'DISPUTED']);
-check('customer cannot start work', escrow_actions_for('FUNDS_HELD_IN_POOL', 'CUSTOMER') === []);
+check('customer cannot start work, only dispute (K15)', escrow_actions_for('FUNDS_HELD_IN_POOL', 'CUSTOMER') === ['DISPUTED']);
+check('K15: state machine allows dispute before start', str_contains((string)file_get_contents(__DIR__ . '/../../includes/pdo-security-bootstrap.php'), "'FUNDS_HELD_IN_POOL'         => ['WORK_IN_PROGRESS', 'REFUNDED', 'DISPUTED']"));
+check('K15: owner may dispute a never-started job', escrow_transition_denied(['customer_id' => 7, 'master_id' => 12], 'CUSTOMER', 7, 'FUNDS_HELD_IN_POOL', 'DISPUTED') === null);
+check('K15: pro cannot dispute before start', escrow_transition_denied(['customer_id' => 7, 'master_id' => 12], 'MASTER', 12, 'FUNDS_HELD_IN_POOL', 'DISPUTED') === 'INVALID_TRANSITION');
+check('K15: auto-release window is 7 days', ESCROW_AUTO_RELEASE_DAYS === 7);
+$api = (string)file_get_contents(__DIR__ . '/../../api/escrow_jobs.php');
+check('K15: mark_done action exists and sets work_done_at', str_contains($api, "'mark_done'") && str_contains($api, 'work_done_at = UTC_TIMESTAMP()'));
+check('K15: release marks escrow_transactions RELEASED_TO_MASTER', str_contains($api, 'RELEASED_TO_MASTER'));
+$cron = (string)file_get_contents(__DIR__ . '/../../scripts/escrow-auto-release.php');
+check('K15: auto-release cron has dry-run and uses the state machine', str_contains($cron, '--dry-run') && str_contains($cron, 'work_done_at'));
 check('disputed: customer may still release', escrow_actions_for('DISPUTED', 'CUSTOMER') === ['CUSTOMER_APPROVED_RELEASED']);
 check('released is final', escrow_actions_for('CUSTOMER_APPROVED_RELEASED', 'ADMIN') === []);
 check('no one refunds from the app (panel only)', !in_array('REFUNDED', escrow_actions_for('DISPUTED', 'ADMIN'), true)

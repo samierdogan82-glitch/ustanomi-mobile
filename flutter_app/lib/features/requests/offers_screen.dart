@@ -325,7 +325,7 @@ class _CheckoutConsentSheetState extends State<CheckoutConsentSheet> {
               const SizedBox(height: 12),
               const Text(
                 'Ödeme güvenli havuzda tutulur; iş bitip onaylayana kadar uzmana geçmez. '
-                'Uzman işe başlamadan iptal ederseniz tutarın tamamı iade edilir.',
+                'Uzman işe başlamazsa İşlerim\'den itiraz açabilirsiniz; inceleme sonrası iade edilir.',
                 style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 13),
               ),
               const SizedBox(height: 12),

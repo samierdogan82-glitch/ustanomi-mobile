@@ -17,6 +17,9 @@ import 'jobs_repository.dart';
 
 String _tl(int kurus) => UstanomiDomain.formatMoneyFromKurus(kurus);
 
+String _date(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+
 /// Standalone "İşlerim" page (customers reach it from Talepler).
 class JobsScreen extends StatelessWidget {
   const JobsScreen({super.key});
@@ -110,6 +113,8 @@ class _JobCard extends ConsumerWidget {
       messenger.showSnackBar(SnackBar(
           content: Text(switch (action) {
         JobAction.start => 'İş başlatıldı.',
+        JobAction.markDone =>
+          'Müşteriye bildirildi. ${job.autoReleaseDays} gün içinde yanıt gelmezse ödeme otomatik geçer.',
         JobAction.approve =>
           '${_tl(UstanomiDomain.calculateEscrowSplitKurus(job.amountKurus).proPayoutKurus)} ustaya aktarıldı.',
         JobAction.dispute => 'İtiraz açıldı.',
@@ -150,8 +155,8 @@ class _JobCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final List<JobAction> actions =
-        jobActionsFor(job.escrowStatus, isPro: isPro);
+    final List<JobAction> actions = jobActionsFor(job.escrowStatus,
+        isPro: isPro, workDone: job.workDoneAt != null);
     final JobReview? myReview = isPro
         ? null
         : ref.watch(myReviewsProvider
@@ -197,6 +202,19 @@ class _JobCard extends ConsumerWidget {
                       color: UstanomiTokens.accentAmber, fontSize: 12)),
               const SizedBox(height: 6),
               Text(_tl(job.amountKurus), style: UstanomiTokens.tabularMono),
+              if (job.escrowStatus == 'WORK_IN_PROGRESS' &&
+                  job.autoReleaseAt != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                      isPro
+                          ? 'İşi bitirdiğini bildirdin. Müşteri onaylamazsa ödeme '
+                              '${_date(job.autoReleaseAt!)} tarihinde otomatik geçer.'
+                          : 'Usta işi bitirdiğini bildirdi. ${_date(job.autoReleaseAt!)} '
+                              'tarihine kadar onaylamaz veya itiraz etmezsen ödeme otomatik ustaya geçer.',
+                      style: const TextStyle(
+                          fontSize: 12, color: UstanomiTokens.textMuted)),
+                ),
               if (job.escrowStatus == 'DISPUTED')
                 Padding(
                   padding: const EdgeInsets.only(top: 8),

@@ -186,7 +186,7 @@ export function buildEscrowApprovalRequest(type, totalKurus, feeBps) {
 /** Escrow state machine (mirror of can_transition_escrow in PHP). */
 const ESCROW_TRANSITIONS = {
 	PENDING_PAYMENT: ["FUNDS_HELD_IN_POOL"],
-	FUNDS_HELD_IN_POOL: ["WORK_IN_PROGRESS", "REFUNDED"],
+	FUNDS_HELD_IN_POOL: ["WORK_IN_PROGRESS", "REFUNDED", "DISPUTED"],
 	WORK_IN_PROGRESS: ["CUSTOMER_APPROVED_RELEASED", "DISPUTED"],
 	DISPUTED: ["CUSTOMER_APPROVED_RELEASED", "REFUNDED"],
 	CUSTOMER_APPROVED_RELEASED: [],
