@@ -45,6 +45,8 @@ class JobsList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bool isPro =
         ref.watch(authControllerProvider.select((AuthState s) => s.isPro));
+    final int? myId =
+        ref.watch(authControllerProvider.select((AuthState s) => s.user?.id));
     final AsyncValue<List<EscrowJob>> jobs = ref.watch(jobsProvider);
     return jobs.when(
       loading: () => const SkeletonList(),
@@ -72,7 +74,12 @@ class JobsList extends ConsumerWidget {
                 itemCount: list.length,
                 separatorBuilder: (_, __) => const SizedBox(height: 10),
                 itemBuilder: (BuildContext context, int i) => EntranceAnimation(
-                    index: i, child: _JobCard(job: list[i], isPro: isPro)),
+                    index: i,
+                    // What I am on this job decides the buttons: a pro who
+                    // ordered it as a customer approves it as the customer.
+                    child: _JobCard(
+                        job: list[i],
+                        isPro: isPro && list[i].customerId != myId)),
               ),
       ),
     );

@@ -60,6 +60,8 @@ check('assigned pro starts work', escrow_transition_denied($job, 'MASTER', 12, '
 check('other pro cannot start', escrow_transition_denied($job, 'MASTER', 13, 'FUNDS_HELD_IN_POOL', 'WORK_IN_PROGRESS') === 'NOT_PARTY');
 check('owner releases', escrow_transition_denied($job, 'CUSTOMER', 7, 'WORK_IN_PROGRESS', 'CUSTOMER_APPROVED_RELEASED') === null);
 check('other customer cannot release', escrow_transition_denied($job, 'CUSTOMER', 8, 'WORK_IN_PROGRESS', 'CUSTOMER_APPROVED_RELEASED') === 'NOT_PARTY');
+check('K13: customer who became a pro still releases their job', escrow_transition_denied($job, 'MASTER', 7, 'WORK_IN_PROGRESS', 'CUSTOMER_APPROVED_RELEASED') === null);
+check('the job pro cannot release', escrow_transition_denied($job, 'MASTER', 12, 'WORK_IN_PROGRESS', 'CUSTOMER_APPROVED_RELEASED') === 'INVALID_TRANSITION');
 check('pro cannot dispute via app', escrow_transition_denied($job, 'MASTER', 12, 'WORK_IN_PROGRESS', 'DISPUTED') === 'INVALID_TRANSITION');
 
 // Dispute center: reason + description (>= 20 chars) are mandatory.

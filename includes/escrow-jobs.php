@@ -79,16 +79,21 @@ function escrow_actions_for(string $status, string $role): array
  */
 function escrow_transition_denied(array $req, string $role, int $userId, string $current, string $next): ?string
 {
-    if (!in_array($next, escrow_actions_for($current, $role), true)) {
-        return in_array($next, ['FUNDS_HELD_IN_POOL', 'REFUNDED', 'PENDING_PAYMENT'], true) ? 'NOT_FROM_APP' : 'INVALID_TRANSITION';
+    if (in_array($next, ['FUNDS_HELD_IN_POOL', 'REFUNDED', 'PENDING_PAYMENT'], true)) {
+        return 'NOT_FROM_APP';
     }
-    if ($role === 'ADMIN') {
-        return null;
+    // What the user is ON THIS JOB decides, not the account role: a customer
+    // who later became a pro still releases/disputes the jobs they ordered.
+    $party = match (true) {
+        (int)$req['customer_id'] === $userId          => 'CUSTOMER',
+        (int)($req['master_id'] ?? 0) === $userId     => 'MASTER',
+        $role === 'ADMIN'                             => 'ADMIN',
+        default                                       => null,
+    };
+    if ($party === null) {
+        return 'NOT_PARTY';
     }
-    if ($next === 'WORK_IN_PROGRESS') {
-        return (int)($req['master_id'] ?? 0) === $userId ? null : 'NOT_PARTY';
-    }
-    return (int)$req['customer_id'] === $userId ? null : 'NOT_PARTY';
+    return in_array($next, escrow_actions_for($current, $party), true) ? null : 'INVALID_TRANSITION';
 }
 
 // ---------------------------------------------------------------------------

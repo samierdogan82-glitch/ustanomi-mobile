@@ -89,7 +89,10 @@ if ($method === 'GET') {
     $sql    = 'SELECT ' . LEAD_COLUMNS . ' FROM leads WHERE 1=1';
     $params = [];
 
-    if ($user['role'] === 'CUSTOMER') {
+    // ?mine=1: the caller's own requests, whatever the role (a customer who
+    // became a pro still owns, pays and approves the requests they opened).
+    $mine = ($_GET['mine'] ?? '') === '1';
+    if ($mine || $user['role'] === 'CUSTOMER') {
         expire_open_leads(db(), $nowSql, (int)$user['id']);
         $sql .= ' AND owner_customer_id = :owner_id';
         $params[':owner_id'] = $user['id'];

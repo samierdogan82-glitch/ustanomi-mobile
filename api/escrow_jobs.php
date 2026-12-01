@@ -135,11 +135,12 @@ if ($method === 'GET') {
             'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
                     r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.created_at
              FROM service_requests r
-             WHERE r.master_id = :master_id
+             WHERE r.master_id = :master_id OR r.customer_id = :customer_id
              ORDER BY r.created_at DESC
              LIMIT 100'
         );
-        $stmt->execute([':master_id' => $user['id']]);
+        // A pro also sees the jobs they ordered as a customer (before becoming a pro).
+        $stmt->execute([':master_id' => $user['id'], ':customer_id' => $user['id']]);
     } else {
         $stmt = db()->prepare(
             'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
