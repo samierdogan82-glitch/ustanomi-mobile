@@ -78,7 +78,9 @@ check('request answer: participants only', str_contains($req, '!in_array($uid, $
 check('request answer: accept / decline only', str_contains($req, "['accept', 'decline']"));
 check('decline remembers the last message', str_contains($req, 'COALESCE(MAX(id), 0)'));
 check('inbox flags requests and hides declined', str_contains($src, "'isRequest'   => \$req") && str_contains($src, 'dm_declined_hidden('));
-check('badge counts the main box only', str_contains($src, "\$mainUnread += \$t['isRequest'] ? 0 : \$t['unread']"));
+// The rule moved into dm_badge_unread() (requests and muted threads excluded).
+check('badge counts the main box only', str_contains($src, "'totalUnread' => dm_badge_unread(\$threads)")
+    && dm_badge_unread([['isRequest' => true, 'muted' => false, 'unread' => 5], ['isRequest' => false, 'muted' => false, 'unread' => 2]]) === 2);
 check('thread says whether it is a request', str_contains($src, "'isRequest'       => dm_requests_for("));
 check('notification says "mesaj isteği"', str_contains($src, "' sana mesaj isteği gönderdi'"));
 
