@@ -342,12 +342,11 @@ class _PostMedia extends StatelessWidget {
           child: video.isPhoto
               ? PhotoCarousel(photos: video.photos)
               : Stack(fit: StackFit.expand, children: <Widget>[
+                  // No cover yet (old upload, demo): a category-tinted stage
+                  // with the trade written on it instead of an empty box.
                   PosterImage(
-                    url: video.posterUrl,
-                    fallback: const DecoratedBox(
-                        decoration: BoxDecoration(
-                            gradient: UstanomiTokens.nightGradient)),
-                  ),
+                      url: video.posterUrl,
+                      fallback: _CoverFallback(category: video.category)),
                   const IgnorePointer(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
@@ -445,6 +444,52 @@ class _ActionButton extends StatelessWidget {
           ]),
         ),
       ),
+    );
+  }
+}
+
+/// Stands in for a missing video cover: the same category hue the profile
+/// grid uses, the trade name large and quiet, so the card never looks blank.
+class _CoverFallback extends StatelessWidget {
+  const _CoverFallback({required this.category});
+  final String category;
+
+  @override
+  Widget build(BuildContext context) {
+    final int hue = category.hashCode % 360;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            HSLColor.fromAHSL(1, hue.toDouble(), 0.45, 0.30).toColor(),
+            UstanomiTokens.bgElevated,
+            UstanomiTokens.bgPrimary,
+          ],
+        ),
+      ),
+      child: Stack(children: <Widget>[
+        Positioned(
+          left: 16,
+          top: 16,
+          child: Text(
+            category.isEmpty ? 'Usta videosu' : category,
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -0.8,
+              color: Colors.white.withValues(alpha: 0.85),
+            ),
+          ),
+        ),
+        Positioned(
+          right: -24,
+          bottom: -24,
+          child: Icon(Icons.handyman_rounded,
+              size: 160, color: Colors.white.withValues(alpha: 0.07)),
+        ),
+      ]),
     );
   }
 }
