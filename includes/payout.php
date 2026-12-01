@@ -54,10 +54,24 @@ function validate_turkish_iban(string $raw): bool
     return $remainder === 1;
 }
 
-/** Tax number of a company (VKN): exactly 10 digits. */
+/** Tax number of a company (VKN): 10 digits with the GİB check digit (mirror of UstanomiDomain.validateTurkishVkn). */
 function validate_vkn(string $raw): bool
 {
-    return preg_match('/^[0-9]{10}$/', preg_replace('/\s+/', '', $raw) ?? '') === 1;
+    $digits = preg_replace('/\s+/', '', $raw) ?? '';
+    if (preg_match('/^[0-9]{10}$/', $digits) !== 1) {
+        return false;
+    }
+    $d = array_map('intval', str_split($digits));
+    $sum = 0;
+    for ($i = 0; $i < 9; $i++) {
+        $tmp = ($d[$i] + (9 - $i)) % 10;
+        if ($tmp === 0) {
+            continue;
+        }
+        $powMod = ($tmp * (1 << (9 - $i))) % 9;
+        $sum += $powMod === 0 ? 9 : $powMod;
+    }
+    return $d[9] === (10 - ($sum % 10)) % 10;
 }
 
 /**
