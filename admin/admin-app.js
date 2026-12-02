@@ -2163,12 +2163,6 @@ document.getElementById("verify-chain-btn").addEventListener("click", () => {
 });
 
 const ADMIN_ROLES = ["SUPER_ADMIN", "FINANCE", "MODERATOR", "SUPPORT"];
-const ADMIN_ROLE_LABELS = {
-	SUPER_ADMIN: "Süper yönetici",
-	FINANCE: "Finans",
-	MODERATOR: "Moderatör",
-	SUPPORT: "Destek",
-};
 const ADMIN_ERRORS = {
 	LAST_SUPER_ADMIN: "Son aktif süper yönetici kaldırılamaz.",
 	CANNOT_MODIFY_SELF: "Kendi hesabınızı buradan değiştiremezsiniz.",

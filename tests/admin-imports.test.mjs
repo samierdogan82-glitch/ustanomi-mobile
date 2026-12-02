@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -12,6 +13,17 @@ const domain = fs.readFileSync(
 );
 
 describe("admin-app.js imports", () => {
+	it("parses as a module (no duplicate declarations)", () => {
+		// Regression: two branches each added ADMIN_ROLE_LABELS (one imported,
+		// one local); git merged them cleanly and the panel stopped loading.
+		const r = spawnSync(
+			process.execPath,
+			["--input-type=module", "--check"],
+			{ input: app, encoding: "utf8" },
+		);
+		assert.equal(r.status, 0, r.stderr);
+	});
+
 	it("imports every admin-domain function it calls", () => {
 		// Regression: resolveModerationDecision was called but never imported,
 		// so every moderation decision threw a ReferenceError in the browser.
