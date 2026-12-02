@@ -188,7 +188,12 @@ class DemoOffersRepository implements OffersRepository {
   Future<List<Offer>> offersFor(int leadId) async {
     await Future<void>.delayed(const Duration(milliseconds: 250));
     Offer o(int id, String name, int tl, String dur, String warranty,
-            String note) =>
+            String note,
+            {String? handle,
+            double? rating,
+            int ratings = 0,
+            bool verified = false,
+            int jobs = 0}) =>
         Offer(
           offerId: leadId * 10 + id,
           leadId: leadId,
@@ -200,14 +205,31 @@ class DemoOffersRepository implements OffersRepository {
           warrantyLabel: warranty,
           proposalNote: note,
           state: _accepted.contains(leadId * 10 + id) ? 'ACCEPTED' : 'PENDING',
+          proUserId: id + 1,
+          proHandle: handle,
+          proRating: rating,
+          proRatingCount: ratings,
+          proVerified: verified,
+          proCompletedJobs: jobs,
         );
     return <Offer>[
       o(1, 'Mehmet Kaya', 1650, '1 İş Günü', '12 Ay Ustanomi İşçilik Garantisi',
-          'Malzeme dahil, aynı gün keşif.'),
+          'Malzeme dahil, aynı gün keşif.',
+          handle: 'mehmet.elektrik',
+          rating: 4.9,
+          ratings: 38,
+          verified: true,
+          jobs: 41),
       o(2, 'Kemal Öztürk', 1400, '2-3 İş Günü', '6 Ay İşçilik Garantisi',
-          'Malzeme müşteriden.'),
+          'Malzeme müşteriden.',
+          rating: 4.2, ratings: 6, jobs: 7),
       o(3, 'Ayşe Demir', 1890, 'Bugün', '24 Ay Ustanomi İşçilik Garantisi',
-          'Acil müdahale, faturalı.'),
+          'Acil müdahale, faturalı.',
+          handle: 'ayse.elektrik',
+          rating: 4.8,
+          ratings: 112,
+          verified: true,
+          jobs: 130),
       ..._submitted.where((Offer s) => s.leadId == leadId),
     ];
   }

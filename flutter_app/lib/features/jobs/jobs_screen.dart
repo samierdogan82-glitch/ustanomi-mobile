@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -258,33 +259,27 @@ class _JobCardState extends ConsumerState<_JobCard> {
                         ? Icons.lock_outline_rounded
                         : null),
               ]),
-              const SizedBox(height: 4),
-              Text('${job.category} · ${job.city} · ${job.requestCode}',
-                  style: const TextStyle(
-                      color: UstanomiTokens.accentAmber, fontSize: 12)),
-              const SizedBox(height: 6),
-              Text(_tl(job.amountKurus), style: UstanomiTokens.tabularMono),
-              if (job.paymentReference != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Row(children: <Widget>[
+              const SizedBox(height: 10),
+              _Party(job: job, isPro: isPro),
+              const SizedBox(height: 12),
+              Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    Text(_tl(job.amountKurus),
+                        style:
+                            UstanomiTokens.tabularMono.copyWith(fontSize: 22)),
+                    const SizedBox(width: 8),
                     Expanded(
-                      child: SelectableText(
-                          'İşlem no: ${job.paymentReference}'
-                          '${job.paidAt != null ? ' · ${_date(job.paidAt!)}' : ''}',
+                      child: Text('${job.category} · ${job.city}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              fontSize: 11.5, color: UstanomiTokens.textMuted)),
-                    ),
-                    TextButton(
-                      key: Key('receipt-${job.id}'),
-                      onPressed: () => showReceiptSheet(
-                          context,
-                          () =>
-                              ref.read(jobsRepositoryProvider).receipt(job.id)),
-                      child: const Text('Makbuz'),
+                              color: UstanomiTokens.textMuted, fontSize: 12.5)),
                     ),
                   ]),
-                ),
+              const SizedBox(height: 14),
+              _JobTimeline(job: job),
+              const SizedBox(height: 4),
               if (job.escrowStatus == 'WORK_IN_PROGRESS' &&
                   job.autoReleaseAt != null)
                 Padding(
@@ -337,16 +332,42 @@ class _JobCardState extends ConsumerState<_JobCard> {
                     ),
                   ),
                 ),
+              if (job.paymentReference != null || _otherId(job, isPro) != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Wrap(spacing: 4, children: <Widget>[
+                    if (job.paymentReference != null)
+                      TextButton.icon(
+                        key: Key('receipt-${job.id}'),
+                        onPressed: () => showReceiptSheet(
+                            context,
+                            () => ref
+                                .read(jobsRepositoryProvider)
+                                .receipt(job.id)),
+                        icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                        label: const Text('Makbuz'),
+                      ),
+                    if (_otherId(job, isPro) != null)
+                      TextButton.icon(
+                        onPressed: () => context
+                            .push('/messages/new/${_otherId(job, isPro)}'),
+                        icon: const Icon(Icons.chat_bubble_outline_rounded,
+                            size: 18),
+                        label: Text(isPro ? 'Müşteriye yaz' : 'Uzmana yaz'),
+                      ),
+                  ]),
+                ),
               if (actions.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 10),
-                Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
-                  for (final JobAction a in actions)
-                    a == JobAction.dispute
-                        ? OutlinedButton(
-                            onPressed:
-                                _busy ? null : () => _run(context, ref, a),
-                            child: Text(a.label))
-                        : FilledButton(
+                // One wide main step; disputing sits beside it, quieter.
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    for (final JobAction a in actions
+                        .where((JobAction x) => x != JobAction.dispute))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: FilledButton(
                             onPressed:
                                 _busy ? null : () => _run(context, ref, a),
                             child: _busy
@@ -356,10 +377,155 @@ class _JobCardState extends ConsumerState<_JobCard> {
                                     child: CircularProgressIndicator(
                                         strokeWidth: 2))
                                 : Text(a.label)),
-                ]),
+                      ),
+                    if (actions.contains(JobAction.dispute))
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton.icon(
+                          onPressed: _busy
+                              ? null
+                              : () => _run(context, ref, JobAction.dispute),
+                          icon: const Icon(Icons.report_gmailerrorred_rounded,
+                              size: 18),
+                          label: Text(JobAction.dispute.label),
+                        ),
+                      ),
+                  ],
+                ),
               ],
             ]),
       ),
+    );
+  }
+}
+
+/// The other party's user id for "write" (null when unknown).
+int? _otherId(EscrowJob job, bool isPro) {
+  final int? id = isPro ? job.customerId : job.masterId;
+  return id != null && id > 0 ? id : null;
+}
+
+/// Who is on the other side: the pro for a customer, the customer for a pro.
+class _Party extends StatelessWidget {
+  const _Party({required this.job, required this.isPro});
+  final EscrowJob job;
+  final bool isPro;
+
+  @override
+  Widget build(BuildContext context) {
+    final String name = (isPro ? job.customerName : job.proName) ??
+        (isPro ? 'Müşteri' : 'Uzman');
+    final String initial =
+        name.trim().isEmpty ? '?' : name.trim().characters.first.toUpperCase();
+    return Row(children: <Widget>[
+      CircleAvatar(
+        radius: 16,
+        backgroundColor: UstanomiTokens.accentAmber.withValues(alpha: 0.18),
+        child: Text(initial,
+            style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                color: UstanomiTokens.accentAmber)),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Text.rich(
+          TextSpan(children: <InlineSpan>[
+            TextSpan(
+                text: isPro ? 'Müşteri  ' : 'Uzman  ',
+                style: const TextStyle(color: UstanomiTokens.textMuted)),
+            TextSpan(
+                text: name,
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            if (!isPro && job.proHandle != null)
+              TextSpan(
+                  text: '  @${job.proHandle}',
+                  style: const TextStyle(color: UstanomiTokens.textMuted)),
+          ]),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 13.5),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// Ödendi → Başladı → Bitti → Onaylandı, with a stop on dispute / refund.
+class _JobTimeline extends StatelessWidget {
+  const _JobTimeline({required this.job});
+  final EscrowJob job;
+
+  static const List<String> _steps = <String>[
+    'Ödendi',
+    'Başladı',
+    'Bitti',
+    'Onaylandı'
+  ];
+
+  /// Index of the last completed step; -1 before payment.
+  int get _reached => switch (job.escrowStatus) {
+        'PENDING_PAYMENT' || 'PAYMENT_FAILED' => -1,
+        'FUNDS_HELD_IN_POOL' => 0,
+        'WORK_IN_PROGRESS' => job.workDoneAt != null ? 2 : 1,
+        'CUSTOMER_APPROVED_RELEASED' => 3,
+        _ => job.workDoneAt != null ? 2 : 1, // DISPUTED / REFUNDED stop here
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final int reached = _reached;
+    final bool halted =
+        job.escrowStatus == 'DISPUTED' || job.escrowStatus == 'REFUNDED';
+    final Color done = halted
+        ? UstanomiTokens.accentCoral
+        : (job.escrowStatus == 'CUSTOMER_APPROVED_RELEASED'
+            ? UstanomiTokens.accentSecondary
+            : UstanomiTokens.accentAmber);
+    return Semantics(
+      label: reached < 0
+          ? 'Ödeme bekleniyor'
+          : 'Aşama: ${_steps[reached]}${halted ? ', durduruldu' : ''}',
+      excludeSemantics: true,
+      child: Row(children: <Widget>[
+        for (int i = 0; i < _steps.length; i++) ...<Widget>[
+          if (i > 0)
+            Expanded(
+              child: Container(
+                  height: 2,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  color: i <= reached ? done : UstanomiTokens.borderSubtle),
+            ),
+          Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+            Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: i <= reached ? done : UstanomiTokens.bgElevated,
+                border: Border.all(
+                    color: i <= reached ? done : UstanomiTokens.borderSubtle),
+              ),
+              child: i <= reached
+                  ? Icon(
+                      halted && i == reached
+                          ? Icons.pause_rounded
+                          : Icons.check_rounded,
+                      size: 14,
+                      color: UstanomiTokens.bgPrimary)
+                  : null,
+            ),
+            const SizedBox(height: 4),
+            Text(_steps[i],
+                style: TextStyle(
+                    fontSize: 11,
+                    fontWeight:
+                        i == reached ? FontWeight.w800 : FontWeight.w500,
+                    color: i <= reached
+                        ? UstanomiTokens.textPrimary
+                        : UstanomiTokens.textMuted)),
+          ]),
+        ],
+      ]),
     );
   }
 }

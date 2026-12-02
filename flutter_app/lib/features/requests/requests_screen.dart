@@ -172,22 +172,112 @@ class _LeadCard extends ConsumerWidget {
                   const SizedBox(height: 10),
                   LeadPhotoStrip(photos: lead.photos, size: 56),
                 ],
-                if (ownerActions && lead.canCancel) ...<Widget>[
-                  const SizedBox(height: 6),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: () => _confirmCancel(context, ref, lead),
-                      style: TextButton.styleFrom(
-                          foregroundColor: UstanomiTokens.accentCoral),
-                      icon: const Icon(Icons.close, size: 18),
-                      label: const Text('Talebi iptal et'),
-                    ),
-                  ),
+                if (ownerActions) ...<Widget>[
+                  const SizedBox(height: 12),
+                  _LeadProgress(lead: lead),
+                  const Divider(height: 20),
+                  // Next step first; cancelling stays quieter on the left.
+                  Row(children: <Widget>[
+                    if (lead.canCancel)
+                      Flexible(
+                        child: TextButton.icon(
+                          onPressed: () => _confirmCancel(context, ref, lead),
+                          style: TextButton.styleFrom(
+                              foregroundColor: UstanomiTokens.textMuted,
+                              padding: EdgeInsets.zero),
+                          icon: const Icon(Icons.close, size: 16),
+                          label: const Text('Talebi iptal et',
+                              overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
+                    const Spacer(),
+                    Text(
+                        maxLines: 1,
+                        lead.offersCount == 0
+                            ? (lead.isOpen ? 'Teklif bekleniyor' : '')
+                            : '${lead.offersCount} teklif · Gör',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: lead.offersCount == 0
+                                ? UstanomiTokens.textMuted
+                                : UstanomiTokens.accentAmber)),
+                    if (lead.offersCount > 0)
+                      const Icon(Icons.chevron_right_rounded,
+                          color: UstanomiTokens.accentAmber),
+                  ]),
                 ],
               ]),
         ),
       ),
+    );
+  }
+}
+
+/// Where the request is: Talep → Teklifler → Ödeme → İş.
+class _LeadProgress extends StatelessWidget {
+  const _LeadProgress({required this.lead});
+  final Lead lead;
+
+  static const List<String> _steps = <String>[
+    'Talep',
+    'Teklifler',
+    'Ödeme',
+    'İş'
+  ];
+
+  int get _reached {
+    if (lead.isCancelled || lead.isExpired) return 0;
+    final String s = lead.effectiveState();
+    if (s == 'OFFER_ACCEPTED' || s == 'ASSIGNED') return 3;
+    return lead.offersCount > 0 ? 1 : 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final int reached = _reached;
+    final bool stopped = lead.isCancelled || lead.isExpired;
+    return Semantics(
+      label: 'Aşama: ${_steps[reached]}',
+      child: Row(children: <Widget>[
+        for (int i = 0; i < _steps.length; i++) ...<Widget>[
+          if (i > 0)
+            Expanded(
+              child: Container(
+                height: 2,
+                // Level with the dots, not with the dot + label column.
+                margin: const EdgeInsets.only(bottom: 18),
+                color: !stopped && i <= reached
+                    ? UstanomiTokens.accentAmber
+                    : UstanomiTokens.borderSubtle,
+              ),
+            ),
+          Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: !stopped && i <= reached
+                    ? UstanomiTokens.accentAmber
+                    : UstanomiTokens.bgElevated,
+                border: Border.all(
+                    color: !stopped && i <= reached
+                        ? UstanomiTokens.accentAmber
+                        : UstanomiTokens.borderSubtle),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(_steps[i],
+                style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight:
+                        i == reached ? FontWeight.w800 : FontWeight.w500,
+                    color: !stopped && i <= reached
+                        ? UstanomiTokens.textPrimary
+                        : UstanomiTokens.textMuted)),
+          ]),
+        ],
+      ]),
     );
   }
 }

@@ -5,6 +5,30 @@ require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/leads.php';
 require_once __DIR__ . '/../includes/payout.php';
 
+/**
+ * What a customer weighs when comparing offers: the pro's handle, rating,
+ * verification and finished jobs. Correlated subqueries on the offer's pro.
+ */
+const OFFER_PRO_TRUST_COLUMNS = '(SELECT psp.handle FROM pro_social_profiles psp WHERE psp.user_id = o.pro_user_id LIMIT 1) AS pro_handle,
+                    (SELECT psp.rating_avg FROM pro_social_profiles psp WHERE psp.user_id = o.pro_user_id LIMIT 1) AS pro_rating,
+                    (SELECT psp.rating_count FROM pro_social_profiles psp WHERE psp.user_id = o.pro_user_id LIMIT 1) AS pro_rating_count,
+                    (SELECT u.is_verified_master FROM users u WHERE u.id = o.pro_user_id) AS pro_verified,
+                    (SELECT COUNT(*) FROM service_requests sr WHERE sr.master_id = o.pro_user_id
+                        AND sr.escrow_status = "CUSTOMER_APPROVED_RELEASED") AS pro_completed_jobs';
+
+/** @return array<string, mixed> */
+function offer_pro_trust(array $row): array
+{
+    $handle = isset($row['pro_handle']) && $row['pro_handle'] !== null && (string)$row['pro_handle'] !== '' ? (string)$row['pro_handle'] : null;
+    return [
+        'proHandle'        => $handle === null ? null : e($handle),
+        'proRating'        => isset($row['pro_rating']) && $row['pro_rating'] !== null ? round((float)$row['pro_rating'], 2) : null,
+        'proRatingCount'   => (int)($row['pro_rating_count'] ?? 0),
+        'proVerified'      => (int)($row['pro_verified'] ?? 0) === 1,
+        'proCompletedJobs' => (int)($row['pro_completed_jobs'] ?? 0),
+    ];
+}
+
 /** Smallest offer accepted (10 TL), mirrored in OfferDraft.validate(). */
 const PRO_OFFER_MIN_KURUS = 1000;
 
@@ -74,20 +98,22 @@ if ($method === 'GET') {
     if ($user['role'] === 'MASTER') {
         expire_open_leads(db(), $nowUtc->format('Y-m-d H:i:s'), null);
         $stmt = db()->prepare(
-            'SELECT id, lead_id, pro_user_id, sub_merchant_id, pro_display_name, category,
-                    price_kurus, estimated_duration, warranty_label, proposal_note, state
-             FROM pro_offers
-             WHERE lead_id = :lead_id AND pro_user_id = :pro_id
-             ORDER BY created_at DESC'
+            'SELECT o.id, o.lead_id, o.pro_user_id, o.sub_merchant_id, o.pro_display_name, o.category,
+                    o.price_kurus, o.estimated_duration, o.warranty_label, o.proposal_note, o.state,
+                    ' . OFFER_PRO_TRUST_COLUMNS . '
+             FROM pro_offers o
+             WHERE o.lead_id = :lead_id AND o.pro_user_id = :pro_id
+             ORDER BY o.created_at DESC'
         );
         $stmt->execute([':lead_id' => $leadId, ':pro_id' => $user['id']]);
     } else {
         $stmt = db()->prepare(
-            'SELECT id, lead_id, pro_user_id, sub_merchant_id, pro_display_name, category,
-                    price_kurus, estimated_duration, warranty_label, proposal_note, state
-             FROM pro_offers
-             WHERE lead_id = :lead_id
-             ORDER BY price_kurus ASC'
+            'SELECT o.id, o.lead_id, o.pro_user_id, o.sub_merchant_id, o.pro_display_name, o.category,
+                    o.price_kurus, o.estimated_duration, o.warranty_label, o.proposal_note, o.state,
+                    ' . OFFER_PRO_TRUST_COLUMNS . '
+             FROM pro_offers o
+             WHERE o.lead_id = :lead_id
+             ORDER BY o.price_kurus ASC'
         );
         $stmt->execute([':lead_id' => $leadId]);
     }
@@ -108,7 +134,7 @@ if ($method === 'GET') {
             'proposalNote'      => e((string)$row['proposal_note']),
             'state'             => e((string)$row['state']),
             'leadState'         => e($leadState),
-        ];
+        ] + offer_pro_trust($row);
     }
 
     json_response([

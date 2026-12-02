@@ -16,6 +16,11 @@ class Offer {
     this.proUserId = 0,
     this.leadTitle,
     this.leadState,
+    this.proHandle,
+    this.proRating,
+    this.proRatingCount = 0,
+    this.proVerified = false,
+    this.proCompletedJobs = 0,
   });
 
   final int offerId;
@@ -34,6 +39,16 @@ class Offer {
   /// and effective state, so a card can say "Süresi doldu" by itself.
   final String? leadTitle;
   final String? leadState;
+
+  /// What a customer weighs when comparing offers (server: offer_pro_trust).
+  final String? proHandle;
+  final double? proRating;
+  final int proRatingCount;
+  final bool proVerified;
+  final int proCompletedJobs;
+
+  /// Rated by at least one finished job.
+  bool get hasRating => proRating != null && proRatingCount > 0;
 
   bool get isPending => state == 'PENDING';
 
@@ -55,6 +70,11 @@ class Offer {
         proUserId: proUserId,
         leadTitle: leadTitle,
         leadState: leadState,
+        proHandle: proHandle,
+        proRating: proRating,
+        proRatingCount: proRatingCount,
+        proVerified: proVerified,
+        proCompletedJobs: proCompletedJobs,
       );
 
   String get stateLabel => switch (state) {
@@ -84,6 +104,15 @@ class Offer {
         leadState: j['leadState'] is String && '${j['leadState']}'.isNotEmpty
             ? j['leadState'] as String
             : null,
+        proHandle: j['proHandle'] is String && '${j['proHandle']}'.isNotEmpty
+            ? j['proHandle'] as String
+            : null,
+        proRating: j['proRating'] == null
+            ? null
+            : double.tryParse('${j['proRating']}'),
+        proRatingCount: int.tryParse('${j['proRatingCount'] ?? 0}') ?? 0,
+        proVerified: j['proVerified'] == true || '${j['proVerified']}' == '1',
+        proCompletedJobs: int.tryParse('${j['proCompletedJobs'] ?? 0}') ?? 0,
       );
 
   /// First number in the warranty label ("12 Ay ..." -> 12); 0 when none.
@@ -237,7 +266,7 @@ class CheckoutResult {
       );
 }
 
-enum OfferSort { price, warranty }
+enum OfferSort { price, warranty, rating }
 
 List<Offer> sortOffers(List<Offer> offers, OfferSort sort) {
   final List<Offer> l = List<Offer>.of(offers);
@@ -248,6 +277,14 @@ List<Offer> sortOffers(List<Offer> offers, OfferSort sort) {
       l.sort((Offer a, Offer b) {
         final int w = b.warrantyMonths.compareTo(a.warrantyMonths);
         return w != 0 ? w : a.priceKurus.compareTo(b.priceKurus);
+      });
+    case OfferSort.rating:
+      // Rated pros first (best first), unrated after; ties by price.
+      l.sort((Offer a, Offer b) {
+        final double ra = a.hasRating ? a.proRating! : -1;
+        final double rb = b.hasRating ? b.proRating! : -1;
+        final int r = rb.compareTo(ra);
+        return r != 0 ? r : a.priceKurus.compareTo(b.priceKurus);
       });
   }
   return l;
