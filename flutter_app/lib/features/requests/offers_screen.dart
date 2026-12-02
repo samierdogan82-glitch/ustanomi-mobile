@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/nav.dart';
 import '../../app/motion.dart';
 import '../../app/theme.dart';
+import '../../app/ui_kit.dart';
 import '../../core/network/api_client.dart';
 import '../../core/ustanomi_domain.dart';
 import '../legal/legal_texts.dart';
@@ -117,12 +118,11 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
         data: (List<Offer> list) {
           if (list.isEmpty) {
             return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(32),
-                child: Text(
-                    'Henüz teklif yok. Uzmanlar talebinizi görünce burada listelenecek.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: UstanomiTokens.textMuted)),
+              child: EmptyState(
+                icon: Icons.hourglass_empty_rounded,
+                title: 'Henüz teklif yok.',
+                message:
+                    'Uzmanlar talebinizi görünce teklifler burada listelenecek. Gelince bildirim alırsınız.',
               ),
             );
           }

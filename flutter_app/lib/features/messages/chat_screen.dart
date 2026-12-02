@@ -488,7 +488,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             if (o?.isVerified ?? false) ...<Widget>[
               const SizedBox(width: 4),
               const Icon(Icons.verified,
-                  size: 16, color: UstanomiTokens.accentPrimary),
+                  size: 16, color: UstanomiTokens.verified),
             ],
           ]),
         ),

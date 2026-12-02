@@ -7,7 +7,14 @@ abstract final class UstanomiTokens {
   static const Color bgElevated = Color(0xFF1A2642);
   static const Color textPrimary = Color(0xFFF8FAFC);
   static const Color textMuted = Color(0xFF94A3B8);
+
+  /// Legacy blue. Not a brand accent any more: amber is the one action
+  /// colour. Blue only means "verified" / "information" ([verified], [info]).
   static const Color accentPrimary = Color(0xFF2563EB);
+
+  /// Verified badge (blue tick) and informational states.
+  static const Color verified = Color(0xFF3B82F6);
+  static const Color info = Color(0xFF60A5FA);
   static const Color accentSecondary = Color(0xFF10B981);
   static const Color accentCoral = Color(0xFFF43F5E);
   static const Color accentAmber = Color(0xFFF59E0B);
@@ -153,11 +160,13 @@ ThemeData buildUstanomiTheme({Brightness brightness = Brightness.dark}) {
       ? UstanomiColors.light
       : UstanomiColors.dark;
   final ColorScheme scheme = ColorScheme.fromSeed(
-    seedColor: c.accentPrimary,
+    seedColor: c.accentAmber,
     brightness: brightness,
   ).copyWith(
     surface: c.bgSurface,
-    primary: c.accentPrimary,
+    // One action colour across the app: amber (dark text on it).
+    primary: c.accentAmber,
+    onPrimary: c.onAccent,
     secondary: c.accentSecondary,
     tertiary: c.accentAmber,
     error: c.accentCoral,
@@ -175,24 +184,55 @@ ThemeData buildUstanomiTheme({Brightness brightness = Brightness.dark}) {
     scaffoldBackgroundColor: c.bgPrimary,
     // Bold, tight headlines like modern showcase apps; body stays readable.
     textTheme: base.textTheme.copyWith(
-      headlineLarge: base.textTheme.headlineLarge
-          ?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -1),
-      headlineMedium: base.textTheme.headlineMedium
-          ?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -0.8),
-      headlineSmall: base.textTheme.headlineSmall
-          ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5),
-      titleLarge: base.textTheme.titleLarge
-          ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.3),
+      headlineLarge: base.textTheme.headlineLarge?.copyWith(
+        fontWeight: FontWeight.w900,
+        letterSpacing: -1,
+      ),
+      headlineMedium: base.textTheme.headlineMedium?.copyWith(
+        fontWeight: FontWeight.w900,
+        letterSpacing: -0.8,
+      ),
+      headlineSmall: base.textTheme.headlineSmall?.copyWith(
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.5,
+      ),
+      titleLarge: base.textTheme.titleLarge?.copyWith(
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.3,
+      ),
     ),
     appBarTheme: AppBarTheme(
       backgroundColor: c.bgPrimary,
       surfaceTintColor: Colors.transparent,
       centerTitle: false,
       titleTextStyle: TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.w800,
-          color: c.textPrimary,
-          letterSpacing: -0.3),
+        fontSize: 20,
+        fontWeight: FontWeight.w800,
+        color: c.textPrimary,
+        letterSpacing: -0.3,
+      ),
+    ),
+    // Selected tab: strong label on an amber underline; others muted.
+    tabBarTheme: TabBarThemeData(
+      labelColor: c.textPrimary,
+      unselectedLabelColor: c.textMuted,
+      indicatorColor: c.accentAmber,
+      dividerColor: c.borderSubtle,
+      labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+      unselectedLabelStyle: const TextStyle(
+        fontWeight: FontWeight.w600,
+        fontSize: 14,
+      ),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: c.accentAmber),
+    // Opaque pages that slide in: no half-faded previous page on top. iOS and
+    // macOS keep the default (Cupertino) transition and its swipe-back.
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: <TargetPlatform, PageTransitionsBuilder>{
+        TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+      },
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: c.bgPrimary,
@@ -220,8 +260,9 @@ ThemeData buildUstanomiTheme({Brightness brightness = Brightness.dark}) {
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-          foregroundColor: c.amberText,
-          textStyle: const TextStyle(fontWeight: FontWeight.w700)),
+        foregroundColor: c.amberText,
+        textStyle: const TextStyle(fontWeight: FontWeight.w700),
+      ),
     ),
     // Chips: a selected chip is solid amber with dark text (not a faint tint
     // on navy), unselected ones sit on the elevated surface with a thin edge.
@@ -233,14 +274,18 @@ ThemeData buildUstanomiTheme({Brightness brightness = Brightness.dark}) {
       secondarySelectedColor: c.accentAmber,
       checkmarkColor: c.onAccent,
       iconTheme: IconThemeData(color: c.textMuted, size: 16),
-      labelStyle: WidgetStateTextStyle.resolveWith((Set<WidgetState> states) =>
-          TextStyle(
-              fontWeight: FontWeight.w700,
-              color: states.contains(WidgetState.selected)
-                  ? c.onAccent
-                  : c.textPrimary)),
-      secondaryLabelStyle:
-          TextStyle(fontWeight: FontWeight.w700, color: c.onAccent),
+      labelStyle: WidgetStateTextStyle.resolveWith(
+        (Set<WidgetState> states) => TextStyle(
+          fontWeight: FontWeight.w700,
+          color: states.contains(WidgetState.selected)
+              ? c.onAccent
+              : c.textPrimary,
+        ),
+      ),
+      secondaryLabelStyle: TextStyle(
+        fontWeight: FontWeight.w700,
+        color: c.onAccent,
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -248,7 +293,8 @@ ThemeData buildUstanomiTheme({Brightness brightness = Brightness.dark}) {
       border: field,
       enabledBorder: field,
       focusedBorder: field.copyWith(
-          borderSide: BorderSide(color: c.accentAmber, width: 1.6)),
+        borderSide: BorderSide(color: c.accentAmber, width: 1.6),
+      ),
     ),
     cardTheme: CardThemeData(
       color: c.bgSurface,
@@ -262,20 +308,24 @@ ThemeData buildUstanomiTheme({Brightness brightness = Brightness.dark}) {
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: c.bgSurface,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-              top: Radius.circular(UstanomiTokens.radiusLg))),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(UstanomiTokens.radiusLg),
+        ),
+      ),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: c.bgElevated,
       contentTextStyle: TextStyle(color: c.textPrimary),
       shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(UstanomiTokens.radiusSm)),
+        borderRadius: BorderRadius.circular(UstanomiTokens.radiusSm),
+      ),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: c.bgSurface,
       shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(UstanomiTokens.radiusLg)),
+        borderRadius: BorderRadius.circular(UstanomiTokens.radiusLg),
+      ),
     ),
   );
 }

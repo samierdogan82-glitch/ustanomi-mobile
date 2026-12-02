@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/motion.dart';
 import '../../app/nav.dart';
 import '../../app/theme.dart';
+import '../../app/ui_kit.dart';
 import '../../core/network/api_client.dart';
 import '../../core/ustanomi_domain.dart';
 import '../auth/auth_controller.dart';
@@ -66,10 +67,12 @@ class JobsList extends ConsumerWidget {
         onRefresh: ref.read(jobsProvider.notifier).refresh,
         child: list.isEmpty
             ? ListView(children: const <Widget>[
-                SizedBox(height: 120),
-                Center(
-                    child: Text('Henüz güvenli havuzda iş yok.',
-                        style: TextStyle(color: UstanomiTokens.textMuted))),
+                EmptyState(
+                  icon: Icons.verified_user_outlined,
+                  title: 'Henüz güvenli havuzda iş yok.',
+                  message:
+                      'Bir teklifi kabul edip ödediğinde iş burada görünür; para iş bitene kadar havuzda bekler.',
+                ),
               ])
             : ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -230,10 +233,11 @@ class _JobCardState extends ConsumerState<_JobCard> {
         (job.escrowStatus == 'CUSTOMER_APPROVED_RELEASED' ||
             job.escrowStatus == 'REFUNDED') &&
         ref.watch(myReviewsProvider).hasValue;
-    final Color tone = switch (job.escrowStatus) {
-      'CUSTOMER_APPROVED_RELEASED' => UstanomiTokens.accentSecondary,
-      'DISPUTED' || 'REFUNDED' => UstanomiTokens.accentCoral,
-      _ => UstanomiTokens.accentAmber,
+    final StatusTone tone = switch (job.escrowStatus) {
+      'CUSTOMER_APPROVED_RELEASED' => StatusTone.success,
+      'DISPUTED' || 'REFUNDED' || 'PAYMENT_FAILED' => StatusTone.danger,
+      'FUNDS_HELD_IN_POOL' => StatusTone.info,
+      _ => StatusTone.progress,
     };
     return Card(
       child: Padding(
@@ -247,19 +251,12 @@ class _JobCardState extends ConsumerState<_JobCard> {
                       style: const TextStyle(
                           fontWeight: FontWeight.w700, fontSize: 16)),
                 ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: tone.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(job.statusLabel,
-                      style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: tone)),
-                ),
+                const SizedBox(width: 8),
+                StatusChip(job.statusLabel,
+                    tone: tone,
+                    icon: job.escrowStatus == 'FUNDS_HELD_IN_POOL'
+                        ? Icons.lock_outline_rounded
+                        : null),
               ]),
               const SizedBox(height: 4),
               Text('${job.category} · ${job.city} · ${job.requestCode}',

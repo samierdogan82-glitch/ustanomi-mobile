@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/motion.dart';
 import '../../app/theme.dart';
+import '../../app/ui_kit.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_repository.dart';
@@ -79,10 +80,12 @@ class _LeadList extends ConsumerWidget {
         onRefresh: ref.read(leadsProvider.notifier).refresh,
         child: list.isEmpty
             ? ListView(children: const <Widget>[
-                SizedBox(height: 120),
-                Center(
-                    child: Text('Henüz talebiniz yok.',
-                        style: TextStyle(color: UstanomiTokens.textMuted))),
+                EmptyState(
+                  icon: Icons.assignment_outlined,
+                  title: 'Henüz talebiniz yok.',
+                  message:
+                      'Ne yaptırmak istediğini yaz; uzmanlar teklif versin, sen karşılaştırıp seç.',
+                ),
               ])
             : ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -111,11 +114,11 @@ class _LeadCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bool open = lead.isOpen;
-    final Color stateColor = open
-        ? UstanomiTokens.accentSecondary
+    final StatusTone stateTone = open
+        ? StatusTone.progress
         : (lead.isCancelled || lead.isExpired
-            ? UstanomiTokens.accentCoral
-            : UstanomiTokens.textMuted);
+            ? StatusTone.danger
+            : StatusTone.success);
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -142,19 +145,9 @@ class _LeadCard extends ConsumerWidget {
                         color: UstanomiTokens.accentAmber),
                     const SizedBox(width: 6),
                   ],
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: stateColor.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(lead.stateLabel,
-                        style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: stateColor)),
-                  ),
+                  StatusChip(lead.stateLabel,
+                      tone: stateTone,
+                      icon: open ? Icons.hourglass_top_rounded : null),
                 ]),
                 const SizedBox(height: 4),
                 Text('${lead.category} · ${lead.city} · ${lead.urgency}',
@@ -337,10 +330,12 @@ class _MyOffersList extends ConsumerWidget {
         onRefresh: () => ref.refresh(myAllOffersProvider.future),
         child: list.isEmpty
             ? ListView(children: const <Widget>[
-                SizedBox(height: 120),
-                Center(
-                    child: Text('Henüz teklif vermedin.',
-                        style: TextStyle(color: UstanomiTokens.textMuted))),
+                EmptyState(
+                  icon: Icons.local_offer_outlined,
+                  title: 'Henüz teklif vermedin.',
+                  message:
+                      'Açık talepler sekmesinden bir talep seç ve fiyatını yaz.',
+                ),
               ])
             : ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -392,10 +387,12 @@ class _ProLeadList extends ConsumerWidget {
       onRefresh: ref.read(proLeadsProvider.notifier).refresh,
       child: leads.isEmpty
           ? ListView(children: <Widget>[
-              const SizedBox(height: 120),
-              Center(
-                  child: Text(empty,
-                      style: const TextStyle(color: UstanomiTokens.textMuted))),
+              EmptyState(
+                icon: Icons.inbox_outlined,
+                title: empty,
+                message:
+                    'Yeni talepler geldiğinde burada görünür; aşağı çekip yenileyebilirsin.',
+              ),
             ])
           : ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),

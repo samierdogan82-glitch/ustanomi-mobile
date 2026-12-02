@@ -65,9 +65,9 @@ class FloatingNavBar extends StatelessWidget {
               duration: slide,
               curve: Motion.enter,
               left: visual * slot + 8,
-              top: 10,
+              top: 7,
               width: slot - 16,
-              height: height - 22,
+              height: height - 14,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: UstanomiTokens.accentAmber.withValues(alpha: 0.16),
@@ -115,21 +115,37 @@ class _Tab extends StatelessWidget {
         child: InkResponse(
           onTap: onTap,
           radius: 28,
-          child: Center(
-            child: AnimatedSwitcher(
-              duration: Motion.of(context, Motion.fast),
-              transitionBuilder: (Widget child, Animation<double> a) =>
-                  ScaleTransition(scale: a, child: child),
-              child: Icon(
-                selected ? item.selectedIcon : item.icon,
-                key: ValueKey<bool>(selected),
-                size: 26,
-                color: selected
-                    ? UstanomiTokens.accentAmber
-                    : UstanomiTokens.textMuted,
-              ),
-            ),
-          ),
+          // Icon + label: an icon alone does not say where it goes.
+          child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                AnimatedSwitcher(
+                  duration: Motion.of(context, Motion.fast),
+                  transitionBuilder: (Widget child, Animation<double> a) =>
+                      ScaleTransition(scale: a, child: child),
+                  child: Icon(
+                    selected ? item.selectedIcon : item.icon,
+                    key: ValueKey<bool>(selected),
+                    size: 22,
+                    color: selected
+                        ? UstanomiTokens.accentAmber
+                        : UstanomiTokens.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(item.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.fade,
+                    softWrap: false,
+                    textScaler: TextScaler.noScaling,
+                    style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight:
+                            selected ? FontWeight.w800 : FontWeight.w600,
+                        color: selected
+                            ? UstanomiTokens.textPrimary
+                            : UstanomiTokens.textMuted)),
+              ]),
         ),
       ),
     );

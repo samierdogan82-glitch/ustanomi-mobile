@@ -22,7 +22,7 @@ class BecomeProCard extends StatelessWidget {
               padding: EdgeInsets.all(16),
               child: Row(children: <Widget>[
                 Icon(Icons.handyman_outlined,
-                    color: UstanomiTokens.accentPrimary, size: 28),
+                    color: UstanomiTokens.accentAmber, size: 28),
                 SizedBox(width: 12),
                 Expanded(
                   child: Column(
