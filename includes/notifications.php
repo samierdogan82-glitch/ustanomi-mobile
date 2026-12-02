@@ -232,8 +232,11 @@ function notify_marketplace(PDO $pdo, array $recipients, int $actorId, string $e
         error_log('notify_marketplace failed: ' . $e->getMessage());
         return;
     }
+    // Money / job events may fall back to SMS when left unread (includes/sms-fallback.php).
+    require_once __DIR__ . '/sms-fallback.php';
+    $sms = sms_event_eligible($event);
     foreach (marketplace_recipients($recipients, $actorId) as $userId) {
-        notify_user($pdo, $userId, $n['type'], $n['title'], $n['body'], $n['deepLink']);
+        notify_user($pdo, $userId, $n['type'], $n['title'], $n['body'], $n['deepLink'], $sms);
     }
 }
 
@@ -265,7 +268,8 @@ function notify_like(PDO $pdo, int $ownerId, int $actorId, string $actorName, st
     notify_user($pdo, $ownerId, 'NEW_LIKE', $title, mb_substr($postTitle, 0, 120), $link);
 }
 
-function notify_user(PDO $pdo, int $userId, string $type, string $title, string $body = '', string $link = ''): void
+/** $sms = true marks the row for the SMS fallback worker (marketplace money / job events only). */
+function notify_user(PDO $pdo, int $userId, string $type, string $title, string $body = '', string $link = '', bool $sms = false): void
 {
     if ($userId <= 0 || !in_array($type, USTANOMI_NOTIF_TYPES, true) || !notification_deep_link_ok($link)) {
         return;
@@ -279,15 +283,27 @@ function notify_user(PDO $pdo, int $userId, string $type, string $title, string 
                 return;
             }
         }
-        $pdo->prepare(
-            'INSERT INTO user_notifications (user_id, notif_type, title, body, deep_link) VALUES (:u, :t, :ti, :b, :l)'
-        )->execute([
+        $row = [
             ':u'  => $userId,
             ':t'  => $type,
             ':ti' => mb_substr($title, 0, 120),
             ':b'  => mb_substr($body, 0, 255),
             ':l'  => $link,
-        ]);
+        ];
+        if ($sms) {
+            try {
+                $pdo->prepare(
+                    "INSERT INTO user_notifications (user_id, notif_type, title, body, deep_link, sms_state) VALUES (:u, :t, :ti, :b, :l, 'PENDING')"
+                )->execute($row);
+                return;
+            } catch (PDOException $e) {
+                // sms_state missing (migration not applied yet): the notification itself must still be stored.
+                error_log('notify_user: sms_state unavailable, storing without it: ' . $e->getMessage());
+            }
+        }
+        $pdo->prepare(
+            'INSERT INTO user_notifications (user_id, notif_type, title, body, deep_link) VALUES (:u, :t, :ti, :b, :l)'
+        )->execute($row);
     } catch (Throwable $e) {
         // A notification must never break the action that triggered it.
         error_log('notify_user failed: ' . $e->getMessage());
