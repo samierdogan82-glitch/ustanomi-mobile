@@ -4,8 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/motion.dart';
 import '../../app/theme.dart';
+import '../../app/ui_kit.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
+import '../auth/auth_repository.dart';
+import '../pro_onboarding/kyc_status_card.dart';
+import '../pro_onboarding/pro_application.dart';
 import '../jobs/jobs_screen.dart';
 import '../../core/ustanomi_domain.dart';
 import 'lead_models.dart';
@@ -75,11 +79,13 @@ class _LeadList extends ConsumerWidget {
       data: (List<Lead> list) => RefreshIndicator(
         onRefresh: ref.read(leadsProvider.notifier).refresh,
         child: list.isEmpty
-            ? ListView(children: <Widget>[
-                const SizedBox(height: 120),
-                Center(
-                    child: Text('Henüz talebiniz yok.',
-                        style: TextStyle(color: context.colors.textMuted))),
+            ? ListView(children: const <Widget>[
+                EmptyState(
+                  icon: Icons.assignment_outlined,
+                  title: 'Henüz talebiniz yok.',
+                  message:
+                      'Ne yaptırmak istediğini yaz; uzmanlar teklif versin, sen karşılaştırıp seç.',
+                ),
               ])
             : ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -108,11 +114,11 @@ class _LeadCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bool open = lead.isOpen;
-    final Color stateColor = open
-        ? context.colors.accentSecondary
+    final StatusTone stateTone = open
+        ? StatusTone.progress
         : (lead.isCancelled || lead.isExpired
-            ? context.colors.accentCoral
-            : context.colors.textMuted);
+            ? StatusTone.danger
+            : StatusTone.success);
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -139,19 +145,9 @@ class _LeadCard extends ConsumerWidget {
                         color: context.colors.amberText),
                     const SizedBox(width: 6),
                   ],
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: stateColor.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(lead.stateLabel,
-                        style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: stateColor)),
-                  ),
+                  StatusChip(lead.stateLabel,
+                      tone: stateTone,
+                      icon: open ? Icons.hourglass_top_rounded : null),
                 ]),
                 const SizedBox(height: 4),
                 Text('${lead.category} · ${lead.city} · ${lead.urgency}',
@@ -280,16 +276,23 @@ class _ProHome extends ConsumerWidget {
         body: TabBarView(children: <Widget>[
           leads.when(
             loading: () => const SkeletonList(),
-            error: (Object e, _) => Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-                Text(userMessage(e),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: context.colors.textMuted)),
-                TextButton(
-                    onPressed: ref.read(proLeadsProvider.notifier).refresh,
-                    child: const Text('Tekrar dene')),
-              ]),
-            ),
+            error: (Object e, _) => e is ApiException &&
+                    e.errorCode == kErrorProVerificationRequired
+                ? const _VerificationNeeded()
+                : Center(
+                    child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(userMessage(e),
+                              textAlign: TextAlign.center,
+                              style:
+                                  TextStyle(color: context.colors.textMuted)),
+                          TextButton(
+                              onPressed:
+                                  ref.read(proLeadsProvider.notifier).refresh,
+                              child: const Text('Tekrar dene')),
+                        ]),
+                  ),
             data: (List<Lead> list) => _ProLeadList(
               leads: list.where((Lead l) => l.isOpen).toList(growable: false),
               empty: 'Şu an açık talep yok.',
@@ -326,11 +329,13 @@ class _MyOffersList extends ConsumerWidget {
       data: (List<Offer> list) => RefreshIndicator(
         onRefresh: () => ref.refresh(myAllOffersProvider.future),
         child: list.isEmpty
-            ? ListView(children: <Widget>[
-                const SizedBox(height: 120),
-                Center(
-                    child: Text('Henüz teklif vermedin.',
-                        style: TextStyle(color: context.colors.textMuted))),
+            ? ListView(children: const <Widget>[
+                EmptyState(
+                  icon: Icons.local_offer_outlined,
+                  title: 'Henüz teklif vermedin.',
+                  message:
+                      'Açık talepler sekmesinden bir talep seç ve fiyatını yaz.',
+                ),
               ])
             : ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -382,10 +387,12 @@ class _ProLeadList extends ConsumerWidget {
       onRefresh: ref.read(proLeadsProvider.notifier).refresh,
       child: leads.isEmpty
           ? ListView(children: <Widget>[
-              const SizedBox(height: 120),
-              Center(
-                  child: Text(empty,
-                      style: TextStyle(color: context.colors.textMuted))),
+              EmptyState(
+                icon: Icons.inbox_outlined,
+                title: empty,
+                message:
+                    'Yeni talepler geldiğinde burada görünür; aşağı çekip yenileyebilirsin.',
+              ),
             ])
           : ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -424,5 +431,41 @@ class _SignedOut extends StatelessWidget {
         ]),
       ),
     );
+  }
+}
+
+/// api/leads.php answers 403 with this code to a pro whose identity is not
+/// verified yet: the open leads tab explains why and where to go.
+const String kErrorProVerificationRequired = 'PRO_VERIFICATION_REQUIRED';
+
+class _VerificationNeeded extends ConsumerWidget {
+  const _VerificationNeeded();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AuthUser? user = ref.watch(authControllerProvider).user;
+    final bool pending = user?.kycStatus == KycStatus.pending;
+    return ListView(children: <Widget>[
+      if (user != null) KycStatusCard(user: user),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        child: Text(
+          pending
+              ? 'Açık talepleri doğrulama onaylanınca görürsün. Teklifler ve işler sekmeleri açık.'
+              : 'Açık talepleri görmek ve teklif vermek için kimlik ve belge doğrulaması gerekiyor.',
+          style: TextStyle(color: context.colors.textMuted),
+        ),
+      ),
+      if (!pending)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: FilledButton.icon(
+            key: const Key('kyc-apply'),
+            onPressed: () => context.push('/become-pro'),
+            icon: const Icon(Icons.badge_outlined),
+            label: const Text('Doğrulamaya başvur'),
+          ),
+        ),
+    ]);
   }
 }

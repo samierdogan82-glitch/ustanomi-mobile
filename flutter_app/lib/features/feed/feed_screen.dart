@@ -620,7 +620,7 @@ class _VideoInfo extends ConsumerWidget {
           if (video.verifiedKyc) ...<Widget>[
             const SizedBox(width: 4),
             const Icon(Icons.verified,
-                size: 16, color: UstanomiTokens.accentPrimary),
+                size: 16, color: UstanomiTokens.verified),
           ],
           const SizedBox(width: 8),
           const Icon(Icons.star_rounded,

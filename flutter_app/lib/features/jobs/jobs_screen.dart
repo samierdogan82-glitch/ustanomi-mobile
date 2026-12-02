@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/motion.dart';
 import '../../app/nav.dart';
 import '../../app/theme.dart';
+import '../../app/ui_kit.dart';
 import '../../core/network/api_client.dart';
 import '../../core/ustanomi_domain.dart';
 import '../auth/auth_controller.dart';
@@ -14,6 +15,7 @@ import '../reviews/reviews_repository.dart';
 import 'dispute_screen.dart';
 import 'job_models.dart';
 import 'jobs_repository.dart';
+import 'receipt.dart';
 
 String _tl(int kurus) => UstanomiDomain.formatMoneyFromKurus(kurus);
 
@@ -64,11 +66,13 @@ class JobsList extends ConsumerWidget {
       data: (List<EscrowJob> list) => RefreshIndicator(
         onRefresh: ref.read(jobsProvider.notifier).refresh,
         child: list.isEmpty
-            ? ListView(children: <Widget>[
-                const SizedBox(height: 120),
-                Center(
-                    child: Text('Henüz güvenli havuzda iş yok.',
-                        style: TextStyle(color: context.colors.textMuted))),
+            ? ListView(children: const <Widget>[
+                EmptyState(
+                  icon: Icons.verified_user_outlined,
+                  title: 'Henüz güvenli havuzda iş yok.',
+                  message:
+                      'Bir teklifi kabul edip ödediğinde iş burada görünür; para iş bitene kadar havuzda bekler.',
+                ),
               ])
             : ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -229,10 +233,11 @@ class _JobCardState extends ConsumerState<_JobCard> {
         (job.escrowStatus == 'CUSTOMER_APPROVED_RELEASED' ||
             job.escrowStatus == 'REFUNDED') &&
         ref.watch(myReviewsProvider).hasValue;
-    final Color tone = switch (job.escrowStatus) {
-      'CUSTOMER_APPROVED_RELEASED' => context.colors.accentSecondary,
-      'DISPUTED' || 'REFUNDED' => context.colors.accentCoral,
-      _ => context.colors.amberText,
+    final StatusTone tone = switch (job.escrowStatus) {
+      'CUSTOMER_APPROVED_RELEASED' => StatusTone.success,
+      'DISPUTED' || 'REFUNDED' || 'PAYMENT_FAILED' => StatusTone.danger,
+      'FUNDS_HELD_IN_POOL' => StatusTone.info,
+      _ => StatusTone.progress,
     };
     return Card(
       child: Padding(
@@ -246,19 +251,12 @@ class _JobCardState extends ConsumerState<_JobCard> {
                       style: const TextStyle(
                           fontWeight: FontWeight.w700, fontSize: 16)),
                 ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: tone.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(job.statusLabel,
-                      style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: tone)),
-                ),
+                const SizedBox(width: 8),
+                StatusChip(job.statusLabel,
+                    tone: tone,
+                    icon: job.escrowStatus == 'FUNDS_HELD_IN_POOL'
+                        ? Icons.lock_outline_rounded
+                        : null),
               ]),
               const SizedBox(height: 4),
               Text('${job.category} · ${job.city} · ${job.requestCode}',
@@ -269,11 +267,23 @@ class _JobCardState extends ConsumerState<_JobCard> {
               if (job.paymentReference != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: SelectableText(
-                      'İşlem no: ${job.paymentReference}'
-                      '${job.paidAt != null ? ' · ${_date(job.paidAt!)}' : ''}',
-                      style: TextStyle(
-                          fontSize: 11.5, color: context.colors.textMuted)),
+                  child: Row(children: <Widget>[
+                    Expanded(
+                      child: SelectableText(
+                          'İşlem no: ${job.paymentReference}'
+                          '${job.paidAt != null ? ' · ${_date(job.paidAt!)}' : ''}',
+                          style: TextStyle(
+                              fontSize: 11.5, color: context.colors.textMuted)),
+                    ),
+                    TextButton(
+                      key: Key('receipt-${job.id}'),
+                      onPressed: () => showReceiptSheet(
+                          context,
+                          () =>
+                              ref.read(jobsRepositoryProvider).receipt(job.id)),
+                      child: const Text('Makbuz'),
+                    ),
+                  ]),
                 ),
               if (job.escrowStatus == 'WORK_IN_PROGRESS' &&
                   job.autoReleaseAt != null)

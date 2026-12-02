@@ -354,21 +354,21 @@ class _StepHeader extends StatelessWidget {
                 child: Container(
                     height: 2,
                     color: i <= step
-                        ? context.colors.accentPrimary
+                        ? context.colors.accentAmber
                         : context.colors.borderSubtle)),
           Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
             CircleAvatar(
               radius: 14,
               backgroundColor: i <= step
-                  ? context.colors.accentPrimary
+                  ? context.colors.accentAmber
                   : context.colors.bgElevated,
               child: i < step
-                  ? const Icon(Icons.check, size: 16, color: Colors.white)
+                  ? Icon(Icons.check, size: 16, color: context.colors.onAccent)
                   : Text('${i + 1}',
                       style: TextStyle(
                           fontSize: 12,
                           color: i <= step
-                              ? Colors.white
+                              ? context.colors.onAccent
                               : context.colors.textMuted)),
             ),
             const SizedBox(height: 4),

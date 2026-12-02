@@ -210,8 +210,7 @@ class PostCard extends ConsumerWidget {
                               const Tooltip(
                                 message: 'Kimliği doğrulanmış profesyonel',
                                 child: Icon(Icons.verified,
-                                    size: 16,
-                                    color: UstanomiTokens.accentPrimary),
+                                    size: 16, color: UstanomiTokens.verified),
                               ),
                             ],
                           ]),

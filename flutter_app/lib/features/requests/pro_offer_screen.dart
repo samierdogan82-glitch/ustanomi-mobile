@@ -101,9 +101,15 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
         ref.watch(myOffersProvider(widget.leadId));
     // Opened from a notification without the lead: the pro's own offers
     // carry the lead's state, else assume open until the server says no.
-    final String? knownState = mine.value
+    final String? fromOffers = mine.value
         ?.map((Offer o) => o.leadState)
         .firstWhere((String? s) => s != null, orElse: () => null);
+    // No lead in the list and no offer of ours on it: ask the server, so a
+    // closed lead shows the notice instead of an empty form that ends in 409.
+    final String? knownState = fromOffers ??
+        (lead == null && mine.hasValue
+            ? ref.watch(proLeadStateProvider(widget.leadId)).value
+            : null);
     final bool open = _closedNotice == null &&
         (lead?.isOpen ??
             (knownState == null || knownState == 'OPEN_FOR_OFFERS'));

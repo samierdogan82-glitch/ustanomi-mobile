@@ -208,6 +208,80 @@ function record_checkout_consent(PDO $pdo, int $userId, string $ip, int $service
     }
 }
 
+/** Cancellation and refund terms as shown on the checkout sheet. */
+const USTANOMI_CHECKOUT_TERMS_TEXT = 'Ödeme güvenli havuzda tutulur; iş bitip müşteri onaylayana kadar uzmana geçmez. '
+    . "Uzman işe başlamazsa İşlerim'den itiraz açılabilir; inceleme sonrası iade edilir.";
+
+/**
+ * The filled-in particulars of one checkout, as the customer saw them on the
+ * confirmation sheet. Pure; key order is fixed so the hash is stable.
+ *
+ * @param array<string,mixed> $lead  leads row (service_title, category, city, details)
+ * @param array<string,mixed> $offer pro_offers row (id, pro_user_id, pro_display_name,
+ *                                   estimated_duration, warranty_label, proposal_note)
+ * @param array{commission:int, master:int} $split
+ * @return array<string,mixed>
+ */
+function checkout_agreement_snapshot(array $lead, array $offer, int $customerId, string $customerName,
+    int $totalKurus, array $split, string $termsVersion, string $acceptedAtUtc): array
+{
+    return [
+        'documents'     => USTANOMI_CHECKOUT_CONSENT_DOCS,
+        'termsVersion'  => $termsVersion,
+        'acceptedAt'    => $acceptedAtUtc,
+        'customer'      => ['userId' => $customerId, 'name' => $customerName],
+        'pro'           => ['userId' => (int)$offer['pro_user_id'], 'name' => (string)($offer['pro_display_name'] ?? '')],
+        'service'       => [
+            'leadId'   => (int)$lead['id'],
+            'title'    => (string)($lead['service_title'] ?? ''),
+            'category' => (string)($lead['category'] ?? ''),
+            'city'     => (string)($lead['city'] ?? ''),
+            'details'  => mb_substr((string)($lead['details'] ?? ''), 0, 500),
+        ],
+        'offer'         => [
+            'offerId'           => (int)$offer['id'],
+            'estimatedDuration' => (string)($offer['estimated_duration'] ?? ''),
+            'warranty'          => (string)($offer['warranty_label'] ?? ''),
+            'note'              => mb_substr((string)($offer['proposal_note'] ?? ''), 0, 500),
+        ],
+        'price'         => [
+            'totalKurus'      => $totalKurus,
+            'proShareKurus'   => $split['master'],
+            'platformFeeKurus'=> $split['commission'],
+            'currency'        => 'TRY',
+        ],
+        'terms'         => USTANOMI_CHECKOUT_TERMS_TEXT,
+    ];
+}
+
+/** SHA-256 of the canonical JSON: proof the stored copy was not edited. */
+function checkout_agreement_hash(array $snapshot): string
+{
+    return hash('sha256', (string)json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+}
+
+/** Stores the snapshot with the job; call inside the checkout transaction. */
+function record_checkout_agreement(PDO $pdo, int $serviceRequestId, int $leadId, array $snapshot, string $ip): void
+{
+    $json = (string)json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $pdo->prepare(
+        'INSERT INTO checkout_agreements (service_request_id, customer_user_id, pro_user_id, lead_id, offer_id, terms_version,
+                                          snapshot_json, snapshot_sha256, accepted_at, ip)
+         VALUES (:sr, :c, :p, :l, :o, :v, :j, :h, :at, :ip)'
+    )->execute([
+        ':sr' => $serviceRequestId,
+        ':c'  => (int)$snapshot['customer']['userId'],
+        ':p'  => (int)$snapshot['pro']['userId'],
+        ':l'  => $leadId,
+        ':o'  => (int)$snapshot['offer']['offerId'],
+        ':v'  => (string)$snapshot['termsVersion'],
+        ':j'  => $json,
+        ':h'  => checkout_agreement_hash($snapshot),
+        ':at' => (string)$snapshot['acceptedAt'],
+        ':ip' => mb_substr($ip, 0, 45),
+    ]);
+}
+
 /** True when the users row has not accepted the current terms version. */
 function user_needs_consent(array $row): bool
 {

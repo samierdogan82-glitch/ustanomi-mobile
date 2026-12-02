@@ -521,3 +521,57 @@ export function buildBusinessDecision(row, decision, reason = "") {
 		},
 	};
 }
+
+export const ADMIN_ROLE_LABELS = Object.freeze({
+	SUPER_ADMIN: "Süper yönetici",
+	FINANCE: "Finans",
+	MODERATOR: "Moderatör",
+	SUPPORT: "Destek",
+});
+
+/**
+ * The dashboard's "Bekleyen İşler": what is waiting for a decision, most
+ * urgent first. `canView(view)` hides queues the role cannot open. Money and
+ * legal deadlines (disputes, four-eyes approvals, KVKK) are marked urgent.
+ */
+export function buildAdminTodo(data, canView = () => true) {
+	const count = (list, pred) => (list ?? []).filter(pred).length;
+	const items = [
+		{
+			view: "disputes",
+			count: (data.disputes ?? []).length,
+			label: "Uyuşmazlık karar bekliyor",
+			hint: "Para havuzda bekliyor",
+			urgent: true,
+		},
+		{
+			view: "escrow",
+			count: count(data.dualApprovals, (x) => x.status === "PENDING"),
+			label: "Çift imza onayı bekliyor",
+			hint: "İkinci FINANCE onayı gerekli",
+			urgent: true,
+		},
+		{
+			view: "users",
+			count: count(data.users, (u) => Boolean(u.deletionRequestedAt)),
+			label: "KVKK silme talebi",
+			hint: "Yasal süre işliyor",
+			urgent: true,
+		},
+		{
+			view: "kyc",
+			count: count(data.kyc, (x) => x.status === "PENDING_REVIEW"),
+			label: "KYC başvurusu inceleme bekliyor",
+			hint: "Usta teklif veremiyor",
+			urgent: false,
+		},
+		{
+			view: "moderation",
+			count: count(data.moderation, (x) => x.status === "OPEN"),
+			label: "İçerik şikâyeti açık",
+			hint: "İncele, gizle ya da reddet",
+			urgent: false,
+		},
+	];
+	return items.filter((i) => i.count > 0 && canView(i.view));
+}
