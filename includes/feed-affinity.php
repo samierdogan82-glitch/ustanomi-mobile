@@ -19,6 +19,8 @@ const FEED_AFFINITY_W_COMMENT = 1.5;
 const FEED_AFFINITY_W_SAVE    = 2.0;
 const FEED_AFFINITY_W_FOLLOW  = 3.0;
 const FEED_AFFINITY_W_REQUEST = 5.0;
+// "İlgilenmiyorum" on a post counts against its cluster.
+const FEED_AFFINITY_W_NOT_INTERESTED = 3.0;
 
 const FEED_AFFINITY_WINDOW_DAYS    = 30;
 const FEED_AFFINITY_HALF_LIFE_DAYS = 14.0;
@@ -57,11 +59,13 @@ function feed_affinity_from_events(iterable $events): array
     foreach ($events as $e) {
         $cluster = trim((string)($e['cluster'] ?? ''));
         $weight  = (float)($e['weight'] ?? 0);
-        if ($cluster === '' || $weight <= 0) {
+        if ($cluster === '' || $weight == 0.0) {
             continue;
         }
+        // Negative weights ("İlgilenmiyorum") pull a cluster down.
         $raw[$cluster] = ($raw[$cluster] ?? 0.0) + $weight * feed_affinity_decay((float)($e['age_days'] ?? 0));
     }
+    $raw = array_filter($raw, static fn(float $sum): bool => $sum > 0);
     if ($raw === []) {
         return [];
     }
@@ -136,10 +140,14 @@ function feed_affinity_compute(PDO $pdo, int $userId): array
            LEFT JOIN talent_posts p ON p.id = ld.source_talent_post_id
            LEFT JOIN pro_social_profiles sp ON sp.user_id = ld.target_pro_user_id
           WHERE ld.owner_customer_id = :u6 AND ld.created_at >= DATE_SUB(NOW(), INTERVAL $days DAY)
-            AND COALESCE(p.cluster_code, sp.cluster_code) IS NOT NULL"
+            AND COALESCE(p.cluster_code, sp.cluster_code) IS NOT NULL
+         UNION ALL
+         SELECT p.cluster_code, -" . FEED_AFFINITY_W_NOT_INTERESTED . ', ' . $age('ni.created_at') . "
+           FROM post_not_interested ni JOIN talent_posts p ON p.id = ni.talent_post_id
+          WHERE ni.user_id = :u7 AND ni.created_at >= DATE_SUB(NOW(), INTERVAL $days DAY)"
     );
     $stmt->execute([':u1' => $userId, ':s1' => $userId, ':u2' => $userId, ':s2' => $userId, ':u3' => $userId, ':s3' => $userId,
-        ':u4' => $userId, ':s4' => $userId, ':u5' => $userId, ':u6' => $userId]);
+        ':u4' => $userId, ':s4' => $userId, ':u5' => $userId, ':u6' => $userId, ':u7' => $userId]);
     $events = [];
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $events[] = ['cluster' => (string)$r['cluster'], 'weight' => (float)$r['weight'], 'age_days' => (float)$r['age_days']];
@@ -157,6 +165,42 @@ function feed_affinity_compute(PDO $pdo, int $userId): array
     $home = $city->fetchColumn();
 
     return ['clusters' => feed_affinity_from_events($events), 'city' => is_string($home) && trim($home) !== '' ? trim($home) : null];
+}
+
+/**
+ * False when the viewer switched personalisation off (users.feed_personal).
+ * Any failure answers false: no profiling when in doubt.
+ */
+function feed_personal_opted_in(PDO $pdo, int $userId): bool
+{
+    if ($userId <= 0) {
+        return false;
+    }
+    try {
+        $s = $pdo->prepare('SELECT feed_personal FROM users WHERE id = :u');
+        $s->execute([':u' => $userId]);
+        return (int)$s->fetchColumn() === 1;
+    } catch (Throwable $e) {
+        error_log('feed_personal_opted_in: ' . $e->getMessage());
+        return false;
+    }
+}
+
+/** Removes everything derived about the viewer (opt-out). */
+function feed_affinity_forget(PDO $pdo, int $userId): void
+{
+    $pdo->prepare('DELETE FROM user_cluster_affinity WHERE user_id = :u')->execute([':u' => $userId]);
+    $pdo->prepare('DELETE FROM user_feed_profiles WHERE user_id = :u')->execute([':u' => $userId]);
+}
+
+/** SQL condition hiding posts the viewer marked "İlgilenmiyorum" (viewer bound to $param). */
+function feed_not_interested_filter_sql(string $param): string
+{
+    if (!preg_match('/^:[a-z_]+$/', $param)) {
+        throw new InvalidArgumentException('Invalid placeholder.');
+    }
+    return 'NOT EXISTS (SELECT 1 FROM post_not_interested ni
+                        WHERE ni.user_id = ' . $param . ' AND ni.talent_post_id = talent_posts.id)';
 }
 
 /** @param array{clusters: array<string, float>, city: ?string} $profile */

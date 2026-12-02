@@ -63,6 +63,19 @@ Sıra ilk sayfada kurulur ve 30 dakika oturumda saklanır; sonraki sayfalar ayn�
 
 Misafirler ve bayrak kapalıyken herkes: yalnız kalite sırası.
 
+## 4. İzleyicinin kontrolü
+
+- **"İlgilenmiyorum"** (ana sayfadaki gönderi menüsü): gönderi o izleyiciye bir daha gösterilmez ve kategorisine eksi puan yazar. Geri alınabilir. Tablo: `post_not_interested`. API: `talent_feed.php` `action=not_interested` `{talentPostId, on}`.
+- **"Kişiselleştirilmiş akış"** (Ayarlar > Gizlilik): `users.feed_personal`. Kapatınca ilgi kayıtları (`user_cluster_affinity`, `user_feed_profiles`) silinir, yeniden üretilmez ve izleyici yalnız kalite sırasını görür. "İlgilenmiyorum" işaretleri kapalıyken de geçerlidir. API: `notifications.php` `prefs.feedPersonal`, `action=set_feed_personal`.
+
+Migration: `2026_12_29_feed_controls.sql`. `USTANOMI_FEED_PERSONAL=1` açılmadan önce 27, 28 ve 29 numaralı migration'ların üçü de uygulanmış olmalı.
+
+### KVKK aydınlatma metni için öneri (hukuki onay gerekir, metne henüz eklenmedi)
+
+> **Akışın kişiselleştirilmesi.** "Senin için" akışındaki gönderilerin sırasını belirlemek için uygulama içindeki şu işlemlerinizi kullanırız: izlediğiniz, beğendiğiniz, kaydettiğiniz ve yorum yaptığınız gönderiler, takip ettiğiniz ustalar, açtığınız talepler ve "İlgilenmiyorum" işaretleriniz. Bunlardan, hangi hizmet alanlarıyla ilgilendiğinize dair bir puan ve son talebinizin şehri türetilir. Bu bilgi yalnızca akış sırasını belirlemek için kullanılır, üçüncü kişilerle paylaşılmaz ve reklam amacıyla kullanılmaz. Son 30 günün işlemleri dikkate alınır. Kişiselleştirmeyi Ayarlar > Gizlilik > Kişiselleştirilmiş akış bölümünden kapatabilirsiniz; kapattığınızda türetilen ilgi kaydı silinir ve herkesle aynı sırayı görürsünüz. Hesabınızı sildiğinizde bu kayıtlar da silinir.
+
+Metin `legal_texts.dart` ve sunucudaki politika dosyasına eklenince sürüm numarası artar ve kullanıcılardan yeniden onay istenir; bu yüzden hukuki onaydan sonra ayrı bir değişiklik olarak yapılmalı.
+
 ## Sıradaki adımlar
 
-"İlgilenmiyorum" ve kişiselleştirme ayarı (KVKK), izleme süresi ve ölçüm.
+İzleme süresi sinyali ve admin ölçüm sayfası.

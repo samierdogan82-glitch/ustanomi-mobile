@@ -9,6 +9,7 @@ import '../../app/theme_mode.dart';
 import '../../core/network/api_client.dart';
 import '../auth/account_sheets.dart';
 import '../auth/auth_controller.dart';
+import '../feed/feed_feedback.dart';
 import '../legal/legal_texts.dart';
 import '../live/live_gifts.dart' show kLiveGiftsPath, kLiveGiftsTitle;
 import '../pro_onboarding/payout_profile_screen.dart';
@@ -50,6 +51,7 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => context.push(kCloseFriendsPath)),
             _Item(Icons.block, 'Engellenen hesaplar',
                 onTap: () => context.push('/profile/blocked')),
+            const FeedPersonalTile(),
             const _Header('Aktivite'),
             _Item(Icons.card_giftcard_rounded, kLiveGiftsTitle,
                 onTap: () => context.push(kLiveGiftsPath)),

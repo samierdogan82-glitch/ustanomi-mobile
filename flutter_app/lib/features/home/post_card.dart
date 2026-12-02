@@ -10,6 +10,7 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../../core/ustanomi_domain.dart';
 import '../auth/auth_controller.dart';
+import '../feed/feed_feedback.dart';
 import '../feed/feed_models.dart';
 import '../feed/feed_screen.dart' show FollowBadge;
 import '../feed/like_burst.dart' show PopOnChange;
@@ -68,8 +69,10 @@ class PostCard extends ConsumerWidget {
       await showOwnPostSheet(context, ref, video);
       return;
     }
-    final bool canBlock =
-        video.proUserId != null && ref.read(authControllerProvider).isLoggedIn;
+    final bool loggedIn = ref.read(authControllerProvider).isLoggedIn;
+    final bool canBlock = video.proUserId != null && loggedIn;
+    // Needs an account on a server; the demo always offers it.
+    final bool canHide = loggedIn || !ref.read(apiClientProvider).isConfigured;
     final String? choice = await showModalBottomSheet<String>(
       context: context,
       useRootNavigator: true,
@@ -88,6 +91,12 @@ class PostCard extends ConsumerWidget {
               leading: const Icon(Icons.person_outline),
               title: Text('@${video.handle} profiline git'),
               onTap: () => Navigator.of(sheet).pop('profile')),
+          if (canHide)
+            ListTile(
+                key: const Key('post-not-interested'),
+                leading: const Icon(Icons.visibility_off_outlined),
+                title: const Text('İlgilenmiyorum'),
+                onTap: () => Navigator.of(sheet).pop('hide')),
           ListTile(
               leading: const Icon(Icons.flag_outlined,
                   color: UstanomiTokens.accentCoral),
@@ -121,6 +130,12 @@ class PostCard extends ConsumerWidget {
         context.push('/pro/${video.handle}');
       case 'report':
         showReportSheet(context, targetType: 'TALENT_POST', targetId: video.id);
+      case 'hide':
+        await _guard(
+            context,
+            ref
+                .read(notInterestedPostsProvider.notifier)
+                .set(video.id, on: true));
       case 'block':
         await confirmAndBlock(context, ref,
             userId: video.proUserId!, displayName: '@${video.handle}');
@@ -130,6 +145,15 @@ class PostCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final FeedVideo v = video;
+    if (ref.watch(notInterestedPostsProvider
+        .select((Set<String> s) => s.contains(v.id)))) {
+      return NotInterestedNotice(
+          onUndo: () => _guard(
+              context,
+              ref
+                  .read(notInterestedPostsProvider.notifier)
+                  .set(v.id, on: false)));
+    }
     final bool liked = ref
         .watch(likedPostsProvider.select((Set<String> s) => s.contains(v.id)));
     final bool saved = ref
