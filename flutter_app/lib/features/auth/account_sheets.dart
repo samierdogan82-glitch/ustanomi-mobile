@@ -62,7 +62,8 @@ Future<void> showAccountSwitcher(BuildContext context, WidgetRef ref) async {
     if (context.mounted) {
       await context.push('/login');
       // If user dismissed login and no one is logged in, restore the previous account.
-      if (!ref.read(authControllerProvider).isLoggedIn && currentUserId != null) {
+      if (!ref.read(authControllerProvider).isLoggedIn &&
+          currentUserId != null) {
         await auth.switchAccount(currentUserId);
       }
     }
