@@ -1,8 +1,13 @@
-import { getProfessionGiftCatalog } from "../www/capacitor-bridge.js";
 import {
+	getProfessionGiftCatalog,
+	UNIVERSAL_PROFESSION_CLUSTERS,
+} from "../www/capacitor-bridge.js";
+import {
+	ADMIN_ROLE_LABELS,
 	aggregateGiftSplit,
 	BUSINESS_DECISIONS,
 	BUSINESS_STATUS_LABELS,
+	buildAdminTodo,
 	buildBusinessDecision,
 	buildDisputeSettlement,
 	buildEscrowApprovalRequest,
@@ -590,7 +595,8 @@ async function bootstrapAuth() {
 }
 
 function applyRbacToNav() {
-	document.getElementById("admin-role-pill").textContent = state.admin.role;
+	document.getElementById("admin-role-pill").textContent =
+		ADMIN_ROLE_LABELS[state.admin.role] ?? state.admin.role;
 	document.getElementById("admin-name-label").textContent =
 		state.admin.full_name;
 	document.querySelectorAll(".nav-item[data-perm]").forEach((btn) => {
@@ -650,6 +656,26 @@ function renderDashboard() {
 		)
 		.join("");
 
+	// What needs a decision now; each row opens its queue.
+	const todo = buildAdminTodo(state.data, (view) => {
+		const nav = document.querySelector(`.nav-item[data-view="${view}"]`);
+		return Boolean(nav) && nav.style.display !== "none";
+	});
+	const todoEl = document.getElementById("dashboard-todo");
+	todoEl.innerHTML = todo.length
+		? todo
+				.map(
+					(t) =>
+						`<button type="button" class="todo-item${t.urgent ? " urgent" : ""}" data-go="${esc(t.view)}"><span class="todo-count">${t.count}</span><span class="todo-text">${esc(t.label)}<span class="todo-hint">${esc(t.hint)}</span></span><span aria-hidden="true">›</span></button>`,
+				)
+				.join("")
+		: '<p class="todo-empty">Bekleyen iş yok. Tüm kuyruklar temiz.</p>';
+	for (const btn of todoEl.querySelectorAll("[data-go]"))
+		btn.addEventListener("click", () => switchView(btn.dataset.go));
+	document.getElementById("dashboard-todo-total").textContent = todo.length
+		? `${todo.reduce((n, t) => n + t.count, 0)} kayıt`
+		: "Temiz";
+
 	document.getElementById("badge-kyc").textContent = String(
 		state.data.kyc.filter((x) => x.status === "PENDING_REVIEW").length,
 	);
@@ -678,7 +704,8 @@ function renderDashboard() {
 						{
 							label: "Ciro (₺)",
 							data: state.data.series.map((s) => s.gross_kurus / 100),
-							backgroundColor: "#0095F6",
+							backgroundColor: "#F59E0B",
+							hoverBackgroundColor: "#B45309",
 							borderRadius: 6,
 						},
 					],
@@ -686,29 +713,43 @@ function renderDashboard() {
 				options: {
 					responsive: true,
 					maintainAspectRatio: false,
-					plugins: { legend: { display: false } },
-				},
-			},
-		);
-		const split = aggregateGiftSplit(state.data.gifts);
-		state.charts.gifts?.destroy();
-		state.charts.gifts = new window.Chart(
-			document.getElementById("chart-gifts"),
-			{
-				type: "doughnut",
-				data: {
-					labels: split.map((s) => s.clusterCode),
-					datasets: [
-						{
-							data: split.map((s) => s.grossKurus / 100),
-							backgroundColor: ["#0095F6", "#FFB400", "#1F9D55", "#ED4956"],
+					plugins: {
+						legend: { display: false },
+						tooltip: {
+							callbacks: {
+								label: (ctx) => formatTl(Math.round(ctx.parsed.y * 100)),
+							},
 						},
-					],
+					},
+					scales: {
+						x: { grid: { display: false } },
+						y: {
+							grid: { color: "#efefef" },
+							ticks: {
+								callback: (v) => `${Number(v).toLocaleString("tr-TR")} ₺`,
+							},
+						},
+					},
 				},
-				options: { responsive: true, maintainAspectRatio: false },
 			},
 		);
 	}
+
+	// Gift split by profession cluster: labelled bars instead of a doughnut
+	// (exact amounts readable, no colour-only legend, nothing to clip).
+	const split = aggregateGiftSplit(state.data.gifts);
+	const giftTotal = split.reduce((n, r) => n + r.grossKurus, 0);
+	document.getElementById("gift-split-list").innerHTML = split.length
+		? split
+				.map((r) => {
+					const pct = giftTotal > 0 ? (r.grossKurus / giftTotal) * 100 : 0;
+					const title =
+						UNIVERSAL_PROFESSION_CLUSTERS.find((c) => c.code === r.clusterCode)
+							?.titleTr ?? r.clusterCode;
+					return `<div class="share-row"><span>${esc(title)}</span><span class="share-amount">${formatTl(r.grossKurus)} · %${Math.round(pct)}</span><div class="share-track" role="img" aria-label="${esc(title)}: yüzde ${Math.round(pct)}"><div class="share-fill" style="width:${pct.toFixed(1)}%"></div></div></div>`;
+				})
+				.join("")
+		: '<p class="todo-empty">Bu dönemde hediye gönderilmedi.</p>';
 }
 
 function makeTable(elId, data, columns, extra = {}) {
