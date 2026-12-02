@@ -13,19 +13,17 @@ function check(string $name, bool $ok): void
     }
 }
 
-// --- PaymentGateway::refund() wiring (docs/ROADMAP.md:728) ---
+// --- PaymentGateway::refund() wiring: one executor for all money approvals ---
+$money = (string)file_get_contents(__DIR__ . '/../../includes/admin-money.php');
+check('executor calls the gateway refund', str_contains($money, "->refund(\$providerRef, (int)\$ap['customer_refund_kurus'])"));
+check('executor refunds whenever customer_refund_kurus > 0 (full or partial)', str_contains($money, "(int)\$ap['customer_refund_kurus'] > 0 && \$ap['refund_reference'] === null"));
+check('executor writes refund_reference', str_contains($money, 'SET refund_reference = :ref'));
+check('refund happens after commit (outside the DB transaction)', strpos($money, "SET status = 'EXECUTING'") < strpos($money, '->refund($providerRef'));
 $escrow = (string)file_get_contents(__DIR__ . '/../../api/admin/escrow.php');
-check('admin/escrow.php exists', $escrow !== '');
-check('admin/escrow.php calls the gateway refund', str_contains($escrow, '->refund('));
-check('admin/escrow.php writes refund_reference', str_contains($escrow, 'refund_reference'));
-check('admin/escrow.php only refunds the REFUNDED target', str_contains($escrow, "if (\$target === 'REFUNDED')"));
-
+check('admin/escrow.php executes through it', str_contains($escrow, 'admin_execute_approval($pdo, $admin, $approvalId, $idem, $reason)'));
 $disputes = (string)file_get_contents(__DIR__ . '/../../api/admin/disputes.php');
-check('admin/disputes.php exists', $disputes !== '');
-check('admin/disputes.php calls the gateway refund', str_contains($disputes, '->refund('));
-check('admin/disputes.php writes refund_reference', str_contains($disputes, 'refund_reference'));
-check('admin/disputes.php refunds whenever customer_refund_kurus > 0 (full or partial)',
-    str_contains($disputes, 'if ($refund > 0)'));
+check('admin/disputes.php executes through it', str_contains($disputes, 'admin_execute_approval($pdo, $admin, $approvalId, $idem, $reason)'));
+check('admin/disputes.php no longer refunds directly', !str_contains($disputes, '->refund('));
 
 // --- escrow_transactions.refund_reference exists in both the migration and schema.sql ---
 $migration = (string)file_get_contents(__DIR__ . '/../../database/migrations/2026_11_30_escrow_refund_reference.sql');

@@ -15,6 +15,10 @@ class EscrowJob {
     required this.amountKurus,
     required this.escrowStatus,
     this.createdAt,
+    this.workDoneAt,
+    this.autoReleaseDays = 7,
+    this.paymentReference,
+    this.paidAt,
   });
 
   final int id;
@@ -30,6 +34,21 @@ class EscrowJob {
   final String escrowStatus;
   final DateTime? createdAt;
 
+  /// The pro said the work is finished (local time); null until then.
+  final DateTime? workDoneAt;
+
+  /// Days after [workDoneAt] before the money is released automatically.
+  final int autoReleaseDays;
+
+  /// Receipt: the payment provider's reference and when it was taken
+  /// (escrow_transactions); null before the payment went through.
+  final String? paymentReference;
+  final DateTime? paidAt;
+
+  /// When an unanswered finished job is released by itself.
+  DateTime? get autoReleaseAt =>
+      workDoneAt?.add(Duration(days: autoReleaseDays));
+
   factory EscrowJob.fromJson(Map<String, Object?> j) => EscrowJob(
         id: int.tryParse('${j['id'] ?? 0}') ?? 0,
         requestCode: '${j['request_code'] ?? j['requestCode'] ?? ''}',
@@ -42,7 +61,18 @@ class EscrowJob {
         description: '${j['description'] ?? ''}',
         amountKurus: int.tryParse('${j['agreed_amount_cents'] ?? 0}') ?? 0,
         escrowStatus: '${j['escrow_status'] ?? 'PENDING_PAYMENT'}',
-        createdAt: DateTime.tryParse('${j['created_at'] ?? ''}'),
+        // Server times are UTC.
+        createdAt:
+            j['created_at'] == null ? null : parseServerTime(j['created_at']),
+        workDoneAt: j['work_done_at'] == null
+            ? null
+            : parseServerTime(j['work_done_at']),
+        autoReleaseDays: int.tryParse('${j['auto_release_days'] ?? 7}') ?? 7,
+        paymentReference: j['payment_reference'] is String &&
+                '${j['payment_reference']}'.isNotEmpty
+            ? j['payment_reference'] as String
+            : null,
+        paidAt: j['paid_at'] == null ? null : parseServerTime(j['paid_at']),
       );
 
   EscrowJob withStatus(String status) => EscrowJob(
@@ -58,6 +88,29 @@ class EscrowJob {
         amountKurus: amountKurus,
         escrowStatus: status,
         createdAt: createdAt,
+        workDoneAt: workDoneAt,
+        autoReleaseDays: autoReleaseDays,
+        paymentReference: paymentReference,
+        paidAt: paidAt,
+      );
+
+  EscrowJob withWorkDone(DateTime at) => EscrowJob(
+        id: id,
+        requestCode: requestCode,
+        customerId: customerId,
+        masterId: masterId,
+        category: category,
+        city: city,
+        district: district,
+        title: title,
+        description: description,
+        amountKurus: amountKurus,
+        escrowStatus: escrowStatus,
+        createdAt: createdAt,
+        workDoneAt: at,
+        autoReleaseDays: autoReleaseDays,
+        paymentReference: paymentReference,
+        paidAt: paidAt,
       );
 
   String get statusLabel => escrowStatusLabel(escrowStatus);
@@ -81,6 +134,9 @@ String escrowStatusLabel(String status) => switch (status) {
 /// A transition the viewer may trigger on a job.
 enum JobAction {
   start('WORK_IN_PROGRESS', 'İşe başla'),
+
+  /// Not a status change: the pro says the work is finished (`mark_done`).
+  markDone('WORK_IN_PROGRESS', 'İşi bitirdim'),
   approve('CUSTOMER_APPROVED_RELEASED', 'İşi onayla, ödemeyi serbest bırak'),
   dispute('DISPUTED', 'İtiraz et');
 
@@ -91,13 +147,20 @@ enum JobAction {
 
 /// Mirrors `escrow_actions_for()` on the server: the pro starts the work,
 /// the customer releases the money or disputes; refunds are admin-only.
-List<JobAction> jobActionsFor(String status, {required bool isPro}) {
+List<JobAction> jobActionsFor(String status,
+    {required bool isPro, bool workDone = false}) {
   if (isPro) {
-    return status == 'FUNDS_HELD_IN_POOL'
-        ? const <JobAction>[JobAction.start]
-        : const <JobAction>[];
+    return switch (status) {
+      'FUNDS_HELD_IN_POOL' => const <JobAction>[JobAction.start],
+      'WORK_IN_PROGRESS' when !workDone => const <JobAction>[
+          JobAction.markDone
+        ],
+      _ => const <JobAction>[],
+    };
   }
   return switch (status) {
+    // Paid but never started: the customer can dispute (refund decided by Ustanomi).
+    'FUNDS_HELD_IN_POOL' => const <JobAction>[JobAction.dispute],
     'WORK_IN_PROGRESS' => const <JobAction>[
         JobAction.approve,
         JobAction.dispute
@@ -327,9 +390,14 @@ class DisputeDetail {
     this.disputeCase,
     this.evidence = const <DisputeEvidence>[],
     this.decision,
+    this.job,
   });
   final int jobId;
   final String escrowStatus;
+
+  /// The job itself (server `job`), so the dispute screen also works for a
+  /// job that is not among the first 100 of the jobs list.
+  final EscrowJob? job;
   final DisputeCase? disputeCase;
   final List<DisputeEvidence> evidence;
   final DisputeDecision? decision;
@@ -338,9 +406,11 @@ class DisputeDetail {
     final Object? c = j['case'];
     final Object? d = j['decision'];
     final Object? ev = j['evidence'];
+    final Object? jb = j['job'];
     return DisputeDetail(
       jobId: int.tryParse('${j['jobId'] ?? 0}') ?? 0,
       escrowStatus: '${j['escrowStatus'] ?? ''}',
+      job: jb is Map ? EscrowJob.fromJson(jb.cast<String, Object?>()) : null,
       disputeCase:
           c is Map ? DisputeCase.fromJson(c.cast<String, Object?>()) : null,
       decision:

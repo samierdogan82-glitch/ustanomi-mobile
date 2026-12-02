@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../../includes/admin-security.php';
+require_once __DIR__ . '/../../includes/admin-money.php';
 require_once __DIR__ . '/../../includes/payments/gateway_factory.php';
 
 admin_endpoint_headers();
@@ -120,6 +121,12 @@ if ($action === 'request') {
             json_response(['success' => false, 'error' => 'REQUEST_NOT_FOUND'], 404);
         }
         admin_assert_not_party($admin, [(int)$req['customer_id'], $req['master_id'] !== null ? (int)$req['master_id'] : null]);
+        // A disputed job is settled only through the dispute center (four-eyes
+        // decision there); a manual release here would leave the case open.
+        if ($req['escrow_status'] === 'DISPUTED') {
+            $pdo->rollBack();
+            json_response(['success' => false, 'error' => 'USE_DISPUTE_CENTER', 'message' => 'İtirazdaki iş Uyuşmazlık Merkezi üzerinden karara bağlanır.'], 409);
+        }
         $target = $type === 'ESCROW_RELEASE' ? 'CUSTOMER_APPROVED_RELEASED' : 'REFUNDED';
         if (!can_transition_escrow((string)$req['escrow_status'], $target)) {
             $pdo->rollBack();
@@ -140,7 +147,21 @@ if ($action === 'request') {
             'INSERT INTO admin_dual_approvals (idempotency_key, action_type, service_request_id, amount_kurus, pro_net_kurus, platform_fee_kurus, customer_refund_kurus, reason, requested_by_admin_id)
              VALUES (:k, :t, :r, :amt, :net, :fee, :ref, :reason, :a)'
         );
-        $ins->execute([':k' => $idem, ':t' => $type, ':r' => $requestId, ':amt' => $total, ':net' => $net, ':fee' => $fee, ':ref' => $refund, ':reason' => $reason, ':a' => $admin['id']]);
+        // One open approval per job (the job row is locked above).
+        if (admin_job_has_open_approval($pdo, $requestId)) {
+            $pdo->rollBack();
+            json_response(['success' => false, 'error' => 'APPROVAL_ALREADY_OPEN'], 409);
+        }
+        try {
+            $ins->execute([':k' => $idem, ':t' => $type, ':r' => $requestId, ':amt' => $total, ':net' => $net, ':fee' => $fee, ':ref' => $refund, ':reason' => $reason, ':a' => $admin['id']]);
+        } catch (PDOException $dupOpen) {
+            // uq_dual_one_open: this job already has an open approval.
+            if ($dupOpen->getCode() === '23000') {
+                $pdo->rollBack();
+                json_response(['success' => false, 'error' => 'APPROVAL_ALREADY_OPEN'], 409);
+            }
+            throw $dupOpen;
+        }
         $approvalId = (int)$pdo->lastInsertId();
         admin_audit($admin, $type . '_REQUESTED', 'ESCROW', (string)$requestId, ['escrow_status' => $req['escrow_status']],
             ['approval_id' => $approvalId, 'amount_kurus' => $total, 'pro_net_kurus' => $net, 'platform_fee_kurus' => $fee, 'customer_refund_kurus' => $refund], $reason);
@@ -170,7 +191,10 @@ if ($action === 'approve') {
         $lock = $pdo->prepare('SELECT * FROM admin_dual_approvals WHERE id = :id FOR UPDATE');
         $lock->execute([':id' => $approvalId]);
         $ap = $lock->fetch();
-        if (!$ap || $ap['status'] !== 'PENDING') {
+        // EXECUTING with a refund reference: the refund went through but the
+        // DB write did not; executing again finishes it (no second refund).
+        $finishing = $ap && $ap['status'] === 'EXECUTING' && $ap['refund_reference'] !== null;
+        if (!$ap || ($ap['status'] !== 'PENDING' && !($finishing && $decision === 'execute'))) {
             $pdo->rollBack();
             json_response(['success' => false, 'error' => 'APPROVAL_NOT_PENDING'], 409);
         }
@@ -181,6 +205,10 @@ if ($action === 'approve') {
         $reqLock = $pdo->prepare('SELECT id, customer_id, master_id, escrow_status FROM service_requests WHERE id = :id FOR UPDATE');
         $reqLock->execute([':id' => (int)$ap['service_request_id']]);
         $req = $reqLock->fetch();
+        if (!$req) {
+            $pdo->rollBack();
+            json_response(['success' => false, 'error' => 'REQUEST_NOT_FOUND'], 404);
+        }
         admin_assert_not_party($admin, [(int)$req['customer_id'], $req['master_id'] !== null ? (int)$req['master_id'] : null]);
 
         if ($decision === 'reject') {
@@ -194,55 +222,19 @@ if ($action === 'approve') {
         if ((int)$ap['pro_net_kurus'] + (int)$ap['platform_fee_kurus'] + (int)$ap['customer_refund_kurus'] !== (int)$ap['amount_kurus']) {
             throw new RuntimeException('KURUS_CONSERVATION_VIOLATION');
         }
-        $target = $ap['action_type'] === 'ESCROW_RELEASE' ? 'CUSTOMER_APPROVED_RELEASED' : 'REFUNDED';
-        if (!can_transition_escrow((string)$req['escrow_status'], $target)) {
-            $pdo->rollBack();
-            json_response(['success' => false, 'error' => 'INVALID_ESCROW_TRANSITION'], 409);
-        }
-        $updReq = $pdo->prepare('UPDATE service_requests SET escrow_status = :s, released_milestones = IF(:s2 = \'CUSTOMER_APPROVED_RELEASED\', 3, released_milestones) WHERE id = :id');
-        $updReq->execute([':s' => $target, ':s2' => $target, ':id' => (int)$req['id']]);
-
-        // ESCROW_REFUND: ask the provider for the refund (docs/ROADMAP.md:728)
-        // before the DB says REFUNDED, so a failed provider call rolls the
-        // whole decision back instead of leaving a refund the customer never
-        // actually received.
-        $refundReference = null;
-        if ($target === 'REFUNDED') {
-            $heldTx = $pdo->prepare("SELECT provider_reference FROM escrow_transactions WHERE service_request_id = :id AND status = 'HELD' LIMIT 1 FOR UPDATE");
-            $heldTx->execute([':id' => (int)$req['id']]);
-            $providerRef = (string)($heldTx->fetchColumn() ?: '');
-            if ($providerRef === '') {
-                throw new RuntimeException('REFUND_REFERENCE_MISSING');
-            }
-            try {
-                $gateway = payment_gateway_from_env();
-            } catch (RuntimeException $e) {
-                $pdo->rollBack();
-                log_security_audit('PAYMENT_GATEWAY_NOT_CONFIGURED', 'ESCROW', (string)$req['id']);
-                json_response(['success' => false, 'message' => 'Ödeme sistemi şu anda kullanılamıyor.'], 503);
-            }
-            $refund = $gateway->refund($providerRef, (int)$ap['customer_refund_kurus']);
-            if (!$refund->ok) {
-                throw new RuntimeException('PROVIDER_REFUND_FAILED: ' . ($refund->error ?? 'bilinmeyen hata'));
-            }
-            $refundReference = $refund->refundReference;
-        }
-        $updTx = $pdo->prepare("UPDATE escrow_transactions SET status = :ts, refund_reference = :ref WHERE service_request_id = :id AND status = 'HELD'");
-        $updTx->execute([
-            ':ts'  => $target === 'REFUNDED' ? 'REFUNDED_TO_CUSTOMER' : 'RELEASED_TO_MASTER',
-            ':ref' => $refundReference,
-            ':id'  => (int)$req['id'],
-        ]);
-        $done = $pdo->prepare("UPDATE admin_dual_approvals SET status = 'EXECUTED', decided_by_admin_id = :a, decided_at = NOW() WHERE id = :id");
-        $done->execute([':a' => $admin['id'], ':id' => $approvalId]);
-        admin_audit($admin, $ap['action_type'] . '_EXECUTED', 'ESCROW', (string)$req['id'], ['escrow_status' => $req['escrow_status']],
-            ['escrow_status' => $target, 'approval_id' => $approvalId, 'idempotency_key' => $idem], $reason);
+        // Execution (provider refund outside the transaction, finish-later
+        // safe, one open approval per job) lives in includes/admin-money.php.
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
         throw $e;
+    }
+    try {
+        admin_execute_approval($pdo, $admin, $approvalId, $idem, $reason);
+    } catch (AdminMoneyError $e) {
+        json_response(['success' => false, 'error' => $e->errorCode], $e->status);
     }
     json_response(['success' => true, 'status' => 'EXECUTED']);
 }

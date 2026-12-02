@@ -51,7 +51,7 @@ check('OFFER_ACCEPTED state blocks cancel', lead_cancel_error($open(['state' => 
 check('already cancelled is 409', lead_cancel_error($open(['state' => 'CANCELLED']), 7, $now)['errorCode'] === 'LEAD_NOT_OPEN'
     && str_contains(lead_cancel_error($open(['state' => 'CANCELLED']), 7, $now)['message'], 'zaten'));
 check('expired lead cannot be cancelled', lead_cancel_error($open(), 7, new DateTimeImmutable('2027-01-01', $utc))['status'] === 409);
-check('draft cannot be cancelled', !lead_cancel_allowed($open(['state' => 'DRAFT']), 7, $now));
+check('draft can be dropped too (never published, nothing to notify)', lead_cancel_allowed($open(['state' => 'DRAFT']), 7, $now));
 
 // Photo limits.
 $limits = lead_photo_limits();
@@ -71,7 +71,7 @@ check('limit message names the count', str_contains(lead_photo_error(5, 1, 'imag
 // Photo URLs.
 putenv('PUBLIC_BASE_URL=https://cdn.example.com');
 $name = str_repeat('a', 32) . '.jpg';
-check('photo url', lead_photo_url($name) === 'https://cdn.example.com/uploads/documents/' . $name);
+check('photo url is the access-checked endpoint', lead_photo_url($name) === 'https://cdn.example.com/api/media.php?doc=' . $name);
 check('rejects php name', lead_photo_url(str_repeat('a', 32) . '.php') === null);
 check('rejects pdf name', lead_photo_url(str_repeat('a', 32) . '.pdf') === null);
 check('rejects traversal', lead_photo_url('../x.jpg') === null);

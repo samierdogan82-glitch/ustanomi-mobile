@@ -71,6 +71,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   bool _isRequest = false;
   bool _muted = false;
 
+  /// Older history exists before the first loaded message.
+  bool _hasOlder = false;
+  bool _loadingOlder = false;
+
+  /// Polls run only while the app is in front: no battery and data spent on
+  /// a chat nobody is looking at.
+  static bool get _appInFront {
+    final AppLifecycleState? s = WidgetsBinding.instance.lifecycleState;
+    return s == null || s == AppLifecycleState.resumed;
+  }
+
   ChatReplyQuote? _quote(ChatMessage? m) => m == null
       ? null
       : ChatReplyQuote(
@@ -119,6 +130,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _other = p.other ?? _other;
         _revealed = p.contactRevealed;
         _isRequest = p.isRequest;
+        _hasOlder = p.hasMore;
         _muted = p.muted;
         _loading = false;
       });
@@ -133,9 +145,40 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
+  /// Prepends the previous page of history (server beforeId).
+  Future<void> _loadOlder() async {
+    final String? code = _threadCode;
+    if (code == null || _loadingOlder) return;
+    final int first = _messages
+        .where((ChatMessage m) => m.id > 0)
+        .fold<int>(0, (int a, ChatMessage m) => a == 0 || m.id < a ? m.id : a);
+    if (first == 0) return;
+    setState(() => _loadingOlder = true);
+    try {
+      final ThreadPage p = await _repo.thread(code, beforeId: first);
+      if (!mounted) return;
+      final Set<int> known = _messages.map((ChatMessage m) => m.id).toSet();
+      setState(() {
+        _messages.insertAll(
+            0, p.messages.where((ChatMessage m) => !known.contains(m.id)));
+        _hasOlder = p.hasMore;
+      });
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _loadingOlder = false);
+    }
+  }
+
   Future<void> _fetchNew() async {
     final String? code = _threadCode;
-    if (code == null || !mounted || !TickerMode.valuesOf(context).enabled) {
+    if (code == null ||
+        !mounted ||
+        !TickerMode.valuesOf(context).enabled ||
+        !_appInFront) {
       return;
     }
     try {
@@ -196,7 +239,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         // Replying accepts a request (the server sees I wrote).
         _isRequest = false;
         final int i = _messages.indexOf(pending);
-        if (i >= 0) _messages[i] = r.message;
+        // The poll may have fetched the saved message meanwhile: then the
+        // pending bubble simply goes, never a second copy.
+        final bool polled =
+            _messages.any((ChatMessage m) => m.id == r.message.id);
+        if (i >= 0) {
+          if (polled) {
+            _messages.removeAt(i);
+          } else {
+            _messages[i] = r.message;
+          }
+        }
       });
       if (r.masked) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -204,7 +257,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 'İletişim bilgileri, ödeme güvenli havuza alınınca görünür.')));
       }
       ref.invalidate(inboxProvider);
-    } on ApiException catch (e) {
+    } on Object catch (e) {
+      // Also a failed photo read / upload: the bubble never stays "sending".
       if (!mounted) return;
       setState(() {
         _messages.remove(pending);
@@ -212,7 +266,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       });
       _input.text = body;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
+          .showSnackBar(SnackBar(content: Text(userMessage(e))));
     }
   }
 
@@ -538,9 +592,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       : ListView.builder(
                           controller: _scroll,
                           padding: const EdgeInsets.all(12),
-                          itemCount: _messages.length,
+                          itemCount: _messages.length + (_hasOlder ? 1 : 0),
                           itemBuilder: (BuildContext context, int i) {
-                            final ChatMessage m = _messages[i];
+                            if (_hasOlder && i == 0) {
+                              return Center(
+                                child: TextButton.icon(
+                                  onPressed: _loadingOlder ? null : _loadOlder,
+                                  icon: _loadingOlder
+                                      ? const SizedBox(
+                                          width: 14,
+                                          height: 14,
+                                          child: CircularProgressIndicator(
+                                              strokeWidth: 2))
+                                      : const Icon(Icons.history, size: 18),
+                                  label: const Text('Daha eski mesajlar'),
+                                ),
+                              );
+                            }
+                            final ChatMessage m =
+                                _messages[_hasOlder ? i - 1 : i];
                             // Saved messages get reactions / reply (and report,
                             // for the other party's); a deleted account's chat
                             // is read-only.

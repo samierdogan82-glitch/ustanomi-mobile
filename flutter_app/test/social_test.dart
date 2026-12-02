@@ -7,6 +7,7 @@ import 'package:ustanomi_flutter/features/social/comments_sheet.dart';
 import 'package:ustanomi_flutter/features/social/pro_profile_screen.dart';
 import 'package:ustanomi_flutter/features/social/social_controller.dart';
 import 'package:ustanomi_flutter/features/social/social_models.dart';
+import 'package:ustanomi_flutter/features/social/video_grid.dart';
 import 'package:ustanomi_flutter/features/social/social_repository.dart';
 
 /// Demo repo whose like/save calls fail, to test optimistic rollback.
@@ -118,6 +119,10 @@ void main() {
 
     expect(find.text('Mehmet Kaya'), findsOneWidget);
     expect(find.text('157'), findsOneWidget); // 120 + 1 * 37 followers
+    // 1240 likes on a verified pro → Gümüş: the summary row says so.
+    expect(find.byKey(const Key('profile-gift-summary')), findsOneWidget);
+    expect(find.text('Gümüş'), findsOneWidget);
+    expect(find.text('Hediye alabilir'), findsOneWidget);
     await tester.tap(find.text('Takip et'));
     await tester.pump();
     expect(find.text('Takip ediliyor'), findsOneWidget);
@@ -128,6 +133,54 @@ void main() {
     await tester.tap(find.text('Takip ediliyor'));
     await tester.pumpAndSettle();
     expect(find.text('157'), findsOneWidget);
+  });
+
+  test('VideoComment carries the author id for blocking', () {
+    final VideoComment c = VideoComment.fromJson(<String, Object?>{
+      'id': 1,
+      'authorName': 'Ali',
+      'authorUserId': 42,
+      'body': 'x',
+      'createdAt': '2026-01-01 00:00:00',
+    });
+    expect(c.authorUserId, 42);
+    expect(c.copyWith(likesCount: 1).authorUserId, 42);
+    expect(
+        VideoComment.fromJson(<String, Object?>{'id': 2, 'body': 'y'})
+            .authorUserId,
+        isNull);
+  });
+
+  testWidgets('blocking from the profile hides its content until unblocked',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        socialRepositoryProvider.overrideWithValue(DemoSocialRepository()),
+      ],
+      child:
+          const MaterialApp(home: ProProfileScreen(handle: 'mehmet.elektrik')),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoGrid), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Daha fazla'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Engelle'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Engelle'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bu hesabı engellediniz'), findsOneWidget);
+    expect(find.byKey(const Key('profile-blocked-hidden')), findsOneWidget);
+    expect(find.byType(VideoGrid), findsNothing, reason: 'posts hidden');
+    expect(find.text('Teklif al'), findsNothing);
+
+    await tester.tap(find.text('Engeli kaldır'));
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoGrid), findsOneWidget);
+    expect(find.byKey(const Key('profile-blocked-hidden')), findsNothing);
   });
 
   testWidgets('unknown pro shows a friendly error',

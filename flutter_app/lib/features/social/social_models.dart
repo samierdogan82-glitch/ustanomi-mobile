@@ -15,11 +15,15 @@ class VideoComment {
     this.repliesCount = 0,
     this.likedByMe = false,
     this.pinned = false,
+    this.authorUserId,
   });
 
   final int id;
   final String authorName;
   final String? authorHandle;
+
+  /// Author's user id (server `authorUserId`), to block from the comment.
+  final int? authorUserId;
   final String body;
   final DateTime createdAt;
   final bool mine;
@@ -52,11 +56,13 @@ class VideoComment {
         repliesCount: repliesCount ?? this.repliesCount,
         likedByMe: likedByMe ?? this.likedByMe,
         pinned: pinned ?? this.pinned,
+        authorUserId: authorUserId,
       );
 
   factory VideoComment.fromJson(Map<String, Object?> j) {
     int n(String k) => int.tryParse('${j[k] ?? 0}') ?? 0;
     final int parent = n('parentId');
+    final int author = n('authorUserId');
     return VideoComment(
       id: n('id'),
       authorName: '${j['authorName'] ?? 'Kullanıcı'}',
@@ -69,6 +75,7 @@ class VideoComment {
       repliesCount: n('repliesCount'),
       likedByMe: j['likedByMe'] == true,
       pinned: j['pinned'] == true,
+      authorUserId: author > 0 ? author : null,
     );
   }
 }
@@ -90,8 +97,19 @@ class ProProfile {
     this.isBlocked = false,
     this.ratingAvg = 0,
     this.ratingCount = 0,
+    this.business,
+    this.giftLevel,
+    this.giftCoinsTotal = 0,
     this.details,
   });
+
+  /// Best gift level among the posts (BRONZE / SILVER / GOLD, null = none
+  /// yet; `features/gifts/post_gifts.dart`) and jeton received so far.
+  final String? giftLevel;
+  final int giftCoinsTotal;
+
+  /// Admin-verified business details; null for an ordinary pro.
+  final BusinessProfile? business;
 
   final int userId;
   final String handle; // without '@'
@@ -134,6 +152,9 @@ class ProProfile {
         posts: posts,
         ratingAvg: ratingAvg,
         ratingCount: ratingCount,
+        business: business,
+        giftLevel: giftLevel,
+        giftCoinsTotal: giftCoinsTotal,
         details: details,
       );
 
@@ -155,9 +176,77 @@ class ProProfile {
       posts: posts,
       ratingAvg: double.tryParse('${p['ratingAvg'] ?? 0}') ?? 0,
       ratingCount: n('ratingCount'),
+      business: p['business'] is Map
+          ? BusinessProfile.fromJson(
+              (p['business']! as Map<Object?, Object?>).cast<String, Object?>())
+          : null,
+      giftLevel: p['giftLevel'] is String && '${p['giftLevel']}'.isNotEmpty
+          ? '${p['giftLevel']}'
+          : null,
+      giftCoinsTotal: n('giftCoinsTotal'),
       details: ProDetails.fromJson(p),
     );
   }
+}
+
+/// One category of a business: label, and the category text of a request.
+class BusinessCategory {
+  const BusinessCategory(
+      {required this.code, required this.label, required this.requestCategory});
+  final String code;
+  final String label;
+  final String requestCategory;
+}
+
+/// Verified business on a pro profile (server: includes/business_profile.php).
+/// Never carries prices or stock; requests stay Ustanomi leads.
+class BusinessProfile {
+  const BusinessProfile({
+    required this.legalName,
+    this.brandMark,
+    required this.categories,
+    required this.serviceArea,
+    this.websiteUrl,
+    this.externalServiceLinked = false,
+  });
+
+  final String legalName;
+
+  /// Shown only after an admin approved the mark; null = legal name only.
+  final String? brandMark;
+
+  /// What the card leads with: the approved mark, else the legal name.
+  String get displayName => brandMark ?? legalName;
+  final List<BusinessCategory> categories;
+  final String serviceArea;
+  final String? websiteUrl;
+
+  /// Whether requests also reach the business's own service system. False
+  /// today: no such integration exists.
+  final bool externalServiceLinked;
+
+  factory BusinessProfile.fromJson(Map<String, Object?> j) => BusinessProfile(
+        legalName: '${j['legalName'] ?? ''}',
+        brandMark:
+            j['brandMark'] is String && (j['brandMark']! as String).isNotEmpty
+                ? j['brandMark']! as String
+                : null,
+        categories: <BusinessCategory>[
+          if (j['categories'] is List)
+            for (final Object? c in j['categories']! as List<Object?>)
+              if (c is Map)
+                BusinessCategory(
+                    code: '${c['code'] ?? ''}',
+                    label: '${c['label'] ?? ''}',
+                    requestCategory: '${c['requestCategory'] ?? ''}'),
+        ],
+        serviceArea: '${j['serviceArea'] ?? ''}',
+        websiteUrl: j['websiteUrl'] is String &&
+                (j['websiteUrl']! as String).startsWith('https://')
+            ? j['websiteUrl']! as String
+            : null,
+        externalServiceLinked: j['externalServiceLinked'] == true,
+      );
 }
 
 /// A user the signed-in user blocked (GET social.php?action=blocked).

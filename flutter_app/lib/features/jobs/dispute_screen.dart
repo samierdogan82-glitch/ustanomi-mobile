@@ -15,6 +15,7 @@ import '../auth/auth_controller.dart';
 import '../social/social_models.dart' show relativeTimeTr;
 import 'job_models.dart';
 import 'jobs_repository.dart';
+import '../../core/network/media_auth.dart';
 
 /// Picks up to [remaining] photos; overridable in tests.
 typedef DisputePhotoPicker = Future<List<String>> Function(int remaining);
@@ -60,16 +61,23 @@ class DisputeScreen extends ConsumerWidget {
     final AsyncValue<List<EscrowJob>> jobs = ref.watch(jobsProvider);
     final AsyncValue<DisputeDetail> detail = ref.watch(disputeProvider(jobId));
     final EscrowJob? job = jobs.value
-        ?.cast<EscrowJob?>()
-        .firstWhere((EscrowJob? j) => j!.id == jobId, orElse: () => null);
+            ?.cast<EscrowJob?>()
+            .firstWhere((EscrowJob? j) => j!.id == jobId, orElse: () => null) ??
+        detail.value?.job;
 
-    String message(Object? e) => e is ApiException ? e.message : '$e';
+    String message(Object? e) => userMessage(e);
     Widget body;
-    if (jobs.isLoading) {
+    if (jobs.isLoading && job == null) {
       body = const SkeletonList(count: 3);
-    } else if (jobs.hasError) {
+    } else if (jobs.hasError && job == null) {
       body = _Message(message(jobs.error),
           retry: () => ref.invalidate(jobsProvider));
+    } else if (job == null && detail.hasError) {
+      // Riverpod keeps a failed provider "loading" while it retries, so the
+      // error is checked first or the skeleton would never go away.
+      body = const _Message('İş kaydı bulunamadı.');
+    } else if (job == null && detail.isLoading) {
+      body = const SkeletonList(count: 3);
     } else if (job == null) {
       body = const _Message('İş kaydı bulunamadı.');
     } else if (detail.isLoading && !detail.hasValue) {
@@ -367,7 +375,9 @@ class _Thumb extends StatelessWidget {
     Widget img;
     if (url.startsWith('http')) {
       img = Image.network(url,
-          fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder());
+          headers: MediaAuth.headersFor(url),
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => placeholder());
     } else if (url.isNotEmpty && File(url).existsSync()) {
       img = Image.file(File(url),
           fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder());

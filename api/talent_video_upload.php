@@ -93,9 +93,18 @@ $pdo = db();
 $dedupeSha = $trim === null
     ? $video['sha256']
     : hash('sha256', $video['sha256'] . '|' . $trim['start'] . '-' . $trim['end']);
-$dup = $pdo->prepare('SELECT id, video_filename, poster_filename FROM talent_posts WHERE pro_user_id = :uid AND video_sha256 = :sha LIMIT 1');
+$dup = $pdo->prepare('SELECT id, video_filename, poster_filename, moderation_state FROM talent_posts WHERE pro_user_id = :uid AND video_sha256 = :sha LIMIT 1');
 $dup->execute([':uid' => $user['id'], ':sha' => $dedupeSha]);
-if ($existing = $dup->fetch()) {
+$existing = $dup->fetch();
+if ($existing && $existing['moderation_state'] === 'DELETED') {
+    // Deleted earlier by its owner: the files are already quarantined, the
+    // row only blocks the unique key. Sharing the same clip again is allowed.
+    $pdo->prepare('DELETE FROM talent_posts WHERE id = :id AND pro_user_id = :uid AND moderation_state = "DELETED"')
+        ->execute([':id' => (int)$existing['id'], ':uid' => $user['id']]);
+    log_security_audit('TALENT_POST_PURGED_FOR_REUPLOAD', 'TALENT_POST', (string)$existing['id']);
+    $existing = false;
+}
+if ($existing) {
     json_response([
         'status'    => 'ok',
         'id'        => (int)$existing['id'],
@@ -125,6 +134,28 @@ if ($trim !== null) {
     $durationMs    = $trim['end'] - $trim['start'];
 }
 
+// The server measures the clip itself (ffprobe); the device's number is only
+// a fallback where ffmpeg is not installed. Then the file is made playable on
+// every phone and browser (H.264/AAC MP4, faststart).
+try {
+    $measured = trusted_video_duration($destPath, is_int($durationMs) ? $durationMs : null,
+        USTANOMI_VIDEO_MAX_DURATION_MS, 'Video en fazla 60 saniye olabilir.');
+} catch (RuntimeException $ex) {
+    @unlink($destPath);
+    log_security_audit('VIDEO_UPLOAD_REJECTED', 'TALENT_POST', null, ['reason' => $ex->getMessage()]);
+    json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
+}
+$durationMs = $measured['duration_ms'];
+$delivered  = make_video_streamable($destPath, $measured['probe']);
+if ($delivered !== null) {
+    $destPath = $uploadDir . '/' . $delivered['stored_filename'];
+    $video['stored_filename'] = $delivered['stored_filename'];
+    $video['mime']            = $delivered['mime'];
+    $video['size']            = $delivered['size'];
+} elseif (ffmpeg_binary() !== null) {
+    log_security_audit('VIDEO_DELIVERY_FAILED', 'TALENT_POST', null, ['mime' => $video['mime']]);
+}
+
 // Poster: the one the app sent, else a frame extracted with ffmpeg (if installed).
 $posterDir = dirname(__DIR__) . '/uploads/posters';
 $posterFilename = null;
@@ -145,8 +176,8 @@ if (is_dir($posterDir) || mkdir($posterDir, 0750, true) || is_dir($posterDir)) {
     }
 }
 
-$handle = preg_replace('/[^a-z0-9_]/', '', strtolower((string)($user['pro_handle'] ?? ('uzman_' . $user['id']))));
-$handle = mb_substr($handle !== '' ? $handle : ('uzman_' . $user['id']), 0, 64);
+// The author's own handle, never one from the request.
+$handle = author_handle(db(), (int)$user['id']);
 
 try {
     $ins = $pdo->prepare(

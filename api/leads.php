@@ -42,23 +42,6 @@ function lead_json(array $row, array $photos, DateTimeImmutable $nowUtc): array
     ];
 }
 
-/** Writes EXPIRED back for open leads whose expires_at has passed (no cron). */
-function expire_open_leads(PDO $pdo, string $nowSql, ?int $ownerId): void
-{
-    try {
-        $sql = 'UPDATE leads SET state = "EXPIRED", version = version + 1
-                WHERE state = "OPEN_FOR_OFFERS" AND expires_at IS NOT NULL AND expires_at <= :now';
-        $params = [':now' => $nowSql];
-        if ($ownerId !== null) {
-            $sql .= ' AND owner_customer_id = :owner_id';
-            $params[':owner_id'] = $ownerId;
-        }
-        $pdo->prepare($sql)->execute($params);
-    } catch (Throwable $e) {
-        error_log('expire_open_leads failed: ' . $e->getMessage()); // read-side bookkeeping never blocks the list
-    }
-}
-
 /** @param list<int> $leadIds @return array<int,list<string>> */
 function lead_photos_for(PDO $pdo, array $leadIds): array
 {
@@ -89,7 +72,10 @@ if ($method === 'GET') {
     $sql    = 'SELECT ' . LEAD_COLUMNS . ' FROM leads WHERE 1=1';
     $params = [];
 
-    if ($user['role'] === 'CUSTOMER') {
+    // ?mine=1: the caller's own requests, whatever the role (a customer who
+    // became a pro still owns, pays and approves the requests they opened).
+    $mine = ($_GET['mine'] ?? '') === '1';
+    if ($mine || $user['role'] === 'CUSTOMER') {
         expire_open_leads(db(), $nowSql, (int)$user['id']);
         $sql .= ' AND owner_customer_id = :owner_id';
         $params[':owner_id'] = $user['id'];
@@ -193,7 +179,7 @@ if ($action === 'cancel') {
     try {
         $upd = $pdo->prepare(
             'UPDATE leads SET state = "CANCELLED", cancelled_at = :now, version = version + 1
-             WHERE id = :id AND state = "OPEN_FOR_OFFERS" AND accepted_offer_id IS NULL'
+             WHERE id = :id AND state IN ("OPEN_FOR_OFFERS", "DRAFT") AND accepted_offer_id IS NULL'
         );
         $upd->execute([':now' => $nowSql, ':id' => $leadId]);
         if ($upd->rowCount() !== 1) {
@@ -230,6 +216,36 @@ if ($action === 'cancel') {
     ]);
 }
 
+// ---------------------------------------------------------------------------
+// action=publish: the owner opens a DRAFT for offers (14-day clock starts now).
+// ---------------------------------------------------------------------------
+if ($action === 'publish') {
+    $leadId = (int)($payload['leadId'] ?? 0);
+    $pdo    = db();
+    $stmt   = $pdo->prepare('SELECT ' . LEAD_COLUMNS . ' FROM leads WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $leadId]);
+    $lead = $stmt->fetch();
+    if (!$lead || (int)$lead['owner_customer_id'] !== (int)$user['id']) {
+        json_response(['errorCode' => 'LEAD_NOT_FOUND', 'message' => 'Talep bulunamadı.'], 404);
+    }
+    if ((string)$lead['state'] !== 'DRAFT') {
+        json_response(['errorCode' => 'LEAD_NOT_DRAFT', 'message' => 'Yalnız taslak talep yayınlanabilir.'], 409);
+    }
+    $expiresAt = lead_expires_at($nowUtc);
+    $pdo->prepare('UPDATE leads SET state = "OPEN_FOR_OFFERS", expires_at = :exp, version = version + 1 WHERE id = :id AND state = "DRAFT"')
+        ->execute([':exp' => $expiresAt, ':id' => $leadId]);
+    log_security_audit('LEAD_PUBLISHED', 'LEAD', (string)$leadId);
+    if (($lead['target_pro_user_id'] ?? null) !== null) {
+        notify_marketplace($pdo, [(int)$lead['target_pro_user_id']], (int)$user['id'], 'NEW_LEAD_FOR_YOU', [
+            'leadId' => $leadId, 'leadTitle' => (string)$lead['service_title'], 'customerName' => (string)($user['full_name'] ?? ''),
+        ]);
+    }
+    $lead['state']      = 'OPEN_FOR_OFFERS';
+    $lead['expires_at'] = $expiresAt;
+    $lead['version']    = (int)$lead['version'] + 1;
+    json_response(['status' => 'ok', 'lead' => lead_json($lead, lead_photos_for($pdo, [$leadId])[$leadId] ?? [], $nowUtc)]);
+}
+
 if ($action !== 'create') {
     json_response(['errorCode' => 'UNKNOWN_ACTION', 'message' => 'Bilinmeyen işlem.'], 400);
 }
@@ -237,11 +253,21 @@ if ($action !== 'create') {
 // ---------------------------------------------------------------------------
 // Create
 // ---------------------------------------------------------------------------
-if ($user['role'] !== 'CUSTOMER' && $user['role'] !== 'ADMIN') {
-    json_response([
-        'errorCode' => 'ROLE_FORBIDDEN',
-        'message'   => 'Yalnızca müşteri hesapları hizmet talebi oluşturabilir.',
-    ], 403);
+// Any account may ask for work (a pro has a home too); a pro simply cannot
+// bid on their own lead (pro_offers.php SELF_BIDDING_FORBIDDEN).
+
+// Retry / double tap: the same request id returns the lead already made.
+$clientRequestId = trim((string)($payload['clientRequestId'] ?? ''));
+if ($clientRequestId !== '' && preg_match('/^[A-Za-z0-9_-]{8,64}$/', $clientRequestId) !== 1) {
+    json_response(['errorCode' => 'VALIDATION_ERROR', 'message' => 'Geçersiz istek kimliği.'], 400);
+}
+if ($clientRequestId !== '') {
+    $same = db()->prepare('SELECT ' . LEAD_COLUMNS . ' FROM leads WHERE owner_customer_id = :o AND client_request_id = :r LIMIT 1');
+    $same->execute([':o' => $user['id'], ':r' => $clientRequestId]);
+    if ($sameLead = $same->fetch()) {
+        json_response(['status' => 'ok', 'duplicate' => true,
+            'lead' => lead_json($sameLead, lead_photos_for(db(), [(int)$sameLead['id']])[(int)$sameLead['id']] ?? [], $nowUtc)]);
+    }
 }
 
 $serviceTitle = trim((string)($payload['serviceTitle'] ?? ''));
@@ -296,10 +322,11 @@ if ($targetProId !== null) {
 
 $stmt = db()->prepare(
     'INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details, urgency, verified, state, created_at, expires_at,
-                        target_pro_user_id, source_talent_post_id)
-     VALUES (:owner_id, :phone, :title, :category, :city, :details, :urgency, 1, :state, :now, :expires_at, :target_pro, :source_post)'
+                        target_pro_user_id, source_talent_post_id, client_request_id)
+     VALUES (:owner_id, :phone, :title, :category, :city, :details, :urgency, 1, :state, :now, :expires_at, :target_pro, :source_post, :req)'
 );
 $stmt->execute([
+    ':req'         => $clientRequestId === '' ? null : $clientRequestId,
     ':owner_id'    => $user['id'],
     ':phone'       => '+905*********',
     ':title'       => mb_substr($serviceTitle, 0, 180),

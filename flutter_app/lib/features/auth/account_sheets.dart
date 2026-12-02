@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
-import '../requests/leads_repository.dart';
 import 'auth_controller.dart';
 import 'phone.dart';
 import 'saved_accounts.dart';
@@ -42,7 +41,6 @@ Future<void> showLogoutSheet(BuildContext context, WidgetRef ref) async {
     await showAccountSwitcher(context, ref);
   } else if (choice == 'logout') {
     await ref.read(authControllerProvider.notifier).logout();
-    ref.invalidate(leadsProvider);
   }
 }
 
@@ -58,10 +56,8 @@ Future<void> showAccountSwitcher(BuildContext context, WidgetRef ref) async {
   final AuthController auth = ref.read(authControllerProvider.notifier);
   if (choice is int) {
     await auth.switchAccount(choice);
-    ref.invalidate(leadsProvider);
   } else if (choice == _kAddAccount) {
     await auth.addAccount();
-    ref.invalidate(leadsProvider);
     if (context.mounted) await context.push('/login');
   }
 }

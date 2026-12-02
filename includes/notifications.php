@@ -7,6 +7,8 @@ declare(strict_types=1);
  * Firebase credentials are configured, so a slow push never blocks a request.
  */
 
+require_once __DIR__ . '/escrow-jobs.php'; // ESCROW_AUTO_RELEASE_DAYS
+
 const USTANOMI_NOTIF_TYPES = [
     'NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'JOB_STATUS', 'SYSTEM', 'NEW_LEAD', 'MENTION', 'NEW_LIKE',
 ];
@@ -26,8 +28,8 @@ function notif_muted_parse(?string $raw): array
 
 /** Marketplace events marketplace_notification() knows how to phrase. */
 const USTANOMI_MARKETPLACE_EVENTS = [
-    'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'LEAD_CANCELLED', 'NEW_LEAD_FOR_YOU',
-    'JOB_STARTED', 'JOB_APPROVED', 'JOB_DISPUTED', 'JOB_RESOLVED',
+    'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'LEAD_CANCELLED', 'LEAD_EXPIRED', 'NEW_LEAD_FOR_YOU',
+    'JOB_STARTED', 'JOB_DONE', 'JOB_AUTO_RELEASED', 'JOB_APPROVED', 'JOB_DISPUTED', 'JOB_RESOLVED',
     'KYC_APPROVED', 'KYC_REJECTED', 'PAYOUT_SENT',
 ];
 
@@ -122,6 +124,13 @@ function marketplace_notification(string $event, array $ctx): array
                 'body'     => $leadTxt . ' müşteri tarafından iptal edildi; teklifin kapandı. Yeni talepler seni bekliyor.',
                 'deepLink' => '/requests',
             ];
+        case 'LEAD_EXPIRED':
+            return [
+                'type'     => 'OFFER_REJECTED',
+                'title'    => 'Talebin süresi doldu',
+                'body'     => $leadTxt . ' için teklif süresi geçti; teklifin kapandı. Yeni talepler seni bekliyor.',
+                'deepLink' => '/requests',
+            ];
         case 'NEW_LEAD_FOR_YOU':
             // Direct hire: a customer addressed a lead to this pro alone.
             $city = trim((string)($ctx['city'] ?? ''));
@@ -136,6 +145,20 @@ function marketplace_notification(string $event, array $ctx): array
                 'type'     => 'JOB_STATUS',
                 'title'    => 'Usta işe başladı',
                 'body'     => $pro . ' · ' . $jobLabel . ' · İş bitince ödemeyi onaylayabilir ya da itiraz edebilirsin.',
+                'deepLink' => '/jobs',
+            ];
+        case 'JOB_DONE':
+            return [
+                'type'     => 'JOB_STATUS',
+                'title'    => 'Usta işi bitirdiğini bildirdi',
+                'body'     => $pro . ' · ' . $jobLabel . ' · Kontrol et; ' . ESCROW_AUTO_RELEASE_DAYS . ' gün içinde onaylamaz veya itiraz etmezsen ödeme otomatik olarak ustaya geçer.',
+                'deepLink' => '/jobs',
+            ];
+        case 'JOB_AUTO_RELEASED':
+            return [
+                'type'     => 'JOB_STATUS',
+                'title'    => 'Ödeme otomatik serbest bırakıldı',
+                'body'     => $jobLabel . ' · ' . ESCROW_AUTO_RELEASE_DAYS . ' gün içinde onay veya itiraz gelmediği için ödeme ustaya geçti.',
                 'deepLink' => '/jobs',
             ];
         case 'JOB_APPROVED':
@@ -157,6 +180,7 @@ function marketplace_notification(string $event, array $ctx): array
                 'deepLink' => $jobId > 0 ? '/jobs/' . $jobId . '/dispute' : '/jobs',
             ];
         case 'JOB_RESOLVED':
+            $resolvedId = preg_match('/^[0-9]+$/', (string)($ctx['jobCode'] ?? '')) === 1 ? (int)$ctx['jobCode'] : 0;
             $decision = (string)($ctx['decision'] ?? '');
             $refund   = (int)($ctx['refundKurus'] ?? 0);
             $payout   = (int)($ctx['payoutKurus'] ?? 0);
@@ -170,7 +194,7 @@ function marketplace_notification(string $event, array $ctx): array
                 'type'     => 'JOB_STATUS',
                 'title'    => 'İtiraz sonuçlandı',
                 'body'     => $jobLabel . ' · ' . $detail,
-                'deepLink' => '/jobs',
+                'deepLink' => $resolvedId > 0 ? '/jobs/' . $resolvedId . '/dispute' : '/jobs',
             ];
         case 'KYC_APPROVED':
             return [

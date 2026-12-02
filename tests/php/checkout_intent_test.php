@@ -30,6 +30,7 @@ check('checkout.php uses the pure decision for the job status', str_contains($ch
 check('checkout.php branches on requiresAction before writing the ledger',
     strpos($checkout, 'if ($intent->requiresAction) {') < strpos($checkout, '// 6. Insert ledger transaction'));
 check('checkout.php returns paymentUrl when a redirect is required', str_contains($checkout, "'paymentUrl'"));
+check('paymentUrl is not HTML-escaped (webview URL, & must stay &)', str_contains($checkout, "'paymentUrl'     => (string)\$intent->paymentUrl") && !str_contains($checkout, 'e((string)$intent->paymentUrl)'));
 
 // --- G2 (docs/s0-durum.md): the single-stage path must write an
 // escrow_transactions HELD row in the SAME transaction as the ledger

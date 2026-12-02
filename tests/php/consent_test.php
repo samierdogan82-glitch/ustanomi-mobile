@@ -58,8 +58,13 @@ $v = validate_signup_consent(['ageConfirmed' => false, 'termsVersion' => USTANOM
 check('false ageConfirmed is an error', isset($v['errors']['ageConfirmed']));
 $v = validate_signup_consent(['ageConfirmed' => true, 'termsVersion' => '2020-01-01'], $today);
 check('stale termsVersion is an error', isset($v['errors']['termsVersion']) && !isset($v['errors']['ageConfirmed']));
+check('stale termsVersion says: update the app', $v['errors']['termsVersion'] === USTANOMI_CONSENT_MSG_APP_OUTDATED);
+$p = consent_error_payload($v['errors']);
+check('payload carries current version + appUpdateRequired', $p['currentTermsVersion'] === USTANOMI_TERMS_VERSION && $p['appUpdateRequired'] === true && $p['errorCode'] === 'CONSENT_REQUIRED');
+check('checkout consent: stale version also says update', checkout_consent_errors(['preInfoAccepted' => true, 'distanceContractAccepted' => true, 'termsVersion' => '2020-01-01'])['termsVersion'] === USTANOMI_CONSENT_MSG_APP_OUTDATED);
 $v = validate_signup_consent(['ageConfirmed' => true], $today);
 check('missing termsVersion is an error', isset($v['errors']['termsVersion']));
+check('missing termsVersion is a consent error, not an app update', $v['errors']['termsVersion'] === USTANOMI_CONSENT_MSG_VERSION && consent_error_payload($v['errors'])['appUpdateRequired'] === false);
 $v = validate_signup_consent([], $today);
 check('empty payload reports both fields', count($v['errors']) === 2);
 

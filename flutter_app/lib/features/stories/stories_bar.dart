@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/motion.dart';
 import '../../app/theme.dart';
+import '../auth/auth_controller.dart';
 import 'stories_models.dart';
 import 'stories_repository.dart';
 import 'story_ring.dart';
@@ -18,8 +19,22 @@ class StoriesBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AsyncValue<List<StoryGroup>> feed = ref.watch(storiesFeedProvider);
-    final List<StoryGroup> groups = feed.value ?? const <StoryGroup>[];
-    final int mine = groups.indexWhere((StoryGroup g) => g.isMe);
+    // A cached feed can outlive its stories: never show one past expiresAt.
+    final List<StoryGroup> groups =
+        liveStoryGroups(feed.value ?? const <StoryGroup>[]);
+    // First load: placeholder rings instead of an empty strip. Failure with
+    // nothing cached: say so and offer a retry rather than a blank bar.
+    if (!feed.hasValue && feed.isLoading) {
+      return const _LoadingBar();
+    }
+    if (!feed.hasValue && feed.hasError) {
+      return _ErrorBar(onRetry: () => ref.invalidate(storiesFeedProvider));
+    }
+    // Only pros publish stories (api/stories.php): customers and guests get
+    // no "Hikâye ekle" tile that would end in a 403.
+    final bool canAdd =
+        ref.watch(authControllerProvider.select((AuthState a) => a.isPro));
+    final int mine = canAdd ? groups.indexWhere((StoryGroup g) => g.isMe) : 0;
 
     return SizedBox(
       height: height,
@@ -75,9 +90,8 @@ class _GroupTile extends StatelessWidget {
               Stack(children: <Widget>[
                 StoryRing(
                   size: 60,
-                  state: group.hasUnseen
-                      ? StoryRingState.unseen
-                      : StoryRingState.seen,
+                  state: storyRingStateOf(
+                      group.hasUnseen, group.hasUnseenCloseFriends),
                   child: ColoredBox(
                     color: UstanomiTokens.bgElevated,
                     child: Center(
@@ -155,6 +169,62 @@ class _AddTile extends StatelessWidget {
             ]),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _LoadingBar extends StatelessWidget {
+  const _LoadingBar();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      key: const Key('stories-loading'),
+      height: StoriesBar.height,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(
+            horizontal: UstanomiTokens.space4, vertical: UstanomiTokens.space2),
+        itemCount: 5,
+        separatorBuilder: (_, __) => const SizedBox(width: 14),
+        itemBuilder: (_, __) => const SizedBox(
+          width: 68,
+          child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+            ShimmerBox(width: 60, height: 60, radius: 30),
+            SizedBox(height: 8),
+            ShimmerBox(width: 44, height: 10, radius: 5),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorBar extends StatelessWidget {
+  const _ErrorBar({required this.onRetry});
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      key: const Key('stories-error'),
+      height: StoriesBar.height,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(children: <Widget>[
+          const Icon(Icons.cloud_off_rounded,
+              size: 18, color: UstanomiTokens.textMuted),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Text('Hikâyeler yüklenemedi',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Tekrar dene')),
+        ]),
       ),
     );
   }

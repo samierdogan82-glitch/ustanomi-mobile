@@ -72,11 +72,11 @@ check('feed story has its sticker', ($groups[0]['stories'][0]['sticker']['type']
 $src = (string)file_get_contents(__DIR__ . '/../../api/stories.php');
 $seg = static fn(string $from): string => substr($src, (int)strpos($src, $from), 1500);
 $vote = $seg("\$action === 'vote'");
-check('vote: rate limited, POLL story only, blocks respected', str_contains($vote, "enforce_waf_rate_limit('story_vote'") && str_contains($vote, "story_with_sticker(\$pdo, \$storyId, 'POLL')") && str_contains($vote, 'is_blocked_between'));
+check('vote: rate limited, POLL story only, blocks respected', str_contains($vote, "enforce_waf_rate_limit('story_vote'") && str_contains($vote, "story_with_sticker(\$pdo, \$storyId, 'POLL', \$uid)") && str_contains($vote, 'is_blocked_between'));
 check('vote: once per person', str_contains($vote, 'INSERT IGNORE INTO story_poll_votes'));
 check('vote: owner cannot vote, option 0/1 only', str_contains($vote, "'max_range' => 1") && str_contains($vote, "(int)\$story['pro_user_id'] === \$uid"));
 $ans = $seg("\$action === 'answer'");
-check('answer: QUESTION story only, rate limited', str_contains($ans, "story_with_sticker(\$pdo, \$storyId, 'QUESTION')") && str_contains($ans, "enforce_waf_rate_limit('story_answer'"));
+check('answer: QUESTION story only, rate limited', str_contains($ans, "story_with_sticker(\$pdo, \$storyId, 'QUESTION', \$uid)") && str_contains($ans, "enforce_waf_rate_limit('story_answer'"));
 $list = $seg("\$action === 'answers'");
 check('answers: owner only, uniform 404', str_contains($list, 'pro_user_id = :u') && str_contains($list, "'Hikâye bulunamadı.'], 404"));
 check('answers hide blocked users', str_contains($list, 'blocked_filter_sql'));

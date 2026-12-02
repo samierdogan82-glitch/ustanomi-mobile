@@ -20,6 +20,8 @@ class FeedVideo {
     this.posterUrl,
     this.title = '',
     this.startingPriceKurus = 0,
+    this.giftLevel,
+    this.totalGiftCoins = 0,
   });
 
   final String id;
@@ -54,6 +56,11 @@ class FeedVideo {
   final String title;
   final int startingPriceKurus;
 
+  /// Gift level the server computed (BRONZE / SILVER / GOLD, null = not yet;
+  /// `features/gifts/post_gifts.dart`) and coins received so far.
+  final String? giftLevel;
+  final int totalGiftCoins;
+
   /// Same video with new text / price (own-post edit).
   FeedVideo copyWith(
           {String? title, String? description, int? startingPriceKurus}) =>
@@ -79,6 +86,8 @@ class FeedVideo {
         posterUrl: posterUrl,
         title: title ?? this.title,
         startingPriceKurus: startingPriceKurus ?? this.startingPriceKurus,
+        giftLevel: giftLevel,
+        totalGiftCoins: totalGiftCoins,
       );
 
   /// Tolerant parser: accepts snake_case or camelCase keys from the backend.
@@ -137,6 +146,12 @@ class FeedVideo {
           : s(<String>['posterUrl', 'poster_url', 'thumbnail_url']),
       title: title,
       startingPriceKurus: priceKurus,
+      giftLevel: s(<String>['giftLevel', 'gift_level']).isEmpty
+          ? null
+          : s(<String>['giftLevel', 'gift_level']),
+      totalGiftCoins: int.tryParse(
+              s(<String>['totalGiftCoins', 'total_gift_coins'], '0')) ??
+          0,
     );
   }
 }

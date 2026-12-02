@@ -35,6 +35,8 @@ const USTANOMI_CONSENT_MSG_CONTRACT = 'Mesafeli Hizmet Sözleşmesi\'ni okuyup o
 
 const USTANOMI_CONSENT_MSG_AGE      = '18 yaşından büyük olduğunuzu onaylamanız gerekir.';
 const USTANOMI_CONSENT_MSG_VERSION  = 'Kullanım Koşulları güncellendi; lütfen güncel metni kabul edin.';
+/** The client sent a version we no longer publish: its embedded texts are old, only an app update helps. */
+const USTANOMI_CONSENT_MSG_APP_OUTDATED = 'Yasal metinler güncellendi. Devam etmek için uygulamayı mağazadan güncelleyin.';
 const USTANOMI_CONSENT_MSG_BIRTH    = 'Doğum tarihi geçersiz (GG.AA.YYYY veya YYYY-AA-GG).';
 const USTANOMI_CONSENT_MSG_UNDERAGE = 'Ustanomi 18 yaş ve üzeri kullanıcılar içindir.';
 
@@ -42,6 +44,15 @@ const USTANOMI_CONSENT_MSG_UNDERAGE = 'Ustanomi 18 yaş ve üzeri kullanıcılar
 function consent_version_is_current(?string $version): bool
 {
     return is_string($version) && trim($version) === USTANOMI_TERMS_VERSION;
+}
+
+/**
+ * Error text for a termsVersion that is not current: a missing/empty one is
+ * a consent problem, a different one means the app itself is out of date.
+ */
+function consent_version_message(mixed $version): string
+{
+    return is_string($version) && trim($version) !== '' ? USTANOMI_CONSENT_MSG_APP_OUTDATED : USTANOMI_CONSENT_MSG_VERSION;
 }
 
 /**
@@ -104,7 +115,7 @@ function validate_signup_consent(array $payload, ?DateTimeImmutable $today = nul
 
     $version = $payload['termsVersion'] ?? null;
     if (!is_string($version) || !consent_version_is_current($version)) {
-        $errors['termsVersion'] = USTANOMI_CONSENT_MSG_VERSION;
+        $errors['termsVersion'] = consent_version_message($version);
     }
 
     $birthDate = null;
@@ -152,7 +163,7 @@ function checkout_consent_errors(mixed $consents): array
     }
     $version = $c['termsVersion'] ?? null;
     if (!is_string($version) || !consent_version_is_current($version)) {
-        $errors['termsVersion'] = USTANOMI_CONSENT_MSG_VERSION;
+        $errors['termsVersion'] = consent_version_message($version);
     }
     return $errors;
 }
@@ -213,6 +224,10 @@ function consent_error_payload(array $errors, array $extra = []): array
         'error'     => 'CONSENT_REQUIRED',
         'message'   => (string)(reset($errors) ?: USTANOMI_CONSENT_MSG_AGE),
         'errors'    => $errors,
+        // The app compares this with its embedded kLegalVersion and, when
+        // older, tells the user to update instead of retrying forever.
+        'currentTermsVersion' => USTANOMI_TERMS_VERSION,
+        'appUpdateRequired'   => ($errors['termsVersion'] ?? '') === USTANOMI_CONSENT_MSG_APP_OUTDATED,
     ], $extra);
 }
 

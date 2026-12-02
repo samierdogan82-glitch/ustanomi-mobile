@@ -33,6 +33,9 @@ class _SuspendedServer implements HttpClientAdapter {
     } else if (options.path.contains('talent_feed')) {
       // The public feed is not a session call; it must not re-suspend.
       body = <String, Object?>{'status': 'ok', 'talents': <Object?>[]};
+    } else if (options.path.contains('stories')) {
+      // Public stories strip on the home screen: same rule.
+      body = <String, Object?>{'status': 'ok', 'groups': <Object?>[]};
     } else {
       status = 403;
       body = <String, Object?>{
