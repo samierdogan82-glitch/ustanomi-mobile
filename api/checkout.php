@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/escrow-jobs.php';
 require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/consent.php';
+require_once __DIR__ . '/../includes/payout.php';
 require_once __DIR__ . '/../includes/payments/gateway_factory.php';
 require_once __DIR__ . '/../includes/payments/checkout_intent.php';
 require_once __DIR__ . '/../includes/payments/paytr_callback.php';
@@ -112,6 +113,13 @@ try {
     $proOk->execute([':id' => (int)$offer['pro_user_id']]);
     if (!$proOk->fetchColumn()) {
         throw new RuntimeException('Bu usta şu an iş alamıyor.');
+    }
+    // The payout profile may have changed since the bid: without a ready one
+    // the released money would have nowhere to go (payout batches skip it).
+    $payoutStmt = $pdo->prepare('SELECT provider, sub_merchant_key, status FROM pro_payout_profiles WHERE user_id = :id LIMIT 1');
+    $payoutStmt->execute([':id' => (int)$offer['pro_user_id']]);
+    if (!payout_ready($payoutStmt->fetch() ?: null)) {
+        throw new RuntimeException('Bu ustanın ödeme bilgileri güncelleniyor; teklif şu an kabul edilemiyor. Biraz sonra tekrar deneyin veya başka bir teklif seçin.');
     }
 
     // 4. Kuruş-exact 88% Sub-Merchant / 12% Platform Commission Split-Payment calculation

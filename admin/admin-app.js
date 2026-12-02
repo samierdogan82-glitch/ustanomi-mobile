@@ -86,6 +86,8 @@ function createPreviewData() {
 				isSuspended: false,
 				escrowStates: ["CUSTOMER_APPROVED_RELEASED"],
 				deletionRequestedAt: null,
+				followers: 1280,
+				posts: 34,
 			},
 			{
 				id: 102,
@@ -186,6 +188,18 @@ function createPreviewData() {
 				releasedMilestones: 1,
 				escrowStatus: "DISPUTED",
 				createdAt: "2026-11-22 15:00:00",
+			},
+		],
+		latePayments: [
+			{
+				id: 77,
+				provider: "PAYTR",
+				providerReference: "UST-TX-20261201-9F3A1B2C",
+				amountKurus: 165000,
+				paidAt: "2026-12-01 21:14:00",
+				serviceRequestId: 512,
+				title: "Kadıköy Kombi Bakımı",
+				customerId: 103,
 			},
 		],
 		dualApprovals: [
@@ -697,6 +711,20 @@ function renderUsers() {
 		{ title: "Telefon (Maskeli)", field: "maskedPhone" },
 		{ title: "Rol", field: "role", width: 95 },
 		{
+			title: "Takipçi",
+			field: "followers",
+			width: 90,
+			hozAlign: "right",
+			formatter: (c) => String(c.getValue() ?? 0),
+		},
+		{
+			title: "Gönderi",
+			field: "posts",
+			width: 90,
+			hozAlign: "right",
+			formatter: (c) => String(c.getValue() ?? 0),
+		},
+		{
 			title: "Rozetler",
 			field: "verified",
 			formatter: (c) => {
@@ -954,6 +982,66 @@ function renderEscrow() {
 	);
 }
 
+/** Money a closed order still received (late 3DS success): refund and record it. */
+function renderLatePayments() {
+	const canRecord = hasPerm("escrow.request");
+	const rows = (state.data.latePayments ?? []).map((p) => ({
+		...p,
+		amountFmt: formatTl(p.amountKurus),
+	}));
+	makeTable("table-late-payments", rows, [
+		{ title: "Tarih", field: "paidAt", width: 150 },
+		{ title: "İş #", field: "serviceRequestId", width: 70 },
+		{ title: "İş", field: "title", minWidth: 160 },
+		{ title: "Sağlayıcı ref.", field: "providerReference", width: 170 },
+		{ title: "Tutar", field: "amountFmt", width: 110 },
+		{
+			title: "İşlem",
+			headerSort: false,
+			width: 150,
+			formatter: () =>
+				canRecord
+					? '<button class="btn btn-sm btn-primary">İade edildi</button>'
+					: '<span class="muted">FINANCE kaydeder</span>',
+			cellClick: (_e, cell) => {
+				if (!canRecord) return;
+				const p = cell.getRow().getData();
+				openModal(
+					`${p.providerReference}: iadeyi kaydet`,
+					`<p>${esc(p.title)} · <strong>${formatTl(p.amountKurus)}</strong></p>
+					<p class="muted">Önce sağlayıcı panelinden (PayTR) bu ödemenin tamamını iade edin. Buradan para gönderilmez; yalnız kayıt tutulur.</p>
+					<div class="field"><label>Sağlayıcının iade numarası</label>
+					<input id="m-late-ref" class="input" autocomplete="off"></div>
+					<button type="button" class="btn btn-primary" id="m-late-ok">Devam</button>`,
+					(body) => {
+						body.querySelector("#m-late-ok").addEventListener("click", () => {
+							const ref = body.querySelector("#m-late-ref").value.trim();
+							if (!/^[A-Za-z0-9_\-.:/]{4,120}$/.test(ref))
+								return toast("İade numarası 4-120 karakter olmalı.");
+							closeModal();
+							performAdminAction({
+								module: "escrow",
+								body: {
+									action: "mark_late_refunded",
+									transaction_id: p.id,
+									refund_reference: ref,
+								},
+								reasonTitle: `${p.providerReference}: ${formatTl(p.amountKurus)} iade edildi`,
+								preview: () => {
+									state.data.latePayments = state.data.latePayments.filter(
+										(x) => x.id !== p.id,
+									);
+								},
+								success: "İade kaydedildi.",
+							});
+						});
+					},
+				);
+			},
+		},
+	]);
+}
+
 function renderDisputes() {
 	const rows = state.data.disputes.map((d) => {
 		const sug = suggestDisputeDecision(
@@ -1159,6 +1247,7 @@ function renderAll() {
 	renderUsers();
 	renderKyc();
 	renderEscrow();
+	renderLatePayments();
 	renderDisputes();
 	renderTenders();
 	renderLive();
@@ -2328,6 +2417,7 @@ if (await bootstrapAuth()) {
 	renderUsers();
 	renderKyc();
 	renderEscrow();
+	renderLatePayments();
 	renderDisputes();
 	renderTenders();
 	renderLive();

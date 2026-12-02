@@ -7,6 +7,7 @@ import '../../core/session/session_store.dart';
 import '../legal/legal_texts.dart';
 import '../pro_onboarding/pro_application.dart';
 import '../profile/avatar_repository.dart';
+import '../push/push_controller.dart';
 import 'apple_sign_in.dart';
 import 'auth_repository.dart';
 import 'phone.dart';
@@ -107,6 +108,9 @@ class AuthState {
 }
 
 const String _kAuthKey = 'auth.user';
+
+/// Store key of the saved account (its presence means "used the app before").
+const String kSavedAccountKey = _kAuthKey;
 
 /// Seconds a user must wait before asking for another SMS (backend allows 5 per 5 min).
 const Duration kResendCooldown = Duration(seconds: 60);
@@ -450,6 +454,8 @@ class AuthController extends Notifier<AuthState> {
   /// Ends this account's session; other saved accounts stay on the device.
   Future<void> logout() async {
     final int? userId = state.user?.id;
+    // While the session still exists: the server forgets this device.
+    await ref.read(pushControllerProvider).beforeSignOut();
     state = const AuthState();
     if (userId != null) await _forget(userId);
     await _store.delete(_kAuthKey);

@@ -7,8 +7,9 @@ declare(strict_types=1);
  * GET  ?action=list                         -> latest 50 + unreadCount (+ unread DMs)
  * POST {action: "read", id}                 -> mark one read (own only)
  * POST {action: "read_all"}                 -> mark all read
- * GET  ?action=prefs                        -> {muted, mutable}
+ * GET  ?action=prefs                        -> {muted, mutable, smsFallback}
  * POST {action: "set_prefs", muted: [type]} -> mute only USTANOMI_NOTIF_MUTABLE types
+ * POST {action: "set_sms_fallback", enabled: bool} -> SMS for unread offer / job / payment notifications
  * POST {action: "register_device", platform: ANDROID|IOS|WEB, token}
  * POST {action: "unregister_device", token}
  */
@@ -26,8 +27,16 @@ if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'prefs') {
     $m = $pdo->prepare('SELECT notif_muted FROM users WHERE id = :u');
     $m->execute([':u' => $uid]);
     $raw = $m->fetchColumn();
+    $smsFallback = true; // column default; also the answer before the migration is applied
+    try {
+        $s = $pdo->prepare('SELECT sms_fallback FROM users WHERE id = :u');
+        $s->execute([':u' => $uid]);
+        $smsFallback = (int)$s->fetchColumn() === 1;
+    } catch (PDOException $e) {
+        error_log('prefs: sms_fallback unavailable: ' . $e->getMessage());
+    }
     json_response(['status' => 'ok', 'muted' => notif_muted_parse(is_string($raw) ? $raw : null),
-        'mutable' => USTANOMI_NOTIF_MUTABLE]);
+        'mutable' => USTANOMI_NOTIF_MUTABLE, 'smsFallback' => $smsFallback]);
 }
 
 if ($method === 'GET') {
@@ -71,6 +80,15 @@ if ($action === 'read_all') {
     $pdo->prepare('UPDATE user_notifications SET is_read = 1 WHERE user_id = :u AND is_read = 0')
         ->execute([':u' => $uid]);
     json_response(['status' => 'ok']);
+}
+
+if ($action === 'set_sms_fallback') {
+    if (!is_bool($payload['enabled'] ?? null)) {
+        json_response(['status' => 'error', 'message' => 'Geçersiz tercih.'], 400);
+    }
+    $pdo->prepare('UPDATE users SET sms_fallback = :v WHERE id = :u')
+        ->execute([':v' => $payload['enabled'] ? 1 : 0, ':u' => $uid]);
+    json_response(['status' => 'ok', 'smsFallback' => $payload['enabled']]);
 }
 
 if ($action === 'set_prefs') {
