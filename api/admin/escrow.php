@@ -87,11 +87,61 @@ if ($method === 'GET') {
         json_response(['success' => true, 'rows' => $stmt->fetchAll()]);
     }
 
+    // Money taken for an order that had already closed (late 3DS success):
+    // every row here must be refunded to the customer.
+    if ($action === 'late_payments') {
+        require_admin_permission('escrow.view');
+        $stmt = $pdo->prepare(
+            "SELECT t.id, t.provider, t.provider_reference, t.amount_cents, t.late_paid_amount_cents, t.late_paid_at,
+                    t.refund_reference, t.status, r.id AS service_request_id, r.title, r.customer_id
+             FROM escrow_transactions t JOIN service_requests r ON r.id = t.service_request_id
+             WHERE t.status = 'LATE_PAID' ORDER BY t.late_paid_at ASC LIMIT 200"
+        );
+        $stmt->execute();
+        json_response(['success' => true, 'rows' => $stmt->fetchAll()]);
+    }
+
     json_response(['success' => false, 'error' => 'UNKNOWN_ACTION'], 400);
 }
 
 if ($method !== 'POST') {
     json_response(['success' => false, 'error' => 'METHOD_NOT_ALLOWED'], 405);
+}
+
+// The late payment was refunded in the provider's panel: record its
+// reference. Bookkeeping only; nothing is charged or sent from here.
+if ($action === 'mark_late_refunded') {
+    $admin = require_admin_permission('escrow.request');
+    require_admin_csrf($admin);
+    $reason = require_admin_reason($payload);
+    $txId = (int)($payload['transaction_id'] ?? 0);
+    $refundRef = trim((string)($payload['refund_reference'] ?? ''));
+    if (preg_match('/^[A-Za-z0-9_\-.:\/]{4,120}$/', $refundRef) !== 1) {
+        json_response(['success' => false, 'error' => 'REFUND_REFERENCE_REQUIRED',
+            'message' => 'Sağlayıcının iade numarasını girin (4-120 karakter).'], 422);
+    }
+    $pdo->beginTransaction();
+    try {
+        $q = $pdo->prepare("SELECT id, service_request_id, status, late_paid_amount_cents FROM escrow_transactions WHERE id = :id FOR UPDATE");
+        $q->execute([':id' => $txId]);
+        $tx = $q->fetch();
+        if (!$tx || $tx['status'] !== 'LATE_PAID') {
+            $pdo->rollBack();
+            json_response(['success' => false, 'error' => 'NOT_A_LATE_PAYMENT'], 409);
+        }
+        $pdo->prepare("UPDATE escrow_transactions SET status = 'REFUNDED_TO_CUSTOMER', refund_reference = :ref WHERE id = :id AND status = 'LATE_PAID'")
+            ->execute([':ref' => $refundRef, ':id' => $txId]);
+        admin_audit($admin, 'LATE_PAYMENT_REFUND_RECORDED', 'ESCROW', (string)$tx['service_request_id'],
+            ['status' => 'LATE_PAID'], ['status' => 'REFUNDED_TO_CUSTOMER', 'refund_reference' => $refundRef,
+            'amount_kurus' => (int)$tx['late_paid_amount_cents']], $reason);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+    json_response(['success' => true]);
 }
 
 if ($action === 'request') {

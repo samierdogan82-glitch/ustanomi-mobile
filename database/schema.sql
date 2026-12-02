@@ -1339,3 +1339,17 @@ CREATE TABLE IF NOT EXISTS checkout_agreements (
   INDEX idx_agreement_pro (pro_user_id),
   CONSTRAINT fk_agreement_request FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Abandoned 3DS payments (includes/payments/paytr_callback.php,
+-- scripts/expire-pending-payments.php). PayTR sends no callback when the
+-- customer leaves the payment page, so a job could wait at PENDING_PAYMENT
+-- forever with its lead locked. After a grace period the row becomes EXPIRED,
+-- the job PAYMENT_FAILED and the lead reopens. A success callback that still
+-- arrives later means money was taken for a closed order: the row becomes
+-- LATE_PAID and waits in the admin panel to be refunded.
+
+ALTER TABLE escrow_transactions
+  MODIFY status ENUM('PENDING', 'HELD', 'RELEASED_TO_MASTER', 'REFUNDED_TO_CUSTOMER', 'FAILED', 'EXPIRED', 'LATE_PAID') NOT NULL DEFAULT 'HELD',
+  ADD COLUMN late_paid_amount_cents BIGINT UNSIGNED NULL,
+  ADD COLUMN late_paid_at DATETIME NULL,
+  ADD INDEX idx_escrow_status_created (status, created_at);
