@@ -1282,6 +1282,18 @@ CREATE TABLE IF NOT EXISTS dm_thread_mutes (
   CONSTRAINT fk_dmmute_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+ALTER TABLE user_notifications
+  MODIFY COLUMN notif_type ENUM(
+    'NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'JOB_STATUS', 'SYSTEM', 'NEW_LEAD', 'MENTION', 'NEW_LIKE'
+  ) NOT NULL;
+
+ALTER TABLE user_notifications
+  ADD COLUMN sms_state ENUM('NONE', 'PENDING', 'SENT', 'SKIPPED', 'FAILED') NOT NULL DEFAULT 'NONE',
+  ADD COLUMN sms_at DATETIME NULL,
+  ADD INDEX idx_notif_sms (sms_state, created_at);
+ALTER TABLE users
+  ADD COLUMN sms_fallback TINYINT(1) NOT NULL DEFAULT 1;
+
 -- Abandoned 3DS payments (includes/payments/paytr_callback.php,
 -- scripts/expire-pending-payments.php). PayTR sends no callback when the
 -- customer leaves the payment page, so a job could wait at PENDING_PAYMENT

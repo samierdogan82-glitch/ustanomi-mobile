@@ -33,6 +33,12 @@ describe("admin live data mappers", () => {
 		assert.equal(u.efatura, false);
 		assert.equal(u.isSuspended, false);
 		assert.deepEqual(u.escrowStates, []);
+		// Counters come only from the list query; missing means 0.
+		assert.equal(u.followers, 0);
+		assert.equal(u.posts, 0);
+		const c = mapUser({ id: 8, followers_count: "1280", posts_count: 34 });
+		assert.equal(c.followers, 1280);
+		assert.equal(c.posts, 34);
 	});
 
 	it("maps kyc, escrow, streams and audit rows", () => {
