@@ -174,7 +174,7 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 - O KYC'siz usta panelinde ham 403; KYC'ye yönlendirme yok — `requests_screen.dart:276-287`
 - O Usta için "Tekliflerim" görünümü yok; atanan talepler listeden düşüyor — `requests_screen.dart:289`
 - O Aynı usta aynı talebe sınırsız teklif verebiliyor (her biri bildirim); teklif geri çekme, düzenleme, karşı teklif yok — `api/pro_offers.php:159`
-- O Teklif fiyatına üst ve alt sınır yok (float taşma) — `api/pro_offers.php:109`
+- ✅ O Teklif fiyatına üst ve alt sınır yok (float taşma) — `api/pro_offers.php:109`
 - O Teklif verirken talep kilitlenmiyor; kabul ile aynı anda gelen teklif sonsuza dek PENDING — `pro_offers.php:119-173`
 - O Süresi dolan talepte bekleyen teklifler kapanmıyor, kimseye bildirim gitmiyor — `leads.php:49`
 - O DRAFT talep açılabiliyor ama yayınlanamıyor/iptal edilemiyor; talep düzenleme yok — `leads.php:252`
@@ -184,12 +184,12 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 - D Talep listesinde sayfalama yok (100); talepte adres alanı yok, usta müşteriye ulaşamıyor (telefon maskeli) — `escrow-jobs.php:33`, `leads.php:304`
 
 ### 1.9 Ödeme / iş / itiraz / değerlendirme
-- O 3DS iptal edilse de talep uygulamada "kabul edildi" — `offers_screen.dart:48-54`
+- ✅ O 3DS iptal edilse de talep uygulamada "kabul edildi" — `offers_screen.dart:48-54`
 - O Kabul sırasında talebin süresi kontrol edilmiyor — `api/checkout.php:79`
 - O Sağlayıcı çağrısı DB işlemi içinde; sonradan hata olursa çekim yapılmış ama kayıt yok (doğrulanmadı: sahte sağlayıcı) — `checkout.php:119`
-- O `subMerchantId` zorunlu ama hiçbir şeyle karşılaştırılmıyor; ustanın KYC/ödeme/askı durumu kabulde tekrar kontrol edilmiyor — `checkout.php:21-24`
+- ✅ O `subMerchantId` zorunlu ama hiçbir şeyle karşılaştırılmıyor; ustanın KYC/ödeme/askı durumu kabulde tekrar kontrol edilmiyor — `checkout.php:21-24`
 - O Müşteri itirazdan serbest bırakınca itiraz kaydı açık kalıyor, uygulama "itiraz açık" demeye devam ediyor — `escrow_jobs.php:273`, `job_models.dart:214`
-- O Onay escrow işlemini HELD'den çıkarmıyor, ödeme kaydı yok ama "aktarıldı" deniyor — `escrow_jobs.php:281`, `jobs_screen.dart:107`
+- ✅ O Onay escrow işlemini HELD'den çıkarmıyor, ödeme kaydı yok ama "aktarıldı" deniyor — `escrow_jobs.php:281`, `jobs_screen.dart:107`
 - O Hasar kanıtı sınırı sunucuda yok, karar sonrası da yüklenebiliyor; 5'lik sınır iki tarafa ortak (müşteri 5 yüklerse usta ekleyemez) — `upload_document.php:64-79`, `dispute_screen.dart:457`
 - O VKN için checksum yok (hazır fonksiyon kullanılmıyor) — `includes/payout.php:57`, `payout_profile.dart:84`
 - O Makbuz/dekont yok, işlem kimliği saklanmıyor; ödeme tarihi ve hizmet bedeli faturası görünmüyor — `offers_screen.dart:40-68`
