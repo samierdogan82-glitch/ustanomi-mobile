@@ -159,6 +159,23 @@ void main() {
       c.dispose();
     });
 
+    test('a verified answer without a user does not sign anyone in', () async {
+      // failOn 'send' never fires on verify: the stub answers without a user.
+      final ProviderContainer c = ProviderContainer(overrides: [
+        authRepositoryProvider.overrideWithValue(
+            _LockedAuthRepository(failOn: 'none', errorCode: '')),
+      ]);
+      final AuthController ctl = c.read(authControllerProvider.notifier);
+      await ctl.requestCode(rawPhone: '5321234567', serviceTitle: 'Boya');
+      await ctl.verify('123456', ageConfirmed: true);
+      final AuthState s = c.read(authControllerProvider);
+      expect(s.user, isNull);
+      expect(s.isLoggedIn, isFalse);
+      expect(s.step, OtpStep.enterCode);
+      expect(s.error, isNotNull);
+      c.dispose();
+    });
+
     test('a plain wrong-code error does not set supportNeeded', () async {
       final ProviderContainer c = ProviderContainer(overrides: [
         authRepositoryProvider.overrideWithValue(DemoAuthRepository()),

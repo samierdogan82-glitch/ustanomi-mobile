@@ -431,8 +431,9 @@ class ApiAuthRepository implements AuthRepository {
         'action': 'logout',
         if (_api.refreshToken != null) 'refreshToken': _api.refreshToken,
       });
-    } on ApiException {
-      // Server session may already be gone; local state is cleared anyway.
+    } on Object {
+      // Server session may already be gone, or there is no network; local
+      // state is cleared anyway.
     }
     _api.resetSession();
   }

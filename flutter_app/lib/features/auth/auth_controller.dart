@@ -375,8 +375,13 @@ class AuthController extends Notifier<AuthState> {
           serviceTitle: state.serviceTitle.isEmpty ? null : state.serviceTitle,
           ageConfirmed: true,
           termsVersion: kLegalVersion);
-      final AuthUser user = v.user ??
-          const AuthUser(id: 0, displayName: 'Kullanıcı', role: 'CUSTOMER');
+      final AuthUser? user = v.user;
+      if (user == null || user.id <= 0) {
+        // Verified but no account in the answer: never save a made-up user.
+        state = state.copyWith(
+            busy: false, error: 'Giriş tamamlanamadı. Lütfen tekrar deneyin.');
+        return;
+      }
       await _persist(user, state.phone, v.leadId);
       state = state.copyWith(
           step: OtpStep.verified,
@@ -459,8 +464,12 @@ class AuthController extends Notifier<AuthState> {
     state = const AuthState();
     if (userId != null) await _forget(userId);
     await _store.delete(_kAuthKey);
-    await _repo.signOut();
-    ref.read(apiClientProvider).resetSession();
+    try {
+      await _repo.signOut();
+    } finally {
+      // Whatever the server said, this device forgets the session.
+      ref.read(apiClientProvider).resetSession();
+    }
   }
 
   /// The server no longer knows our cookie (PHP session expired or was

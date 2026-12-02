@@ -137,6 +137,13 @@ class _ReconsentSheetState extends ConsumerState<ReconsentSheet> {
           _error = e.message;
         });
       }
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = 'Onay kaydedilemedi. Lütfen tekrar deneyin.';
+        });
+      }
     }
   }
 
