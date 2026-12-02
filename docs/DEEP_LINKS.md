@@ -7,7 +7,7 @@
 | Android intent filter (`autoVerify`) | `flutter_app/android/app/src/main/AndroidManifest.xml` | Hazır |
 | iOS associated domain | `flutter_app/ios/Runner/Runner.entitlements` | Hazır (imzalama profili Apple hesabıyla gelecek) |
 | Uygulama rotası | `/pro/:handle` (`lib/app/router.dart`) | Hazır |
-| `/.well-known/assetlinks.json` | `www/.well-known/` | **Parmak izi doğrulanmalı** |
+| `/.well-known/assetlinks.json` | `www/.well-known/` | Yükleme anahtarı eklendi (`E0:28:…:6E:4F`, CI çıktısından); Play App Signing anahtarı eklenecek |
 | `/.well-known/apple-app-site-association` | `www/.well-known/` | **Team ID yer tutucu** |
 
 ## Android: parmak izini doğrulayın
