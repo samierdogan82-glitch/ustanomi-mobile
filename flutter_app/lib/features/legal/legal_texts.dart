@@ -8,7 +8,7 @@
 const String kLegalCompany = '[Şirket Unvanı]';
 const String kLegalAddress = '[Şirket Adresi]';
 const String kLegalEmail = '[kvkk@ustanomi.com]';
-const String kLegalUpdated = '28 Kasım 2026';
+const String kLegalUpdated = '29 Kasım 2026';
 
 /// [kLegalEmail] usable as an address (brackets stripped) for a "Destek"
 /// action (suspended_screen.dart, otp_login_screen.dart). Replace with a

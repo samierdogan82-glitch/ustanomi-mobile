@@ -111,14 +111,21 @@ class SettingsScreen extends ConsumerWidget {
     if (ok != true || !context.mounted) return;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final Color errorColor = context.colors.accentCoral;
+    final GoRouter? router = GoRouter.maybeOf(context);
     try {
       final String msg =
           await ref.read(accountRepositoryProvider).deleteAccount();
-      ref.read(authControllerProvider.notifier).logout();
+      await ref.read(authControllerProvider.notifier).logout();
       messenger.showSnackBar(SnackBar(content: Text(msg)));
+      // The account is gone: its settings page has nothing left to show.
+      router?.go('/');
     } on ApiException catch (e) {
       messenger.showSnackBar(
           SnackBar(content: Text(e.message), backgroundColor: errorColor));
+    } on Object {
+      messenger.showSnackBar(SnackBar(
+          content: const Text('Hesap silinemedi. Lütfen tekrar deneyin.'),
+          backgroundColor: errorColor));
     }
   }
 }
