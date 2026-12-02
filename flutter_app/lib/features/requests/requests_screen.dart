@@ -7,6 +7,9 @@ import '../../app/theme.dart';
 import '../../app/ui_kit.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
+import '../auth/auth_repository.dart';
+import '../pro_onboarding/kyc_status_card.dart';
+import '../pro_onboarding/pro_application.dart';
 import '../jobs/jobs_screen.dart';
 import '../../core/ustanomi_domain.dart';
 import 'lead_models.dart';
@@ -273,16 +276,23 @@ class _ProHome extends ConsumerWidget {
         body: TabBarView(children: <Widget>[
           leads.when(
             loading: () => const SkeletonList(),
-            error: (Object e, _) => Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-                Text(userMessage(e),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: UstanomiTokens.textMuted)),
-                TextButton(
-                    onPressed: ref.read(proLeadsProvider.notifier).refresh,
-                    child: const Text('Tekrar dene')),
-              ]),
-            ),
+            error: (Object e, _) => e is ApiException &&
+                    e.errorCode == kErrorProVerificationRequired
+                ? const _VerificationNeeded()
+                : Center(
+                    child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(userMessage(e),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                  color: UstanomiTokens.textMuted)),
+                          TextButton(
+                              onPressed:
+                                  ref.read(proLeadsProvider.notifier).refresh,
+                              child: const Text('Tekrar dene')),
+                        ]),
+                  ),
             data: (List<Lead> list) => _ProLeadList(
               leads: list.where((Lead l) => l.isOpen).toList(growable: false),
               empty: 'Şu an açık talep yok.',
@@ -421,5 +431,41 @@ class _SignedOut extends StatelessWidget {
         ]),
       ),
     );
+  }
+}
+
+/// api/leads.php answers 403 with this code to a pro whose identity is not
+/// verified yet: the open leads tab explains why and where to go.
+const String kErrorProVerificationRequired = 'PRO_VERIFICATION_REQUIRED';
+
+class _VerificationNeeded extends ConsumerWidget {
+  const _VerificationNeeded();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AuthUser? user = ref.watch(authControllerProvider).user;
+    final bool pending = user?.kycStatus == KycStatus.pending;
+    return ListView(children: <Widget>[
+      if (user != null) KycStatusCard(user: user),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        child: Text(
+          pending
+              ? 'Açık talepleri doğrulama onaylanınca görürsün. Teklifler ve işler sekmeleri açık.'
+              : 'Açık talepleri görmek ve teklif vermek için kimlik ve belge doğrulaması gerekiyor.',
+          style: const TextStyle(color: UstanomiTokens.textMuted),
+        ),
+      ),
+      if (!pending)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: FilledButton.icon(
+            key: const Key('kyc-apply'),
+            onPressed: () => context.push('/become-pro'),
+            icon: const Icon(Icons.badge_outlined),
+            label: const Text('Doğrulamaya başvur'),
+          ),
+        ),
+    ]);
   }
 }

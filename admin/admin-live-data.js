@@ -68,6 +68,16 @@ export const mapApproval = (r) => ({
 	requestedByAdminId: r.requested_by_admin_id ?? null,
 });
 
+/** api/admin/users.php deletion_queue row: blocked by the server's own check. */
+export const mapDeletionRequest = (r) => ({
+	id: num(r.id),
+	fullName: r.full_name ?? "",
+	deletionRequestedAt: r.deletion_requested_at ?? "",
+	blockedReason:
+		r.blocked_reason ??
+		(bool(r.blocked_by_escrow) ? "ACTIVE_ESCROW_BLOCKS_DELETION" : null),
+});
+
 /** api/admin/escrow.php late_payments row: charged after the order closed. */
 export const mapLatePayment = (r) => ({
 	id: num(r.id),
@@ -93,9 +103,40 @@ export const mapDispute = (r) => {
 			beforePhoto: bool(e.before_photo),
 			afterPhoto: bool(e.after_photo),
 		},
+		documents: (e.documents ?? []).map((d) => ({
+			id: num(d.id),
+			category: d.doc_category ?? "",
+			mime: d.detected_mime ?? "",
+			createdAt: d.created_at ?? "",
+		})),
 		completionPct: r.completion_pct ?? null,
+		// Rate the job was sold at (server); null falls back to the default.
+		feeBps: r.fee_bps == null ? null : num(r.fee_bps),
+		suggestedDecision: r.suggestion?.decision ?? null,
+		caseInfo: r.case
+			? {
+					reasonLabel: r.case.reason_label ?? "",
+					description: r.case.description ?? "",
+					proReply: r.case.pro_reply ?? null,
+					disputedAt: r.case.disputed_at ?? "",
+				}
+			: null,
+		openApprovalId: r.open_approval_id == null ? null : num(r.open_approval_id),
 	};
 };
+
+export const mapDisputeDecision = (r) => ({
+	requestId: num(r.service_request_id),
+	totalKurus: num(r.total_kurus),
+	suggestedDecision: r.suggested_decision ?? "",
+	finalDecision: r.final_decision ?? "",
+	customerRefundKurus: num(r.customer_refund_kurus),
+	proPayoutKurus: num(r.pro_payout_kurus),
+	platformFeeKurus: num(r.platform_fee_kurus),
+	reason: r.reason ?? "",
+	decidedBy: r.decided_by ?? "",
+	createdAt: r.created_at ?? "",
+});
 
 export const mapTender = (r) => ({
 	id: num(r.id),
@@ -106,6 +147,23 @@ export const mapTender = (r) => ({
 	status: r.status ?? "",
 	bids: [], // sealed bids are fetched per tender (tenders.view_sealed)
 	bidsCount: num(r.bids_count),
+});
+
+/** api/admin/tenders.php?action=bids row (tenders.view_sealed only). */
+export const mapSealedBid = (r) => ({
+	proformaRefCode: r.proforma_ref_code ?? "",
+	supplierCompanyTitle: r.supplier_company_title ?? "",
+	partOrigin: r.part_origin_type ?? "",
+	partsKurus: num(r.parts_amount_kurus),
+	laborKurus: num(r.labor_amount_kurus),
+	kdvKurus: num(r.kdv_amount_kurus),
+	grandTotalKurus: num(r.grand_total_kurus),
+	supplierNetKurus: num(r.supplier_net_share_kurus),
+	poolFeeKurus: num(r.escrow_pool_fee_kurus),
+	warrantyMonths: num(r.warranty_months),
+	deliveryDays: num(r.delivery_days),
+	status: r.status ?? "",
+	createdAt: r.created_at ?? "",
 });
 
 export const mapStream = (r) => ({
@@ -198,6 +256,8 @@ export const mapAdmin = (r) => ({
 	role: r.role ?? "",
 	isActive: bool(r.is_active),
 	totpEnabled: bool(r.totp_enabled),
+	linkedUserId: r.linked_user_id == null ? null : num(r.linked_user_id),
+	lastLoginAt: r.last_login_at ?? "",
 });
 
 export const mapModeration = (r) => ({
@@ -228,11 +288,16 @@ export const LIVE_SOURCES = [
 	},
 	{
 		perm: "users.view",
-		load: async (api) => ({
-			users: (
-				(await api("users", { query: { action: "list" } })).rows ?? []
-			).map(mapUser),
-		}),
+		load: async (api) => {
+			const [list, queue] = await Promise.all([
+				api("users", { query: { action: "list" } }),
+				api("users", { query: { action: "deletion_queue" } }),
+			]);
+			return {
+				users: (list.rows ?? []).map(mapUser),
+				deletionQueue: (queue.rows ?? []).map(mapDeletionRequest),
+			};
+		},
 	},
 	{
 		perm: "kyc.view",
@@ -259,11 +324,16 @@ export const LIVE_SOURCES = [
 	},
 	{
 		perm: "disputes.view",
-		load: async (api) => ({
-			disputes: (
-				(await api("disputes", { query: { action: "list" } })).rows ?? []
-			).map(mapDispute),
-		}),
+		load: async (api) => {
+			const [list, decisions] = await Promise.all([
+				api("disputes", { query: { action: "list" } }),
+				api("disputes", { query: { action: "decisions" } }),
+			]);
+			return {
+				disputes: (list.rows ?? []).map(mapDispute),
+				disputeDecisions: (decisions.rows ?? []).map(mapDisputeDecision),
+			};
+		},
 	},
 	{
 		perm: "tenders.view",
@@ -361,11 +431,13 @@ export const EMPTY_LIVE_DATA = Object.freeze({
 	kpis: {},
 	series: [],
 	users: [],
+	deletionQueue: [],
 	kyc: [],
 	escrow: [],
 	dualApprovals: [],
 	latePayments: [],
 	disputes: [],
+	disputeDecisions: [],
 	tenders: [],
 	streams: [],
 	gifts: [],

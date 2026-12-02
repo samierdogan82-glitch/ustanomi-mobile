@@ -261,13 +261,17 @@ $clientRequestId = trim((string)($payload['clientRequestId'] ?? ''));
 if ($clientRequestId !== '' && preg_match('/^[A-Za-z0-9_-]{8,64}$/', $clientRequestId) !== 1) {
     json_response(['errorCode' => 'VALIDATION_ERROR', 'message' => 'Geçersiz istek kimliği.'], 400);
 }
-if ($clientRequestId !== '') {
+/** Answers with the lead this request id already made; returns when there is none. */
+$replyDuplicate = static function () use ($clientRequestId, $user, $nowUtc): void {
     $same = db()->prepare('SELECT ' . LEAD_COLUMNS . ' FROM leads WHERE owner_customer_id = :o AND client_request_id = :r LIMIT 1');
     $same->execute([':o' => $user['id'], ':r' => $clientRequestId]);
     if ($sameLead = $same->fetch()) {
         json_response(['status' => 'ok', 'duplicate' => true,
             'lead' => lead_json($sameLead, lead_photos_for(db(), [(int)$sameLead['id']])[(int)$sameLead['id']] ?? [], $nowUtc)]);
     }
+};
+if ($clientRequestId !== '') {
+    $replyDuplicate();
 }
 
 $serviceTitle = trim((string)($payload['serviceTitle'] ?? ''));
@@ -325,7 +329,7 @@ $stmt = db()->prepare(
                         target_pro_user_id, source_talent_post_id, client_request_id)
      VALUES (:owner_id, :phone, :title, :category, :city, :details, :urgency, 1, :state, :now, :expires_at, :target_pro, :source_post, :req)'
 );
-$stmt->execute([
+$insert = [
     ':req'         => $clientRequestId === '' ? null : $clientRequestId,
     ':owner_id'    => $user['id'],
     ':phone'       => '+905*********',
@@ -339,7 +343,17 @@ $stmt->execute([
     ':expires_at'  => $expiresAt,
     ':target_pro'  => $targetProId,
     ':source_post' => $targetPostId,
-]);
+];
+try {
+    $stmt->execute($insert);
+} catch (PDOException $e) {
+    // Two taps raced past the check above: the unique (owner, request id)
+    // key stopped the second insert, so answer with the first one's lead.
+    if ($clientRequestId !== '' && $e->getCode() === '23000') {
+        $replyDuplicate();
+    }
+    throw $e;
+}
 
 $leadId = (int)db()->lastInsertId();
 log_security_audit('LEAD_CREATED', 'LEAD', (string)$leadId, [

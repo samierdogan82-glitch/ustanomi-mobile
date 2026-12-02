@@ -15,6 +15,7 @@ import '../reviews/reviews_repository.dart';
 import 'dispute_screen.dart';
 import 'job_models.dart';
 import 'jobs_repository.dart';
+import 'receipt.dart';
 
 String _tl(int kurus) => UstanomiDomain.formatMoneyFromKurus(kurus);
 
@@ -266,11 +267,23 @@ class _JobCardState extends ConsumerState<_JobCard> {
               if (job.paymentReference != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: SelectableText(
-                      'İşlem no: ${job.paymentReference}'
-                      '${job.paidAt != null ? ' · ${_date(job.paidAt!)}' : ''}',
-                      style: const TextStyle(
-                          fontSize: 11.5, color: UstanomiTokens.textMuted)),
+                  child: Row(children: <Widget>[
+                    Expanded(
+                      child: SelectableText(
+                          'İşlem no: ${job.paymentReference}'
+                          '${job.paidAt != null ? ' · ${_date(job.paidAt!)}' : ''}',
+                          style: const TextStyle(
+                              fontSize: 11.5, color: UstanomiTokens.textMuted)),
+                    ),
+                    TextButton(
+                      key: Key('receipt-${job.id}'),
+                      onPressed: () => showReceiptSheet(
+                          context,
+                          () =>
+                              ref.read(jobsRepositoryProvider).receipt(job.id)),
+                      child: const Text('Makbuz'),
+                    ),
+                  ]),
                 ),
               if (job.escrowStatus == 'WORK_IN_PROGRESS' &&
                   job.autoReleaseAt != null)

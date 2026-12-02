@@ -16,6 +16,10 @@ abstract interface class OffersRepository {
   /// The signed-in pro's offers on [leadId] (the server filters by pro).
   Future<List<Offer>> myOffersFor(int leadId);
 
+  /// The lead's state as the server sees it (expired included), for a pro
+  /// who opens a lead without any offer on it yet (from a notification).
+  Future<String?> leadStateOf(int leadId);
+
   /// Pro side: POST a new offer; returns it as stored.
   Future<Offer> submit(OfferDraft draft);
 
@@ -62,6 +66,14 @@ class ApiOffersRepository implements OffersRepository {
   Future<List<Offer>> myOffersFor(int leadId) => offersFor(leadId);
 
   @override
+  Future<String?> leadStateOf(int leadId) async {
+    final Object? r =
+        await _api.get(kOffersPath, query: <String, Object?>{'leadId': leadId});
+    final Object? state = r is Map ? r['leadState'] : null;
+    return state is String && state.isNotEmpty ? state : null;
+  }
+
+  @override
   Future<List<Offer>> myOffers() async =>
       _parse(await _api.get(kOffersPath, query: <String, Object?>{'mine': 1}));
 
@@ -102,6 +114,9 @@ class DemoOffersRepository implements OffersRepository {
   final Set<int> _accepted = <int>{};
   final List<Offer> _submitted = <Offer>[];
   static const int demoProUserId = 2;
+
+  @override
+  Future<String?> leadStateOf(int leadId) async => null; // demo leads stay open
 
   @override
   Future<List<Offer>> myOffersFor(int leadId) async {
@@ -235,6 +250,10 @@ final Provider<OffersRepository> offersRepositoryProvider =
 final myOffersProvider = FutureProvider.family<List<Offer>, int>(
     (Ref ref, int leadId) =>
         ref.watch(offersRepositoryProvider).myOffersFor(leadId));
+
+final proLeadStateProvider = FutureProvider.family<String?, int>(
+    (Ref ref, int leadId) =>
+        ref.watch(offersRepositoryProvider).leadStateOf(leadId));
 
 final offersProvider = FutureProvider.family<List<Offer>, int>(
     (Ref ref, int leadId) =>
