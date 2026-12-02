@@ -44,7 +44,18 @@ check('old interest fades behind a recent one', array_key_first(feed_affinity_fr
     [$ev('EVENTS_MEDIA', FEED_AFFINITY_W_SAVE, 28), $ev('HOME_TECH', FEED_AFFINITY_W_LIKE, 0)]
 )) === 'HOME_TECH');
 check('noise below the floor is dropped', !array_key_exists('X', feed_affinity_from_events([$ev('HOME_TECH', 100), $ev('X', 1)])));
-check('blank clusters and non-positive weights are ignored', feed_affinity_from_events([$ev('', 5), $ev('A', 0), $ev('B', -2)]) === []);
+check('blank clusters and zero weights are ignored; a cluster that nets negative is dropped', feed_affinity_from_events([$ev('', 5), $ev('A', 0), $ev('B', -2)]) === []);
+$neg = feed_affinity_from_events([$ev('HOME', FEED_AFFINITY_W_SAVE), $ev('AUTO', FEED_AFFINITY_W_LIKE), $ev('AUTO', FEED_AFFINITY_W_LIKE), $ev('HOME', -FEED_AFFINITY_W_NOT_INTERESTED)]);
+check('"not interested" pulls a cluster below one it used to lead', array_key_first($neg) === 'AUTO' && !isset($neg['HOME']));
+check('one "not interested" does not erase a strong interest', isset(feed_affinity_from_events([$ev('HOME', FEED_AFFINITY_W_REQUEST), $ev('HOME', FEED_AFFINITY_W_SAVE), $ev('HOME', -FEED_AFFINITY_W_NOT_INTERESTED)])['HOME']));
+check('the filter sql rejects a bad placeholder', (static function (): bool {
+    try {
+        feed_not_interested_filter_sql("x' OR 1=1");
+        return false;
+    } catch (InvalidArgumentException) {
+        return str_contains(feed_not_interested_filter_sql(':ni'), 'ni.user_id = :ni');
+    }
+})());
 $many = [];
 for ($i = 0; $i < 15; $i++) {
     $many[] = $ev("C$i", 10 - $i * 0.1);

@@ -56,6 +56,12 @@ if ($method === 'GET') {
         $sql .= ' AND ' . blocked_filter_sql('talent_posts.pro_user_id', ':me');
         $params[':me'] = $viewer;
     }
+    // "İlgilenmiyorum": never shown to that viewer again, also when they
+    // switched personalisation off (it is their explicit choice, not a guess).
+    if ($viewer > 0 && feed_personal_enabled()) {
+        $sql .= ' AND ' . feed_not_interested_filter_sql(':ni');
+        $params[':ni'] = $viewer;
+    }
     // Hashtag page: posts carrying #tag (talent_post_hashtags).
     if ($tag !== '') {
         $sql .= ' AND EXISTS (SELECT 1 FROM talent_post_hashtags th
@@ -74,7 +80,7 @@ if ($method === 'GET') {
     if ($ranked && $offset === 0) {
         feed_rank_refresh_if_stale(db());
     }
-    if ($ranked && $viewer > 0 && feed_personal_enabled()) {
+    if ($ranked && $viewer > 0 && feed_personal_enabled() && feed_personal_opted_in(db(), $viewer)) {
         // Personal order (includes/feed-assembly.php). The order is built on
         // the first page and kept in the session, so a scroll never sees a
         // post twice because watching it moved it down the list.
@@ -221,6 +227,35 @@ if ($action === 'share_talent') {
         'id'      => $newId,
         'message' => 'Yetenek paylaşımınız vitrine eklendi! Beğeni aldıkça üst sıralara yükselecek.',
     ], 201);
+}
+
+if ($action === 'not_interested') {
+    // "İlgilenmiyorum" (or undo with on:false). Own posts cannot be marked.
+    $user = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
+    enforce_waf_rate_limit('not_interested', 60, 600);
+    $postId = social_id($payload['talentPostId'] ?? null);
+    $on     = $payload['on'] ?? true;
+    if ($postId === null || !is_bool($on)) {
+        json_response(['status' => 'error', 'message' => 'Geçersiz video.'], 400);
+    }
+    if (!feed_personal_enabled()) {
+        // The table may not exist yet; nothing to store, nothing breaks.
+        json_response(['status' => 'ok', 'notInterested' => false, 'stored' => false]);
+    }
+    $pdo = db();
+    if ($on) {
+        $pdo->prepare(
+            'INSERT IGNORE INTO post_not_interested (user_id, talent_post_id)
+             SELECT :u, id FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE" AND pro_user_id <> :self'
+        )->execute([':u' => $user['id'], ':id' => $postId, ':self' => $user['id']]);
+    } else {
+        $pdo->prepare('DELETE FROM post_not_interested WHERE user_id = :u AND talent_post_id = :id')
+            ->execute([':u' => $user['id'], ':id' => $postId]);
+    }
+    // Interests change with it; the next feed request rebuilds both.
+    $pdo->prepare('DELETE FROM user_feed_profiles WHERE user_id = :u')->execute([':u' => $user['id']]);
+    unset($_SESSION['feed_snapshot']);
+    json_response(['status' => 'ok', 'notInterested' => $on, 'stored' => true]);
 }
 
 if ($action === 'record_view') {
