@@ -1,0 +1,11 @@
+Ustanomi; ev sahipleri, iç mimarlar, işletmeler ve belgeli ustaları tek bir düzenli iş ve keşif platformunda buluşturur.
+
+ÖNE ÇIKAN ÖZELLİKLER:
+• Gerçek Uygulama Videoları & Hikâyeler: Tadilat, elektrik, tesisat, ahşap marangozluk, seramik ve dekoratif sıva ustalarının gerçek iş örneklerini ve öncesi/sonrası karelerini inceleyin.
+• Ücretsiz İhale & Teklif Karşılaştırma: Telefon numaranızı paylaşmadan iş talebi açın, bölgenizdeki ustalardan şeffaf teklifler alın ve teklifleri kıyaslayın.
+• Aşamalı İş Takibi (%30 / %40 / %30): Büyük tadilat ve yenileme işlerini fotoğraf kanıtlı etaplara bölerek adım adım takip edin ve dijital imzalı PDF sözleşme oluşturun.
+• Acil Usta Radarı & Görüntülü Ön Keşif: Konum izni verdiğinizde çevrenizdeki aktif ustalara mesafeye göre ulaşın veya randevu takviminden keşif saati seçin.
+• B2B Yapı Malzemesi & Proforma Ağı: Tedarikçilerden toptan proforma teklifi alın, sevkiyatlarınızı takip edin.
+• Güvenli İletişim: Uygulama içi mesajlaşmada telefon numarası ve IBAN sızıntı filtresiyle düzenli iletişim kurun.
+
+Not: Ödeme kuruluşu (PayTR/iyzico) entegrasyon modülü şu an test/sandbox modundadır; gerçek kart tahsilatı yalnızca canlı ödeme anahtarları etkinleştirildiğinde kullanılır.

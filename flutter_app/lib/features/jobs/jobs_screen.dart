@@ -127,8 +127,9 @@ class _JobCardState extends ConsumerState<_JobCard> {
         JobAction.start => 'İş başlatıldı.',
         JobAction.markDone =>
           'Müşteriye bildirildi. ${job.autoReleaseDays} gün içinde yanıt gelmezse ödeme otomatik geçer.',
+        // Released, not paid: the transfer goes out with the next payout batch.
         JobAction.approve =>
-          '${_tl(UstanomiDomain.calculateEscrowSplitKurus(job.amountKurus).proPayoutKurus)} ustaya aktarıldı.',
+          'Ödeme onaylandı. ${_tl(UstanomiDomain.calculateEscrowSplitKurus(job.amountKurus).proPayoutKurus)} ustanın hak edişine eklendi; banka transferiyle ödenecek.',
         JobAction.dispute => 'İtiraz açıldı.',
       })));
     } on ApiException catch (e) {
