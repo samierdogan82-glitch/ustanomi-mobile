@@ -5,6 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/auth/auth_controller.dart';
 import '../features/legal/consent_widgets.dart';
+import '../features/messages/messages_repository.dart';
+import '../features/push/push_controller.dart';
+import '../features/push/push_transport.dart';
 import 'account_scope.dart';
 import 'router.dart';
 import 'server_gate.dart';
@@ -59,12 +62,44 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
   void _boot() {
     _splashCap?.cancel();
     _splashCap = null;
-    if (mounted && !_booted) setState(() => _booted = true);
+    if (mounted && !_booted) {
+      setState(() => _booted = true);
+      _listenToPush();
+    }
+  }
+
+  final List<StreamSubscription<Object?>> _pushSubs =
+      <StreamSubscription<Object?>>[];
+
+  /// Taps on notifications open their screen; a push that arrives while the
+  /// app is in front refreshes the bell and chat badges.
+  void _listenToPush() {
+    final PushTransport t = ref.read(pushTransportProvider);
+    if (!t.available) return;
+    _pushSubs
+      ..add(t.openedLinks.listen(_openPushLink))
+      ..add(t.foregroundMessages.listen((_) {
+        ref.invalidate(notificationsProvider);
+        ref.invalidate(inboxProvider);
+      }));
+    // The router is built on the next frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final String? link = await t.initialLink();
+      if (link != null) _openPushLink(link);
+    });
+  }
+
+  void _openPushLink(String link) {
+    if (!mounted || !isSafeInAppLink(link)) return;
+    ref.read(routerProvider).push(link);
   }
 
   @override
   void dispose() {
     _splashCap?.cancel();
+    for (final StreamSubscription<Object?> s in _pushSubs) {
+      s.cancel();
+    }
     super.dispose();
   }
 
@@ -117,7 +152,11 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
     ref.listen<int?>(
       authControllerProvider.select((AuthState s) => s.user?.id),
       (int? previous, int? next) {
-        if (previous != next) resetAccountScopedState(ref.invalidate);
+        if (previous == next) return;
+        resetAccountScopedState(ref.invalidate);
+        final PushController push = ref.read(pushControllerProvider);
+        unawaited(
+            next == null ? push.afterSessionLost() : push.onSignedIn(next));
       },
     );
     ref.listen<bool>(
