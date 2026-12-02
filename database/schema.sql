@@ -1315,6 +1315,7 @@ CREATE TABLE IF NOT EXISTS push_outbox (
   INDEX idx_push_created (created_at),
   CONSTRAINT fk_push_notif FOREIGN KEY (notification_id) REFERENCES user_notifications(id) ON DELETE CASCADE,
   CONSTRAINT fk_push_outbox_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- What exactly the customer agreed to at checkout (includes/consent.php
 -- record_checkout_agreement). user_consents only says "pre-information form
@@ -1353,3 +1354,12 @@ ALTER TABLE escrow_transactions
   ADD COLUMN late_paid_amount_cents BIGINT UNSIGNED NULL,
   ADD COLUMN late_paid_at DATETIME NULL,
   ADD INDEX idx_escrow_status_created (status, created_at);
+
+-- "Senin için" quality score (includes/feed-rank.php). Filled by
+-- scripts/feed-rank.php or lazily by the feed request; 0 until then, so the
+-- feed falls back to the old trending order for unscored rows.
+ALTER TABLE talent_posts
+  ADD COLUMN rank_score DOUBLE NOT NULL DEFAULT 0,
+  ADD COLUMN rank_updated_at DATETIME NULL,
+  ADD INDEX idx_talent_rank (rank_score DESC, id DESC),
+  ADD INDEX idx_talent_rank_updated (rank_updated_at);

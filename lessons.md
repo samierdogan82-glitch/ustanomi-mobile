@@ -7,3 +7,5 @@
 - JSON API'de kullanıcı metnini HTML-escape edip geri düzenletme (her kayıtta `&amp;` büyür); girişte `<>` at, düz metin gönder.
 - `build()` içinde erken `return` eklerken `ref.listen` çağrılarını onun üstünde bırak; yoksa o sırada gelen durum değişikliği kaçar.
 - İki dal aynı adı (biri import, biri yerel `const`) eklerse git çakışma vermez ama modül SyntaxError ile hiç yüklenmez: birleştirme sonrası `node --check` ile panel betiklerini ayrıştır (testi var).
+- PHP docblock içine cron satırı yazarken `*/10` kullanma (`*/` yorumu kapatır); dakikaları tek tek yaz.
+- `schema.sql`'e ekleme yapınca boş bir veritabanına yükleyip dene; eksik `) ENGINE=...;` sonraki tüm tabloları düşürür.

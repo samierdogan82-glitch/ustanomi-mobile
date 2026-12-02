@@ -45,14 +45,18 @@ function feed_next_cursor(int $offset, int $fetched, int $pageSize = FEED_PAGE_S
 }
 
 /**
- * ORDER BY for a scope: trending for "Senin için", newest first for "Takip".
- * $t qualifies the columns ("p.") when the query joins other tables.
+ * ORDER BY for a scope: best first for "Senin için", newest first for "Takip".
+ * $t qualifies the columns ("p.") when the query joins other tables. With
+ * $ranked the quality score (includes/feed-rank.php) leads; posts not scored
+ * yet (rank_score 0) keep the old trending order among themselves.
  */
-function feed_order_sql(string $scope, string $t = ''): string
+function feed_order_sql(string $scope, string $t = '', bool $ranked = false): string
 {
-    return $scope === 'following'
-        ? " ORDER BY {$t}created_at DESC, {$t}id DESC"
-        : " ORDER BY {$t}trending_score DESC, {$t}likes_count DESC, {$t}created_at DESC, {$t}id DESC";
+    if ($scope === 'following') {
+        return " ORDER BY {$t}created_at DESC, {$t}id DESC";
+    }
+    return ' ORDER BY ' . ($ranked ? "{$t}rank_score DESC, " : '')
+        . "{$t}trending_score DESC, {$t}likes_count DESC, {$t}created_at DESC, {$t}id DESC";
 }
 
 /** Counted views per client per minute; a fast swiper sees ~1 video a second. */
