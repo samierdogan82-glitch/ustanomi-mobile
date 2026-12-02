@@ -2,18 +2,20 @@
 declare(strict_types=1);
 
 /**
- * Account deletion (api/delete_account.php). KVKK Art. 7 / App Store 5.1.1(v).
+ * Account deletion (api/delete_account.php, admin KVKK queue in
+ * api/admin/users.php). KVKK Art. 7 / App Store 5.1.1(v).
  *
  * The user's own content disappears (posts, stories, comments marked DELETED;
  * likes, saves, follows, push tokens and the pro profile removed), their DM
  * bodies are blanked, and the users row is anonymised but kept: escrow and
  * ledger rows reference it and must survive for the legal retention period.
  *
- * Pure functions only, so tests/php/account_deletion_test.php can assert the
- * statement list (tables, order, anonymisation values) without a database.
+ * The statement list is pure, so tests/php/account_deletion_test.php can
+ * assert it (tables, order, anonymisation values) without a database.
  */
 
 require_once __DIR__ . '/media-quarantine.php';
+require_once __DIR__ . '/auth-sessions.php';
 
 /** Display name of a deleted account everywhere it is still referenced. */
 const USTANOMI_DELETED_USER_NAME = 'Silinmiş Kullanıcı';
@@ -187,5 +189,82 @@ function run_account_deletion(PDO $pdo, array $statements): void
 {
     foreach ($statements as [$sql, $params]) {
         $pdo->prepare($sql)->execute($params);
+    }
+}
+
+/**
+ * Why this account cannot be deleted right now, or null. Same rule for the
+ * user's own request (api/delete_account.php) and the admin KVKK queue
+ * (api/admin/users.php): money in the pool, or released earnings not paid out.
+ *
+ * @return array{code: string, message: string}|null
+ */
+function account_deletion_blocker(PDO $pdo, int $userId): ?array
+{
+    $active = $pdo->prepare(
+        "SELECT COUNT(*) FROM service_requests
+         WHERE (customer_id = :u1 OR master_id = :u2)
+           AND escrow_status IN ('PENDING_PAYMENT', 'FUNDS_HELD_IN_POOL', 'WORK_IN_PROGRESS', 'DISPUTED')"
+    );
+    $active->execute([':u1' => $userId, ':u2' => $userId]);
+    if ((int)$active->fetchColumn() > 0) {
+        return ['code' => 'ACTIVE_ESCROW_BLOCKS_DELETION',
+            'message' => 'Güvenli Havuzda devam eden veya bloke edilmiş bir işleminiz bulunuyor. Lütfen önce aktif iş/teslim sürecini tamamlayınız.'];
+    }
+    $unpaid = $pdo->prepare("SELECT COUNT(*) FROM escrow_transactions t JOIN service_requests r ON r.id = t.service_request_id
+        LEFT JOIN payout_batches b ON b.id = t.payout_batch_id
+        WHERE r.master_id = :uid AND t.status = 'RELEASED_TO_MASTER' AND (t.payout_batch_id IS NULL OR b.status <> 'PAID')");
+    $unpaid->execute([':uid' => $userId]);
+    if ((int)$unpaid->fetchColumn() > 0) {
+        return ['code' => 'UNPAID_EARNINGS_BLOCK_DELETION',
+            'message' => 'Ödemesi henüz yapılmamış kazancınız var. Ödeme tamamlandıktan sonra hesabınızı silebilirsiniz.'];
+    }
+    return null;
+}
+
+final class AccountDeletionBlocked extends RuntimeException
+{
+    public function __construct(public readonly string $errorCode, string $message)
+    {
+        parent::__construct($message);
+    }
+}
+
+/**
+ * The whole deletion, inside the caller's transaction: blocker check, file
+ * list, cleanup statements, every session revoked. Call
+ * account_deletion_finish() with the result after commit.
+ *
+ * @return array{files: array{delete: list<string>, quarantine: list<string>}, avatar: mixed, tables: list<string>}
+ * @throws AccountDeletionBlocked
+ */
+function account_delete_now(PDO $pdo, int $userId): array
+{
+    $block = account_deletion_blocker($pdo, $userId);
+    if ($block !== null) {
+        throw new AccountDeletionBlocked($block['code'], $block['message']);
+    }
+    $files = account_deletion_files($pdo, $userId);
+    $avatarStmt = $pdo->prepare('SELECT avatar_path FROM users WHERE id = :id');
+    $avatarStmt->execute([':id' => $userId]);
+    $avatar = $avatarStmt->fetchColumn();
+    $statements = account_deletion_statements(
+        $userId,
+        deleted_user_email($userId, bin2hex(random_bytes(4))),
+        deleted_user_phone($userId)
+    );
+    run_account_deletion($pdo, $statements);
+    auth_sessions_revoke_user($pdo, $userId, 'DELETED');
+    return ['files' => $files, 'avatar' => $avatar, 'tables' => array_values(array_unique(account_deletion_tables($statements)))];
+}
+
+/** After commit: the files the rows no longer point at. */
+function account_deletion_finish(array $done): void
+{
+    account_delete_upload_files($done['files']['delete']);
+    quarantine_uploads($done['files']['quarantine']);
+    $avatar = $done['avatar'];
+    if (is_string($avatar) && preg_match('/^[a-f0-9]{32}\.jpg$/', $avatar) === 1) {
+        @unlink(dirname(__DIR__) . '/uploads/avatars/' . $avatar);
     }
 }
