@@ -14,6 +14,7 @@ import 'brand_mark.dart';
 import 'router.dart';
 import 'server_gate.dart';
 import 'theme.dart';
+import 'theme_mode.dart';
 
 class UstanomiApp extends ConsumerStatefulWidget {
   const UstanomiApp({super.key});
@@ -50,6 +51,10 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
   /// feed never flashes before the intro.
   late bool _introChecked = !ref.read(onboardingEnabledProvider);
 
+  late final ThemeData _dark = buildUstanomiTheme();
+  late final ThemeData _light =
+      buildUstanomiTheme(brightness: Brightness.light);
+
   @override
   void initState() {
     super.initState();
@@ -63,8 +68,13 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
     Future<void>.microtask(
             () => ref.read(authControllerProvider.notifier).restore())
         .whenComplete(_boot);
+    // The saved look; a no-op while the light theme is switched off.
+    final Future<void> look = ref.read(themeModeProvider.notifier).load();
     if (!_introChecked) {
-      ref.read(onboardingProvider.notifier).load().whenComplete(() {
+      Future.wait(<Future<void>>[
+        look,
+        ref.read(onboardingProvider.notifier).load(),
+      ]).whenComplete(() {
         if (mounted) setState(() => _introChecked = true);
       });
     }
@@ -180,7 +190,9 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
       return MaterialApp(
         title: 'Ustanomi',
         debugShowCheckedModeBanner: false,
-        theme: buildUstanomiTheme(),
+        theme: _light,
+        darkTheme: _dark,
+        themeMode: ref.watch(themeModeProvider),
         locale: kAppLocale,
         supportedLocales: kSupportedLocales,
         localizationsDelegates: kLocalizationsDelegates,
@@ -191,7 +203,9 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
       return MaterialApp(
         title: 'Ustanomi',
         debugShowCheckedModeBanner: false,
-        theme: buildUstanomiTheme(),
+        theme: _light,
+        darkTheme: _dark,
+        themeMode: ref.watch(themeModeProvider),
         locale: kAppLocale,
         supportedLocales: kSupportedLocales,
         localizationsDelegates: kLocalizationsDelegates,
@@ -205,7 +219,9 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
     return MaterialApp.router(
       title: 'Ustanomi',
       debugShowCheckedModeBanner: false,
-      theme: buildUstanomiTheme(),
+      theme: _light,
+      darkTheme: _dark,
+      themeMode: ref.watch(themeModeProvider),
       locale: kAppLocale,
       supportedLocales: kSupportedLocales,
       localizationsDelegates: kLocalizationsDelegates,

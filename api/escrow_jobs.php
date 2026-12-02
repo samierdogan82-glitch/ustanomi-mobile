@@ -49,6 +49,50 @@ function dispute_case_row(PDO $pdo, int $requestId): ?array
     return $row ?: null;
 }
 
+// Receipt + the particulars agreed at checkout, for either party of the job.
+if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'receipt') {
+    $user      = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
+    $requestId = (int)($_GET['jobId'] ?? 0);
+    if ($requestId <= 0) {
+        json_response(['success' => false, 'message' => 'Geçersiz iş kimliği.'], 400);
+    }
+    $pdo = db();
+    try {
+        $req = dispute_job_for($pdo, $user, $requestId);
+    } catch (RuntimeException $ex) {
+        json_response(['success' => false, 'message' => 'Bu işin makbuzunu görme yetkiniz yok.'], 403);
+    }
+    $pay = $pdo->prepare(
+        "SELECT provider_reference, amount_cents, status, created_at FROM escrow_transactions
+         WHERE service_request_id = :id AND status NOT IN ('PENDING', 'FAILED') ORDER BY id DESC LIMIT 1"
+    );
+    $pay->execute([':id' => $requestId]);
+    $payment = $pay->fetch() ?: null;
+    $ag = $pdo->prepare('SELECT snapshot_json, snapshot_sha256, accepted_at FROM checkout_agreements WHERE service_request_id = :id LIMIT 1');
+    $ag->execute([':id' => $requestId]);
+    $agreement = $ag->fetch() ?: null;
+    if ($payment === null) {
+        json_response(['success' => false, 'errorCode' => 'NOT_PAID', 'message' => 'Bu iş için tamamlanmış bir ödeme yok.'], 404);
+    }
+    json_response([
+        'success'      => true,
+        'jobId'        => $requestId,
+        'escrowStatus' => (string)$req['escrow_status'],
+        'payment'      => [
+            'reference'   => (string)$payment['provider_reference'],
+            'amountKurus' => (int)$payment['amount_cents'],
+            'status'      => (string)$payment['status'],
+            'paidAt'      => (string)$payment['created_at'],
+        ],
+        // Jobs paid before 2026_12_26_checkout_agreements have no stored copy.
+        'agreement'    => $agreement === null ? null : [
+            'snapshot'   => json_decode((string)$agreement['snapshot_json'], true),
+            'sha256'     => (string)$agreement['snapshot_sha256'],
+            'acceptedAt' => (string)$agreement['accepted_at'],
+        ],
+    ]);
+}
+
 if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'dispute') {
     $user      = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
     $requestId = (int)($_GET['jobId'] ?? $_GET['request_id'] ?? 0);

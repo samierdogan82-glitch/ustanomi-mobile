@@ -171,16 +171,16 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 
 ### 1.8 Talepler / teklifler
 - O Usta "Hizmet talebi oluştur"u görüyor, sunucu reddediyor — `create_sheet.dart:49`
-- O KYC'siz usta panelinde ham 403; KYC'ye yönlendirme yok — `requests_screen.dart:276-287`
+- ✅ O KYC'siz usta panelinde ham 403; KYC'ye yönlendirme yok — `requests_screen.dart:276-287`
 - O Usta için "Tekliflerim" görünümü yok; atanan talepler listeden düşüyor — `requests_screen.dart:289`
 - O Aynı usta aynı talebe sınırsız teklif verebiliyor (her biri bildirim); teklif geri çekme, düzenleme, karşı teklif yok — `api/pro_offers.php:159`
 - ✅ O Teklif fiyatına üst ve alt sınır yok (float taşma) — `api/pro_offers.php:109`
 - O Teklif verirken talep kilitlenmiyor; kabul ile aynı anda gelen teklif sonsuza dek PENDING — `pro_offers.php:119-173`
 - O Süresi dolan talepte bekleyen teklifler kapanmıyor, kimseye bildirim gitmiyor — `leads.php:49`
 - O DRAFT talep açılabiliyor ama yayınlanamıyor/iptal edilemiyor; talep düzenleme yok — `leads.php:252`
-- O Bildirimden kapanmış talebin teklif sayfası açılınca boş form çıkıyor, gönderim 409 — `pro_offer_screen.dart:92`
+- ✅ O Bildirimden kapanmış talebin teklif sayfası açılınca boş form çıkıyor, gönderim 409 — `pro_offer_screen.dart:92`
 - O Kabul butonu talep iptal/süresi dolmuş ya da teklif reddedilmiş olsa da aktif — `offers_screen.dart:116,146`
-- O Talep oluşturmada idempotency yok → tekrar denemede çift talep ve çift bildirim — `leads.php:297`
+- ✅ O Talep oluşturmada idempotency yok → tekrar denemede çift talep ve çift bildirim — `leads.php:297`
 - D Talep listesinde sayfalama yok (100); talepte adres alanı yok, usta müşteriye ulaşamıyor (telefon maskeli) — `escrow-jobs.php:33`, `leads.php:304`
 
 ### 1.9 Ödeme / iş / itiraz / değerlendirme
@@ -192,8 +192,8 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 - ✅ O Onay escrow işlemini HELD'den çıkarmıyor, ödeme kaydı yok ama "aktarıldı" deniyor — `escrow_jobs.php:281`, `jobs_screen.dart:107`
 - O Hasar kanıtı sınırı sunucuda yok, karar sonrası da yüklenebiliyor; 5'lik sınır iki tarafa ortak (müşteri 5 yüklerse usta ekleyemez) — `upload_document.php:64-79`, `dispute_screen.dart:457`
 - O VKN için checksum yok (hazır fonksiyon kullanılmıyor) — `includes/payout.php:57`, `payout_profile.dart:84`
-- O Makbuz/dekont yok, işlem kimliği saklanmıyor; ödeme tarihi ve hizmet bedeli faturası görünmüyor — `offers_screen.dart:40-68`
-- O Ön bilgilendirmenin işleme özgü kopyası (fiyat, usta, cayma) tutulmuyor; müşteri sonradan göremiyor — `includes/consent.php:183`
+- ✅ O Makbuz/dekont yok, işlem kimliği saklanmıyor; ödeme tarihi ve hizmet bedeli faturası görünmüyor — `offers_screen.dart:40-68`
+- ✅ O Ön bilgilendirmenin işleme özgü kopyası (fiyat, usta, cayma) tutulmuyor; müşteri sonradan göremiyor — `includes/consent.php:183`
 - O İade ile kapanan işler değerlendirilemiyor; karar sonrası itiraz detayı görünmüyor — `includes/reviews.php:18`, `jobs_screen.dart:193`
 - O Değerlendirme düzenlenemiyor/silinemiyor, süre sınırı yok; usta yanıtı tek seferlik; bildirim tipi yanlış (JOB_STATUS) — `api/reviews.php:164,207`
 - D %88/%12 hesabı istemcide taban, sunucuda yuvarlama → 1 kuruş sapma — `ustanomi_domain.dart:225`
