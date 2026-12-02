@@ -79,6 +79,8 @@ function createPreviewData() {
 				isSuspended: false,
 				escrowStates: ["CUSTOMER_APPROVED_RELEASED"],
 				deletionRequestedAt: null,
+				followers: 1280,
+				posts: 34,
 			},
 			{
 				id: 102,
@@ -685,6 +687,20 @@ function renderUsers() {
 		{ title: "E-posta (Maskeli)", field: "maskedEmail" },
 		{ title: "Telefon (Maskeli)", field: "maskedPhone" },
 		{ title: "Rol", field: "role", width: 95 },
+		{
+			title: "Takipçi",
+			field: "followers",
+			width: 90,
+			hozAlign: "right",
+			formatter: (c) => String(c.getValue() ?? 0),
+		},
+		{
+			title: "Gönderi",
+			field: "posts",
+			width: 90,
+			hozAlign: "right",
+			formatter: (c) => String(c.getValue() ?? 0),
+		},
 		{
 			title: "Rozetler",
 			field: "verified",
