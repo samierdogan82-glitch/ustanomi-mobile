@@ -314,22 +314,49 @@ function notify_user(PDO $pdo, int $userId, string $type, string $title, string 
             ':b'  => mb_substr($body, 0, 255),
             ':l'  => $link,
         ];
+        $stored = false;
         if ($sms) {
             try {
                 $pdo->prepare(
                     "INSERT INTO user_notifications (user_id, notif_type, title, body, deep_link, sms_state) VALUES (:u, :t, :ti, :b, :l, 'PENDING')"
                 )->execute($row);
-                return;
+                $stored = true;
             } catch (PDOException $e) {
                 // sms_state missing (migration not applied yet): the notification itself must still be stored.
                 error_log('notify_user: sms_state unavailable, storing without it: ' . $e->getMessage());
             }
         }
-        $pdo->prepare(
-            'INSERT INTO user_notifications (user_id, notif_type, title, body, deep_link) VALUES (:u, :t, :ti, :b, :l)'
-        )->execute($row);
+        if (!$stored) {
+            $pdo->prepare(
+                'INSERT INTO user_notifications (user_id, notif_type, title, body, deep_link) VALUES (:u, :t, :ti, :b, :l)'
+            )->execute($row);
+        }
+        // Same row, also to the phone when a device is registered (SMS stays the fallback).
+        push_enqueue($pdo, (int)$pdo->lastInsertId(), $userId);
     } catch (Throwable $e) {
         // A notification must never break the action that triggered it.
         error_log('notify_user failed: ' . $e->getMessage());
+    }
+}
+
+/**
+ * Queues a push for an in-app notification, only when the user has a
+ * registered device. Runs in the caller's transaction (a rolled-back action
+ * pushes nothing); scripts/push-worker.php delivers it.
+ */
+function push_enqueue(PDO $pdo, int $notificationId, int $userId, ?string $now = null): void
+{
+    if ($notificationId <= 0 || $userId <= 0) {
+        return;
+    }
+    $now ??= gmdate('Y-m-d H:i:s');
+    try {
+        $pdo->prepare(
+            'INSERT INTO push_outbox (notification_id, user_id, next_attempt_at, created_at)
+             SELECT :n, :u, :due, :created WHERE EXISTS (SELECT 1 FROM device_push_tokens WHERE user_id = :u2)'
+        )->execute([':n' => $notificationId, ':u' => $userId, ':due' => $now, ':created' => $now, ':u2' => $userId]);
+    } catch (Throwable $e) {
+        // No outbox yet (migration pending): the in-app notification still stands.
+        error_log('push_enqueue failed: ' . $e->getMessage());
     }
 }

@@ -46,7 +46,7 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 - ✅ Y Çıkış/hesap değişiminde önceki hesabın işleri, mesajları, bildirimleri, kaydettikleri, beğenileri, yorumları, ödeme bilgisi, engellenenleri ekranda kalıyor — `account_sheets.dart:45,61,64`, `settings_screen.dart:113`
 - ✅ Y CSRF token sunucu oturumu yenilenince tazelenmiyor → uygulama yeniden başlatılana kadar tüm yazma işlemleri 403 — `core/network/api_client.dart:110-115`
 - ✅ Y Yasal metin sürümü uygulamaya gömülü; sunucu sürümü artırırsa eski sürümdeki herkes giriş/ödeme yapamaz, "güncelle" yönlendirmesi yok — `legal_texts.dart:22`, `includes/consent.php:19`
-- Y Push bildirimi yok (FCM/APNs, `register_device` kullanılmıyor); 30 sn yoklama — `inbox_badges.dart:15`
+- Y Push bildirimi yok (FCM/APNs, `register_device` kullanılmıyor); 30 sn yoklama — `inbox_badges.dart:15` — ✅ kısmen: sunucu kuyruğu + FCM işçisi (`includes/push.php`, `scripts/push-worker.php`); uygulama tarafı ve Firebase projesi yok
 - ✅ O Riverpod 3 hataları 10 kereye kadar sessizce tekrar deniyor (401/403 dahil); `retry` ayarı yok — `main.dart:8`
 - ✅ O Hata metinleri ham ("ApiException(403, …)"): talepler, işler, teklifler, keşfet — `requests_screen.dart:64,280`, `jobs_screen.dart:53`, `offers_screen.dart:91`, `pro_offer_screen.dart:121`, `explore_screen.dart:112`
 - ✅ O Oturum düşmesi (401) genel olarak ele alınmıyor; kullanıcı ölü oturumla "girişli" görünüyor — `api_client.dart:165-173`, `auth_controller.dart:272`
@@ -82,9 +82,9 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 - D Giriş yanıtında handle/avatar/KYC yok; profil `refreshUser`'a kadar eksik — `api/verify_otp.php:118-129`
 
 ### 1.3 Akış (feed) ve video
-- Y Liste her değiştiğinde (sayfa yükleme, yeni yükleme) tüm video oynatıcılar yeniden kuruluyor; izlenen video baştan başlıyor — `feed/video_pool.dart:23-37`
-- Y Sunucu videoyu dönüştürmüyor: iPhone HEVC/.mov olduğu gibi yayınlanıyor (birçok Android ve web'de oynamaz), `faststart` yok, HLS yok — `includes/video-upload.php:79-121`
-- Y Sunucu video süresini ölçmüyor, istemcinin `durationMs`'ine güveniyor; gönderilmezse sınırsız video — `api/talent_video_upload.php:51`, `api/stories.php:555`
+- ✅ Y Liste her değiştiğinde (sayfa yükleme, yeni yükleme) tüm video oynatıcılar yeniden kuruluyor; izlenen video baştan başlıyor — `feed/video_pool.dart:23-37`
+- ✅ Y Sunucu videoyu dönüştürmüyor: iPhone HEVC/.mov olduğu gibi yayınlanıyor (birçok Android ve web'de oynamaz), `faststart` yok, HLS yok — `includes/video-upload.php:79-121`
+- ✅ Y Sunucu video süresini ölçmüyor, istemcinin `durationMs`'ine güveniyor; gönderilmezse sınırsız video — `api/talent_video_upload.php:51`, `api/stories.php:555`
 - O Akış yanıtında ad, şehir, puan, doğrulama rozeti, yorum sayısı yok → puan 0, rozet yok, yorum sayısı 0 — `api/talent_feed.php:63-80`
 - O Videosu/fotoğrafı olmayan metin gönderileri sayfada dönüyor; sayfanın tamamı elenirse "Henüz video yok" ve sonraki sayfa yüklenmiyor — `talent_feed.php:27`, `feed_repository.dart:76`
 - O Yüklenen yeni gönderi sayfa yenilenince akışta iki kez görünüyor — `feed_repository.dart:244`
