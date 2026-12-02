@@ -55,6 +55,13 @@
 			<main class="content">
 				<!-- a. Gösterge Paneli -->
 				<section class="view-pane active" id="view-dashboard">
+					<div class="card">
+						<div class="card-head">
+							<h2>Bekleyen İşler</h2>
+							<span class="pill" id="dashboard-todo-total"></span>
+						</div>
+						<div id="dashboard-todo" class="todo-list"></div>
+					</div>
 					<div class="kpi-grid" id="dashboard-kpi-grid"></div>
 					<div class="two-col">
 						<div class="card">
@@ -66,9 +73,10 @@
 						</div>
 						<div class="card">
 							<div class="card-head">
-								<h2>Canlı Hediye Dağılımı (%85 / %15)</h2>
+								<h2>Canlı Hediye Dağılımı</h2>
+								<span class="pill">Usta %85 · Platform %15</span>
 							</div>
-							<div class="chart-wrap"><canvas id="chart-gifts"></canvas></div>
+							<div id="gift-split-list"></div>
 						</div>
 					</div>
 				</section>
@@ -171,6 +179,13 @@
 							<span class="pill blue">Kanıt İnceleme &amp; Nihai Karar</span>
 						</div>
 						<div id="table-disputes"></div>
+					</div>
+					<div class="card">
+						<div class="card-head">
+							<h2>Karar Geçmişi</h2>
+							<span class="pill">Uygulanmış kararlar</span>
+						</div>
+						<div id="table-dispute-decisions"></div>
 					</div>
 				</section>
 

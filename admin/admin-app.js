@@ -1,8 +1,13 @@
-import { getProfessionGiftCatalog } from "../www/capacitor-bridge.js";
 import {
+	getProfessionGiftCatalog,
+	UNIVERSAL_PROFESSION_CLUSTERS,
+} from "../www/capacitor-bridge.js";
+import {
+	ADMIN_ROLE_LABELS,
 	aggregateGiftSplit,
 	BUSINESS_DECISIONS,
 	BUSINESS_STATUS_LABELS,
+	buildAdminTodo,
 	buildBusinessDecision,
 	buildDisputeSettlement,
 	buildEscrowApprovalRequest,
@@ -18,7 +23,6 @@ import {
 	maskPhone,
 	maskTckn,
 	milestonesKurus,
-	presentSealedBids,
 	resolveModerationDecision,
 	splitKurus,
 	suggestDisputeDecision,
@@ -29,6 +33,7 @@ import {
 	EMPTY_LIVE_DATA,
 	loadLiveData,
 	mapBusiness,
+	mapSealedBid,
 } from "./admin-live-data.js";
 
 const POLICY = await fetch("../includes/admin-rbac-policy.json").then((r) =>
@@ -230,6 +235,27 @@ function createPreviewData() {
 					afterPhoto: false,
 				},
 				completionPct: 50,
+				caseInfo: {
+					reasonLabel: "İş tamamlanmadı",
+					description:
+						"Kompresör değişti ama gaz dolumu yapılmadı, klima soğutmuyor.",
+					proReply:
+						"Gaz dolumu için parça bekleniyordu, müşteriye bilgi verildi.",
+					disputedAt: "2026-11-29 18:40:00",
+				},
+				documents: [
+					{
+						id: 1,
+						category: "CARGO_WAYBILL",
+						createdAt: "2026-11-27 10:02:00",
+					},
+					{ id: 2, category: "BEFORE_PHOTO", createdAt: "2026-11-27 10:05:00" },
+					{
+						id: 3,
+						category: "DAMAGE_REPORT",
+						createdAt: "2026-11-29 18:41:00",
+					},
+				],
 			},
 			{
 				id: 504,
@@ -243,6 +269,20 @@ function createPreviewData() {
 					afterPhoto: true,
 				},
 				completionPct: 100,
+			},
+		],
+		disputeDecisions: [
+			{
+				requestId: 488,
+				totalKurus: 300000,
+				suggestedDecision: "PARTIAL_SETTLEMENT",
+				finalDecision: "PARTIAL_SETTLEMENT",
+				customerRefundKurus: 120000,
+				proPayoutKurus: 158400,
+				platformFeeKurus: 21600,
+				reason: "Fotoğraflara göre işin %60'ı tamamlanmış.",
+				decidedBy: "Finans Yöneticisi",
+				createdAt: "2026-11-28 15:12:00",
 			},
 		],
 		tenders: [
@@ -555,7 +595,8 @@ async function bootstrapAuth() {
 }
 
 function applyRbacToNav() {
-	document.getElementById("admin-role-pill").textContent = state.admin.role;
+	document.getElementById("admin-role-pill").textContent =
+		ADMIN_ROLE_LABELS[state.admin.role] ?? state.admin.role;
 	document.getElementById("admin-name-label").textContent =
 		state.admin.full_name;
 	document.querySelectorAll(".nav-item[data-perm]").forEach((btn) => {
@@ -615,6 +656,26 @@ function renderDashboard() {
 		)
 		.join("");
 
+	// What needs a decision now; each row opens its queue.
+	const todo = buildAdminTodo(state.data, (view) => {
+		const nav = document.querySelector(`.nav-item[data-view="${view}"]`);
+		return Boolean(nav) && nav.style.display !== "none";
+	});
+	const todoEl = document.getElementById("dashboard-todo");
+	todoEl.innerHTML = todo.length
+		? todo
+				.map(
+					(t) =>
+						`<button type="button" class="todo-item${t.urgent ? " urgent" : ""}" data-go="${esc(t.view)}"><span class="todo-count">${t.count}</span><span class="todo-text">${esc(t.label)}<span class="todo-hint">${esc(t.hint)}</span></span><span aria-hidden="true">›</span></button>`,
+				)
+				.join("")
+		: '<p class="todo-empty">Bekleyen iş yok. Tüm kuyruklar temiz.</p>';
+	for (const btn of todoEl.querySelectorAll("[data-go]"))
+		btn.addEventListener("click", () => switchView(btn.dataset.go));
+	document.getElementById("dashboard-todo-total").textContent = todo.length
+		? `${todo.reduce((n, t) => n + t.count, 0)} kayıt`
+		: "Temiz";
+
 	document.getElementById("badge-kyc").textContent = String(
 		state.data.kyc.filter((x) => x.status === "PENDING_REVIEW").length,
 	);
@@ -643,7 +704,8 @@ function renderDashboard() {
 						{
 							label: "Ciro (₺)",
 							data: state.data.series.map((s) => s.gross_kurus / 100),
-							backgroundColor: "#0095F6",
+							backgroundColor: "#F59E0B",
+							hoverBackgroundColor: "#B45309",
 							borderRadius: 6,
 						},
 					],
@@ -651,29 +713,43 @@ function renderDashboard() {
 				options: {
 					responsive: true,
 					maintainAspectRatio: false,
-					plugins: { legend: { display: false } },
-				},
-			},
-		);
-		const split = aggregateGiftSplit(state.data.gifts);
-		state.charts.gifts?.destroy();
-		state.charts.gifts = new window.Chart(
-			document.getElementById("chart-gifts"),
-			{
-				type: "doughnut",
-				data: {
-					labels: split.map((s) => s.clusterCode),
-					datasets: [
-						{
-							data: split.map((s) => s.grossKurus / 100),
-							backgroundColor: ["#0095F6", "#FFB400", "#1F9D55", "#ED4956"],
+					plugins: {
+						legend: { display: false },
+						tooltip: {
+							callbacks: {
+								label: (ctx) => formatTl(Math.round(ctx.parsed.y * 100)),
+							},
 						},
-					],
+					},
+					scales: {
+						x: { grid: { display: false } },
+						y: {
+							grid: { color: "#efefef" },
+							ticks: {
+								callback: (v) => `${Number(v).toLocaleString("tr-TR")} ₺`,
+							},
+						},
+					},
 				},
-				options: { responsive: true, maintainAspectRatio: false },
 			},
 		);
 	}
+
+	// Gift split by profession cluster: labelled bars instead of a doughnut
+	// (exact amounts readable, no colour-only legend, nothing to clip).
+	const split = aggregateGiftSplit(state.data.gifts);
+	const giftTotal = split.reduce((n, r) => n + r.grossKurus, 0);
+	document.getElementById("gift-split-list").innerHTML = split.length
+		? split
+				.map((r) => {
+					const pct = giftTotal > 0 ? (r.grossKurus / giftTotal) * 100 : 0;
+					const title =
+						UNIVERSAL_PROFESSION_CLUSTERS.find((c) => c.code === r.clusterCode)
+							?.titleTr ?? r.clusterCode;
+					return `<div class="share-row"><span>${esc(title)}</span><span class="share-amount">${formatTl(r.grossKurus)} · %${Math.round(pct)}</span><div class="share-track" role="img" aria-label="${esc(title)}: yüzde ${Math.round(pct)}"><div class="share-fill" style="width:${pct.toFixed(1)}%"></div></div></div>`;
+				})
+				.join("")
+		: '<p class="todo-empty">Bu dönemde hediye gönderilmedi.</p>';
 }
 
 function makeTable(elId, data, columns, extra = {}) {
@@ -773,8 +849,36 @@ function renderUsers() {
 						<p><b>Havuz Durumları:</b> ${esc(row.escrowStates.join(", ") || "Yok")}</p>
 						<div class="field"><label>Yönetici Notu</label><input id="m-user-note" class="input" placeholder="Not yazın..."></div>
 						<button type="button" class="btn btn-primary" id="m-save-note">Notu Kaydet</button>
+						${
+							hasPerm("users.delete") && !row.deletionRequestedAt
+								? `<hr><p class="muted">Uygulama dışından (e-posta, dilekçe, KEP) gelen KVKK silme başvurusunu kaydeder; hesap KVKK kuyruğuna girer; anonimleştirme oradan ayrı bir adımdır.</p>
+						<button type="button" class="btn btn-sm" id="m-record-deletion">KVKK silme talebini kaydet</button>`
+								: ""
+						}
 					`,
 						(b) => {
+							b.querySelector("#m-record-deletion")?.addEventListener(
+								"click",
+								() => {
+									closeModal();
+									performAdminAction({
+										module: "users",
+										body: {
+											action: "record_deletion_request",
+											user_id: row.id,
+										},
+										reasonTitle: `${row.fullName}: başvuru kanalı ve referansı (ör. e-posta tarihi, KEP no)`,
+										preview: () => {
+											const u = state.data.users.find((x) => x.id === row.id);
+											u.deletionRequestedAt = new Date()
+												.toISOString()
+												.slice(0, 19)
+												.replace("T", " ");
+										},
+										success: "Silme talebi kaydedildi; KVKK kuyruğunda.",
+									});
+								},
+							);
 							b.querySelector("#m-save-note").addEventListener("click", () => {
 								const note = b.querySelector("#m-user-note").value.trim();
 								if (note.length < 3) return toast("Not boş olamaz.");
@@ -792,41 +896,53 @@ function renderUsers() {
 		},
 	]);
 
-	const delRows = state.data.users
-		.filter((u) => u.deletionRequestedAt)
-		.map((u) => {
-			const check = evaluateUserDeletion(u.escrowStates);
-			return { ...u, blockedByEscrow: !check.allowed };
-		});
+	// Live: the server's queue (its own escrow + unpaid-earnings check).
+	// Preview: derived from the sample users.
+	const delRows = isPreview
+		? state.data.users
+				.filter((u) => u.deletionRequestedAt)
+				.map((u) => ({
+					...u,
+					blockedReason: evaluateUserDeletion(u.escrowStates).allowed
+						? null
+						: "ACTIVE_ESCROW_BLOCKS_DELETION",
+				}))
+		: (state.data.deletionQueue ?? []);
+	const BLOCK_LABELS = {
+		ACTIVE_ESCROW_BLOCKS_DELETION: "Engelli (havuzda para var)",
+		UNPAID_EARNINGS_BLOCK_DELETION: "Engelli (ödenmemiş hak ediş)",
+	};
 	makeTable("table-deletion-queue", delRows, [
 		{ title: "ID", field: "id", width: 64 },
 		{ title: "Ad Soyad", field: "fullName" },
 		{ title: "Talep Tarihi", field: "deletionRequestedAt" },
 		{
-			title: "Havuz Kontrolü",
-			field: "blockedByEscrow",
+			title: "Silme Kontrolü",
+			field: "blockedReason",
 			formatter: (c) =>
 				c.getValue()
-					? '<span class="pill danger">Engelli (Havuzda Para Var)</span>'
+					? `<span class="pill danger">${esc(BLOCK_LABELS[c.getValue()] ?? c.getValue())}</span>`
 					: '<span class="pill ok">Silinebilir</span>',
 		},
 		{
 			title: "KVKK İşlem",
 			headerSort: false,
 			formatter: (c) =>
-				c.getRow().getData().blockedByEscrow
+				c.getRow().getData().blockedReason
 					? '<span class="pill">Beklemede</span>'
 					: '<button class="btn btn-sm btn-danger">Anonimleştir</button>',
 			cellClick: (_e, cell) => {
 				const row = cell.getRow().getData();
-				if (row.blockedByEscrow)
-					return toast("Havuzda parası olan hesap silinemez (409).");
+				if (row.blockedReason)
+					return toast(
+						`${BLOCK_LABELS[row.blockedReason] ?? "Engelli"}: önce süreç tamamlanmalı (409).`,
+					);
 				if (!hasPerm("users.delete"))
 					return toast("Yalnızca SUPER_ADMIN hesap silebilir (403).");
 				performAdminAction({
 					module: "users",
 					body: { action: "process_deletion", user_id: row.id },
-					reasonTitle: `${row.fullName}: KVKK anonimleştirme`,
+					reasonTitle: `${row.fullName}: KVKK anonimleştirme (GERİ ALINAMAZ: içerik, dosyalar ve oturumlar silinir)`,
 					preview: () => {
 						state.data.users = state.data.users.filter((u) => u.id !== row.id);
 					},
@@ -982,6 +1098,24 @@ function renderEscrow() {
 	);
 }
 
+const DISPUTE_DECISION_LABELS = {
+	RELEASE_FULL_TO_PRO: "Tamamı ustaya",
+	PARTIAL_SETTLEMENT: "Kısmi uzlaşma",
+	FULL_REFUND_TO_CUSTOMER: "Tamamı müşteriye iade",
+};
+
+const DOC_CATEGORY_LABELS = {
+	DAMAGE_REPORT: "Hasar fotoğrafı",
+	SITE_PHOTO: "Alan fotoğrafı",
+	BEFORE_PHOTO: "Öncesi fotoğrafı",
+	AFTER_PHOTO: "Sonrası fotoğrafı",
+	WET_SIGNATURE: "Islak imzalı tutanak",
+	CARGO_WAYBILL: "Kargo irsaliyesi",
+};
+
+/** The job's own rate when the server sent it; 1200 bps only in preview. */
+const disputeFeeBps = (d) => d.feeBps ?? 1200;
+
 /** Money a closed order still received (late 3DS success): refund and record it. */
 function renderLatePayments() {
 	const canRecord = hasPerm("escrow.request");
@@ -1044,12 +1178,14 @@ function renderLatePayments() {
 
 function renderDisputes() {
 	const rows = state.data.disputes.map((d) => {
-		const sug = suggestDisputeDecision(
-			d.totalKurus,
-			d.evidence,
-			d.completionPct,
-			1200,
-		);
+		const suggested =
+			d.suggestedDecision ??
+			suggestDisputeDecision(
+				d.totalKurus,
+				d.evidence,
+				d.completionPct,
+				disputeFeeBps(d),
+			).decision;
 		return {
 			...d,
 			totalFmt: formatTl(d.totalKurus),
@@ -1063,7 +1199,8 @@ function renderDisputes() {
 				]
 					.filter(Boolean)
 					.join(", ") || "Yetersiz",
-			suggestedDecision: sug.decision,
+			suggestedDecision: suggested,
+			suggestedLabel: DISPUTE_DECISION_LABELS[suggested] ?? suggested,
 		};
 	});
 	makeTable("table-disputes", rows, [
@@ -1071,38 +1208,164 @@ function renderDisputes() {
 		{ title: "İş", field: "title", minWidth: 160 },
 		{ title: "Tutar", field: "totalFmt", width: 110 },
 		{ title: "Kanıtlar", field: "evidenceFmt", minWidth: 160 },
-		{ title: "Sistem Önerisi", field: "suggestedDecision", width: 185 },
+		{ title: "Sistem Önerisi", field: "suggestedLabel", width: 175 },
 		{
 			title: "Nihai Karar",
 			headerSort: false,
-			width: 110,
-			formatter: () =>
-				'<button class="btn btn-sm btn-primary">Karar Ver</button>',
+			width: 130,
+			formatter: (c) =>
+				c.getRow().getData().openApprovalId
+					? '<span class="pill">Onay bekliyor</span>'
+					: '<button class="btn btn-sm btn-primary">İncele ve karar ver</button>',
 			cellClick: (_e, cell) => {
-				if (!hasPerm("disputes.decide"))
-					return toast(
-						"Uyuşmazlık kararı yalnızca FINANCE rolüne açıktır (403).",
-					);
 				const row = cell.getRow().getData();
-				const settlement = buildDisputeSettlement(
-					row.suggestedDecision,
-					row.totalKurus,
-					row.completionPct || 50,
-					1200,
-				);
-				performAdminAction({
+				if (row.openApprovalId)
+					return toast(
+						"Bu iş için ikinci FINANCE onayı bekleyen bir karar var (Escrow > Çift imza).",
+					);
+				openDisputeDecision(row.id);
+			},
+		},
+	]);
+	renderDisputeDecisions();
+}
+
+/**
+ * Dispute review: the case, the evidence files, the system suggestion and a
+ * decision the admin chooses. The split shown is a preview with the job's
+ * rate; the server recomputes it and opens a four-eyes approval.
+ */
+function openDisputeDecision(id) {
+	const d = state.data.disputes.find((x) => x.id === id);
+	if (!d) return;
+	const canDecide = hasPerm("disputes.decide");
+	const feeBps = disputeFeeBps(d);
+	const suggested =
+		d.suggestedDecision ??
+		suggestDisputeDecision(d.totalKurus, d.evidence, d.completionPct, feeBps)
+			.decision;
+	const c = d.caseInfo;
+	const caseHtml = c
+		? `<p><strong>Müşterinin itirazı:</strong> ${esc(c.reasonLabel)}${c.disputedAt ? ` · ${esc(c.disputedAt)}` : ""}</p>
+		<p style="white-space:pre-wrap">${esc(c.description)}</p>
+		<p><strong>Ustanın yanıtı:</strong> ${c.proReply ? `<span style="white-space:pre-wrap">${esc(c.proReply)}</span>` : '<span class="muted">Henüz yanıt yok.</span>'}</p>`
+		: '<p class="muted">İtiraz kaydı bulunamadı (eski kayıt).</p>';
+	const docs = d.documents ?? [];
+	const docsHtml = docs.length
+		? `<ul>${docs
+				.map(
+					(doc) =>
+						`<li>${
+							isPreview
+								? esc(DOC_CATEGORY_LABELS[doc.category] ?? doc.category)
+								: `<a href="../api/admin/disputes.php?action=document&amp;id=${doc.id}" target="_blank" rel="noopener">${esc(DOC_CATEGORY_LABELS[doc.category] ?? doc.category)}</a>`
+						} <span class="muted">${esc(doc.createdAt)}</span></li>`,
+				)
+				.join("")}</ul>`
+		: '<p class="muted">Yüklenmiş kanıt dosyası yok.</p>';
+	const options = Object.entries(DISPUTE_DECISION_LABELS)
+		.map(
+			([value, label]) =>
+				`<label style="display:block;margin:4px 0"><input type="radio" name="dd-decision" value="${value}"${value === suggested ? " checked" : ""}${canDecide ? "" : " disabled"}> ${esc(label)}${value === suggested ? ' <span class="pill blue">Sistem önerisi</span>' : ""}</label>`,
+		)
+		.join("");
+	openModal(
+		`${d.requestCode} · ${d.title}`,
+		`<p>Havuzdaki tutar: <strong>${formatTl(d.totalKurus)}</strong> · Komisyon: %${(feeBps / 100).toLocaleString("tr-TR")}</p>
+		${caseHtml}
+		<h3 style="margin:12px 0 4px">Kanıtlar</h3>
+		${docsHtml}
+		<h3 style="margin:12px 0 4px">Karar</h3>
+		${options}
+		<div class="field" id="dd-pct-wrap" style="margin:6px 0">
+			<label>Ustanın tamamladığı oran (%1-99)
+			<input type="number" id="dd-pct" class="input" min="1" max="99" step="1" value="${d.completionPct && d.completionPct < 100 ? d.completionPct : 50}"${canDecide ? "" : " disabled"}></label>
+		</div>
+		<p id="dd-split" aria-live="polite"></p>
+		${
+			canDecide
+				? `<div class="field"><label>Gerekçe (en az 10 karakter, denetim kaydına yazılır)</label>
+		<textarea id="dd-reason" class="input" rows="3" style="width:100%"></textarea></div>
+		<p class="muted">Karar hemen uygulanmaz: ikinci bir FINANCE yöneticisi onaylayınca para hareket eder.</p>
+		<button type="button" class="btn btn-primary" id="dd-submit">Kararı onaya gönder</button>`
+				: '<p class="muted">Karar vermek için FINANCE rolü gerekir.</p>'
+		}`,
+		(body) => {
+			const pctWrap = body.querySelector("#dd-pct-wrap");
+			const pctInput = body.querySelector("#dd-pct");
+			const splitEl = body.querySelector("#dd-split");
+			const decision = () =>
+				body.querySelector('input[name="dd-decision"]:checked')?.value;
+			const pct = () => Number.parseInt(pctInput.value, 10);
+			const settlement = () => {
+				try {
+					return buildDisputeSettlement(
+						decision(),
+						d.totalKurus,
+						pct(),
+						feeBps,
+					);
+				} catch {
+					return null;
+				}
+			};
+			const refresh = () => {
+				pctWrap.style.display =
+					decision() === "PARTIAL_SETTLEMENT" ? "" : "none";
+				const s = settlement();
+				splitEl.innerHTML = s
+					? `Müşteriye iade: <strong>${formatTl(s.customerRefundKurus)}</strong> · Ustaya: <strong>${formatTl(s.proPayoutKurus)}</strong> · Platform: <strong>${formatTl(s.platformFeeKurus)}</strong>`
+					: '<span class="pill danger">Oran 1 ile 99 arasında olmalı.</span>';
+			};
+			for (const r of body.querySelectorAll('input[name="dd-decision"]'))
+				r.addEventListener("change", refresh);
+			pctInput.addEventListener("input", refresh);
+			refresh();
+			body.querySelector("#dd-submit")?.addEventListener("click", async () => {
+				const s = settlement();
+				if (!s) return toast("Kısmi uzlaşma için %1-99 arası oran girin.");
+				const reason = body.querySelector("#dd-reason").value.trim();
+				if (reason.length < 10)
+					return toast("En az 10 karakterlik gerekçe yazın.");
+				closeModal();
+				await performAdminAction({
 					module: "disputes",
 					body: {
 						action: "decide",
-						service_request_id: row.id,
-						final_decision: settlement.decision,
-						completion_pct: row.completionPct || 50,
+						service_request_id: d.id,
+						final_decision: s.decision,
+						completion_pct: s.decision === "PARTIAL_SETTLEMENT" ? pct() : 0,
+						reason,
 					},
-					reasonTitle: `${row.requestCode}: ${settlement.decision}`,
-					success: `Karar kaydedildi: ${settlement.decision} (Usta: ${formatTl(settlement.proPayoutKurus)}, İade: ${formatTl(settlement.customerRefundKurus)})`,
+					preview: () => {
+						d.openApprovalId = -1;
+					},
+					success: `Karar onaya gönderildi: ${DISPUTE_DECISION_LABELS[s.decision]} (Usta: ${formatTl(s.proPayoutKurus)}, İade: ${formatTl(s.customerRefundKurus)}). İkinci FINANCE onayı bekleniyor.`,
 				});
-			},
+			});
 		},
+	);
+}
+
+/** Decisions already executed (escrow_dispute_decisions), newest first. */
+function renderDisputeDecisions() {
+	const rows = (state.data.disputeDecisions ?? []).map((x) => ({
+		...x,
+		finalLabel: DISPUTE_DECISION_LABELS[x.finalDecision] ?? x.finalDecision,
+		suggestedLabel:
+			DISPUTE_DECISION_LABELS[x.suggestedDecision] ?? x.suggestedDecision,
+		refundFmt: formatTl(x.customerRefundKurus),
+		proFmt: formatTl(x.proPayoutKurus),
+	}));
+	makeTable("table-dispute-decisions", rows, [
+		{ title: "Tarih", field: "createdAt", width: 150 },
+		{ title: "İş #", field: "requestId", width: 70 },
+		{ title: "Karar", field: "finalLabel", width: 160 },
+		{ title: "Öneri", field: "suggestedLabel", width: 160 },
+		{ title: "İade", field: "refundFmt", width: 110 },
+		{ title: "Ustaya", field: "proFmt", width: 110 },
+		{ title: "Gerekçe", field: "reason", minWidth: 180 },
+		{ title: "Karar veren", field: "decidedBy", width: 140 },
 	]);
 }
 
@@ -1111,24 +1374,77 @@ function renderTenders() {
 	document.getElementById("sealed-notice-pill").textContent = canSeeSealed
 		? "Yetkili Görünüm: Kapalı Zarf Açık"
 		: "Kısıtlı Görünüm: Tutarlar Maskeli";
-	const rows = state.data.tenders.map((t) => {
-		const visibleBids = presentSealedBids(POLICY, state.admin.role, t.bids);
-		const summary = visibleBids
-			.map((b) =>
-				b.sealed
-					? `${b.supplierCompanyTitle} (Gizli)`
-					: `${b.supplierCompanyTitle}: ${formatTl(b.grandTotalKurus)}`,
-			)
-			.join(" | ");
-		return { ...t, bidsSummary: summary };
-	});
+	const rows = state.data.tenders.map((t) => ({
+		...t,
+		// Live rows carry only the count; preview rows carry sample bids.
+		bidsTotal: t.bids.length || t.bidsCount,
+	}));
 	makeTable("table-tenders", rows, [
 		{ title: "Kod", field: "tenderCode", width: 100 },
 		{ title: "Başlık", field: "title", minWidth: 180 },
 		{ title: "Şehir", field: "city", width: 100 },
 		{ title: "Durum", field: "status", width: 165 },
-		{ title: "Kapalı Zarf Teklifler", field: "bidsSummary", minWidth: 240 },
+		{
+			title: "Kapalı Zarf Teklifler",
+			field: "bidsTotal",
+			minWidth: 220,
+			headerSort: false,
+			formatter: (c) => {
+				const n = c.getValue();
+				if (!n) return '<span class="muted">Teklif yok</span>';
+				return canSeeSealed
+					? `${n} teklif <button class="btn btn-sm" data-t="bids">Teklifleri aç</button>`
+					: `${n} teklif <span class="pill">Tutarlar gizli</span>`;
+			},
+			cellClick: (e, cell) => {
+				if (e.target.dataset?.t !== "bids") return;
+				openSealedBids(cell.getRow().getData());
+			},
+		},
 	]);
+}
+
+/**
+ * Sealed bids of one tender, cheapest first. Fetched on demand: every
+ * opening is written to the audit log (SEALED_BIDS_VIEWED).
+ */
+async function openSealedBids(t) {
+	if (!hasPerm("tenders.view_sealed"))
+		return toast("Kapalı zarf tutarlarını görme yetkiniz yok (403).");
+	let bids = t.bids;
+	if (!isPreview) {
+		try {
+			const res = await adminApi("tenders", {
+				query: { action: "bids", tender_id: t.id },
+			});
+			bids = (res.rows ?? []).map(mapSealedBid);
+		} catch (err) {
+			return toast(`Teklifler yüklenemedi: ${err.message}`);
+		}
+	}
+	bids = [...bids].sort((a, b) => a.grandTotalKurus - b.grandTotalKurus);
+	const rowsHtml = bids
+		.map(
+			(b, i) => `<tr>
+			<td>${i === 0 ? '<span class="pill ok">En düşük</span> ' : ""}${esc(b.supplierCompanyTitle)}<br><span class="muted">${esc(b.proformaRefCode)}</span></td>
+			<td style="text-align:right">${formatTl(b.grandTotalKurus)}</td>
+			<td style="text-align:right">${b.supplierNetKurus ? formatTl(b.supplierNetKurus) : "-"}</td>
+			<td>${b.warrantyMonths ? `${b.warrantyMonths} ay` : "-"}</td>
+			<td>${b.deliveryDays ? `${b.deliveryDays} gün` : "-"}</td>
+			<td>${esc(b.status ?? "")}</td>
+		</tr>`,
+		)
+		.join("");
+	openModal(
+		`${t.tenderCode} · ${t.title}`,
+		bids.length
+			? `<p class="muted">Bu görüntüleme denetim kaydına yazıldı.</p>
+		<div style="overflow-x:auto"><table class="plain-table" style="width:100%;border-collapse:collapse">
+			<thead><tr><th style="text-align:left">Tedarikçi</th><th>Toplam (KDV dahil)</th><th>Tedarikçi net</th><th>Garanti</th><th>Teslim</th><th>Durum</th></tr></thead>
+			<tbody>${rowsHtml}</tbody>
+		</table></div>`
+			: '<p class="muted">Bu ihaleye teklif yok.</p>',
+	);
 }
 
 function renderLive() {
@@ -1846,16 +2162,245 @@ document.getElementById("verify-chain-btn").addEventListener("click", () => {
 		.catch((err) => toast(`Doğrulama yapılamadı: ${err.message}`));
 });
 
+const ADMIN_ROLES = ["SUPER_ADMIN", "FINANCE", "MODERATOR", "SUPPORT"];
+const ADMIN_ERRORS = {
+	LAST_SUPER_ADMIN: "Son aktif süper yönetici kaldırılamaz.",
+	CANNOT_MODIFY_SELF: "Kendi hesabınızı buradan değiştiremezsiniz.",
+	EMAIL_ALREADY_EXISTS: "Bu e-posta ile bir yönetici zaten var.",
+	WEAK_PASSWORD:
+		"Parola en az 12 karakter olmalı; büyük/küçük harf ve rakam içermeli.",
+	LINKED_USER_NOT_FOUND: "Bağlı uygulama hesabı bulunamadı.",
+	INVALID_INPUT: "E-posta, ad (en az 3 karakter) ve rol geçerli olmalı.",
+};
+
+/** 16 characters from an unambiguous alphabet, always upper+lower+digit. */
+function generateAdminPassword() {
+	const sets = [
+		"ABCDEFGHJKLMNPQRSTUVWXYZ",
+		"abcdefghijkmnpqrstuvwxyz",
+		"23456789",
+	];
+	const all = sets.join("");
+	const pick = (chars) =>
+		chars[crypto.getRandomValues(new Uint32Array(1))[0] % chars.length];
+	const out = sets.map(pick);
+	while (out.length < 16) out.push(pick(all));
+	for (let i = out.length - 1; i > 0; i--) {
+		const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
+		[out[i], out[j]] = [out[j], out[i]];
+	}
+	return out.join("");
+}
+
+/** The authenticator setup, shown once: the secret is never stored readable. */
+function showTotpSetup(title, otpauth) {
+	const secret = new URL(otpauth).searchParams.get("secret") ?? "";
+	const grouped = secret.replace(/(.{4})/g, "$1 ").trim();
+	openModal(
+		title,
+		`<p>Bu bilgi <strong>yalnızca bir kez</strong> gösterilir. Yöneticinin doğrulayıcı uygulamasında (Google Authenticator, Microsoft Authenticator, 1Password…) "kurulum anahtarı gir" ile ekleyin.</p>
+		<p>Hesap: <code>Ustanomi Admin</code> · Tür: zamana bağlı (30 sn, 6 hane)</p>
+		<div class="field"><label>Kurulum anahtarı</label>
+		<input class="input" id="m-totp-secret" readonly value="${esc(grouped)}" style="font-family:monospace;width:100%"></div>
+		<div class="field"><label>otpauth bağlantısı (bağlantıyı açabilen doğrulayıcılar için; çevrimiçi QR sitelerine yapıştırmayın)</label>
+		<input class="input" id="m-totp-uri" readonly value="${esc(otpauth)}" style="width:100%"></div>
+		<button type="button" class="btn btn-sm" id="m-totp-copy">Anahtarı kopyala</button>
+		<p class="muted">Kapatınca bu anahtar bir daha görülemez; kaybolursa "2FA sıfırla" kullanılır.</p>`,
+		(body) => {
+			body.querySelector("#m-totp-copy").addEventListener("click", async () => {
+				try {
+					await navigator.clipboard.writeText(secret);
+					toast("Anahtar panoya kopyalandı.");
+				} catch {
+					body.querySelector("#m-totp-secret").select();
+				}
+			});
+		},
+	);
+}
+
+const adminErrorText = (err) => ADMIN_ERRORS[err.message] ?? err.message;
+
+/** POST to api/admin/admins.php with a reason; returns the response or null. */
+async function adminsAction(body, reasonTitle) {
+	const reason = await askReason(reasonTitle);
+	if (reason === null) return null;
+	try {
+		const data = isPreview
+			? {
+					success: true,
+					otpauth:
+						"otpauth://totp/Ustanomi%20Admin:onizleme%40ustanomi.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Ustanomi&digits=6&period=30",
+				}
+			: await adminApi("admins", { method: "POST", body: { ...body, reason } });
+		await loadAll();
+		renderAll();
+		return data;
+	} catch (err) {
+		toast(`İşlem başarısız: ${adminErrorText(err)}`);
+		return null;
+	}
+}
+
 function renderAdmins() {
+	const canManage = hasPerm("admins.manage");
+	document.getElementById("new-admin-btn").style.display = canManage
+		? ""
+		: "none";
 	makeTable("table-admins", state.data.admins, [
 		{ title: "ID", field: "id", width: 60 },
 		{ title: "Ad Soyad", field: "fullName" },
 		{ title: "E-posta", field: "email" },
-		{ title: "Rol", field: "role", width: 130 },
+		{
+			title: "Rol",
+			field: "role",
+			width: 130,
+			formatter: (c) => esc(ADMIN_ROLE_LABELS[c.getValue()] ?? c.getValue()),
+		},
 		{ title: "2FA", field: "totpEnabled", width: 70, formatter: "tickCross" },
 		{ title: "Aktif", field: "isActive", width: 70, formatter: "tickCross" },
+		{ title: "Son giriş", field: "lastLoginAt", width: 150 },
+		{
+			title: "İşlem",
+			headerSort: false,
+			width: 300,
+			formatter: (c) => {
+				const d = c.getRow().getData();
+				if (!canManage) return "";
+				if (d.id === state.admin.id)
+					return '<span class="muted">Kendi hesabınız</span>';
+				return `<button class="btn btn-sm" data-a="role">Rol</button> <button class="btn btn-sm" data-a="toggle">${d.isActive ? "Pasifleştir" : "Aktifleştir"}</button> <button class="btn btn-sm" data-a="totp">2FA sıfırla</button>`;
+			},
+			cellClick: async (e, cell) => {
+				const d = cell.getRow().getData();
+				const act = e.target.dataset?.a;
+				if (!act || d.id === state.admin.id) return;
+				if (act === "toggle") {
+					const ok = await adminsAction(
+						{ action: d.isActive ? "deactivate" : "activate", admin_id: d.id },
+						`${d.fullName}: ${d.isActive ? "pasifleştir (oturumları kapanır)" : "aktifleştir"}`,
+					);
+					if (ok && isPreview) {
+						d.isActive = !d.isActive;
+						renderAdmins();
+					}
+					if (ok) toast("Yönetici durumu güncellendi.");
+				} else if (act === "totp") {
+					const res = await adminsAction(
+						{ action: "reset_totp", admin_id: d.id },
+						`${d.fullName}: 2FA sıfırla (oturumları kapanır)`,
+					);
+					if (res?.otpauth)
+						showTotpSetup(`${d.fullName}: yeni 2FA anahtarı`, res.otpauth);
+				} else if (act === "role") {
+					openAdminRoleChange(d);
+				}
+			},
+		},
 	]);
 }
+
+function openAdminRoleChange(d) {
+	openModal(
+		`${d.fullName}: rol değiştir`,
+		`<div class="field"><label>Yeni rol</label>
+		<select id="m-admin-role" class="input">${ADMIN_ROLES.map((r) => `<option value="${r}"${r === d.role ? " selected" : ""}>${esc(ADMIN_ROLE_LABELS[r])}</option>`).join("")}</select></div>
+		<p class="muted">Yönetici yeniden giriş yapar; para işlemleri için 24 saatlik bekleme yeniden başlar.</p>
+		<button type="button" class="btn btn-primary" id="m-admin-role-ok">Devam</button>`,
+		(body) => {
+			body
+				.querySelector("#m-admin-role-ok")
+				.addEventListener("click", async () => {
+					const role = body.querySelector("#m-admin-role").value;
+					if (role === d.role) return toast("Rol aynı.");
+					closeModal();
+					const ok = await adminsAction(
+						{ action: "set_role", admin_id: d.id, role },
+						`${d.fullName}: ${ADMIN_ROLE_LABELS[d.role] ?? d.role} → ${ADMIN_ROLE_LABELS[role]}`,
+					);
+					if (ok && isPreview) {
+						d.role = role;
+						renderAdmins();
+					}
+					if (ok) toast("Rol güncellendi.");
+				});
+		},
+	);
+}
+
+function openNewAdmin() {
+	if (!hasPerm("admins.manage"))
+		return toast("Yalnızca süper yönetici yönetici ekleyebilir (403).");
+	openModal(
+		"Yeni yönetici",
+		`<div class="field"><label>Ad Soyad</label><input id="m-na-name" class="input" autocomplete="off"></div>
+		<div class="field"><label>E-posta</label><input id="m-na-email" class="input" type="email" autocomplete="off"></div>
+		<div class="field"><label>Rol</label>
+		<select id="m-na-role" class="input">${ADMIN_ROLES.map((r) => `<option value="${r}"${r === "SUPPORT" ? " selected" : ""}>${esc(ADMIN_ROLE_LABELS[r])}</option>`).join("")}</select></div>
+		<div class="field"><label>İlk parola (en az 12 karakter, büyük/küçük harf ve rakam)</label>
+		<div style="display:flex;gap:6px"><input id="m-na-pass" class="input" autocomplete="new-password" style="flex:1">
+		<button type="button" class="btn btn-sm" id="m-na-gen">Üret</button></div></div>
+		<div class="field"><label>Bağlı uygulama hesabı ID (varsa; kendi işine karar kontrolü için)</label>
+		<input id="m-na-linked" class="input" inputmode="numeric" placeholder="Boş bırakılabilir"></div>
+		<p class="muted">Parolayı yöneticiye güvenli bir kanaldan iletin. Sonraki adımda 2FA anahtarı bir kez gösterilir.</p>
+		<button type="button" class="btn btn-primary" id="m-na-ok">Devam</button>`,
+		(body) => {
+			const pass = body.querySelector("#m-na-pass");
+			body.querySelector("#m-na-gen").addEventListener("click", () => {
+				pass.value = generateAdminPassword();
+			});
+			body.querySelector("#m-na-ok").addEventListener("click", async () => {
+				const fullName = body.querySelector("#m-na-name").value.trim();
+				const email = body.querySelector("#m-na-email").value.trim();
+				const role = body.querySelector("#m-na-role").value;
+				const password = pass.value;
+				const linkedRaw = body.querySelector("#m-na-linked").value.trim();
+				if (fullName.length < 3) return toast("Ad en az 3 karakter olmalı.");
+				if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+					return toast("Geçerli bir e-posta girin.");
+				if (
+					password.length < 12 ||
+					!/[A-Z]/.test(password) ||
+					!/[a-z]/.test(password) ||
+					!/\d/.test(password)
+				)
+					return toast(ADMIN_ERRORS.WEAK_PASSWORD);
+				if (linkedRaw !== "" && !/^\d+$/.test(linkedRaw))
+					return toast("Bağlı hesap ID yalnızca rakam olmalı.");
+				closeModal();
+				const res = await adminsAction(
+					{
+						action: "create",
+						full_name: fullName,
+						email,
+						role,
+						password,
+						linked_user_id: linkedRaw === "" ? null : Number(linkedRaw),
+					},
+					`Yeni yönetici: ${fullName} (${ADMIN_ROLE_LABELS[role]})`,
+				);
+				if (!res) return;
+				if (isPreview) {
+					state.data.admins.push({
+						id: Math.max(...state.data.admins.map((a) => a.id)) + 1,
+						fullName,
+						email,
+						role,
+						isActive: true,
+						totpEnabled: true,
+						lastLoginAt: "",
+					});
+					renderAdmins();
+				}
+				if (res.otpauth)
+					showTotpSetup(`${fullName}: 2FA kurulum anahtarı`, res.otpauth);
+			});
+		},
+	);
+}
+document
+	.getElementById("new-admin-btn")
+	.addEventListener("click", openNewAdmin);
 
 document
 	.getElementById("user-search-input")
