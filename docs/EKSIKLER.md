@@ -192,8 +192,8 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 - O Onay escrow işlemini HELD'den çıkarmıyor, ödeme kaydı yok ama "aktarıldı" deniyor — `escrow_jobs.php:281`, `jobs_screen.dart:107`
 - O Hasar kanıtı sınırı sunucuda yok, karar sonrası da yüklenebiliyor; 5'lik sınır iki tarafa ortak (müşteri 5 yüklerse usta ekleyemez) — `upload_document.php:64-79`, `dispute_screen.dart:457`
 - O VKN için checksum yok (hazır fonksiyon kullanılmıyor) — `includes/payout.php:57`, `payout_profile.dart:84`
-- O Makbuz/dekont yok, işlem kimliği saklanmıyor; ödeme tarihi ve hizmet bedeli faturası görünmüyor — `offers_screen.dart:40-68`
-- O Ön bilgilendirmenin işleme özgü kopyası (fiyat, usta, cayma) tutulmuyor; müşteri sonradan göremiyor — `includes/consent.php:183`
+- ✅ O Makbuz/dekont yok, işlem kimliği saklanmıyor; ödeme tarihi ve hizmet bedeli faturası görünmüyor — `offers_screen.dart:40-68`
+- ✅ O Ön bilgilendirmenin işleme özgü kopyası (fiyat, usta, cayma) tutulmuyor; müşteri sonradan göremiyor — `includes/consent.php:183`
 - O İade ile kapanan işler değerlendirilemiyor; karar sonrası itiraz detayı görünmüyor — `includes/reviews.php:18`, `jobs_screen.dart:193`
 - O Değerlendirme düzenlenemiyor/silinemiyor, süre sınırı yok; usta yanıtı tek seferlik; bildirim tipi yanlış (JOB_STATUS) — `api/reviews.php:164,207`
 - D %88/%12 hesabı istemcide taban, sunucuda yuvarlama → 1 kuruş sapma — `ustanomi_domain.dart:225`
