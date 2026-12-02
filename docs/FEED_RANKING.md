@@ -46,8 +46,23 @@ Ağırlıklar 14 günde yarılanır; en güçlü kategori 1,0 olacak şekilde ö
 
 Bir videoya etkisi (kalite puanıyla çarpılır): kategori ilgisi +%60'a kadar, aynı şehir ×1,25, takip edilen usta ×1,15, daha önce görülmüş ×0,35.
 
-Açma: migration `2026_12_28_feed_affinity.sql`, sonra `USTANOMI_FEED_RANK=1` ile birlikte `USTANOMI_FEED_PERSONAL=1`. Bu adımda yalnız veri ve hesap var; akışa bağlanması sıradaki adımda.
+Açma: migration `2026_12_28_feed_affinity.sql`, sonra `USTANOMI_FEED_RANK=1` ile birlikte `USTANOMI_FEED_PERSONAL=1`. Akışa bağlanması 3. bölümde.
+
+## 3. Akışın kurulması (`includes/feed-assembly.php`)
+
+Giriş yapmış izleyici için, `USTANOMI_FEED_RANK=1` ve `USTANOMI_FEED_PERSONAL=1` iken:
+
+1. Kalite puanına göre en iyi 300 video aday alınır (engelleme, askıya alma, kategori ve etiket filtreleri aynen geçerli).
+2. Her aday `kalite × kişisel çarpan` ile yeniden sıralanır.
+3. Çeşitlilik: aynı ustadan art arda en çok 2, aynı kategoriden art arda en çok 3 video.
+4. Keşif: her 10. sıra, izleyicinin ilgi göstermediği bir kategoriden, henüz görmediği en kaliteli videoya verilir.
+
+Hiçbir video atılmaz; kurallar sağlanamıyorsa kalan en iyi video alınır.
+
+Sıra ilk sayfada kurulur ve 30 dakika oturumda saklanır; sonraki sayfalar aynı sıradan okunur. Böylece izlenen video aşağı kaydığı için kaydırma sırasında tekrar ya da atlama olmaz. Arada gizlenen video sayfadan düşer.
+
+Misafirler ve bayrak kapalıyken herkes: yalnız kalite sırası.
 
 ## Sıradaki adımlar
 
-Akışın kurulması (aday havuzu, kişisel yeniden sıralama, çeşitlilik, keşif payı), "İlgilenmiyorum" ve kişiselleştirme ayarı, izleme süresi ve ölçüm.
+"İlgilenmiyorum" ve kişiselleştirme ayarı (KVKK), izleme süresi ve ölçüm.
