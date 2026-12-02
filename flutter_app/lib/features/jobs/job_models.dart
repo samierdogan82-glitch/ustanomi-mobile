@@ -19,7 +19,15 @@ class EscrowJob {
     this.autoReleaseDays = 7,
     this.paymentReference,
     this.paidAt,
+    this.proName,
+    this.proHandle,
+    this.customerName,
   });
+
+  /// The other side of the job, as the list shows it.
+  final String? proName;
+  final String? proHandle;
+  final String? customerName;
 
   final int id;
   final String requestCode;
@@ -73,7 +81,13 @@ class EscrowJob {
             ? j['payment_reference'] as String
             : null,
         paidAt: j['paid_at'] == null ? null : parseServerTime(j['paid_at']),
+        proName: _text(j['pro_name']),
+        proHandle: _text(j['pro_handle']),
+        customerName: _text(j['customer_name']),
       );
+
+  static String? _text(Object? v) =>
+      v is String && v.trim().isNotEmpty ? v.trim() : null;
 
   EscrowJob withStatus(String status) => EscrowJob(
         id: id,
@@ -92,6 +106,9 @@ class EscrowJob {
         autoReleaseDays: autoReleaseDays,
         paymentReference: paymentReference,
         paidAt: paidAt,
+        proName: proName,
+        proHandle: proHandle,
+        customerName: customerName,
       );
 
   EscrowJob withWorkDone(DateTime at) => EscrowJob(
@@ -111,6 +128,9 @@ class EscrowJob {
         autoReleaseDays: autoReleaseDays,
         paymentReference: paymentReference,
         paidAt: paidAt,
+        proName: proName,
+        proHandle: proHandle,
+        customerName: customerName,
       );
 
   String get statusLabel => escrowStatusLabel(escrowStatus);

@@ -146,6 +146,10 @@ class DemoJobsRepository implements JobsRepository {
       description: 'Eski tip sigortalar otomatiğe çevrilecek.',
       amountKurus: 165000,
       escrowStatus: 'WORK_IN_PROGRESS',
+      paymentReference: 'UST-TX-20261201-7A1C9E2B',
+      proName: 'Mehmet Kaya',
+      proHandle: 'mehmet.elektrik',
+      customerName: 'Ayşe K.',
     ),
     const EscrowJob(
       id: 2,
@@ -159,6 +163,10 @@ class DemoJobsRepository implements JobsRepository {
       description: 'Yıllık bakım, petek temizliği dahil.',
       amountKurus: 240000,
       escrowStatus: 'FUNDS_HELD_IN_POOL',
+      paymentReference: 'UST-TX-20261202-4F0D3A91',
+      proName: 'Mehmet Kaya',
+      proHandle: 'mehmet.elektrik',
+      customerName: 'Burak T.',
     ),
   ];
 
@@ -192,10 +200,19 @@ class DemoJobsRepository implements JobsRepository {
       reference: 'DEMO-${job.requestCode}',
       amountKurus: job.amountKurus,
       paymentStatus: 'HELD',
-      paidAt: null,
+      paidAt: DateTime.now().subtract(const Duration(days: 1)),
+      agreementHash:
+          '9f2c1e7a4b3d5f60a1c2e3b4d5f6a7b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e',
       agreement: <String, Object?>{
-        'termsVersion': 'demo',
-        'pro': <String, Object?>{'name': 'Uzman Demo'},
+        'termsVersion': '2026-11-29',
+        'pro': <String, Object?>{'name': job.proName ?? 'Uzman Demo'},
+        'customer': <String, Object?>{'name': job.customerName ?? 'Siz'},
+        'offer': <String, Object?>{
+          'estimatedDuration': '1 İş Günü',
+          'warranty': '12 Ay Ustanomi İşçilik Garantisi'
+        },
+        'terms':
+            'Ödeme güvenli havuzda tutulur; iş bitip müşteri onaylayana kadar uzmana geçmez.',
         'service': <String, Object?>{'title': job.title},
         'price': <String, Object?>{
           'proShareKurus': job.amountKurus - fee,
