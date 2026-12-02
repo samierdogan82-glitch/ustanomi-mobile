@@ -290,7 +290,7 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 - D "Sil" için ek onay yok; gizlenmiş yorum sonradan silinemiyor; "uyar" kararının kullanıcıya etkisi yok; canlı yayın gizlemede `ended_at` yazılmıyor — `moderation.php:75,100`
 
 ### 2.7 Escrow / uyuşmazlık / ihale / canlı
-- Y Uyuşmazlık kararı seçilemiyor; tamamlanma oranı varsayılan %50; sunucu önerisi yok sayılıyor; kanıt belgeleri ve karar geçmişi gösterilmiyor — `admin-app.js:927-940`, `disputes.php:25,51,57`
+- ✅ Y Uyuşmazlık kararı seçilemiyor; tamamlanma oranı varsayılan %50; sunucu önerisi yok sayılıyor; kanıt belgeleri ve karar geçmişi gösterilmiyor — `admin-app.js:927-940`, `disputes.php:25,51,57`
 - Y İhale teklifleri hiç yüklenmiyor — `admin-live-data.js:93`
 - O Escrow "Çöz/İade" her durumda görünüyor; reddetme kararı yok; komisyon sabit 1200 bps; `history`/durum filtresi kullanılmıyor; aynı iş için birden çok bekleyen onay açılabiliyor; onayda tutar tekrar kontrol edilmiyor; `requested_by_admin_id` dönmüyor — `admin-app.js:788-869`, `escrow.php:52-147`
 - O Canlı yayın: durdurulmuşta "Durdur" görünüyor; şüpheli hediye ucu kullanılmıyor — `admin-app.js:975,1001`

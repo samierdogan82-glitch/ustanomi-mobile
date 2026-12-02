@@ -216,6 +216,27 @@ function createPreviewData() {
 					afterPhoto: false,
 				},
 				completionPct: 50,
+				caseInfo: {
+					reasonLabel: "İş tamamlanmadı",
+					description:
+						"Kompresör değişti ama gaz dolumu yapılmadı, klima soğutmuyor.",
+					proReply:
+						"Gaz dolumu için parça bekleniyordu, müşteriye bilgi verildi.",
+					disputedAt: "2026-11-29 18:40:00",
+				},
+				documents: [
+					{
+						id: 1,
+						category: "CARGO_WAYBILL",
+						createdAt: "2026-11-27 10:02:00",
+					},
+					{ id: 2, category: "BEFORE_PHOTO", createdAt: "2026-11-27 10:05:00" },
+					{
+						id: 3,
+						category: "DAMAGE_REPORT",
+						createdAt: "2026-11-29 18:41:00",
+					},
+				],
 			},
 			{
 				id: 504,
@@ -229,6 +250,20 @@ function createPreviewData() {
 					afterPhoto: true,
 				},
 				completionPct: 100,
+			},
+		],
+		disputeDecisions: [
+			{
+				requestId: 488,
+				totalKurus: 300000,
+				suggestedDecision: "PARTIAL_SETTLEMENT",
+				finalDecision: "PARTIAL_SETTLEMENT",
+				customerRefundKurus: 120000,
+				proPayoutKurus: 158400,
+				platformFeeKurus: 21600,
+				reason: "Fotoğraflara göre işin %60'ı tamamlanmış.",
+				decidedBy: "Finans Yöneticisi",
+				createdAt: "2026-11-28 15:12:00",
 			},
 		],
 		tenders: [
@@ -576,7 +611,11 @@ function renderDashboard() {
 		// G9: bu KPI onaylanan (APPROVED) ve ödenen (PAID) paketleri birlikte
 		// sayıyor; yalnızca bankaya ödenen tutar Finans > Ödeme Paketleri
 		// özetinde ("Ödenen") ayrı gösterilir (payout_mark_paid).
-		["Onaylanan Ödeme", formatTl(k.released_to_pro_kurus), "Net hak ediş (onaylı)"],
+		[
+			"Onaylanan Ödeme",
+			formatTl(k.released_to_pro_kurus),
+			"Net hak ediş (onaylı)",
+		],
 		[
 			"Platform Geliri",
 			formatTl(k.platform_revenue_kurus),
@@ -950,14 +989,34 @@ function renderEscrow() {
 	);
 }
 
+const DISPUTE_DECISION_LABELS = {
+	RELEASE_FULL_TO_PRO: "Tamamı ustaya",
+	PARTIAL_SETTLEMENT: "Kısmi uzlaşma",
+	FULL_REFUND_TO_CUSTOMER: "Tamamı müşteriye iade",
+};
+
+const DOC_CATEGORY_LABELS = {
+	DAMAGE_REPORT: "Hasar fotoğrafı",
+	SITE_PHOTO: "Alan fotoğrafı",
+	BEFORE_PHOTO: "Öncesi fotoğrafı",
+	AFTER_PHOTO: "Sonrası fotoğrafı",
+	WET_SIGNATURE: "Islak imzalı tutanak",
+	CARGO_WAYBILL: "Kargo irsaliyesi",
+};
+
+/** The job's own rate when the server sent it; 1200 bps only in preview. */
+const disputeFeeBps = (d) => d.feeBps ?? 1200;
+
 function renderDisputes() {
 	const rows = state.data.disputes.map((d) => {
-		const sug = suggestDisputeDecision(
-			d.totalKurus,
-			d.evidence,
-			d.completionPct,
-			1200,
-		);
+		const suggested =
+			d.suggestedDecision ??
+			suggestDisputeDecision(
+				d.totalKurus,
+				d.evidence,
+				d.completionPct,
+				disputeFeeBps(d),
+			).decision;
 		return {
 			...d,
 			totalFmt: formatTl(d.totalKurus),
@@ -971,7 +1030,8 @@ function renderDisputes() {
 				]
 					.filter(Boolean)
 					.join(", ") || "Yetersiz",
-			suggestedDecision: sug.decision,
+			suggestedDecision: suggested,
+			suggestedLabel: DISPUTE_DECISION_LABELS[suggested] ?? suggested,
 		};
 	});
 	makeTable("table-disputes", rows, [
@@ -979,38 +1039,164 @@ function renderDisputes() {
 		{ title: "İş", field: "title", minWidth: 160 },
 		{ title: "Tutar", field: "totalFmt", width: 110 },
 		{ title: "Kanıtlar", field: "evidenceFmt", minWidth: 160 },
-		{ title: "Sistem Önerisi", field: "suggestedDecision", width: 185 },
+		{ title: "Sistem Önerisi", field: "suggestedLabel", width: 175 },
 		{
 			title: "Nihai Karar",
 			headerSort: false,
-			width: 110,
-			formatter: () =>
-				'<button class="btn btn-sm btn-primary">Karar Ver</button>',
+			width: 130,
+			formatter: (c) =>
+				c.getRow().getData().openApprovalId
+					? '<span class="pill">Onay bekliyor</span>'
+					: '<button class="btn btn-sm btn-primary">İncele ve karar ver</button>',
 			cellClick: (_e, cell) => {
-				if (!hasPerm("disputes.decide"))
-					return toast(
-						"Uyuşmazlık kararı yalnızca FINANCE rolüne açıktır (403).",
-					);
 				const row = cell.getRow().getData();
-				const settlement = buildDisputeSettlement(
-					row.suggestedDecision,
-					row.totalKurus,
-					row.completionPct || 50,
-					1200,
-				);
-				performAdminAction({
+				if (row.openApprovalId)
+					return toast(
+						"Bu iş için ikinci FINANCE onayı bekleyen bir karar var (Escrow > Çift imza).",
+					);
+				openDisputeDecision(row.id);
+			},
+		},
+	]);
+	renderDisputeDecisions();
+}
+
+/**
+ * Dispute review: the case, the evidence files, the system suggestion and a
+ * decision the admin chooses. The split shown is a preview with the job's
+ * rate; the server recomputes it and opens a four-eyes approval.
+ */
+function openDisputeDecision(id) {
+	const d = state.data.disputes.find((x) => x.id === id);
+	if (!d) return;
+	const canDecide = hasPerm("disputes.decide");
+	const feeBps = disputeFeeBps(d);
+	const suggested =
+		d.suggestedDecision ??
+		suggestDisputeDecision(d.totalKurus, d.evidence, d.completionPct, feeBps)
+			.decision;
+	const c = d.caseInfo;
+	const caseHtml = c
+		? `<p><strong>Müşterinin itirazı:</strong> ${esc(c.reasonLabel)}${c.disputedAt ? ` · ${esc(c.disputedAt)}` : ""}</p>
+		<p style="white-space:pre-wrap">${esc(c.description)}</p>
+		<p><strong>Ustanın yanıtı:</strong> ${c.proReply ? `<span style="white-space:pre-wrap">${esc(c.proReply)}</span>` : '<span class="muted">Henüz yanıt yok.</span>'}</p>`
+		: '<p class="muted">İtiraz kaydı bulunamadı (eski kayıt).</p>';
+	const docs = d.documents ?? [];
+	const docsHtml = docs.length
+		? `<ul>${docs
+				.map(
+					(doc) =>
+						`<li>${
+							isPreview
+								? esc(DOC_CATEGORY_LABELS[doc.category] ?? doc.category)
+								: `<a href="../api/admin/disputes.php?action=document&amp;id=${doc.id}" target="_blank" rel="noopener">${esc(DOC_CATEGORY_LABELS[doc.category] ?? doc.category)}</a>`
+						} <span class="muted">${esc(doc.createdAt)}</span></li>`,
+				)
+				.join("")}</ul>`
+		: '<p class="muted">Yüklenmiş kanıt dosyası yok.</p>';
+	const options = Object.entries(DISPUTE_DECISION_LABELS)
+		.map(
+			([value, label]) =>
+				`<label style="display:block;margin:4px 0"><input type="radio" name="dd-decision" value="${value}"${value === suggested ? " checked" : ""}${canDecide ? "" : " disabled"}> ${esc(label)}${value === suggested ? ' <span class="pill blue">Sistem önerisi</span>' : ""}</label>`,
+		)
+		.join("");
+	openModal(
+		`${d.requestCode} · ${d.title}`,
+		`<p>Havuzdaki tutar: <strong>${formatTl(d.totalKurus)}</strong> · Komisyon: %${(feeBps / 100).toLocaleString("tr-TR")}</p>
+		${caseHtml}
+		<h3 style="margin:12px 0 4px">Kanıtlar</h3>
+		${docsHtml}
+		<h3 style="margin:12px 0 4px">Karar</h3>
+		${options}
+		<div class="field" id="dd-pct-wrap" style="margin:6px 0">
+			<label>Ustanın tamamladığı oran (%1-99)
+			<input type="number" id="dd-pct" class="input" min="1" max="99" step="1" value="${d.completionPct && d.completionPct < 100 ? d.completionPct : 50}"${canDecide ? "" : " disabled"}></label>
+		</div>
+		<p id="dd-split" aria-live="polite"></p>
+		${
+			canDecide
+				? `<div class="field"><label>Gerekçe (en az 10 karakter, denetim kaydına yazılır)</label>
+		<textarea id="dd-reason" class="input" rows="3" style="width:100%"></textarea></div>
+		<p class="muted">Karar hemen uygulanmaz: ikinci bir FINANCE yöneticisi onaylayınca para hareket eder.</p>
+		<button type="button" class="btn btn-primary" id="dd-submit">Kararı onaya gönder</button>`
+				: '<p class="muted">Karar vermek için FINANCE rolü gerekir.</p>'
+		}`,
+		(body) => {
+			const pctWrap = body.querySelector("#dd-pct-wrap");
+			const pctInput = body.querySelector("#dd-pct");
+			const splitEl = body.querySelector("#dd-split");
+			const decision = () =>
+				body.querySelector('input[name="dd-decision"]:checked')?.value;
+			const pct = () => Number.parseInt(pctInput.value, 10);
+			const settlement = () => {
+				try {
+					return buildDisputeSettlement(
+						decision(),
+						d.totalKurus,
+						pct(),
+						feeBps,
+					);
+				} catch {
+					return null;
+				}
+			};
+			const refresh = () => {
+				pctWrap.style.display =
+					decision() === "PARTIAL_SETTLEMENT" ? "" : "none";
+				const s = settlement();
+				splitEl.innerHTML = s
+					? `Müşteriye iade: <strong>${formatTl(s.customerRefundKurus)}</strong> · Ustaya: <strong>${formatTl(s.proPayoutKurus)}</strong> · Platform: <strong>${formatTl(s.platformFeeKurus)}</strong>`
+					: '<span class="pill danger">Oran 1 ile 99 arasında olmalı.</span>';
+			};
+			for (const r of body.querySelectorAll('input[name="dd-decision"]'))
+				r.addEventListener("change", refresh);
+			pctInput.addEventListener("input", refresh);
+			refresh();
+			body.querySelector("#dd-submit")?.addEventListener("click", async () => {
+				const s = settlement();
+				if (!s) return toast("Kısmi uzlaşma için %1-99 arası oran girin.");
+				const reason = body.querySelector("#dd-reason").value.trim();
+				if (reason.length < 10)
+					return toast("En az 10 karakterlik gerekçe yazın.");
+				closeModal();
+				await performAdminAction({
 					module: "disputes",
 					body: {
 						action: "decide",
-						service_request_id: row.id,
-						final_decision: settlement.decision,
-						completion_pct: row.completionPct || 50,
+						service_request_id: d.id,
+						final_decision: s.decision,
+						completion_pct: s.decision === "PARTIAL_SETTLEMENT" ? pct() : 0,
+						reason,
 					},
-					reasonTitle: `${row.requestCode}: ${settlement.decision}`,
-					success: `Karar kaydedildi: ${settlement.decision} (Usta: ${formatTl(settlement.proPayoutKurus)}, İade: ${formatTl(settlement.customerRefundKurus)})`,
+					preview: () => {
+						d.openApprovalId = -1;
+					},
+					success: `Karar onaya gönderildi: ${DISPUTE_DECISION_LABELS[s.decision]} (Usta: ${formatTl(s.proPayoutKurus)}, İade: ${formatTl(s.customerRefundKurus)}). İkinci FINANCE onayı bekleniyor.`,
 				});
-			},
+			});
 		},
+	);
+}
+
+/** Decisions already executed (escrow_dispute_decisions), newest first. */
+function renderDisputeDecisions() {
+	const rows = (state.data.disputeDecisions ?? []).map((x) => ({
+		...x,
+		finalLabel: DISPUTE_DECISION_LABELS[x.finalDecision] ?? x.finalDecision,
+		suggestedLabel:
+			DISPUTE_DECISION_LABELS[x.suggestedDecision] ?? x.suggestedDecision,
+		refundFmt: formatTl(x.customerRefundKurus),
+		proFmt: formatTl(x.proPayoutKurus),
+	}));
+	makeTable("table-dispute-decisions", rows, [
+		{ title: "Tarih", field: "createdAt", width: 150 },
+		{ title: "İş #", field: "requestId", width: 70 },
+		{ title: "Karar", field: "finalLabel", width: 160 },
+		{ title: "Öneri", field: "suggestedLabel", width: 160 },
+		{ title: "İade", field: "refundFmt", width: 110 },
+		{ title: "Ustaya", field: "proFmt", width: 110 },
+		{ title: "Gerekçe", field: "reason", minWidth: 180 },
+		{ title: "Karar veren", field: "decidedBy", width: 140 },
 	]);
 }
 
