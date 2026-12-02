@@ -86,7 +86,7 @@ class _PayoutProfileScreenState extends ConsumerState<PayoutProfileScreen> {
       appBar: AppBar(
         leading: backOrHome(context),
         title: const Text('Ödeme bilgileri'),
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
@@ -150,10 +150,10 @@ class _PayoutProfileScreenState extends ConsumerState<PayoutProfileScreen> {
             label: const Text('Kaydet'),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
               'IBAN AES-256 ile şifrelenir, yalnızca son 4 hanesi görünür. '
               'Kimlik/vergi numarası özet (hash) olarak saklanır.',
-              style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
+              style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
         ],
       ),
     );
@@ -167,12 +167,12 @@ class _SavedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color color = profile.isReady
-        ? UstanomiTokens.accentSecondary
-        : UstanomiTokens.accentAmber;
+        ? context.colors.accentSecondary
+        : context.colors.amberText;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: UstanomiTokens.bgElevated,
+        color: context.colors.bgElevated,
         borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
         border: Border.all(color: color.withValues(alpha: 0.5)),
       ),
@@ -203,11 +203,10 @@ class _Banner extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: UstanomiTokens.bgElevated,
+          color: context.colors.bgElevated,
           borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
         ),
-        child:
-            Text(text, style: const TextStyle(color: UstanomiTokens.textMuted)),
+        child: Text(text, style: TextStyle(color: context.colors.textMuted)),
       );
 }
 
@@ -222,10 +221,10 @@ class PayoutStatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final String s = status ?? PayoutStatus.draft;
     final Color color = PayoutStatus.isReady(s)
-        ? UstanomiTokens.accentSecondary
+        ? context.colors.accentSecondary
         : s == PayoutStatus.rejected
-            ? UstanomiTokens.accentCoral
-            : UstanomiTokens.accentAmber;
+            ? context.colors.accentCoral
+            : context.colors.amberText;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -274,29 +273,29 @@ Future<void> showPayoutRequiredSheet(BuildContext context,
     context: context,
     useRootNavigator: true,
     showDragHandle: true,
-    backgroundColor: UstanomiTokens.bgSurface,
+    backgroundColor: context.colors.bgSurface,
     builder: (BuildContext ctx) => Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            const Row(children: <Widget>[
+            Row(children: <Widget>[
               Icon(Icons.account_balance_outlined,
-                  color: UstanomiTokens.accentAmber),
-              SizedBox(width: 10),
-              Expanded(
+                  color: context.colors.amberText),
+              const SizedBox(width: 10),
+              const Expanded(
                 child: Text('Önce ödeme bilgilerini gir',
                     style:
                         TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               ),
             ]),
             const SizedBox(height: 8),
-            const Text(
+            Text(
                 'Güvenli havuzdaki ödemenin sana aktarılabilmesi için IBAN, ad soyad '
                 'veya unvan ve T.C. Kimlik No ya da Vergi No gerekir. Bir kez girince '
                 'tüm taleplere teklif verebilirsin.',
-                style: TextStyle(color: UstanomiTokens.textMuted)),
+                style: TextStyle(color: context.colors.textMuted)),
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: () {

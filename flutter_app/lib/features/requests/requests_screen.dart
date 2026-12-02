@@ -29,7 +29,7 @@ class RequestsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Taleplerim'),
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
         actions: <Widget>[
           if (loggedIn)
             IconButton(
@@ -42,8 +42,8 @@ class RequestsScreen extends ConsumerWidget {
       floatingActionButton: loggedIn
           ? FloatingActionButton.extended(
               onPressed: () => context.push('/requests/new'),
-              backgroundColor: UstanomiTokens.accentAmber,
-              foregroundColor: UstanomiTokens.bgPrimary,
+              backgroundColor: context.colors.accentAmber,
+              foregroundColor: context.colors.onAccent,
               icon: const Icon(Icons.add),
               label: const Text('Yeni talep',
                   style: TextStyle(fontWeight: FontWeight.w800)),
@@ -66,7 +66,7 @@ class _LeadList extends ConsumerWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
           Text(userMessage(e),
               textAlign: TextAlign.center,
-              style: const TextStyle(color: UstanomiTokens.textMuted)),
+              style: TextStyle(color: context.colors.textMuted)),
           TextButton(
               onPressed: ref.read(leadsProvider.notifier).refresh,
               child: const Text('Tekrar dene')),
@@ -75,11 +75,11 @@ class _LeadList extends ConsumerWidget {
       data: (List<Lead> list) => RefreshIndicator(
         onRefresh: ref.read(leadsProvider.notifier).refresh,
         child: list.isEmpty
-            ? ListView(children: const <Widget>[
-                SizedBox(height: 120),
+            ? ListView(children: <Widget>[
+                const SizedBox(height: 120),
                 Center(
                     child: Text('Henüz talebiniz yok.',
-                        style: TextStyle(color: UstanomiTokens.textMuted))),
+                        style: TextStyle(color: context.colors.textMuted))),
               ])
             : ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -109,10 +109,10 @@ class _LeadCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bool open = lead.isOpen;
     final Color stateColor = open
-        ? UstanomiTokens.accentSecondary
+        ? context.colors.accentSecondary
         : (lead.isCancelled || lead.isExpired
-            ? UstanomiTokens.accentCoral
-            : UstanomiTokens.textMuted);
+            ? context.colors.accentCoral
+            : context.colors.textMuted);
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -133,10 +133,10 @@ class _LeadCard extends ConsumerWidget {
                   ),
                   if (lead.isTargeted && route != null) ...<Widget>[
                     // Pro list: this lead was addressed to me alone.
-                    const _Badge(
+                    _Badge(
                         label: 'Sana özel',
                         icon: Icons.assignment_ind_outlined,
-                        color: UstanomiTokens.accentAmber),
+                        color: context.colors.amberText),
                     const SizedBox(width: 6),
                   ],
                   Container(
@@ -155,22 +155,22 @@ class _LeadCard extends ConsumerWidget {
                 ]),
                 const SizedBox(height: 4),
                 Text('${lead.category} · ${lead.city} · ${lead.urgency}',
-                    style: const TextStyle(
-                        color: UstanomiTokens.accentAmber, fontSize: 12)),
+                    style: TextStyle(
+                        color: context.colors.amberText, fontSize: 12)),
                 if (lead.isTargeted && ownerActions) ...<Widget>[
                   // Customer list: the request went to one pro only.
                   const SizedBox(height: 6),
                   _Badge(
                       label: lead.targetLabel,
                       icon: Icons.assignment_ind_outlined,
-                      color: UstanomiTokens.accentSecondary),
+                      color: context.colors.accentSecondary),
                 ],
                 if (lead.details.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 6),
                   Text(lead.details,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: UstanomiTokens.textMuted)),
+                      style: TextStyle(color: context.colors.textMuted)),
                 ],
                 if (lead.photos.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 10),
@@ -183,7 +183,7 @@ class _LeadCard extends ConsumerWidget {
                     child: TextButton.icon(
                       onPressed: () => _confirmCancel(context, ref, lead),
                       style: TextButton.styleFrom(
-                          foregroundColor: UstanomiTokens.accentCoral),
+                          foregroundColor: context.colors.accentCoral),
                       icon: const Icon(Icons.close, size: 18),
                       label: const Text('Talebi iptal et'),
                     ),
@@ -241,7 +241,7 @@ Future<void> _confirmCancel(
         FilledButton(
           onPressed: () => Navigator.of(ctx).pop(true),
           style: FilledButton.styleFrom(
-              backgroundColor: UstanomiTokens.accentCoral),
+              backgroundColor: context.colors.accentCoral),
           child: const Text('İptal et'),
         ),
       ],
@@ -270,7 +270,7 @@ class _ProHome extends ConsumerWidget {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Uzman paneli'),
-          backgroundColor: UstanomiTokens.bgPrimary,
+          backgroundColor: context.colors.bgPrimary,
           bottom: const TabBar(tabs: <Widget>[
             Tab(text: 'Açık talepler'),
             Tab(text: 'Tekliflerim'),
@@ -284,7 +284,7 @@ class _ProHome extends ConsumerWidget {
               child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
                 Text(userMessage(e),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: UstanomiTokens.textMuted)),
+                    style: TextStyle(color: context.colors.textMuted)),
                 TextButton(
                     onPressed: ref.read(proLeadsProvider.notifier).refresh,
                     child: const Text('Tekrar dene')),
@@ -317,7 +317,7 @@ class _MyOffersList extends ConsumerWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
           Text(userMessage(e),
               textAlign: TextAlign.center,
-              style: const TextStyle(color: UstanomiTokens.textMuted)),
+              style: TextStyle(color: context.colors.textMuted)),
           TextButton(
               onPressed: () => ref.invalidate(myAllOffersProvider),
               child: const Text('Tekrar dene')),
@@ -326,11 +326,11 @@ class _MyOffersList extends ConsumerWidget {
       data: (List<Offer> list) => RefreshIndicator(
         onRefresh: () => ref.refresh(myAllOffersProvider.future),
         child: list.isEmpty
-            ? ListView(children: const <Widget>[
-                SizedBox(height: 120),
+            ? ListView(children: <Widget>[
+                const SizedBox(height: 120),
                 Center(
                     child: Text('Henüz teklif vermedin.',
-                        style: TextStyle(color: UstanomiTokens.textMuted))),
+                        style: TextStyle(color: context.colors.textMuted))),
               ])
             : ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -359,8 +359,8 @@ class _MyOffersList extends ConsumerWidget {
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
                                 color: o.isAccepted
-                                    ? UstanomiTokens.accentSecondary
-                                    : UstanomiTokens.textMuted)),
+                                    ? context.colors.accentSecondary
+                                    : context.colors.textMuted)),
                       ),
                     ),
                   );
@@ -385,7 +385,7 @@ class _ProLeadList extends ConsumerWidget {
               const SizedBox(height: 120),
               Center(
                   child: Text(empty,
-                      style: const TextStyle(color: UstanomiTokens.textMuted))),
+                      style: TextStyle(color: context.colors.textMuted))),
             ])
           : ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -411,12 +411,12 @@ class _SignedOut extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-          const Icon(Icons.assignment_outlined,
-              size: 56, color: UstanomiTokens.textMuted),
+          Icon(Icons.assignment_outlined,
+              size: 56, color: context.colors.textMuted),
           const SizedBox(height: 12),
-          const Text('Taleplerinizi görmek için telefonunuzu doğrulayın.',
+          Text('Taleplerinizi görmek için telefonunuzu doğrulayın.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: UstanomiTokens.textMuted)),
+              style: TextStyle(color: context.colors.textMuted)),
           const SizedBox(height: 16),
           FilledButton(
               onPressed: () => context.push('/login'),

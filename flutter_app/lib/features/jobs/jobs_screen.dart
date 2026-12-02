@@ -30,7 +30,7 @@ class JobsScreen extends StatelessWidget {
       appBar: AppBar(
         leading: backOrHome(context),
         title: const Text('İşlerim'),
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
       ),
       body: const JobsList(),
     );
@@ -55,7 +55,7 @@ class JobsList extends ConsumerWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
           Text(userMessage(e),
               textAlign: TextAlign.center,
-              style: const TextStyle(color: UstanomiTokens.textMuted)),
+              style: TextStyle(color: context.colors.textMuted)),
           TextButton(
               onPressed: ref.read(jobsProvider.notifier).refresh,
               child: const Text('Tekrar dene')),
@@ -64,11 +64,11 @@ class JobsList extends ConsumerWidget {
       data: (List<EscrowJob> list) => RefreshIndicator(
         onRefresh: ref.read(jobsProvider.notifier).refresh,
         child: list.isEmpty
-            ? ListView(children: const <Widget>[
-                SizedBox(height: 120),
+            ? ListView(children: <Widget>[
+                const SizedBox(height: 120),
                 Center(
                     child: Text('Henüz güvenli havuzda iş yok.',
-                        style: TextStyle(color: UstanomiTokens.textMuted))),
+                        style: TextStyle(color: context.colors.textMuted))),
               ])
             : ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -118,6 +118,7 @@ class _JobCardState extends ConsumerState<_JobCard> {
     }
     if (!ok || !context.mounted) return;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final Color errorColor = context.colors.accentCoral;
     setState(() => _busy = true);
     try {
       await ref.read(jobsProvider.notifier).apply(job, action);
@@ -133,9 +134,8 @@ class _JobCardState extends ConsumerState<_JobCard> {
         JobAction.dispute => 'İtiraz açıldı.',
       })));
     } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(e.message),
-          backgroundColor: UstanomiTokens.accentCoral));
+      messenger.showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: errorColor));
       return;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -161,10 +161,10 @@ class _JobCardState extends ConsumerState<_JobCard> {
               subtitle: const Text('30 gün içinde değiştirilebilir'),
               onTap: () => Navigator.of(sheet).pop('edit')),
           ListTile(
-              leading: const Icon(Icons.delete_outline,
-                  color: UstanomiTokens.accentCoral),
-              title: const Text('Değerlendirmeyi sil',
-                  style: TextStyle(color: UstanomiTokens.accentCoral)),
+              leading:
+                  Icon(Icons.delete_outline, color: context.colors.accentCoral),
+              title: Text('Değerlendirmeyi sil',
+                  style: TextStyle(color: context.colors.accentCoral)),
               onTap: () => Navigator.of(sheet).pop('delete')),
           const SizedBox(height: 8),
         ]),
@@ -172,6 +172,7 @@ class _JobCardState extends ConsumerState<_JobCard> {
     );
     if (choice == null || !context.mounted) return;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final Color errorColor = context.colors.accentCoral;
     try {
       if (choice == 'edit') {
         final ReviewDraft? draft = await showReviewSheet(context,
@@ -187,9 +188,8 @@ class _JobCardState extends ConsumerState<_JobCard> {
             const SnackBar(content: Text('Değerlendirmen silindi.')));
       }
     } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(e.message),
-          backgroundColor: UstanomiTokens.accentCoral));
+      messenger.showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: errorColor));
     }
   }
 
@@ -199,6 +199,7 @@ class _JobCardState extends ConsumerState<_JobCard> {
         await showReviewSheet(context, jobTitle: job.title);
     if (draft == null || !context.mounted) return;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final Color errorColor = context.colors.accentCoral;
     try {
       await ref
           .read(myReviewsProvider.notifier)
@@ -209,9 +210,8 @@ class _JobCardState extends ConsumerState<_JobCard> {
       messenger.showSnackBar(const SnackBar(
           content: Text('Teşekkürler, değerlendirmen kaydedildi.')));
     } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(e.message),
-          backgroundColor: UstanomiTokens.accentCoral));
+      messenger.showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: errorColor));
     }
   }
 
@@ -230,9 +230,9 @@ class _JobCardState extends ConsumerState<_JobCard> {
             job.escrowStatus == 'REFUNDED') &&
         ref.watch(myReviewsProvider).hasValue;
     final Color tone = switch (job.escrowStatus) {
-      'CUSTOMER_APPROVED_RELEASED' => UstanomiTokens.accentSecondary,
-      'DISPUTED' || 'REFUNDED' => UstanomiTokens.accentCoral,
-      _ => UstanomiTokens.accentAmber,
+      'CUSTOMER_APPROVED_RELEASED' => context.colors.accentSecondary,
+      'DISPUTED' || 'REFUNDED' => context.colors.accentCoral,
+      _ => context.colors.amberText,
     };
     return Card(
       child: Padding(
@@ -262,8 +262,8 @@ class _JobCardState extends ConsumerState<_JobCard> {
               ]),
               const SizedBox(height: 4),
               Text('${job.category} · ${job.city} · ${job.requestCode}',
-                  style: const TextStyle(
-                      color: UstanomiTokens.accentAmber, fontSize: 12)),
+                  style:
+                      TextStyle(color: context.colors.amberText, fontSize: 12)),
               const SizedBox(height: 6),
               Text(_tl(job.amountKurus), style: UstanomiTokens.tabularMono),
               if (job.paymentReference != null)
@@ -272,8 +272,8 @@ class _JobCardState extends ConsumerState<_JobCard> {
                   child: SelectableText(
                       'İşlem no: ${job.paymentReference}'
                       '${job.paidAt != null ? ' · ${_date(job.paidAt!)}' : ''}',
-                      style: const TextStyle(
-                          fontSize: 11.5, color: UstanomiTokens.textMuted)),
+                      style: TextStyle(
+                          fontSize: 11.5, color: context.colors.textMuted)),
                 ),
               if (job.escrowStatus == 'WORK_IN_PROGRESS' &&
                   job.autoReleaseAt != null)
@@ -285,8 +285,8 @@ class _JobCardState extends ConsumerState<_JobCard> {
                               '${_date(job.autoReleaseAt!)} tarihinde otomatik geçer.'
                           : 'Usta işi bitirdiğini bildirdi. ${_date(job.autoReleaseAt!)} '
                               'tarihine kadar onaylamaz veya itiraz etmezsen ödeme otomatik ustaya geçer.',
-                      style: const TextStyle(
-                          fontSize: 12, color: UstanomiTokens.textMuted)),
+                      style: TextStyle(
+                          fontSize: 12, color: context.colors.textMuted)),
                 ),
               if (job.escrowStatus == 'DISPUTED')
                 Padding(
@@ -306,8 +306,8 @@ class _JobCardState extends ConsumerState<_JobCard> {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: ActionChip(
-                      avatar: const Icon(Icons.star_rounded,
-                          size: 18, color: UstanomiTokens.accentAmber),
+                      avatar: Icon(Icons.star_rounded,
+                          size: 18, color: context.colors.accentAmber),
                       label: Text('Değerlendirmen · ${myReview.stars}/5'),
                       tooltip: 'Düzenle veya sil',
                       visualDensity: VisualDensity.compact,
@@ -361,7 +361,7 @@ Future<bool> _confirmRelease(BuildContext context, EscrowJob job) async {
     context: context,
     useRootNavigator: true,
     showDragHandle: true,
-    backgroundColor: UstanomiTokens.bgSurface,
+    backgroundColor: context.colors.bgSurface,
     builder: (BuildContext ctx) => Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       child: Column(
@@ -372,11 +372,11 @@ Future<bool> _confirmRelease(BuildContext context, EscrowJob job) async {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
             Text('${job.title} işini onaylıyorsunuz. Bu işlem geri alınamaz.',
-                style: const TextStyle(color: UstanomiTokens.textMuted)),
+                style: TextStyle(color: context.colors.textMuted)),
             const SizedBox(height: 12),
-            _row('Toplam', _tl(s.totalKurus)),
-            _row('Uzmana (%88)', _tl(s.proPayoutKurus)),
-            _row('Platform (%12)', _tl(s.platformFeeKurus)),
+            _row(context, 'Toplam', _tl(s.totalKurus)),
+            _row(context, 'Uzmana (%88)', _tl(s.proPayoutKurus)),
+            _row(context, 'Platform (%12)', _tl(s.platformFeeKurus)),
             const SizedBox(height: 16),
             FilledButton(
                 onPressed: () => Navigator.of(ctx).pop(true),
@@ -390,12 +390,12 @@ Future<bool> _confirmRelease(BuildContext context, EscrowJob job) async {
   return ok ?? false;
 }
 
-Widget _row(String label, String value) => Padding(
+Widget _row(BuildContext context, String label, String value) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(children: <Widget>[
         Expanded(
-            child: Text(label,
-                style: const TextStyle(color: UstanomiTokens.textMuted))),
+            child:
+                Text(label, style: TextStyle(color: context.colors.textMuted))),
         Text(value, style: UstanomiTokens.tabularMono),
       ]),
     );

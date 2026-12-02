@@ -29,8 +29,8 @@ class StarPicker extends StatelessWidget {
           icon: Icon(
               i <= value ? Icons.star_rounded : Icons.star_outline_rounded,
               color: i <= value
-                  ? UstanomiTokens.accentAmber
-                  : UstanomiTokens.textMuted),
+                  ? context.colors.accentAmber
+                  : context.colors.textMuted),
         ),
     ]);
   }
@@ -49,7 +49,7 @@ class StarRow extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
             for (int i = 1; i <= kReviewStarsMax; i++)
               Icon(i <= stars ? Icons.star_rounded : Icons.star_outline_rounded,
-                  size: size, color: UstanomiTokens.accentAmber),
+                  size: size, color: context.colors.accentAmber),
           ]),
         ),
       );
@@ -73,7 +73,7 @@ Future<ReviewDraft?> showReviewSheet(BuildContext context,
     useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
-    backgroundColor: UstanomiTokens.bgSurface,
+    backgroundColor: context.colors.bgSurface,
     builder: (BuildContext ctx) =>
         ReviewSheet(jobTitle: jobTitle, proName: proName, initial: initial),
   );
@@ -136,7 +136,7 @@ class _ReviewSheetState extends State<ReviewSheet> {
                 widget.proName == null || widget.proName!.isEmpty
                     ? '${widget.jobTitle} işi nasıl geçti?'
                     : '${widget.proName} ile ${widget.jobTitle} işi nasıl geçti?',
-                style: const TextStyle(color: UstanomiTokens.textMuted)),
+                style: TextStyle(color: context.colors.textMuted)),
             const SizedBox(height: 8),
             StarPicker(
                 value: _stars,
@@ -145,8 +145,8 @@ class _ReviewSheetState extends State<ReviewSheet> {
               height: 20,
               child: Text(_starHints[_stars],
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      color: UstanomiTokens.accentAmber,
+                  style: TextStyle(
+                      color: context.colors.amberText,
                       fontWeight: FontWeight.w700)),
             ),
             const SizedBox(height: 8),

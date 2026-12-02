@@ -177,7 +177,7 @@ class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
                 ? context.pop()
                 : context.go('/profile')),
         title: const Text('Profesyonel hesaba geç'),
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
       ),
       body: !auth.isLoggedIn
           ? Center(
@@ -197,8 +197,7 @@ class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
                 if (_errors['form'] != null) ...<Widget>[
                   const SizedBox(height: 12),
                   Text(_errors['form']!,
-                      style:
-                          const TextStyle(color: UstanomiTokens.accentCoral)),
+                      style: TextStyle(color: context.colors.accentCoral)),
                 ],
                 const SizedBox(height: 24),
                 Row(children: <Widget>[
@@ -223,9 +222,9 @@ class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
   }
 
   List<Widget> _identityStep() => <Widget>[
-        const Text(
+        Text(
             'Kimlik bilgilerin yalnızca doğrulama için kullanılır; T.C. Kimlik Numaran saklanmaz, sadece özeti tutulur.',
-            style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 13)),
+            style: TextStyle(color: context.colors.textMuted, fontSize: 13)),
         const SizedBox(height: 16),
         TextField(
           controller: _name,
@@ -284,9 +283,9 @@ class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
         _app.documents.where((KycDocument d) => !d.isIdCard).toList();
     final bool canAddMore = _app.documents.length < kKycMaxDocuments;
     return <Widget>[
-      const Text(
+      Text(
           'Kimliğinin ön yüzünün fotoğrafı zorunlu; meslek, MEB/MYK ya da oda belgesi onayı hızlandırır.',
-          style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 13)),
+          style: TextStyle(color: context.colors.textMuted, fontSize: 13)),
       const SizedBox(height: 16),
       _DocumentTile(
         title: 'Kimlik fotoğrafı',
@@ -300,8 +299,8 @@ class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
         Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Text(_errors['documentIds']!,
-              style: const TextStyle(
-                  color: UstanomiTokens.accentCoral, fontSize: 12)),
+              style:
+                  TextStyle(color: context.colors.accentCoral, fontSize: 12)),
         ),
       const SizedBox(height: 12),
       for (final KycDocument c in certs)
@@ -329,8 +328,8 @@ class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
             style: TextStyle(fontSize: 13)),
         subtitle: _errors['escrowConsent'] != null
             ? Text(_errors['escrowConsent']!,
-                style: const TextStyle(
-                    color: UstanomiTokens.accentCoral, fontSize: 12))
+                style:
+                    TextStyle(color: context.colors.accentCoral, fontSize: 12))
             : null,
         onChanged: (bool? v) =>
             setState(() => _app = _app.copyWith(escrowConsent: v ?? false)),
@@ -355,14 +354,14 @@ class _StepHeader extends StatelessWidget {
                 child: Container(
                     height: 2,
                     color: i <= step
-                        ? UstanomiTokens.accentPrimary
-                        : UstanomiTokens.borderSubtle)),
+                        ? context.colors.accentPrimary
+                        : context.colors.borderSubtle)),
           Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
             CircleAvatar(
               radius: 14,
               backgroundColor: i <= step
-                  ? UstanomiTokens.accentPrimary
-                  : UstanomiTokens.bgElevated,
+                  ? context.colors.accentPrimary
+                  : context.colors.bgElevated,
               child: i < step
                   ? const Icon(Icons.check, size: 16, color: Colors.white)
                   : Text('${i + 1}',
@@ -370,7 +369,7 @@ class _StepHeader extends StatelessWidget {
                           fontSize: 12,
                           color: i <= step
                               ? Colors.white
-                              : UstanomiTokens.textMuted)),
+                              : context.colors.textMuted)),
             ),
             const SizedBox(height: 4),
             Text(BecomeProScreen.stepTitles[i],
@@ -378,8 +377,8 @@ class _StepHeader extends StatelessWidget {
                     fontSize: 11,
                     fontWeight: i == step ? FontWeight.w700 : FontWeight.w400,
                     color: i == step
-                        ? UstanomiTokens.textPrimary
-                        : UstanomiTokens.textMuted)),
+                        ? context.colors.textPrimary
+                        : context.colors.textMuted)),
           ]),
         ],
       ]);
@@ -408,7 +407,7 @@ class _DocumentTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-          color: UstanomiTokens.bgElevated,
+          color: context.colors.bgElevated,
           borderRadius: BorderRadius.circular(12)),
       child: Row(children: <Widget>[
         ClipRRect(
@@ -417,16 +416,16 @@ class _DocumentTile extends StatelessWidget {
             width: 48,
             height: 48,
             child: d == null
-                ? const ColoredBox(
-                    color: UstanomiTokens.bgSurface,
+                ? ColoredBox(
+                    color: context.colors.bgSurface,
                     child: Icon(Icons.badge_outlined,
-                        color: UstanomiTokens.textMuted))
+                        color: context.colors.textMuted))
                 : Image.file(File(d.localPath),
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const ColoredBox(
-                        color: UstanomiTokens.bgSurface,
+                    errorBuilder: (_, __, ___) => ColoredBox(
+                        color: context.colors.bgSurface,
                         child: Icon(Icons.insert_drive_file_outlined,
-                            color: UstanomiTokens.textMuted))),
+                            color: context.colors.textMuted))),
           ),
         ),
         const SizedBox(width: 12),
@@ -437,8 +436,8 @@ class _DocumentTile extends StatelessWidget {
                 Text(title,
                     style: const TextStyle(fontWeight: FontWeight.w600)),
                 Text(subtitle,
-                    style: const TextStyle(
-                        color: UstanomiTokens.textMuted, fontSize: 12)),
+                    style: TextStyle(
+                        color: context.colors.textMuted, fontSize: 12)),
                 if (onAdd != null)
                   Align(
                     alignment: Alignment.centerLeft,

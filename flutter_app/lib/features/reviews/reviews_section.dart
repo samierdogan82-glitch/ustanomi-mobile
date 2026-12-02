@@ -33,14 +33,14 @@ class ReviewsSection extends ConsumerWidget {
               const SizedBox(width: 8),
               if (data.value case final ProReviews r when r.ratingCount > 0)
                 Text('${r.ratingCount}',
-                    style: const TextStyle(color: UstanomiTokens.textMuted)),
+                    style: TextStyle(color: context.colors.textMuted)),
             ]),
             const SizedBox(height: 8),
             switch (data) {
               AsyncData<ProReviews>(value: final ProReviews r)
                   when r.reviews.isEmpty =>
-                const Text('Henüz yorum yok.',
-                    style: TextStyle(color: UstanomiTokens.textMuted)),
+                Text('Henüz yorum yok.',
+                    style: TextStyle(color: context.colors.textMuted)),
               AsyncData<ProReviews>(value: final ProReviews r) => Column(
                   children: <Widget>[
                     for (final JobReview review in r.reviews)
@@ -53,8 +53,8 @@ class ReviewsSection extends ConsumerWidget {
                               ref.invalidate(proReviewsProvider(proUserId))),
                   ],
                 ),
-              AsyncError<ProReviews>() => const Text('Yorumlar yüklenemedi.',
-                  style: TextStyle(color: UstanomiTokens.textMuted)),
+              AsyncError<ProReviews>() => Text('Yorumlar yüklenemedi.',
+                  style: TextStyle(color: context.colors.textMuted)),
               _ => const Padding(
                   padding: EdgeInsets.symmetric(vertical: 12),
                   child: Center(child: CircularProgressIndicator())),
@@ -82,15 +82,15 @@ class ReviewTile extends ConsumerWidget {
     final String? text = await showReplyDialog(context);
     if (text == null || !context.mounted) return;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final Color errorColor = context.colors.accentCoral;
     try {
       await ref.read(reviewsRepositoryProvider).reply(review.id, text);
       messenger
           .showSnackBar(const SnackBar(content: Text('Yanıtın yayınlandı.')));
       onReplied?.call();
     } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(e.message),
-          backgroundColor: UstanomiTokens.accentCoral));
+      messenger.showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: errorColor));
     }
   }
 
@@ -112,8 +112,8 @@ class ReviewTile extends ConsumerWidget {
                 StarRow(stars: review.stars),
                 const SizedBox(width: 8),
                 Text(relativeTimeTr(review.createdAt),
-                    style: const TextStyle(
-                        color: UstanomiTokens.textMuted, fontSize: 12)),
+                    style: TextStyle(
+                        color: context.colors.textMuted, fontSize: 12)),
                 if (canReport)
                   IconButton(
                     tooltip: 'Yorumu şikâyet et',
@@ -133,17 +133,17 @@ class ReviewTile extends ConsumerWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: UstanomiTokens.accentAmber.withValues(alpha: 0.10),
+                    color: context.colors.accentAmber.withValues(alpha: 0.10),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        const Text('Uzmanın yanıtı',
+                        Text('Uzmanın yanıtı',
                             style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: UstanomiTokens.accentAmber)),
+                                color: context.colors.amberText)),
                         const SizedBox(height: 2),
                         Text(review.reply!),
                       ]),
