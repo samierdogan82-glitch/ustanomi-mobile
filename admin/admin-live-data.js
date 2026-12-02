@@ -239,6 +239,8 @@ export const mapAdmin = (r) => ({
 	role: r.role ?? "",
 	isActive: bool(r.is_active),
 	totpEnabled: bool(r.totp_enabled),
+	linkedUserId: r.linked_user_id == null ? null : num(r.linked_user_id),
+	lastLoginAt: r.last_login_at ?? "",
 });
 
 export const mapModeration = (r) => ({
