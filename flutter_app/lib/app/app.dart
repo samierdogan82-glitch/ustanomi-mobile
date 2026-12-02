@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../features/auth/auth_controller.dart';
 import '../features/legal/consent_widgets.dart';
 import 'account_scope.dart';
+import '../features/onboarding/onboarding.dart';
+import 'brand_mark.dart';
 import 'router.dart';
 import 'server_gate.dart';
 import 'theme.dart';
@@ -41,6 +43,10 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
   bool _booted = false;
   Timer? _splashCap;
 
+  /// False until the first-launch check has read the device store, so the
+  /// feed never flashes before the intro.
+  late bool _introChecked = !ref.read(onboardingEnabledProvider);
+
   @override
   void initState() {
     super.initState();
@@ -54,6 +60,11 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
     Future<void>.microtask(
             () => ref.read(authControllerProvider.notifier).restore())
         .whenComplete(_boot);
+    if (!_introChecked) {
+      ref.read(onboardingProvider.notifier).load().whenComplete(() {
+        if (mounted) setState(() => _introChecked = true);
+      });
+    }
   }
 
   void _boot() {
@@ -137,7 +148,7 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
         home: const ServerNotConfiguredPage(),
       );
     }
-    if (!_booted) {
+    if (!_booted || !_introChecked) {
       return MaterialApp(
         title: 'Ustanomi',
         debugShowCheckedModeBanner: false,
@@ -146,7 +157,10 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
         supportedLocales: kSupportedLocales,
         localizationsDelegates: kLocalizationsDelegates,
         home: const ColoredBox(
-            key: Key('restore-splash'), color: UstanomiTokens.bgPrimary),
+          key: Key('restore-splash'),
+          color: UstanomiTokens.bgPrimary,
+          child: Center(child: UstanomiMark(size: 96, tile: true)),
+        ),
       );
     }
     return MaterialApp.router(
