@@ -8,6 +8,7 @@ import {
 	mapDispute,
 	mapEscrow,
 	mapKyc,
+	mapLatePayment,
 	mapStream,
 	mapUser,
 } from "../admin/admin-live-data.js";
@@ -61,6 +62,25 @@ describe("admin live data mappers", () => {
 			mapAudit({ id: 5, admin_role: "FINANCE", ip_address: "1.2.3.4" }).ip,
 			"1.2.3.4",
 		);
+	});
+
+	it("maps late payments waiting for a refund", () => {
+		const p = mapLatePayment({
+			id: "7",
+			provider: "PAYTR",
+			provider_reference: "UST-TX-1",
+			amount_cents: "165000",
+			late_paid_amount_cents: "171000",
+			late_paid_at: "2026-12-01 21:14:00",
+			service_request_id: "512",
+		});
+		assert.equal(p.amountKurus, 171000); // what was actually charged
+		assert.equal(p.serviceRequestId, 512);
+		assert.equal(
+			mapLatePayment({ id: 8, amount_cents: 5000 }).amountKurus,
+			5000,
+		);
+		assert.ok(Array.isArray(EMPTY_LIVE_DATA.latePayments));
 	});
 
 	it("turns dispute evidence into the flags the UI reads", () => {
@@ -132,6 +152,6 @@ describe("loadLiveData", () => {
 
 	it("covers all 12 data modules of the console", () => {
 		assert.equal(LIVE_SOURCES.length, 12); // escrow and live each fill two keys; + crashes
-		assert.equal(Object.keys(EMPTY_LIVE_DATA).length, 17); // + finance batches, crashes
+		assert.equal(Object.keys(EMPTY_LIVE_DATA).length, 18); // + finance batches, crashes
 	});
 });

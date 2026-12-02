@@ -184,7 +184,7 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 - D Talep listesinde sayfalama yok (100); talepte adres alanı yok, usta müşteriye ulaşamıyor (telefon maskeli) — `escrow-jobs.php:33`, `leads.php:304`
 
 ### 1.9 Ödeme / iş / itiraz / değerlendirme
-- O 3DS iptal edilse de talep uygulamada "kabul edildi" — `offers_screen.dart:48-54`
+- ✅ O 3DS iptal edilse de talep uygulamada "kabul edildi" — `offers_screen.dart:48-54`
 - O Kabul sırasında talebin süresi kontrol edilmiyor — `api/checkout.php:79`
 - O Sağlayıcı çağrısı DB işlemi içinde; sonradan hata olursa çekim yapılmış ama kayıt yok (doğrulanmadı: sahte sağlayıcı) — `checkout.php:119`
 - ✅ O `subMerchantId` zorunlu ama hiçbir şeyle karşılaştırılmıyor; ustanın KYC/ödeme/askı durumu kabulde tekrar kontrol edilmiyor — `checkout.php:21-24`
