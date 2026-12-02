@@ -51,8 +51,9 @@ class SettingsScreen extends ConsumerWidget {
             _Item(Icons.block, 'Engellenen hesaplar',
                 onTap: () => context.push('/profile/blocked')),
             const _Header('Aktivite'),
-            _Item(Icons.card_giftcard_rounded, kLiveGiftsTitle,
-                onTap: () => context.push(kLiveGiftsPath)),
+            if (auth.user!.isPro)
+              _Item(Icons.card_giftcard_rounded, kLiveGiftsTitle,
+                  onTap: () => context.push(kLiveGiftsPath)),
             _Item(Icons.notifications_none, 'Bildirimler',
                 onTap: () => context.push('/notifications')),
             _Item(Icons.tune, kNotifPrefsTitle,
