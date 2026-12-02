@@ -39,4 +39,15 @@ check('decide only proposes (PENDING), nothing moves', str_contains($disp, "'app
 $sec = (string)file_get_contents(__DIR__ . '/../../includes/admin-security.php');
 check('self-dealing audit survives the rollback', strpos($sec, '$pdo->rollBack();') < strpos($sec, "admin_audit(\$admin, 'SELF_DEALING_BLOCKED'"));
 
+// Dispute center: the panel sees the case, the job's own rate and open approvals;
+// evidence files are served to disputes.view only, checked and audited.
+$list = substr($disp, (int)strpos($disp, "\$action === 'list'"), 2500);
+check('dispute list joins the case and reports the job rate', str_contains($list, 'LEFT JOIN dispute_cases c') && str_contains($list, "'fee_bps'      => \$feeBps"));
+check('dispute list flags an open four-eyes approval', str_contains($list, "a.action_type = 'DISPUTE_DECISION' AND a.status = 'PENDING'") && str_contains($list, "'open_approval_id'"));
+$docEp = substr($disp, (int)strpos($disp, "\$action === 'document'"), 2200);
+check('evidence viewer needs disputes.view', str_contains($docEp, "require_admin_permission('disputes.view')"));
+check('evidence viewer only serves files of a disputed job', str_contains($docEp, "r.escrow_status = 'DISPUTED'") && str_contains($docEp, 'FROM dispute_cases c'));
+check('evidence viewer re-validates the stored name', str_contains($docEp, "'/^[a-f0-9]{32}\\.(jpg|png|webp|pdf)$/'"));
+check('evidence views are audited, never cached', str_contains($docEp, "'DISPUTE_DOCUMENT_VIEWED'") && str_contains($docEp, 'Cache-Control: no-store') && str_contains($docEp, 'nosniff'));
+
 exit($failures === 0 ? 0 : 1);

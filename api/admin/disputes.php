@@ -30,17 +30,20 @@ function admin_dispute_evidence(PDO $pdo, int $requestId): array {
 if ($method === 'GET' && $action === 'list') {
     require_admin_permission('disputes.view');
     $stmt = $pdo->prepare(
-        "SELECT id, request_code, title, customer_id, master_id, agreed_amount_cents, created_at
-         FROM service_requests WHERE escrow_status = 'DISPUTED' ORDER BY id ASC LIMIT 200"
+        "SELECT r.id, r.request_code, r.title, r.customer_id, r.master_id, r.agreed_amount_cents, r.created_at,
+                c.reason_code, c.description, c.pro_reply, c.replied_at, c.created_at AS disputed_at,
+                (SELECT a.id FROM admin_dual_approvals a WHERE a.service_request_id = r.id
+                   AND a.action_type = 'DISPUTE_DECISION' AND a.status = 'PENDING' ORDER BY a.id DESC LIMIT 1) AS open_approval_id
+         FROM service_requests r LEFT JOIN dispute_cases c ON c.service_request_id = r.id
+         WHERE r.escrow_status = 'DISPUTED' ORDER BY r.id ASC LIMIT 200"
     );
     $stmt->execute();
     $rows = [];
     foreach ($stmt->fetchAll() as $r) {
         $evidence = admin_dispute_evidence($pdo, (int)$r['id']);
         $total = (int)$r['agreed_amount_cents'];
-        $suggestion = $total > 0
-            ? admin_suggest_dispute_decision($total, $evidence, 0, admin_escrow_fee_bps_at((string)$r['created_at']))
-            : null;
+        $feeBps = admin_escrow_fee_bps_at((string)$r['created_at']);
+        $suggestion = $total > 0 ? admin_suggest_dispute_decision($total, $evidence, 0, $feeBps) : null;
         $rows[] = [
             'id'           => (int)$r['id'],
             'request_code' => (string)$r['request_code'],
@@ -48,11 +51,53 @@ if ($method === 'GET' && $action === 'list') {
             'customer_id'  => (int)$r['customer_id'],
             'master_id'    => $r['master_id'] !== null ? (int)$r['master_id'] : null,
             'total_kurus'  => $total,
+            // The rate the job was sold at; the panel previews splits with it.
+            'fee_bps'      => $feeBps,
             'evidence'     => $evidence,
             'suggestion'   => $suggestion,
+            'case'         => $r['reason_code'] === null ? null : [
+                'reason_code'  => (string)$r['reason_code'],
+                'reason_label' => dispute_reason_label((string)$r['reason_code']),
+                'description'  => (string)$r['description'],
+                'pro_reply'    => $r['pro_reply'] !== null ? (string)$r['pro_reply'] : null,
+                'replied_at'   => $r['replied_at'],
+                'disputed_at'  => $r['disputed_at'],
+            ],
+            'open_approval_id' => $r['open_approval_id'] !== null ? (int)$r['open_approval_id'] : null,
         ];
     }
     json_response(['success' => true, 'rows' => $rows]);
+}
+
+// Evidence file of a job that is (or was) in the dispute center. Same file
+// checks as the KYC viewer; every view is audited.
+if ($method === 'GET' && $action === 'document') {
+    $admin = require_admin_permission('disputes.view');
+    $docId = (int)($_GET['id'] ?? 0);
+    $stmt = $pdo->prepare(
+        "SELECT d.stored_filename, d.detected_mime, d.service_request_id FROM uploaded_documents d
+         JOIN service_requests r ON r.id = d.service_request_id
+         WHERE d.id = :id AND (r.escrow_status = 'DISPUTED'
+               OR EXISTS (SELECT 1 FROM dispute_cases c WHERE c.service_request_id = r.id))
+         LIMIT 1"
+    );
+    $stmt->execute([':id' => $docId]);
+    $doc = $stmt->fetch();
+    // api/upload_document.php stores evidence here (web access denied by .htaccess).
+    if (!$doc || !preg_match('/^[a-f0-9]{32}\.(jpg|png|webp|pdf)$/', (string)$doc['stored_filename'])) {
+        json_response(['success' => false, 'error' => 'DOCUMENT_NOT_FOUND'], 404);
+    }
+    $path = dirname(__DIR__, 2) . '/uploads/documents/' . $doc['stored_filename'];
+    if (!is_file($path)) {
+        json_response(['success' => false, 'error' => 'DOCUMENT_NOT_FOUND'], 404);
+    }
+    admin_audit($admin, 'DISPUTE_DOCUMENT_VIEWED', 'ESCROW', (string)$doc['service_request_id'], null, ['document_id' => $docId], '');
+    header('Content-Type: ' . (string)$doc['detected_mime']);
+    header('Content-Disposition: inline; filename="dispute-' . $docId . '"');
+    header('Cache-Control: no-store');
+    header('X-Content-Type-Options: nosniff');
+    readfile($path);
+    exit;
 }
 
 if ($method === 'GET' && $action === 'decisions') {

@@ -32,4 +32,39 @@ describe("admin-app.js imports", () => {
 		assert.match(app, /adminApi\("moderation", \{\s*method: "POST"/);
 		assert.match(app, /"X-Admin-CSRF": state\.csrf/);
 	});
+	it("sealed bids are loaded per tender, only with tenders.view_sealed", () => {
+		// Regression: bids were never requested, so every tender looked empty.
+		assert.match(
+			app,
+			/adminApi\("tenders", \{\s*query: \{ action: "bids", tender_id: t\.id \}/,
+		);
+		assert.match(
+			app,
+			/async function openSealedBids\(t\) \{\s*if \(!hasPerm\("tenders\.view_sealed"\)\)/,
+		);
+	});
+
+	it("the admins page can create, change role, (de)activate and reset 2FA", () => {
+		// Regression: "Yeni Yönetici Ekle" had no handler at all.
+		assert.match(
+			app,
+			/getElementById\("new-admin-btn"\)\s*\.addEventListener\("click", openNewAdmin\)/,
+		);
+		for (const action of [
+			"create",
+			"set_role",
+			"deactivate",
+			"activate",
+			"reset_totp",
+		]) {
+			assert.match(app, new RegExp(`"${action}"`), action);
+		}
+		// Every change asks for a reason (the server requires one too).
+		assert.match(
+			app,
+			/async function adminsAction\(body, reasonTitle\) \{\s*const reason = await askReason\(reasonTitle\);/,
+		);
+		// The TOTP secret is shown once, never kept in state.
+		assert.doesNotMatch(app, /state\.[a-zA-Z.]*otpauth/);
+	});
 });
