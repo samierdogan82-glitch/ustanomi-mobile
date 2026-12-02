@@ -48,6 +48,9 @@ $payout = marketplace_notification('PAYOUT_SENT', ['priceKurus' => 105601]);
 check('payout sent names the amount', str_contains($payout['body'], '1.056,01'));
 check('payout sent cannot be muted', !in_array($payout['type'], USTANOMI_NOTIF_MUTABLE, true));
 
+// Likes: a storable type the user may turn off.
+check('NEW_LIKE is storable and mutable', in_array('NEW_LIKE', USTANOMI_NOTIF_TYPES, true) && in_array('NEW_LIKE', USTANOMI_NOTIF_MUTABLE, true));
+
 // Routing per recipient.
 check('new offer sends the customer to the offer list', marketplace_notification('NEW_OFFER', $ctx)['deepLink'] === '/requests/42/offers');
 check('accepted sends the pro to jobs', marketplace_notification('OFFER_ACCEPTED', $ctx)['deepLink'] === '/jobs');

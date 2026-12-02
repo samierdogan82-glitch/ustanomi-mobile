@@ -19,6 +19,7 @@ const Map<String, String> kMutableNotifTypes = <String, String>{
   'NEW_FOLLOWER': 'Yeni takipçiler',
   'NEW_LEAD': 'Size uygun yeni talepler',
   'MENTION': 'Bahsetmeler (@)',
+  'NEW_LIKE': 'Beğeniler',
 };
 
 /// notifications.php ?action=prefs / set_prefs: the muted types.

@@ -8,14 +8,14 @@ declare(strict_types=1);
  */
 
 const USTANOMI_NOTIF_TYPES = [
-    'NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'JOB_STATUS', 'SYSTEM', 'NEW_LEAD', 'MENTION',
+    'NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_OFFER', 'OFFER_ACCEPTED', 'OFFER_REJECTED', 'JOB_STATUS', 'SYSTEM', 'NEW_LEAD', 'MENTION', 'NEW_LIKE',
 ];
 
 /**
  * Types a user may turn off (Ayarlar > Bildirimler). Offers, jobs, payments and
  * SYSTEM are not in the list: they always arrive. Order = how they are listed.
  */
-const USTANOMI_NOTIF_MUTABLE = ['NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_LEAD', 'MENTION'];
+const USTANOMI_NOTIF_MUTABLE = ['NEW_MESSAGE', 'NEW_COMMENT', 'NEW_FOLLOWER', 'NEW_LEAD', 'MENTION', 'NEW_LIKE'];
 
 /** users.notif_muted (comma list) -> the known mutable types, in canonical order. */
 function notif_muted_parse(?string $raw): array
@@ -235,6 +235,34 @@ function notify_marketplace(PDO $pdo, array $recipients, int $actorId, string $e
     foreach (marketplace_recipients($recipients, $actorId) as $userId) {
         notify_user($pdo, $userId, $n['type'], $n['title'], $n['body'], $n['deepLink']);
     }
+}
+
+/**
+ * "X videonu beğendi" for the post owner. One per (liker, post) per day:
+ * like / unlike / like again must not ping the owner each time, so the
+ * same title + link within 24 hours is skipped. Never for one's own post.
+ */
+function notify_like(PDO $pdo, int $ownerId, int $actorId, string $actorName, string $postTitle, string $link): void
+{
+    if ($ownerId <= 0 || $ownerId === $actorId) {
+        return;
+    }
+    $title = (trim($actorName) !== '' ? trim($actorName) : 'Bir kullanıcı') . ' videonu beğendi';
+    try {
+        $q = $pdo->prepare(
+            "SELECT 1 FROM user_notifications
+             WHERE user_id = :u AND notif_type = 'NEW_LIKE' AND title = :t AND deep_link = :l
+               AND created_at > (CURRENT_TIMESTAMP - INTERVAL 1 DAY) LIMIT 1"
+        );
+        $q->execute([':u' => $ownerId, ':t' => mb_substr($title, 0, 120), ':l' => $link]);
+        if ($q->fetchColumn()) {
+            return;
+        }
+    } catch (Throwable $e) {
+        error_log('notify_like dedupe failed: ' . $e->getMessage());
+        return;
+    }
+    notify_user($pdo, $ownerId, 'NEW_LIKE', $title, mb_substr($postTitle, 0, 120), $link);
 }
 
 function notify_user(PDO $pdo, int $userId, string $type, string $title, string $body = '', string $link = ''): void
