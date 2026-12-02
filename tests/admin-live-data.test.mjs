@@ -5,6 +5,7 @@ import {
 	LIVE_SOURCES,
 	loadLiveData,
 	mapAudit,
+	mapDeletionRequest,
 	mapDispute,
 	mapDisputeDecision,
 	mapEscrow,
@@ -69,6 +70,27 @@ describe("admin live data mappers", () => {
 			mapAudit({ id: 5, admin_role: "FINANCE", ip_address: "1.2.3.4" }).ip,
 			"1.2.3.4",
 		);
+	});
+
+	it("keeps the server's deletion verdict for the KVKK queue", () => {
+		const q = mapDeletionRequest({
+			id: "8",
+			full_name: "Ayşe K.",
+			deletion_requested_at: "2026-12-01 09:00:00",
+			blocked_by_escrow: true,
+			blocked_reason: "UNPAID_EARNINGS_BLOCK_DELETION",
+		});
+		assert.equal(q.id, 8);
+		assert.equal(q.blockedReason, "UNPAID_EARNINGS_BLOCK_DELETION");
+		assert.equal(
+			mapDeletionRequest({ id: 9, blocked_by_escrow: false }).blockedReason,
+			null,
+		);
+		assert.equal(
+			mapDeletionRequest({ id: 10, blocked_by_escrow: 1 }).blockedReason,
+			"ACTIVE_ESCROW_BLOCKS_DELETION",
+		);
+		assert.ok(Array.isArray(EMPTY_LIVE_DATA.deletionQueue));
 	});
 
 	it("carries the case, files, job rate and open approval of a dispute", () => {
@@ -225,6 +247,6 @@ describe("loadLiveData", () => {
 
 	it("covers all 12 data modules of the console", () => {
 		assert.equal(LIVE_SOURCES.length, 12); // escrow and live each fill two keys; + crashes
-		assert.equal(Object.keys(EMPTY_LIVE_DATA).length, 19); // + finance batches, crashes, dispute history, late payments
+		assert.equal(Object.keys(EMPTY_LIVE_DATA).length, 20); // + finance batches, crashes
 	});
 });

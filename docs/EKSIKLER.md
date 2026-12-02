@@ -273,8 +273,8 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 - D Bekleyen çift onay gösterilmiyor; boş günler doldurulmuyor; tarih MM-DD; %85/%15 sabit; istemci KPI semantiği sunucudan farklı
 
 ### 2.4 Kullanıcılar
-- Y KVKK silme kuyruğu her hesabı "silinebilir" gösteriyor; `deletion_queue` ucu kullanılmıyor — `admin-app.js:695-700`
-- O `process_deletion` silme talebi olmadan da herhangi bir hesabı anonimleştirebiliyor; oturum iptali ve KYC/not/avatar temizliği yok (doğrulanmadı) — `api/admin/users.php:212-243`
+- ✅ Y KVKK silme kuyruğu her hesabı "silinebilir" gösteriyor; `deletion_queue` ucu kullanılmıyor — `admin-app.js:695-700`
+- ✅ O `process_deletion` silme talebi olmadan da herhangi bir hesabı anonimleştirebiliyor; oturum iptali ve KYC/not/avatar temizliği yok (doğrulanmadı) — `api/admin/users.php:212-243`
 - O Arama/filtre yalnız yüklü 50 kayıtta; detay sunucudan çekilmiyor, notlar görünmüyor — `admin-app.js:611,669`
 - O Rozet, kişisel veri gösterme, detay için ekran yok — `users.php:90,152,188`
 - O Not kaydetme yetki kontrolü yok (FINANCE düğmeyi görüyor, 403) — `admin-app.js:678`
