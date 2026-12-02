@@ -12,7 +12,7 @@ Future<Area?> showAreaPicker(BuildContext context,
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: UstanomiTokens.bgSurface,
+    backgroundColor: context.colors.bgSurface,
     shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
             top: Radius.circular(UstanomiTokens.radiusLg))),
@@ -76,7 +76,7 @@ class _AreaPickerSheetState extends State<AreaPickerSheet> {
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 12),
                 decoration: BoxDecoration(
-                    color: UstanomiTokens.borderSubtle,
+                    color: context.colors.borderSubtle,
                     borderRadius: BorderRadius.circular(2)),
               ),
             ),
@@ -113,7 +113,7 @@ class _AreaPickerSheetState extends State<AreaPickerSheet> {
                         }),
                       ),
                 filled: true,
-                fillColor: UstanomiTokens.bgElevated,
+                fillColor: context.colors.bgElevated,
                 border: OutlineInputBorder(
                     borderRadius:
                         BorderRadius.circular(UstanomiTokens.radiusSm),
@@ -126,11 +126,11 @@ class _AreaPickerSheetState extends State<AreaPickerSheet> {
                 children: <Widget>[
                   if (_query.isNotEmpty) ...<Widget>[
                     if (matches.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 24),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
                         child: Text('Bu adla bir şehir yok.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: UstanomiTokens.textMuted)),
+                            style: TextStyle(color: context.colors.textMuted)),
                       ),
                     for (final String c in matches)
                       ListTile(
@@ -139,8 +139,8 @@ class _AreaPickerSheetState extends State<AreaPickerSheet> {
                         title: Text(c),
                         subtitle: Text(regionOfCity(c)?.label ?? ''),
                         trailing: c == _city
-                            ? const Icon(Icons.check_rounded,
-                                color: UstanomiTokens.accentAmber)
+                            ? Icon(Icons.check_rounded,
+                                color: context.colors.amberText)
                             : null,
                         onTap: () => _pickCity(c),
                       ),
@@ -219,8 +219,8 @@ class _AreaPickerSheetState extends State<AreaPickerSheet> {
                 child: Text(_area.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: UstanomiTokens.textMuted,
+                    style: TextStyle(
+                        color: context.colors.textMuted,
                         fontWeight: FontWeight.w600)),
               ),
               FilledButton(
@@ -254,8 +254,8 @@ class _AreaTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: selected
-          ? UstanomiTokens.accentAmber.withValues(alpha: 0.12)
-          : UstanomiTokens.bgElevated,
+          ? context.colors.accentAmber.withValues(alpha: 0.12)
+          : context.colors.bgElevated,
       borderRadius: BorderRadius.circular(UstanomiTokens.radiusSm),
       child: ListTile(
         onTap: onTap,
@@ -263,18 +263,19 @@ class _AreaTile extends StatelessWidget {
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(UstanomiTokens.radiusSm)),
         leading: Icon(icon,
-            color: selected ? UstanomiTokens.accentAmber : Colors.white),
+            color: selected
+                ? context.colors.amberText
+                : context.colors.textPrimary),
         title: Text(title,
-            style: const TextStyle(
-                fontWeight: FontWeight.w700, color: Colors.white)),
+            style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: context.colors.textPrimary)),
         subtitle: Text(subtitle,
-            style:
-                const TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
+            style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
         trailing: selected
-            ? const Icon(Icons.check_circle_rounded,
-                color: UstanomiTokens.accentAmber)
-            : const Icon(Icons.chevron_right_rounded,
-                color: UstanomiTokens.textMuted),
+            ? Icon(Icons.check_circle_rounded, color: context.colors.amberText)
+            : Icon(Icons.chevron_right_rounded,
+                color: context.colors.textMuted),
       ),
     );
   }
@@ -289,11 +290,11 @@ class _SectionLabel extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(text,
-          style: const TextStyle(
+          style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.4,
-              color: UstanomiTokens.textMuted)),
+              color: context.colors.textMuted)),
     );
   }
 }

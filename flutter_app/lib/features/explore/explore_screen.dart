@@ -162,6 +162,33 @@ final FutureProvider<List<MarketplaceItem>> exploreResultsProvider =
   return ref.watch(marketplaceRepositoryProvider).search(search);
 });
 
+bool _isDark(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark;
+
+/// Category colours for the current theme, from a hue: on dark a bright
+/// accent over a deep wash, on light a deep accent over a pale wash.
+class _Tones {
+  _Tones(BuildContext context, int hue)
+      : _hue = hue.toDouble(),
+        _dark = _isDark(context);
+  final double _hue;
+  final bool _dark;
+
+  Color _c(double s, double l) => HSLColor.fromAHSL(1, _hue, s, l).toColor();
+
+  /// Icons, counts and the bubble ring.
+  Color get accent => _dark ? _c(0.55, 0.6) : _c(0.6, 0.38);
+
+  /// Second colour of the bubble ring.
+  Color get ring => _dark ? _c(0.55, 0.35) : _c(0.55, 0.55);
+
+  /// Card background tint.
+  Color get wash => _dark ? _c(0.55, 0.26) : _c(0.7, 0.92);
+
+  /// Bubble fill behind the icon.
+  Color get bubble => _dark ? _c(0.5, 0.22) : _c(0.7, 0.92);
+}
+
 class ExploreScreen extends ConsumerWidget {
   const ExploreScreen({super.key});
 
@@ -203,8 +230,8 @@ class ExploreScreen extends ConsumerWidget {
                   ),
               ],
               elevation: const WidgetStatePropertyAll<double>(0),
-              backgroundColor: const WidgetStatePropertyAll<Color>(
-                  UstanomiTokens.bgElevated),
+              backgroundColor:
+                  WidgetStatePropertyAll<Color>(context.colors.bgElevated),
               onChanged: (String q) {
                 ctl.setQuery(q);
                 if (q.trim().isNotEmpty) showPros();
@@ -345,20 +372,20 @@ class _AreaBar extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(children: <Widget>[
-                  const Icon(Icons.place_rounded,
-                      size: 18, color: UstanomiTokens.accentAmber),
+                  Icon(Icons.place_rounded,
+                      size: 18, color: context.colors.amberText),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(area.label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
-                            color: Colors.white)),
+                            color: context.colors.textPrimary)),
                   ),
-                  const Icon(Icons.expand_more_rounded,
-                      size: 18, color: UstanomiTokens.textMuted),
+                  Icon(Icons.expand_more_rounded,
+                      size: 18, color: context.colors.textMuted),
                 ]),
               ),
             ),
@@ -387,7 +414,7 @@ class _TabBar extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
-          color: UstanomiTokens.bgElevated,
+          color: context.colors.bgElevated,
           borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
         ),
         child: Row(children: <Widget>[
@@ -408,7 +435,7 @@ class _TabBar extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 9),
                     decoration: BoxDecoration(
                       color: t == tab
-                          ? UstanomiTokens.accentAmber
+                          ? context.colors.accentAmber
                           : Colors.transparent,
                       borderRadius:
                           BorderRadius.circular(UstanomiTokens.radiusMd - 4),
@@ -419,8 +446,8 @@ class _TabBar extends StatelessWidget {
                         Icon(t.icon,
                             size: 16,
                             color: t == tab
-                                ? UstanomiTokens.bgPrimary
-                                : UstanomiTokens.textMuted),
+                                ? context.colors.onAccent
+                                : context.colors.textMuted),
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(t.label,
@@ -430,8 +457,8 @@ class _TabBar extends StatelessWidget {
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   color: t == tab
-                                      ? UstanomiTokens.bgPrimary
-                                      : Colors.white)),
+                                      ? context.colors.onAccent
+                                      : context.colors.textPrimary)),
                         ),
                       ],
                     ),
@@ -519,7 +546,8 @@ class _CategoriesTab extends StatelessWidget {
                                     ?.icon ??
                                 Icons.handyman_rounded,
                             iconColor: clusterByCode(clusterOfProfession(ps.$1))
-                                ?.color(lightness: 0.65),
+                                ?.color(
+                                    lightness: _isDark(context) ? 0.65 : 0.4),
                             label: ps.$2,
                             hashtag: true,
                             onTap: () => onService(ps.$1, ps.$2),
@@ -544,7 +572,7 @@ class _CategoriesTab extends StatelessWidget {
             _PillChip(
               key: Key('city-chip-$c'),
               icon: Icons.place_rounded,
-              iconColor: UstanomiTokens.accentAmber,
+              iconColor: context.colors.amberText,
               label: c,
               selected: search.city == c,
               onTap: () => onCity(c),
@@ -560,10 +588,10 @@ class _CategoriesTab extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(c.label,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: Colors.white)),
+                        color: context.colors.textPrimary)),
               ),
               TextButton(
                 key: Key('cluster-all-${c.code}'),
@@ -635,11 +663,11 @@ class _PillChip extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         color:
-            selected ? UstanomiTokens.accentAmber : UstanomiTokens.bgElevated,
+            selected ? context.colors.accentAmber : context.colors.bgElevated,
         shape: StadiumBorder(
             side: selected
                 ? BorderSide.none
-                : const BorderSide(color: UstanomiTokens.borderSubtle)),
+                : BorderSide(color: context.colors.borderSubtle)),
         child: InkWell(
           onTap: onTap,
           customBorder: const StadiumBorder(),
@@ -650,8 +678,8 @@ class _PillChip extends StatelessWidget {
                 Icon(icon,
                     size: 15,
                     color: selected
-                        ? UstanomiTokens.bgPrimary
-                        : (iconColor ?? Colors.white70)),
+                        ? context.colors.onAccent
+                        : (iconColor ?? context.colors.textMuted)),
                 const SizedBox(width: 6),
               ],
               if (hashtag)
@@ -660,14 +688,15 @@ class _PillChip extends StatelessWidget {
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                         color: selected
-                            ? UstanomiTokens.bgPrimary
-                            : UstanomiTokens.accentAmber)),
+                            ? context.colors.onAccent
+                            : context.colors.amberText)),
               Text(label,
                   style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color:
-                          selected ? UstanomiTokens.bgPrimary : Colors.white)),
+                      color: selected
+                          ? context.colors.onAccent
+                          : context.colors.textPrimary)),
             ]),
           ),
         ),
@@ -715,8 +744,8 @@ class _ClusterStoryTray extends StatelessWidget {
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: selected == c.code
-                                ? UstanomiTokens.accentAmber
-                                : Colors.white)),
+                                ? context.colors.amberText
+                                : context.colors.textPrimary)),
                   ]),
                 ),
               ),
@@ -736,7 +765,8 @@ class _ClusterBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color accent = cluster.color(lightness: 0.6);
+    final _Tones tones = _Tones(context, cluster.hue);
+    final Color accent = tones.accent;
     return Container(
       width: size,
       height: size,
@@ -747,18 +777,17 @@ class _ClusterBubble extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: selected
-              ? <Color>[UstanomiTokens.accentAmber, accent]
-              : <Color>[accent, cluster.color(lightness: 0.35)],
+              ? <Color>[context.colors.accentAmber, accent]
+              : <Color>[accent, tones.ring],
         ),
       ),
       child: Container(
         padding: EdgeInsets.all(size * 0.045),
-        decoration: const BoxDecoration(
-            shape: BoxShape.circle, color: UstanomiTokens.bgPrimary),
+        decoration: BoxDecoration(
+            shape: BoxShape.circle, color: context.colors.bgPrimary),
         child: DecoratedBox(
-          decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: cluster.color(saturation: 0.5, lightness: 0.22)),
+          decoration:
+              BoxDecoration(shape: BoxShape.circle, color: tones.bubble),
           child: Icon(cluster.icon, size: size * 0.42, color: accent),
         ),
       ),
@@ -839,7 +868,8 @@ class _ClusterCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color accent = cluster.color(lightness: 0.6);
+    final _Tones tones = _Tones(context, cluster.hue);
+    final Color accent = tones.accent;
     return Semantics(
       button: true,
       label: '${cluster.label}: ${cluster.tagline}',
@@ -854,15 +884,15 @@ class _ClusterCard extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 border: Border.all(
-                    color: selected ? accent : UstanomiTokens.borderSubtle,
+                    color: selected ? accent : context.colors.borderSubtle,
                     width: selected ? 1.5 : 1),
                 borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: <Color>[
-                    cluster.color(saturation: 0.55, lightness: 0.26),
-                    UstanomiTokens.bgSurface,
+                    tones.wash,
+                    context.colors.bgSurface,
                   ],
                 ),
               ),
@@ -895,14 +925,14 @@ class _ClusterCard extends StatelessWidget {
                           style: TextStyle(
                               fontSize: large ? 16 : 13,
                               fontWeight: FontWeight.w800,
-                              color: Colors.white)),
+                              color: context.colors.textPrimary)),
                       if (large) ...<Widget>[
                         const SizedBox(height: 2),
                         Text(cluster.tagline,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 11, color: UstanomiTokens.textMuted)),
+                            style: TextStyle(
+                                fontSize: 11, color: context.colors.textMuted)),
                       ],
                       const SizedBox(height: 2),
                       Text('${cluster.professions.length} meslek',
@@ -985,8 +1015,9 @@ class _CollectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool dark = _isDark(context);
     final Color accent =
-        HSLColor.fromAHSL(1, hue.toDouble(), 0.6, 0.6).toColor();
+        HSLColor.fromAHSL(1, hue.toDouble(), 0.6, dark ? 0.6 : 0.38).toColor();
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: Semantics(
@@ -1000,13 +1031,15 @@ class _CollectionCard extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
-                border: Border.all(color: UstanomiTokens.borderSubtle),
+                border: Border.all(color: context.colors.borderSubtle),
                 gradient: LinearGradient(
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
                   colors: <Color>[
-                    HSLColor.fromAHSL(1, hue.toDouble(), 0.5, 0.2).toColor(),
-                    UstanomiTokens.bgSurface,
+                    HSLColor.fromAHSL(1, hue.toDouble(), dark ? 0.5 : 0.7,
+                            dark ? 0.2 : 0.93)
+                        .toColor(),
+                    context.colors.bgSurface,
                   ],
                 ),
               ),
@@ -1028,21 +1061,21 @@ class _CollectionCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(title,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
-                                color: Colors.white)),
+                                color: context.colors.textPrimary)),
                         const SizedBox(height: 2),
                         Text(subtitle,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 12, color: UstanomiTokens.textMuted)),
+                            style: TextStyle(
+                                fontSize: 12, color: context.colors.textMuted)),
                       ],
                     ),
                   ),
-                  const Icon(Icons.chevron_right_rounded,
-                      color: UstanomiTokens.textMuted),
+                  Icon(Icons.chevron_right_rounded,
+                      color: context.colors.textMuted),
                 ]),
               ),
             ),
@@ -1272,14 +1305,14 @@ class _ActiveFilters extends StatelessWidget {
           InputChip(
             label: Text(c.$1),
             onDeleted: c.$2,
-            deleteIconColor: UstanomiTokens.textMuted,
+            deleteIconColor: context.colors.textMuted,
             deleteButtonTooltipMessage: 'Kaldır',
-            backgroundColor: UstanomiTokens.accentAmber.withValues(alpha: 0.12),
+            backgroundColor: context.colors.accentAmber.withValues(alpha: 0.12),
             side: BorderSide.none,
-            labelStyle: const TextStyle(
+            labelStyle: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: UstanomiTokens.accentAmber),
+                color: context.colors.amberText),
             visualDensity: VisualDensity.compact,
           ),
         if (chips.length > 1)
@@ -1287,10 +1320,12 @@ class _ActiveFilters extends StatelessWidget {
             key: const Key('explore-clear-all'),
             label: const Text('Temizle'),
             onPressed: ctl.clearFilters,
-            backgroundColor: UstanomiTokens.bgElevated,
+            backgroundColor: context.colors.bgElevated,
             side: BorderSide.none,
-            labelStyle: const TextStyle(
-                fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white),
+            labelStyle: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: context.colors.textPrimary),
             visualDensity: VisualDensity.compact,
           ),
       ]),
@@ -1338,10 +1373,10 @@ class _ResultHeader extends StatelessWidget {
             ? '${area.label} için sonuç yok'
             : '$count uzman · ${area.label}',
         key: const Key('explore-result-header'),
-        style: const TextStyle(
+        style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: UstanomiTokens.textMuted),
+            color: context.colors.textMuted),
       ),
     );
   }
@@ -1362,21 +1397,21 @@ class _EmptyResults extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
         child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-          const Icon(Icons.search_off_rounded,
-              size: 40, color: UstanomiTokens.textMuted),
+          Icon(Icons.search_off_rounded,
+              size: 40, color: context.colors.textMuted),
           const SizedBox(height: 10),
-          const Text('Sonuç bulunamadı',
+          Text('Sonuç bulunamadı',
               style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: Colors.white)),
+                  color: context.colors.textPrimary)),
           const SizedBox(height: 6),
           Text(
             !search.area.isAll
                 ? 'Bu bölgede eşleşen uzman yok. Aramayı genişlet ya da talep aç; uzmanlar sana teklif versin.'
                 : 'Filtreleri gevşet ya da talep aç; uzmanlar sana teklif versin.',
             textAlign: TextAlign.center,
-            style: const TextStyle(color: UstanomiTokens.textMuted),
+            style: TextStyle(color: context.colors.textMuted),
           ),
           const SizedBox(height: 16),
           Wrap(
@@ -1427,14 +1462,14 @@ class _SectionTitle extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(title,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
-                        color: Colors.white)),
+                        color: context.colors.textPrimary)),
                 if (subtitle != null)
                   Text(subtitle!,
-                      style: const TextStyle(
-                          fontSize: 12, color: UstanomiTokens.textMuted)),
+                      style: TextStyle(
+                          fontSize: 12, color: context.colors.textMuted)),
               ]),
         ),
         if (trailing != null) trailing!,
@@ -1467,20 +1502,24 @@ class _Chip extends StatelessWidget {
             ? null
             : Icon(icon,
                 size: 16,
-                color: selected ? UstanomiTokens.bgPrimary : Colors.white),
+                color: selected
+                    ? context.colors.onAccent
+                    : context.colors.textPrimary),
         selected: selected,
         showCheckmark: false,
         visualDensity: dense ? VisualDensity.compact : VisualDensity.standard,
         onSelected: onTap == null ? null : (_) => onTap!(),
-        selectedColor: UstanomiTokens.accentAmber,
-        backgroundColor: UstanomiTokens.bgElevated,
+        selectedColor: context.colors.accentAmber,
+        backgroundColor: context.colors.bgElevated,
         side: selected
             ? BorderSide.none
-            : const BorderSide(color: UstanomiTokens.borderSubtle),
+            : BorderSide(color: context.colors.borderSubtle),
         labelStyle: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: selected ? UstanomiTokens.bgPrimary : Colors.white),
+            color: selected
+                ? context.colors.onAccent
+                : context.colors.textPrimary),
       ),
     );
   }
@@ -1526,7 +1565,7 @@ Future<void> _openFilterSheet(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: UstanomiTokens.bgPrimary,
+    backgroundColor: context.colors.bgPrimary,
     shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
             top: Radius.circular(UstanomiTokens.radiusLg))),
@@ -1552,17 +1591,17 @@ Future<void> _openFilterSheet(
               ),
             ]),
             const SizedBox(height: 8),
-            const _SheetHeader(
-                Icons.place_rounded, UstanomiTokens.accentAmber, 'Bölge'),
+            _SheetHeader(
+                Icons.place_rounded, context.colors.amberText, 'Bölge'),
             const SizedBox(height: 6),
             Material(
-              color: UstanomiTokens.bgElevated,
+              color: context.colors.bgElevated,
               borderRadius: BorderRadius.circular(UstanomiTokens.radiusSm),
               child: ListTile(
                 key: const Key('filter-city'),
                 dense: true,
-                leading: const Icon(Icons.place_rounded,
-                    color: UstanomiTokens.accentAmber),
+                leading:
+                    Icon(Icons.place_rounded, color: context.colors.amberText),
                 title: Text(area.label,
                     style: const TextStyle(fontWeight: FontWeight.w600)),
                 subtitle: Text(
@@ -1581,9 +1620,7 @@ Future<void> _openFilterSheet(
               ),
             ),
             const SizedBox(height: 16),
-            const _SheetHeader(
-                Icons.payments_rounded,
-                UstanomiTokens.accentSecondary,
+            _SheetHeader(Icons.payments_rounded, context.colors.accentSecondary,
                 'Fiyat aralığı (başlangıç fiyatı)'),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
@@ -1626,8 +1663,8 @@ Future<void> _openFilterSheet(
               ),
             ]),
             const SizedBox(height: 16),
-            const _SheetHeader(
-                Icons.star_rounded, UstanomiTokens.accentAmber, 'En az puan'),
+            _SheetHeader(
+                Icons.star_rounded, context.colors.amberText, 'En az puan'),
             const SizedBox(height: 8),
             Row(children: <Widget>[
               for (final (double, String) r in kMarketplaceMinRatings)
@@ -1670,13 +1707,12 @@ Future<void> _openFilterSheet(
                 ),
             ]),
             const SizedBox(height: 4),
-            const Text(
-                'Yerinde veya uzaktan seçince karma çalışanlar da gelir.',
+            Text('Yerinde veya uzaktan seçince karma çalışanlar da gelir.',
                 style:
-                    TextStyle(fontSize: 11, color: UstanomiTokens.textMuted)),
+                    TextStyle(fontSize: 11, color: context.colors.textMuted)),
             const SizedBox(height: 16),
-            const _SheetHeader(Icons.verified_user_rounded,
-                UstanomiTokens.accentSecondary, 'Güvence: işçilik garantisi'),
+            _SheetHeader(Icons.verified_user_rounded,
+                context.colors.accentSecondary, 'Güvence: işçilik garantisi'),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
               for (final (int, String) w in kMarketplaceWarranties)
@@ -1694,10 +1730,11 @@ Future<void> _openFilterSheet(
                 Icons.workspace_premium_rounded, Color(0xFFF59E0B), 'Deneyim'),
             const SizedBox(height: 8),
             Row(children: <Widget>[
-              const SizedBox(
+              SizedBox(
                   width: 96,
                   child: Text('Değerlendirme',
-                      style: TextStyle(fontSize: 12, color: Colors.white))),
+                      style: TextStyle(
+                          fontSize: 12, color: context.colors.textPrimary))),
               Expanded(
                 child: Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
                   for (final (int, String) n in kMarketplaceMinCounts)
@@ -1713,10 +1750,11 @@ Future<void> _openFilterSheet(
             ]),
             const SizedBox(height: 8),
             Row(children: <Widget>[
-              const SizedBox(
+              SizedBox(
                   width: 96,
                   child: Text('Tamamlanan iş',
-                      style: TextStyle(fontSize: 12, color: Colors.white))),
+                      style: TextStyle(
+                          fontSize: 12, color: context.colors.textPrimary))),
               Expanded(
                 child: Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
                   for (final (int, String) n in kMarketplaceMinCounts)
@@ -1786,8 +1824,8 @@ Future<void> _openFilterSheet(
               ),
             ]),
             const SizedBox(height: 16),
-            const _SheetHeader(
-                Icons.swap_vert_rounded, UstanomiTokens.textMuted, 'Sırala'),
+            _SheetHeader(
+                Icons.swap_vert_rounded, context.colors.textMuted, 'Sırala'),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
               for (final MarketplaceSort s in MarketplaceSort.values)
@@ -1916,7 +1954,7 @@ class _Message extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Text(text,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: UstanomiTokens.textMuted)),
+              style: TextStyle(color: context.colors.textMuted)),
         ),
         if (action != null) action!,
       ]),
@@ -2117,10 +2155,10 @@ class _SheetHeader extends StatelessWidget {
       const SizedBox(width: 8),
       Expanded(
         child: Text(text,
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w800,
-                color: UstanomiTokens.textPrimary)),
+                color: context.colors.textPrimary)),
       ),
     ]);
   }
