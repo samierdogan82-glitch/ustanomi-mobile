@@ -23,29 +23,35 @@ class _InboxShortcuts extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final int unread = ref.watch(notificationsProvider).value?.unread ?? 0;
-    return Column(children: <Widget>[
-      ListTile(
-        leading: CircleAvatar(
-            backgroundColor: context.colors.accentCoral,
-            child: const Icon(Icons.notifications_none, color: Colors.white)),
-        title: const Text(kInboxNotificationsRow),
-        trailing: unread > 0
-            ? Badge(
-                label: Text(unread > 99 ? '99+' : '$unread'),
-                backgroundColor: context.colors.accentCoral)
-            : const Icon(Icons.chevron_right),
-        onTap: () => context.push('/notifications'),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: IntrinsicHeight(
+        child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                child: ShortcutTile(
+                  icon: Icons.notifications_none_rounded,
+                  color: context.colors.accentCoral,
+                  title: kInboxNotificationsRow,
+                  subtitle:
+                      unread > 0 ? 'Okunmamış bildirimin var' : 'Hepsi okundu',
+                  badge: unread,
+                  onTap: () => context.push('/notifications'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ShortcutTile(
+                  icon: Icons.assignment_outlined,
+                  title: kInboxRequestsRow,
+                  subtitle: 'Talep ve teklif durumları',
+                  onTap: () => context.push('/requests'),
+                ),
+              ),
+            ]),
       ),
-      ListTile(
-        leading: CircleAvatar(
-            backgroundColor: context.colors.accentAmber,
-            child: const Icon(Icons.assignment_outlined, color: Colors.black)),
-        title: const Text(kInboxRequestsRow),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => context.push('/requests'),
-      ),
-      const Divider(height: 1),
-    ]);
+    );
   }
 }
 
@@ -85,38 +91,46 @@ class InboxScreen extends ConsumerWidget {
         ),
       );
     }
-    final Widget list = _list(context, ref);
-    return Scaffold(
-      appBar: bar,
-      body: inTab
-          ? Column(children: <Widget>[
-              const _InboxShortcuts(),
-              Expanded(child: list),
-            ])
-          : list,
-    );
+    return Scaffold(appBar: bar, body: _list(context, ref));
   }
+
+  /// Tab mode: the shortcuts and the "Mesajlar" title scroll with the list.
+  List<Widget> get _header => inTab
+      ? const <Widget>[
+          _InboxShortcuts(),
+          SectionHeader('Mesajlar'),
+        ]
+      : const <Widget>[];
 
   Widget _list(BuildContext context, WidgetRef ref) {
     final AsyncValue<({List<ChatThread> threads, int totalUnread})> inbox =
         ref.watch(inboxProvider);
     return inbox.when(
-      loading: () => const SkeletonList(),
-      error: (Object e, _) => Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-          Text(e is ApiException ? e.message : 'Mesajlar yüklenemedi.',
-              style: TextStyle(color: context.colors.textMuted)),
-          TextButton(
-              onPressed: () => ref.invalidate(inboxProvider),
-              child: const Text('Tekrar dene')),
-        ]),
-      ),
+      loading: () => Column(children: <Widget>[
+        ..._header,
+        const Expanded(child: SkeletonList()),
+      ]),
+      error: (Object e, _) => Column(children: <Widget>[
+        ..._header,
+        Expanded(
+          child: Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+              Text(e is ApiException ? e.message : 'Mesajlar yüklenemedi.',
+                  style: TextStyle(color: context.colors.textMuted)),
+              TextButton(
+                  onPressed: () => ref.invalidate(inboxProvider),
+                  child: const Text('Tekrar dene')),
+            ]),
+          ),
+        ),
+      ]),
       data: (({List<ChatThread> threads, int totalUnread}) d) =>
           RefreshIndicator(
         onRefresh: () => ref.refresh(inboxProvider.future),
         child: d.threads.isEmpty
-            ? ListView(children: const <Widget>[
-                EmptyState(
+            ? ListView(children: <Widget>[
+                ..._header,
+                const EmptyState(
                   icon: Icons.chat_bubble_outline_rounded,
                   title: 'Henüz mesajın yok.',
                   message: 'Bir uzmanın profilinden yazabilirsin.',
@@ -133,23 +147,44 @@ class InboxScreen extends ConsumerWidget {
     final List<ChatThread> main =
         all.where((ChatThread t) => !t.isRequest).toList();
     final int requests = all.length - main.length;
-    return ListView.separated(
-      itemCount: main.length + (requests > 0 ? 1 : 0),
-      separatorBuilder: (_, __) => const Divider(height: 1),
-      itemBuilder: (BuildContext context, int i) {
-        if (requests > 0 && i == 0) {
-          return ListTile(
-            leading: Icon(Icons.mark_email_unread_outlined,
-                color: context.colors.amberText),
-            title: Text('Mesaj istekleri ($requests)'),
-            subtitle: const Text('Tanımadığın kişilerden gelen mesajlar'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.push(kMessageRequestsPath),
-          );
-        }
-        final int k = requests > 0 ? i - 1 : i;
-        return EntranceAnimation(index: k, child: ThreadTile(thread: main[k]));
-      },
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 96),
+      children: <Widget>[
+        ..._header,
+        if (requests > 0)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Material(
+              color: context.colors.accentAmber.withValues(alpha: 0.10),
+              shape: RoundedRectangleBorder(
+                borderRadius:
+                    BorderRadius.circular(UstanomiTokens.radiusSm + 4),
+                side: BorderSide(
+                    color: context.colors.accentAmber.withValues(alpha: 0.35)),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                leading: Icon(Icons.mark_email_unread_outlined,
+                    color: context.colors.amberText),
+                title: Text('Mesaj istekleri ($requests)',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Tanımadığın kişilerden gelen mesajlar'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push(kMessageRequestsPath),
+              ),
+            ),
+          ),
+        if (main.isEmpty)
+          const EmptyState(
+            icon: Icons.chat_bubble_outline_rounded,
+            title: 'Ana kutunda mesaj yok.',
+            compact: true,
+          ),
+        for (int k = 0; k < main.length; k++) ...<Widget>[
+          if (k > 0) const Divider(height: 1, indent: 76, endIndent: 16),
+          EntranceAnimation(index: k, child: ThreadTile(thread: main[k])),
+        ],
+      ],
     );
   }
 }
@@ -168,9 +203,22 @@ class ThreadTile extends StatelessWidget {
     final bool unread = t.unread > 0;
     return ListTile(
       onTap: () => context.push('/messages/${t.threadCode}', extra: t.other),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       leading: CircleAvatar(
-        backgroundColor: context.colors.bgElevated,
-        child: Text(t.other.name.isEmpty ? '?' : t.other.name.characters.first),
+        radius: 24,
+        backgroundColor: unread
+            ? context.colors.accentAmber.withValues(alpha: 0.2)
+            : context.colors.bgElevated,
+        child: Text(
+            t.other.name.isEmpty
+                ? '?'
+                : t.other.name.characters.first.toUpperCase(),
+            style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 18,
+                color: unread
+                    ? context.colors.amberText
+                    : context.colors.textPrimary)),
       ),
       title: Row(children: <Widget>[
         Flexible(
@@ -256,9 +304,11 @@ class MessageRequestsScreen extends ConsumerWidget {
             ),
             Expanded(
               child: requests.isEmpty
-                  ? Center(
-                      child: Text('Mesaj isteği yok.',
-                          style: TextStyle(color: context.colors.textMuted)))
+                  ? const Center(
+                      child: EmptyState(
+                          icon: Icons.mark_email_read_outlined,
+                          title: 'Mesaj isteği yok.',
+                          compact: true))
                   : ListView.separated(
                       itemCount: requests.length,
                       separatorBuilder: (_, __) => const Divider(height: 1),
