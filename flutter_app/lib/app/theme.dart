@@ -159,20 +159,19 @@ ThemeData buildUstanomiTheme({Brightness brightness = Brightness.dark}) {
   final UstanomiColors c = brightness == Brightness.light
       ? UstanomiColors.light
       : UstanomiColors.dark;
-  final ColorScheme scheme =
-      ColorScheme.fromSeed(
-        seedColor: c.accentAmber,
-        brightness: brightness,
-      ).copyWith(
-        surface: c.bgSurface,
-        // One action colour across the app: amber (dark text on it).
-        primary: c.accentAmber,
-        onPrimary: c.onAccent,
-        secondary: c.accentSecondary,
-        tertiary: c.accentAmber,
-        error: c.accentCoral,
-        outlineVariant: c.borderSubtle,
-      );
+  final ColorScheme scheme = ColorScheme.fromSeed(
+    seedColor: c.accentAmber,
+    brightness: brightness,
+  ).copyWith(
+    surface: c.bgSurface,
+    // One action colour across the app: amber (dark text on it).
+    primary: c.accentAmber,
+    onPrimary: c.onAccent,
+    secondary: c.accentSecondary,
+    tertiary: c.accentAmber,
+    error: c.accentCoral,
+    outlineVariant: c.borderSubtle,
+  );
   final ThemeData base = ThemeData(useMaterial3: true, colorScheme: scheme);
   const StadiumBorder pill = StadiumBorder();
   final OutlineInputBorder field = OutlineInputBorder(
