@@ -11,6 +11,7 @@ import '../features/feed/feed_screen.dart';
 import '../features/jobs/dispute_screen.dart';
 import '../features/jobs/jobs_screen.dart';
 import '../features/legal/legal_screen.dart';
+import '../features/onboarding/onboarding.dart';
 import '../features/pro_onboarding/become_pro_screen.dart';
 import '../features/pro_onboarding/payout_profile_screen.dart';
 import '../features/profile/profile_edit_screen.dart';
@@ -64,12 +65,19 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
     authControllerProvider.select((AuthState s) => s.isSuspended),
     (bool? _, bool __) => authTick.value++,
   );
+  ref.listen<bool>(onboardingProvider, (bool? _, bool __) => authTick.value++);
   return GoRouter(
     initialLocation: '/feed',
     refreshListenable: authTick,
-    redirect: (BuildContext context, GoRouterState state) => suspensionRedirect(
-        ref.read(authControllerProvider), state.matchedLocation),
+    redirect: (BuildContext context, GoRouterState state) =>
+        suspensionRedirect(
+            ref.read(authControllerProvider), state.matchedLocation) ??
+        onboardingRedirect(ref.read(onboardingProvider), state.matchedLocation),
     routes: <RouteBase>[
+      GoRoute(
+        path: kOnboardingPath,
+        builder: (_, __) => const OnboardingScreen(),
+      ),
       GoRoute(
         path: kSuspendedPath,
         builder: (_, __) => const SuspendedScreen(),

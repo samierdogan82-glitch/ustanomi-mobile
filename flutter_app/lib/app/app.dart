@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/auth_controller.dart';
 import '../features/legal/consent_widgets.dart';
+import '../features/onboarding/onboarding.dart';
+import 'brand_mark.dart';
 import 'router.dart';
 import 'server_gate.dart';
 import 'theme.dart';
@@ -17,6 +19,10 @@ class UstanomiApp extends ConsumerStatefulWidget {
 class _UstanomiAppState extends ConsumerState<UstanomiApp> {
   bool _consentSheetOpen = false;
 
+  /// False until the first-launch check has read the device store, so the
+  /// feed never flashes before the intro.
+  late bool _ready = !ref.read(onboardingEnabledProvider);
+
   @override
   void initState() {
     super.initState();
@@ -24,6 +30,11 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
     // Bring back the saved session so nobody signs in twice.
     Future<void>.microtask(
         () => ref.read(authControllerProvider.notifier).restore());
+    if (!_ready) {
+      ref.read(onboardingProvider.notifier).load().whenComplete(() {
+        if (mounted) setState(() => _ready = true);
+      });
+    }
   }
 
   /// The legal texts changed since this account accepted them: ask again on
@@ -55,12 +66,24 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
         home: const ServerNotConfiguredPage(),
       );
     }
+    // Registered before the splash branch: restore() can finish first.
     ref.listen<bool>(
       authControllerProvider.select((AuthState s) => s.needsConsent),
       (bool? _, bool needs) {
         if (needs) _askConsent();
       },
     );
+    if (!_ready) {
+      return MaterialApp(
+        title: 'Ustanomi',
+        debugShowCheckedModeBanner: false,
+        theme: buildUstanomiTheme(),
+        home: const Scaffold(
+          backgroundColor: UstanomiTokens.bgPrimary,
+          body: Center(child: UstanomiMark(size: 96, tile: true)),
+        ),
+      );
+    }
     return MaterialApp.router(
       title: 'Ustanomi',
       debugShowCheckedModeBanner: false,

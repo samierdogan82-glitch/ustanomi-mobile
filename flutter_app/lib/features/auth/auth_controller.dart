@@ -101,6 +101,9 @@ class AuthState {
 
 const String _kAuthKey = 'auth.user';
 
+/// Store key of the saved account (its presence means "used the app before").
+const String kSavedAccountKey = _kAuthKey;
+
 /// Seconds a user must wait before asking for another SMS (backend allows 5 per 5 min).
 const Duration kResendCooldown = Duration(seconds: 60);
 
