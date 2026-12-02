@@ -595,3 +595,12 @@ button {
 		overflow-y: auto;
 	}
 }
+
+/* Sealed bids modal (renderTenders > openSealedBids) */
+.plain-table th,
+.plain-table td {
+	padding: 6px 8px;
+	border-bottom: 1px solid var(--line);
+	font-size: 13px;
+	vertical-align: top;
+}

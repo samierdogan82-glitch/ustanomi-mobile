@@ -8,6 +8,7 @@ import {
 	mapDispute,
 	mapEscrow,
 	mapKyc,
+	mapSealedBid,
 	mapStream,
 	mapUser,
 } from "../admin/admin-live-data.js";
@@ -61,6 +62,22 @@ describe("admin live data mappers", () => {
 			mapAudit({ id: 5, admin_role: "FINANCE", ip_address: "1.2.3.4" }).ip,
 			"1.2.3.4",
 		);
+	});
+
+	it("maps sealed bids opened on demand", () => {
+		const b = mapSealedBid({
+			proforma_ref_code: "PRF-1",
+			supplier_company_title: "Anadolu OEM",
+			grand_total_kurus: "1780000",
+			supplier_net_share_kurus: "1566400",
+			escrow_pool_fee_kurus: "213600",
+			warranty_months: 12,
+			delivery_days: "3",
+			status: "SUBMITTED",
+		});
+		assert.equal(b.grandTotalKurus, 1780000);
+		assert.equal(b.supplierNetKurus + b.poolFeeKurus, b.grandTotalKurus);
+		assert.equal(b.deliveryDays, 3);
 	});
 
 	it("turns dispute evidence into the flags the UI reads", () => {
