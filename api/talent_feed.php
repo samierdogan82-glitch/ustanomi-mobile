@@ -5,6 +5,7 @@ require_once __DIR__ . '/../includes/video-upload.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/feed.php';
 require_once __DIR__ . '/../includes/feed-rank.php';
+require_once __DIR__ . '/../includes/feed-assembly.php';
 require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/photo-posts.php';
 require_once __DIR__ . '/../includes/post_gifts.php';
@@ -29,13 +30,14 @@ if ($method === 'GET') {
 
     // The author's name, city, rating and badge ride along so a card never
     // shows "0.0" and no badge; comments are counted here, not on the client.
-    $sql    = 'SELECT talent_posts.id, talent_posts.pro_user_id, talent_posts.pro_handle, talent_posts.cluster_code,
+    $select = 'SELECT talent_posts.id, talent_posts.pro_user_id, talent_posts.pro_handle, talent_posts.cluster_code,
                       talent_posts.skill_title, talent_posts.description, talent_posts.starting_price_kurus,
                       talent_posts.media_type, talent_posts.video_filename, talent_posts.poster_filename,
                       talent_posts.likes_count, talent_posts.views_count, talent_posts.work_requests_count,
                       talent_posts.total_gift_coins, talent_posts.trending_score, talent_posts.created_at,
                       talent_posts.comments_count,
-                      u.full_name AS pro_name, u.is_verified_master, sp.city, sp.rating_avg
+                      u.full_name AS pro_name, u.is_verified_master, sp.city, sp.rating_avg';
+    $sql    = '
                FROM talent_posts
                JOIN users u ON u.id = talent_posts.pro_user_id
                LEFT JOIN pro_social_profiles sp ON sp.user_id = talent_posts.pro_user_id
@@ -72,12 +74,62 @@ if ($method === 'GET') {
     if ($ranked && $offset === 0) {
         feed_rank_refresh_if_stale(db());
     }
-    $sql .= feed_order_sql($scope, 'talent_posts.', $ranked) . ' LIMIT ' . (FEED_PAGE_SIZE + 1) . ' OFFSET ' . $offset;
-    $stmt = db()->prepare($sql);
-    $stmt->execute($params);
-    $rows       = $stmt->fetchAll();
-    $nextCursor = feed_next_cursor($offset, count($rows));
-    $rows       = array_slice($rows, 0, FEED_PAGE_SIZE);
+    if ($ranked && $viewer > 0 && feed_personal_enabled()) {
+        // Personal order (includes/feed-assembly.php). The order is built on
+        // the first page and kept in the session, so a scroll never sees a
+        // post twice because watching it moved it down the list.
+        $snapKey = feed_snapshot_key($viewer, $cluster, $tag);
+        $ids = $offset === 0 ? null : feed_snapshot_ids($_SESSION['feed_snapshot'] ?? null, $snapKey, time());
+        if ($ids === null) {
+            $cand = db()->prepare('SELECT talent_posts.id, talent_posts.pro_user_id AS author, talent_posts.cluster_code AS cluster,
+                                          sp.city, talent_posts.rank_score AS score' . $sql
+                . feed_order_sql('foryou', 'talent_posts.', true) . ' LIMIT ' . FEED_CANDIDATES);
+            $cand->execute($params);
+            $candidates = $cand->fetchAll(PDO::FETCH_ASSOC);
+            $followed = [];
+            $fol = db()->prepare('SELECT pro_user_id FROM pro_follows WHERE follower_user_id = :u');
+            $fol->execute([':u' => $viewer]);
+            foreach ($fol->fetchAll(PDO::FETCH_COLUMN) as $authorId) {
+                $followed[(int)$authorId] = true;
+            }
+            $seen = [];
+            if ($candidates !== []) {
+                $in = implode(',', array_map(static fn(array $c): int => (int)$c['id'], $candidates));
+                $sv = db()->prepare("SELECT DISTINCT talent_post_id FROM talent_post_views WHERE viewer_user_id = :u AND talent_post_id IN ($in)");
+                $sv->execute([':u' => $viewer]);
+                foreach ($sv->fetchAll(PDO::FETCH_COLUMN) as $postId) {
+                    $seen[(int)$postId] = true;
+                }
+            }
+            $ids = feed_assemble($candidates, feed_affinity_for_viewer(db(), $viewer), $followed, $seen);
+            $_SESSION['feed_snapshot'] = ['key' => $snapKey, 'ids' => $ids, 'at' => time()];
+        }
+        $pageIds    = array_slice($ids, $offset, FEED_PAGE_SIZE + 1);
+        $nextCursor = feed_next_cursor($offset, count($pageIds));
+        $pageIds    = array_slice($pageIds, 0, FEED_PAGE_SIZE);
+        $rows       = [];
+        if ($pageIds !== []) {
+            // Same visibility rules as above: a post hidden since the order
+            // was built simply drops out of the page.
+            $stmt = db()->prepare($select . $sql . ' AND talent_posts.id IN (' . implode(',', $pageIds) . ')');
+            $stmt->execute($params);
+            $byId = [];
+            foreach ($stmt->fetchAll() as $row) {
+                $byId[(int)$row['id']] = $row;
+            }
+            foreach ($pageIds as $id) {
+                if (isset($byId[$id])) {
+                    $rows[] = $byId[$id];
+                }
+            }
+        }
+    } else {
+        $stmt = db()->prepare($select . $sql . feed_order_sql($scope, 'talent_posts.', $ranked) . ' LIMIT ' . (FEED_PAGE_SIZE + 1) . ' OFFSET ' . $offset);
+        $stmt->execute($params);
+        $rows       = $stmt->fetchAll();
+        $nextCursor = feed_next_cursor($offset, count($rows));
+        $rows       = array_slice($rows, 0, FEED_PAGE_SIZE);
+    }
 
     $talents = [];
     $rank    = $offset + 1;
