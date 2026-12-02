@@ -127,6 +127,16 @@ okunamaz, bu dosyanın bir kopyasını yedeklerden ayrı (şifre yöneticisi) sa
    "restore ok" görünce tatbikat veritabanını ve klasörü silin. Canlıya geri dönmek ayrı ve onaylı
    bir adımdır: geri yüklenen veritabanını `DB_NAME` ile gösterin, eskisini kontrol bitene kadar silmeyin.
 
+## SMS yedek bildirimi (isteğe bağlı)
+Push bildirimi gelene kadar: teklif, iş, ödeme ve hakediş bildirimleri 10 dakika içinde okunmazsa kullanıcıya
+tek bir SMS gider (kullanıcı başına günde en fazla 3; sosyal bildirimler asla). Kullanıcı uygulamadan kapatabilir.
+**Varsayılan kapalıdır ve her SMS ücretlidir.** Açmak için `ustanomi.env`'e `USTANOMI_SMS_FALLBACK=1` ekleyin
+(SMS sağlayıcı ayarları giriş SMS'i ile aynıdır) ve root crontab'a:
+```
+* * * * * /usr/local/lsws/lsphp82/bin/php /home/ustanomi.com/public_html/scripts/sms-fallback.php >> /home/ustanomi.com/backups/sms-fallback.log 2>&1
+```
+Önce deneyin (gönderim yapmaz, yalnız ne göndereceğini yazar): `php scripts/sms-fallback.php --dry-run`
+
 ## Notlar
 - Yükleme sınırı: `.user.ini` 100 MB ister; ayrıca CyberPanel → PHP → Edit PHP Configs
   (lsphp82) içinde `upload_max_filesize=100M`, `post_max_size=105M` ayarlayın; OpenLiteSpeed
