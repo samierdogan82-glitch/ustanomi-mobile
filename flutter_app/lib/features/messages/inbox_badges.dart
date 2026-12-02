@@ -87,7 +87,7 @@ class _BadgeIcon extends StatelessWidget {
         icon: Badge(
           isLabelVisible: count > 0,
           label: Text(count > 99 ? '99+' : '$count'),
-          backgroundColor: UstanomiTokens.accentCoral,
+          backgroundColor: context.colors.accentCoral,
           child: Icon(icon,
               color: Colors.white,
               shadows: const <Shadow>[Shadow(blurRadius: 8)]),

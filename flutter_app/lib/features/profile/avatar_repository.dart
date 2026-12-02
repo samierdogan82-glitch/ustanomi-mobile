@@ -81,10 +81,10 @@ class UserAvatar extends StatelessWidget {
     }
     return CircleAvatar(
       radius: radius,
-      backgroundColor: UstanomiTokens.bgElevated,
+      backgroundColor: context.colors.bgElevated,
       foregroundImage: image,
       onForegroundImageError: image == null ? null : (_, __) {},
-      child: Icon(Icons.person, size: radius, color: UstanomiTokens.textMuted),
+      child: Icon(Icons.person, size: radius, color: context.colors.textMuted),
     );
   }
 }

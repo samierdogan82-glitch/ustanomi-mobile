@@ -25,21 +25,21 @@ class _InboxShortcuts extends ConsumerWidget {
     final int unread = ref.watch(notificationsProvider).value?.unread ?? 0;
     return Column(children: <Widget>[
       ListTile(
-        leading: const CircleAvatar(
-            backgroundColor: UstanomiTokens.accentCoral,
-            child: Icon(Icons.notifications_none, color: Colors.white)),
+        leading: CircleAvatar(
+            backgroundColor: context.colors.accentCoral,
+            child: const Icon(Icons.notifications_none, color: Colors.white)),
         title: const Text(kInboxNotificationsRow),
         trailing: unread > 0
             ? Badge(
                 label: Text(unread > 99 ? '99+' : '$unread'),
-                backgroundColor: UstanomiTokens.accentCoral)
+                backgroundColor: context.colors.accentCoral)
             : const Icon(Icons.chevron_right),
         onTap: () => context.push('/notifications'),
       ),
       ListTile(
-        leading: const CircleAvatar(
-            backgroundColor: UstanomiTokens.accentAmber,
-            child: Icon(Icons.assignment_outlined, color: Colors.black)),
+        leading: CircleAvatar(
+            backgroundColor: context.colors.accentAmber,
+            child: const Icon(Icons.assignment_outlined, color: Colors.black)),
         title: const Text(kInboxRequestsRow),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => context.push('/requests'),
@@ -60,7 +60,7 @@ class InboxScreen extends ConsumerWidget {
         title: Text(inTab ? kInboxTabLabel : 'Mesajlar'),
         leading: inTab ? null : backOrHome(context),
         automaticallyImplyLeading: !inTab,
-        backgroundColor: UstanomiTokens.bgPrimary);
+        backgroundColor: context.colors.bgPrimary);
     // With a server, messages need an account; demo mode always shows them.
     final bool guest = ref.read(apiClientProvider).isConfigured &&
         !ref.watch(
@@ -70,12 +70,12 @@ class InboxScreen extends ConsumerWidget {
         appBar: bar,
         body: Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 32),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
               child: Text(
                   'Mesajlarını, bildirimlerini ve taleplerini görmek için giriş yap.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: UstanomiTokens.textMuted)),
+                  style: TextStyle(color: context.colors.textMuted)),
             ),
             const SizedBox(height: 12),
             FilledButton(
@@ -105,7 +105,7 @@ class InboxScreen extends ConsumerWidget {
       error: (Object e, _) => Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
           Text(e is ApiException ? e.message : 'Mesajlar yüklenemedi.',
-              style: const TextStyle(color: UstanomiTokens.textMuted)),
+              style: TextStyle(color: context.colors.textMuted)),
           TextButton(
               onPressed: () => ref.invalidate(inboxProvider),
               child: const Text('Tekrar dene')),
@@ -139,8 +139,8 @@ class InboxScreen extends ConsumerWidget {
       itemBuilder: (BuildContext context, int i) {
         if (requests > 0 && i == 0) {
           return ListTile(
-            leading: const Icon(Icons.mark_email_unread_outlined,
-                color: UstanomiTokens.accentAmber),
+            leading: Icon(Icons.mark_email_unread_outlined,
+                color: context.colors.amberText),
             title: Text('Mesaj istekleri ($requests)'),
             subtitle: const Text('Tanımadığın kişilerden gelen mesajlar'),
             trailing: const Icon(Icons.chevron_right),
@@ -169,7 +169,7 @@ class ThreadTile extends StatelessWidget {
     return ListTile(
       onTap: () => context.push('/messages/${t.threadCode}', extra: t.other),
       leading: CircleAvatar(
-        backgroundColor: UstanomiTokens.bgElevated,
+        backgroundColor: context.colors.bgElevated,
         child: Text(t.other.name.isEmpty ? '?' : t.other.name.characters.first),
       ),
       title: Row(children: <Widget>[
@@ -181,9 +181,9 @@ class ThreadTile extends StatelessWidget {
         ),
         if (t.muted) ...<Widget>[
           const SizedBox(width: 6),
-          const Icon(Icons.notifications_off_outlined,
+          Icon(Icons.notifications_off_outlined,
               size: 16,
-              color: UstanomiTokens.textMuted,
+              color: context.colors.textMuted,
               semanticLabel: 'Sessize alındı'),
         ],
       ]),
@@ -193,23 +193,22 @@ class ThreadTile extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
             color:
-                unread ? UstanomiTokens.textPrimary : UstanomiTokens.textMuted),
+                unread ? context.colors.textPrimary : context.colors.textMuted),
       ),
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: <Widget>[
           Text(chatTimeLabel(t.lastAt),
-              style: const TextStyle(
-                  fontSize: 12, color: UstanomiTokens.textMuted)),
+              style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
           if (unread) ...<Widget>[
             const SizedBox(height: 4),
             Badge(
                 label: Text('${t.unread}'),
                 // A muted thread still shows its count, without the alert colour.
                 backgroundColor: t.muted
-                    ? UstanomiTokens.textMuted
-                    : UstanomiTokens.accentCoral),
+                    ? context.colors.textMuted
+                    : context.colors.accentCoral),
           ],
         ],
       ),
@@ -229,7 +228,7 @@ class MessageRequestsScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Mesaj istekleri'),
         leading: backOrHome(context),
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
       ),
       body: inbox.when(
         loading: () => const SkeletonList(),
@@ -237,7 +236,7 @@ class MessageRequestsScreen extends ConsumerWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
             Text(userMessage(e),
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: UstanomiTokens.textMuted)),
+                style: TextStyle(color: context.colors.textMuted)),
             TextButton(
                 onPressed: () => ref.invalidate(inboxProvider),
                 child: const Text('Tekrar dene')),
@@ -247,19 +246,19 @@ class MessageRequestsScreen extends ConsumerWidget {
           final List<ChatThread> requests =
               d.threads.where((ChatThread t) => t.isRequest).toList();
           return Column(children: <Widget>[
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Text(
                   'Kabul edersen ya da yanıtlarsan sohbet ana kutuna geçer; '
                   'silersen, yeniden yazana kadar gizlenir.',
                   style:
-                      TextStyle(fontSize: 12, color: UstanomiTokens.textMuted)),
+                      TextStyle(fontSize: 12, color: context.colors.textMuted)),
             ),
             Expanded(
               child: requests.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Text('Mesaj isteği yok.',
-                          style: TextStyle(color: UstanomiTokens.textMuted)))
+                          style: TextStyle(color: context.colors.textMuted)))
                   : ListView.separated(
                       itemCount: requests.length,
                       separatorBuilder: (_, __) => const Divider(height: 1),
