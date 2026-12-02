@@ -8,6 +8,7 @@ import 'brand_mark.dart';
 import 'router.dart';
 import 'server_gate.dart';
 import 'theme.dart';
+import 'theme_mode.dart';
 
 class UstanomiApp extends ConsumerStatefulWidget {
   const UstanomiApp({super.key});
@@ -23,6 +24,10 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
   /// feed never flashes before the intro.
   late bool _ready = !ref.read(onboardingEnabledProvider);
 
+  late final ThemeData _dark = buildUstanomiTheme();
+  late final ThemeData _light =
+      buildUstanomiTheme(brightness: Brightness.light);
+
   @override
   void initState() {
     super.initState();
@@ -30,8 +35,13 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
     // Bring back the saved session so nobody signs in twice.
     Future<void>.microtask(
         () => ref.read(authControllerProvider.notifier).restore());
+    // The saved look; a no-op while the light theme is switched off.
+    final Future<void> look = ref.read(themeModeProvider.notifier).load();
     if (!_ready) {
-      ref.read(onboardingProvider.notifier).load().whenComplete(() {
+      Future.wait(<Future<void>>[
+        look,
+        ref.read(onboardingProvider.notifier).load(),
+      ]).whenComplete(() {
         if (mounted) setState(() => _ready = true);
       });
     }
@@ -62,7 +72,9 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
       return MaterialApp(
         title: 'Ustanomi',
         debugShowCheckedModeBanner: false,
-        theme: buildUstanomiTheme(),
+        theme: _light,
+        darkTheme: _dark,
+        themeMode: ref.watch(themeModeProvider),
         home: const ServerNotConfiguredPage(),
       );
     }
@@ -77,7 +89,9 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
       return MaterialApp(
         title: 'Ustanomi',
         debugShowCheckedModeBanner: false,
-        theme: buildUstanomiTheme(),
+        theme: _light,
+        darkTheme: _dark,
+        themeMode: ref.watch(themeModeProvider),
         home: const Scaffold(
           backgroundColor: UstanomiTokens.bgPrimary,
           body: Center(child: UstanomiMark(size: 96, tile: true)),
@@ -87,7 +101,9 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
     return MaterialApp.router(
       title: 'Ustanomi',
       debugShowCheckedModeBanner: false,
-      theme: buildUstanomiTheme(),
+      theme: _light,
+      darkTheme: _dark,
+      themeMode: ref.watch(themeModeProvider),
       routerConfig: ref.watch(routerProvider),
     );
   }

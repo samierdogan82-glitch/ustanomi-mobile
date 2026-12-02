@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../app/theme_mode.dart';
 import '../../core/network/api_client.dart';
 import '../auth/account_sheets.dart';
 import '../auth/auth_controller.dart';
@@ -54,6 +55,10 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => context.push(kNotifPrefsPath)),
             _Item(Icons.card_giftcard, kLiveGiftsTitle,
                 onTap: () => context.push(kLiveGiftsPath)),
+          ],
+          if (ref.watch(lightThemeAvailableProvider)) ...<Widget>[
+            const _Header('Görünüm'),
+            const ThemeModeTile(),
           ],
           const _Header('Destek ve hakkında'),
           _Item(Icons.support_agent, 'Destek ekibine yaz',
