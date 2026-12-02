@@ -102,6 +102,8 @@ class DemoLeadsRepository implements LeadsRepository {
       details: 'Eski tip sigortalar otomatiğe çevrilecek, 3+1 daire.',
       urgency: 'Bu Hafta İçinde',
       state: 'OPEN_FOR_OFFERS',
+      // DemoOffersRepository always answers with three offers.
+      offersCount: 3,
     ),
   ];
 

@@ -34,7 +34,10 @@ function dispute_job_for(PDO $pdo, array $user, int $requestId, bool $lock = fal
 
 /** Payment reference and time of the held/released/refunded transaction. */
 const ESCROW_RECEIPT_COLUMNS = "(SELECT et.provider_reference FROM escrow_transactions et WHERE et.service_request_id = r.id AND et.status <> 'FAILED' ORDER BY et.id DESC LIMIT 1) AS payment_reference,
-                    (SELECT et.created_at FROM escrow_transactions et WHERE et.service_request_id = r.id AND et.status <> 'FAILED' ORDER BY et.id DESC LIMIT 1) AS paid_at";
+                    (SELECT et.created_at FROM escrow_transactions et WHERE et.service_request_id = r.id AND et.status <> 'FAILED' ORDER BY et.id DESC LIMIT 1) AS paid_at,
+                    (SELECT u.full_name FROM users u WHERE u.id = r.master_id) AS pro_name,
+                    (SELECT psp.handle FROM pro_social_profiles psp WHERE psp.user_id = r.master_id LIMIT 1) AS pro_handle,
+                    (SELECT u.full_name FROM users u WHERE u.id = r.customer_id) AS customer_name";
 
 /** @return array<string,mixed>|null dispute_cases row */
 function dispute_case_row(PDO $pdo, int $requestId): ?array
@@ -248,6 +251,10 @@ if ($method === 'GET') {
             // Receipt: the payment's reference and time (escrow_transactions).
             'payment_reference'   => $row['payment_reference'] !== null ? e((string)$row['payment_reference']) : null,
             'paid_at'             => $row['paid_at'] !== null ? (string)$row['paid_at'] : null,
+            // Who is on the other side of the job (both are parties of it).
+            'pro_name'            => $row['pro_name'] !== null ? e((string)$row['pro_name']) : null,
+            'pro_handle'          => $row['pro_handle'] !== null && (string)$row['pro_handle'] !== '' ? e((string)$row['pro_handle']) : null,
+            'customer_name'       => $row['customer_name'] !== null ? e((string)$row['customer_name']) : null,
         ];
     }
 

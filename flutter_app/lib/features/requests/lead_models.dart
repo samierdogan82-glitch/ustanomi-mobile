@@ -23,7 +23,11 @@ class Lead {
     this.targetProUserId,
     this.targetProHandle,
     this.sourceTalentPostId,
+    this.offersCount = 0,
   });
+
+  /// Live offers on the lead (waiting or accepted), for the customer's list.
+  final int offersCount;
 
   final int leadId;
   final String serviceTitle;
@@ -113,6 +117,7 @@ class Lead {
         targetProUserId: _positive(j['targetProUserId']),
         targetProHandle: _handle(j['targetProHandle']),
         sourceTalentPostId: _positive(j['sourceTalentPostId']),
+        offersCount: int.tryParse('${j['offersCount'] ?? 0}') ?? 0,
       );
 
   static int? _positive(Object? v) {
@@ -152,6 +157,7 @@ class Lead {
         targetProUserId: targetProUserId,
         targetProHandle: targetProHandle,
         sourceTalentPostId: sourceTalentPostId,
+        offersCount: offersCount,
       );
 
   String get stateLabel => switch (effectiveState()) {

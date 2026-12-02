@@ -39,6 +39,8 @@ function lead_json(array $row, array $photos, DateTimeImmutable $nowUtc): array
         'cancelledAt'              => ($row['cancelled_at'] ?? null) !== null ? e((string)$row['cancelled_at']) : null,
         'isDemoEnvironment'        => false,
         'version'                  => (int)$row['version'],
+        // Live offers (waiting or accepted): the customer's list shows progress.
+        'offersCount'              => (int)($row['offers_count'] ?? 0),
     ];
 }
 
@@ -60,7 +62,8 @@ function lead_photos_for(PDO $pdo, array $leadIds): array
 const LEAD_COLUMNS = 'id, owner_customer_id, phone, service_title, category, city, details, urgency, state,
                       accepted_offer_id, assigned_pro_user_id, assigned_job_id, version, created_at, expires_at, cancelled_at,
                       target_pro_user_id, source_talent_post_id,
-                      (SELECT psp.handle FROM pro_social_profiles psp WHERE psp.user_id = leads.target_pro_user_id LIMIT 1) AS target_pro_handle';
+                      (SELECT psp.handle FROM pro_social_profiles psp WHERE psp.user_id = leads.target_pro_user_id LIMIT 1) AS target_pro_handle,
+                      (SELECT COUNT(*) FROM pro_offers po WHERE po.lead_id = leads.id AND po.state IN ("PENDING", "ACCEPTED")) AS offers_count';
 
 if ($method === 'GET') {
     $leadId   = isset($_GET['leadId']) ? (int)$_GET['leadId'] : 0;
