@@ -735,7 +735,7 @@ class _Header extends StatelessWidget {
             if (group.isVerified) ...<Widget>[
               const SizedBox(width: 4),
               const Icon(Icons.verified,
-                  size: 14, color: UstanomiTokens.accentPrimary),
+                  size: 14, color: UstanomiTokens.verified),
             ],
             const SizedBox(width: 8),
             Text(relativeTimeTr(story.createdAt),
