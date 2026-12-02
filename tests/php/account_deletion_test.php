@@ -166,5 +166,43 @@ check('deleted_at alone is enough', dm_person_from_row(['full_name' => 'X', 'is_
     'deleted_at' => '2026-01-01 00:00:00'], 3)['isDeleted']);
 check('person payload is JSON-safe', json_encode($gone, JSON_UNESCAPED_UNICODE) !== false);
 
+// Who may be deleted: one rule for the user's own request and the admin queue.
+if (extension_loaded('pdo_sqlite')) {
+    $db = new PDO('sqlite::memory:');
+    $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $db->exec('CREATE TABLE service_requests (id INTEGER PRIMARY KEY, customer_id INT, master_id INT, escrow_status TEXT)');
+    $db->exec('CREATE TABLE escrow_transactions (id INTEGER PRIMARY KEY, service_request_id INT, status TEXT, payout_batch_id INT)');
+    $db->exec('CREATE TABLE payout_batches (id INTEGER PRIMARY KEY, status TEXT)');
+    $db->exec("INSERT INTO service_requests VALUES (1, 10, 20, 'FUNDS_HELD_IN_POOL'), (2, 11, 21, 'CUSTOMER_APPROVED_RELEASED'), (3, 12, 22, 'CUSTOMER_APPROVED_RELEASED')");
+    $db->exec("INSERT INTO payout_batches VALUES (1, 'PAID'), (2, 'APPROVED')");
+    $db->exec("INSERT INTO escrow_transactions VALUES (1, 2, 'RELEASED_TO_MASTER', 2), (2, 3, 'RELEASED_TO_MASTER', 1)");
+    check('customer with pool money is blocked', account_deletion_blocker($db, 10)['code'] === 'ACTIVE_ESCROW_BLOCKS_DELETION');
+    check('pro with pool money is blocked', account_deletion_blocker($db, 20)['code'] === 'ACTIVE_ESCROW_BLOCKS_DELETION');
+    check('pro with an unpaid payout is blocked', account_deletion_blocker($db, 21)['code'] === 'UNPAID_EARNINGS_BLOCK_DELETION');
+    check('pro paid out, customer done: deletable', account_deletion_blocker($db, 22) === null && account_deletion_blocker($db, 11) === null);
+    $threw = null;
+    try {
+        account_delete_now($db, 10);
+    } catch (AccountDeletionBlocked $e) {
+        $threw = $e->errorCode;
+    }
+    check('account_delete_now refuses before touching anything', $threw === 'ACTIVE_ESCROW_BLOCKS_DELETION');
+} else {
+    echo "SKIPPED: pdo_sqlite not loaded (deletion blocker)\n";
+}
+
+// Wiring: both endpoints share the deletion; the admin needs a recorded request.
+$self = (string)file_get_contents(__DIR__ . '/../../api/delete_account.php');
+check('user endpoint uses the shared deletion', str_contains($self, 'account_delete_now($pdo, $uid)') && str_contains($self, 'account_deletion_finish($done)'));
+$adm = (string)file_get_contents(__DIR__ . '/../../api/admin/users.php');
+$proc = substr($adm, (int)strpos($adm, "\$action === 'process_deletion'"), 2400);
+check('admin deletion needs a recorded request', str_contains($proc, "'NO_DELETION_REQUEST'") && str_contains($proc, 'deletion_requested_at FROM users WHERE id = :id FOR UPDATE'));
+check('admin deletion is the full one (content, files, sessions)', str_contains($proc, 'account_delete_now($pdo, $userId)') && str_contains($proc, 'account_deletion_finish($done)'));
+check('admin deletion is SUPER_ADMIN only and audited', str_contains($proc, "require_admin_permission('users.delete')") && str_contains($proc, "'USER_DELETED_ANONYMIZED'"));
+$rec = substr($adm, (int)strpos($adm, "\$action === 'record_deletion_request'"), 1200);
+check('recording a request needs users.delete and a reason', str_contains($rec, "require_admin_permission('users.delete')") && str_contains($rec, 'require_admin_reason($payload)'));
+$queue = substr($adm, (int)strpos($adm, "\$action === 'deletion_queue'"), 1200);
+check('queue uses the same blocker as the deletion', str_contains($queue, 'account_deletion_blocker($pdo,') && str_contains($queue, "'blocked_reason'"));
+
 echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);

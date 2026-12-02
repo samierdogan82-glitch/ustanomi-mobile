@@ -126,7 +126,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
     expect(find.text('Ödeme serbest bırakıldı'), findsOneWidget);
-    expect(find.text('1.452,00 ₺ ustaya aktarıldı.'), findsOneWidget);
+    expect(
+        find.text(
+            'Ödeme onaylandı. 1.452,00 ₺ ustanın hak edişine eklendi; banka transferiyle ödenecek.'),
+        findsOneWidget);
     expect(find.text('İşi onayla, ödemeyi serbest bırak'), findsNothing);
   });
 

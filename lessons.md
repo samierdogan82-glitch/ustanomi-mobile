@@ -3,3 +3,7 @@
 - Scriptler üretilen parola/token'ı stdout'a basmaz.
 - Ortam ayrımı olmayan projede güvenlik korumaları fail-closed kurulur (açık izin yoksa reddet).
 - Dal birleştirince çakışmasız dosyalar da yan etki taşıyabilir: birleştirme sonrası tüm testler (flutter, php, node) koşulur, oturum/401 gibi ortak akışlar özellikle kontrol edilir.
+- Yeni worktree'de `dart format`'tan önce `flutter pub get` çalıştır; paket ayarı yokken biçimleyici başka stille tüm dosyayı yeniden yazar.
+- JSON API'de kullanıcı metnini HTML-escape edip geri düzenletme (her kayıtta `&amp;` büyür); girişte `<>` at, düz metin gönder.
+- `build()` içinde erken `return` eklerken `ref.listen` çağrılarını onun üstünde bırak; yoksa o sırada gelen durum değişikliği kaçar.
+- İki dal aynı adı (biri import, biri yerel `const`) eklerse git çakışma vermez ama modül SyntaxError ile hiç yüklenmez: birleştirme sonrası `node --check` ile panel betiklerini ayrıştır (testi var).

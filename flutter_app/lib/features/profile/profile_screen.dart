@@ -20,6 +20,7 @@ import '../pro_onboarding/payout_profile_screen.dart';
 import '../social/follow_list_screen.dart';
 import '../upload/drafts_screen.dart';
 import '../social/own_posts.dart';
+import '../social/pro_details_edit_screen.dart';
 import '../social/social_controller.dart';
 import '../social/social_repository.dart';
 import '../social/video_grid.dart';
@@ -309,6 +310,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             // Pros publish stories, so they keep highlights on the profile.
             if (auth.user!.isPro)
               HighlightsRow(userId: auth.user!.id, isMe: true),
+            // Pros with a public profile: working hours and price list.
+            if (auth.user!.isPro && (auth.user!.handle ?? '').isNotEmpty)
+              ProDetailsTile(onOpen: () => context.push(kProDetailsPath)),
           ],
           if (!auth.isLoggedIn) ...<Widget>[
             const Padding(

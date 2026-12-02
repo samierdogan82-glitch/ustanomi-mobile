@@ -124,6 +124,9 @@ class Offer {
 }
 
 /// What a pro sends to `pro_offers.php` (POST); validation mirrors the server.
+/// Smallest offer the server accepts (api/pro_offers.php PRO_OFFER_MIN_KURUS).
+const int kMinOfferKurus = 1000;
+
 class OfferDraft {
   const OfferDraft({
     required this.leadId,
@@ -145,7 +148,10 @@ class OfferDraft {
   /// Field -> message; empty when valid.
   Map<String, String> validate() => <String, String>{
         if (leadId <= 0) 'lead': 'Talep bulunamadı.',
-        if (priceKurus <= 0) 'price': 'Geçerli bir fiyat girin.',
+        if (priceKurus <= 0)
+          'price': 'Geçerli bir fiyat girin.'
+        else if (priceKurus < kMinOfferKurus)
+          'price': 'Teklif en az 10 TL olmalı.',
         if (proposalNote.trim().length < minNote)
           'note': 'Teklif açıklaması en az $minNote karakter olmalı.',
         if (proposalNote.trim().length > maxNote)
