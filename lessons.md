@@ -6,3 +6,4 @@
 - Yeni worktree'de `dart format`'tan önce `flutter pub get` çalıştır; paket ayarı yokken biçimleyici başka stille tüm dosyayı yeniden yazar.
 - JSON API'de kullanıcı metnini HTML-escape edip geri düzenletme (her kayıtta `&amp;` büyür); girişte `<>` at, düz metin gönder.
 - `build()` içinde erken `return` eklerken `ref.listen` çağrılarını onun üstünde bırak; yoksa o sırada gelen durum değişikliği kaçar.
+- İki dal aynı adı (biri import, biri yerel `const`) eklerse git çakışma vermez ama modül SyntaxError ile hiç yüklenmez: birleştirme sonrası `node --check` ile panel betiklerini ayrıştır (testi var).
