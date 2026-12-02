@@ -72,19 +72,25 @@ if ($action === 'totp') {
         admin_revoke_current_session();
         json_response(['success' => false, 'error' => 'RATE_LIMIT_EXCEEDED'], 429);
     }
-    $stmt = db()->prepare('SELECT totp_secret_enc FROM admin_users WHERE id = :id AND totp_enabled = 1 LIMIT 1');
+    $stmt = db()->prepare('SELECT totp_secret_enc, last_totp_step FROM admin_users WHERE id = :id AND totp_enabled = 1 LIMIT 1');
     $stmt->execute([':id' => $pending['id']]);
-    $blob = $stmt->fetchColumn();
+    $totpRow = $stmt->fetch();
+    $blob = $totpRow ? $totpRow['totp_secret_enc'] : false;
     $code = preg_replace('/\D/', '', (string)($payload['code'] ?? '')) ?? '';
-    if (!is_string($blob) || !admin_totp_verify(admin_decrypt_totp_secret($blob), $code)) {
+    $step = is_string($blob) ? admin_totp_match_step(admin_decrypt_totp_secret($blob), $code) : null;
+    // A code is good once: a step at or before the last used one is refused.
+    if ($step !== null && $totpRow['last_totp_step'] !== null && $step <= (int)$totpRow['last_totp_step']) {
+        $step = null;
+    }
+    if ($step === null) {
         admin_audit(null, 'ADMIN_TOTP_FAILED', 'ADMIN_EMAIL', mb_strtolower($pending['email']), null, null, '');
         json_response(['success' => false, 'error' => 'INVALID_TOTP', 'message' => 'Doğrulama kodu hatalı.'], 401);
     }
     // Rotate: the pre-2FA token is revoked and a new verified session is issued.
     admin_revoke_current_session();
     admin_issue_session($pending['id'], true);
-    $reset = db()->prepare('UPDATE admin_users SET failed_login_count = 0, locked_until = NULL, last_login_at = NOW() WHERE id = :id');
-    $reset->execute([':id' => $pending['id']]);
+    $reset = db()->prepare('UPDATE admin_users SET failed_login_count = 0, locked_until = NULL, last_login_at = NOW(), last_totp_step = :st WHERE id = :id');
+    $reset->execute([':id' => $pending['id'], ':st' => $step]);
     admin_audit($pending, 'ADMIN_LOGIN_SUCCESS', 'ADMIN', (string)$pending['id'], null, null, '');
     json_response(['success' => true]);
 }

@@ -47,6 +47,7 @@ $guest = comment_row(['id' => 1, 'user_id' => 9, 'full_name' => 'x', 'body' => '
 check('row: guest never owns, defaults are zero', !$guest['mine'] && $guest['likesCount'] === 0 && !$guest['pinned'] && $guest['parentId'] === null && !$guest['likedByMe']);
 
 // Endpoint wiring (no DB here: read the source)
+check('comment rows carry the author id (block from the comment)', comment_row(['id' => 1, 'user_id' => 42, 'full_name' => 'A', 'body' => 'b', 'created_at' => '2026-01-01 00:00:00'], 7)['authorUserId'] === 42);
 $src = (string)file_get_contents(__DIR__ . '/../../api/social.php');
 $seg = static function (string $from) use ($src): string {
     $i = strpos($src, $from);

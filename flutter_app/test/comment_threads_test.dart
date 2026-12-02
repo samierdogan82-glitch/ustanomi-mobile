@@ -110,6 +110,19 @@ void main() {
       expect(find.text('1 yanıtı gör'), findsOneWidget);
     });
 
+    testWidgets('quick reaction lands in the box, send stays explicit',
+        (WidgetTester tester) async {
+      await _pumpSheet(tester);
+      await tester.tap(find.text(kQuickReactions.first));
+      await tester.pump();
+      final TextField box = tester.widget<TextField>(find.byType(TextField));
+      expect(box.controller!.text, kQuickReactions.first);
+      expect(find.text('2 yorum'), findsNothing, reason: 'not sent yet');
+      await tester.tap(find.byTooltip('Gönder'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 yorum'), findsOneWidget);
+    });
+
     testWidgets('like toggles the heart and the count',
         (WidgetTester tester) async {
       await _pumpSheet(tester);

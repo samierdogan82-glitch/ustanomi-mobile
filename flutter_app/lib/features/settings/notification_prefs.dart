@@ -207,9 +207,7 @@ class _NotificationPrefsScreenState
     final List<String>? muted = _muted;
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => backOrHome(context)),
+        leading: backOrHome(context),
         title: const Text(kNotifPrefsTitle),
         backgroundColor: UstanomiTokens.bgPrimary,
       ),

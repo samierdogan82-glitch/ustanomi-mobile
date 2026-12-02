@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../core/network/media_auth.dart';
 
 enum PosterSource { network, file, none }
 
@@ -40,6 +41,7 @@ class PosterImage extends StatelessWidget {
     return switch (posterSourceKind(url)) {
       PosterSource.none => empty,
       PosterSource.network => Image.network(url!,
+          headers: MediaAuth.headersFor(url!),
           fit: fit,
           gaplessPlayback: true,
           filterQuality: FilterQuality.medium,

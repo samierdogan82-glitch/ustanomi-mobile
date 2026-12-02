@@ -40,12 +40,14 @@ CREATE TABLE IF NOT EXISTS service_requests (
     'REFUNDED',
     'PAYMENT_FAILED'
   ) NOT NULL DEFAULT 'PENDING_PAYMENT',
+  work_done_at DATETIME NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_req_customer FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT fk_req_master FOREIGN KEY (master_id) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE,
   INDEX idx_req_customer_status (customer_id, escrow_status),
-  INDEX idx_req_master_status (master_id, escrow_status)
+  INDEX idx_req_master_status (master_id, escrow_status),
+  INDEX idx_sr_auto_release (escrow_status, work_done_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS escrow_transactions (
@@ -131,8 +133,10 @@ CREATE TABLE IF NOT EXISTS leads (
   assigned_pro_user_id INT UNSIGNED NULL,
   assigned_job_id VARCHAR(48) NULL,
   version INT UNSIGNED NOT NULL DEFAULT 1,
+  client_request_id VARCHAR(64) NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_leads_client_request (owner_customer_id, client_request_id),
   CONSTRAINT fk_lead_owner FOREIGN KEY (owner_customer_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE CASCADE,
   INDEX idx_leads_state_category (state, category, city),
   INDEX idx_leads_owner (owner_customer_id, state)
@@ -193,7 +197,9 @@ CREATE TABLE IF NOT EXISTS pro_social_profiles (
   profession_title VARCHAR(140) NOT NULL,
   cluster_code VARCHAR(40) NOT NULL DEFAULT 'HOME_TECH',
   city VARCHAR(80) NOT NULL DEFAULT 'İstanbul',
-  district VARCHAR(80) NOT NULL DEFAULT 'Kadıköy',
+  district VARCHAR(80) NOT NULL DEFAULT '',
+  work_mode ENUM('ONSITE', 'REMOTE', 'WORKSHOP', 'HYBRID') NOT NULL DEFAULT 'ONSITE',
+  warranty_months TINYINT UNSIGNED NOT NULL DEFAULT 0,
   availability_mode ENUM('OPEN', 'CLOSED', 'ON_DUTY_24_7', 'AUTO') NOT NULL DEFAULT 'AUTO',
   open_hour TINYINT UNSIGNED NOT NULL DEFAULT 8,
   close_hour TINYINT UNSIGNED NOT NULL DEFAULT 20,
@@ -240,13 +246,16 @@ CREATE TABLE IF NOT EXISTS talent_posts (
   video_mime VARCHAR(40) NULL,
   video_size_bytes BIGINT UNSIGNED NULL,
   video_sha256 CHAR(64) NULL,
+  client_request_id VARCHAR(64) NULL,
   video_duration_ms INT UNSIGNED NULL,
   poster_filename VARCHAR(80) NULL,
   likes_count INT UNSIGNED NOT NULL DEFAULT 0,
   work_requests_count INT UNSIGNED NOT NULL DEFAULT 0,
+  total_gift_coins BIGINT UNSIGNED NOT NULL DEFAULT 0,
   trending_score INT UNSIGNED NOT NULL DEFAULT 100,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_talent_video_sha (pro_user_id, video_sha256),
+  UNIQUE KEY uq_talent_client_request (pro_user_id, client_request_id),
   CONSTRAINT fk_talent_pro FOREIGN KEY (pro_user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
   INDEX idx_talent_trending (trending_score DESC, likes_count DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -401,7 +410,7 @@ CREATE TABLE IF NOT EXISTS live_work_streams (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   stream_code VARCHAR(32) NOT NULL UNIQUE,
   streamer_user_id INT UNSIGNED NOT NULL,
-  cluster_code ENUM('HOME_TECH', 'AUTO_LOGISTICS', 'EVENTS_MEDIA', 'DIGITAL_AI', 'PERSONAL_WELLNESS', 'EDUCATION_CONSULT') NOT NULL DEFAULT 'HOME_TECH',
+  cluster_code ENUM('HOME_TECH', 'AUTO_LOGISTICS', 'EVENTS_MEDIA', 'DIGITAL_AI', 'PERSONAL_WELLNESS', 'EDUCATION_CONSULT', 'ARTS_CREATIVE') NOT NULL DEFAULT 'HOME_TECH',
   work_title VARCHAR(180) NOT NULL,
   current_stage_label VARCHAR(140) NOT NULL,
   city VARCHAR(80) NOT NULL DEFAULT 'İstanbul',
@@ -421,7 +430,7 @@ CREATE TABLE IF NOT EXISTS live_gift_transactions (
   stream_id BIGINT UNSIGNED NOT NULL,
   sender_user_id INT UNSIGNED NOT NULL,
   streamer_user_id INT UNSIGNED NOT NULL,
-  cluster_code ENUM('HOME_TECH', 'AUTO_LOGISTICS', 'EVENTS_MEDIA', 'DIGITAL_AI', 'PERSONAL_WELLNESS', 'EDUCATION_CONSULT') NOT NULL,
+  cluster_code ENUM('HOME_TECH', 'AUTO_LOGISTICS', 'EVENTS_MEDIA', 'DIGITAL_AI', 'PERSONAL_WELLNESS', 'EDUCATION_CONSULT', 'ARTS_CREATIVE') NOT NULL,
   gift_code VARCHAR(40) NOT NULL,
   gift_tier ENUM('STANDARD', 'PRO', 'LEGEND') NOT NULL DEFAULT 'STANDARD',
   quantity SMALLINT UNSIGNED NOT NULL DEFAULT 1,
@@ -449,8 +458,10 @@ CREATE TABLE IF NOT EXISTS admin_users (
   password_hash VARCHAR(255) NOT NULL,
   full_name VARCHAR(150) NOT NULL,
   role ENUM('SUPER_ADMIN', 'FINANCE', 'MODERATOR', 'SUPPORT') NOT NULL DEFAULT 'SUPPORT',
+  role_changed_at DATETIME NULL,
   totp_secret_enc VARBINARY(255) NULL,
   totp_enabled TINYINT(1) NOT NULL DEFAULT 0,
+  last_totp_step BIGINT UNSIGNED NULL,
   linked_user_id INT UNSIGNED NULL,
   is_active TINYINT(1) NOT NULL DEFAULT 1,
   failed_login_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
@@ -562,14 +573,17 @@ CREATE TABLE IF NOT EXISTS payout_batches (
 CREATE TABLE IF NOT EXISTS admin_dual_approvals (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   idempotency_key VARCHAR(96) NOT NULL UNIQUE,
-  action_type ENUM('ESCROW_RELEASE', 'ESCROW_REFUND') NOT NULL,
+  action_type ENUM('ESCROW_RELEASE', 'ESCROW_REFUND', 'DISPUTE_DECISION') NOT NULL,
   service_request_id INT UNSIGNED NOT NULL,
   amount_kurus BIGINT UNSIGNED NOT NULL,
   pro_net_kurus BIGINT UNSIGNED NOT NULL DEFAULT 0,
   platform_fee_kurus BIGINT UNSIGNED NOT NULL DEFAULT 0,
   customer_refund_kurus BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  dispute_final_decision VARCHAR(32) NULL,
+  suggested_decision VARCHAR(40) NULL,
+  refund_reference VARCHAR(120) NULL,
   reason VARCHAR(500) NOT NULL,
-  status ENUM('PENDING', 'EXECUTED', 'REJECTED') NOT NULL DEFAULT 'PENDING',
+  status ENUM('PENDING', 'EXECUTING', 'EXECUTED', 'REJECTED') NOT NULL DEFAULT 'PENDING',
   requested_by_admin_id INT UNSIGNED NOT NULL,
   decided_by_admin_id INT UNSIGNED NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -581,7 +595,8 @@ CREATE TABLE IF NOT EXISTS admin_dual_approvals (
   CONSTRAINT fk_dual_decider FOREIGN KEY (decided_by_admin_id) REFERENCES admin_users(id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_dual_conservation CHECK (pro_net_kurus + platform_fee_kurus + customer_refund_kurus = amount_kurus),
   CONSTRAINT chk_dual_four_eyes CHECK (decided_by_admin_id IS NULL OR decided_by_admin_id <> requested_by_admin_id),
-  INDEX idx_dual_status (status, created_at)
+  INDEX idx_dual_status (status, created_at),
+  INDEX idx_dual_request_status (service_request_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS escrow_dispute_decisions (
@@ -831,6 +846,7 @@ CREATE TABLE IF NOT EXISTS job_reviews (
   replied_at DATETIME NULL,
   moderation_state ENUM('VISIBLE', 'HIDDEN', 'DELETED') NOT NULL DEFAULT 'VISIBLE',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  edited_at DATETIME NULL,
   INDEX idx_review_pro (pro_user_id, moderation_state, created_at),
   INDEX idx_review_reviewer (reviewer_user_id),
   CONSTRAINT chk_review_stars CHECK (stars BETWEEN 1 AND 5),
@@ -1115,6 +1131,115 @@ CREATE TABLE IF NOT EXISTS story_question_answers (
   INDEX idx_sqa_story (story_id, id),
   CONSTRAINT fk_sqa_story FOREIGN KEY (story_id) REFERENCES pro_stories(id) ON DELETE CASCADE,
   CONSTRAINT fk_sqa_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- Close friends: a story can go to the owner's close-friends list only.
+-- story_audience snapshots the list when the story is posted; a viewer must
+-- be in that snapshot AND still on the owner's list (added later: no access
+-- to older stories; removed: access ends at once). Existing stories stay
+-- PUBLIC. client_request_id makes a retried publish return the same story.
+
+CREATE TABLE IF NOT EXISTS close_friends (
+  owner_user_id INT UNSIGNED NOT NULL,
+  friend_user_id INT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (owner_user_id, friend_user_id),
+  INDEX idx_close_friend (friend_user_id),
+  CONSTRAINT fk_cf_owner FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_cf_friend FOREIGN KEY (friend_user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE pro_stories
+  ADD COLUMN audience ENUM('PUBLIC', 'CLOSE_FRIENDS') NOT NULL DEFAULT 'PUBLIC' AFTER caption,
+  ADD COLUMN client_request_id VARCHAR(64) NULL AFTER audience,
+  ADD UNIQUE KEY uq_story_client_request (pro_user_id, client_request_id);
+
+CREATE TABLE IF NOT EXISTS story_audience (
+  story_id BIGINT UNSIGNED NOT NULL,
+  user_id INT UNSIGNED NOT NULL,
+  PRIMARY KEY (story_id, user_id),
+  INDEX idx_story_audience_user (user_id),
+  CONSTRAINT fk_sa_story FOREIGN KEY (story_id) REFERENCES pro_stories(id) ON DELETE CASCADE,
+  CONSTRAINT fk_sa_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- Story highlights: named collections on a profile that keep stories past
+-- their 24 hours. Items only link to pro_stories; removing an item or a
+-- highlight never touches the story, and a deleted (moderation_state <>
+-- VISIBLE) story is no longer served through any highlight. Who may see an
+-- item is the same rule as the story itself (close friends, blocks).
+
+CREATE TABLE IF NOT EXISTS story_highlights (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  owner_user_id INT UNSIGNED NOT NULL,
+  title VARCHAR(40) NOT NULL,
+  cover_story_id BIGINT UNSIGNED NULL,
+  client_request_id VARCHAR(64) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_highlight_owner (owner_user_id, id),
+  UNIQUE KEY uq_highlight_request (owner_user_id, client_request_id),
+  CONSTRAINT fk_hl_owner FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_hl_cover FOREIGN KEY (cover_story_id) REFERENCES pro_stories(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS story_highlight_items (
+  highlight_id BIGINT UNSIGNED NOT NULL,
+  story_id BIGINT UNSIGNED NOT NULL,
+  added_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (highlight_id, story_id),
+  INDEX idx_hl_item_story (story_id),
+  CONSTRAINT fk_hli_highlight FOREIGN KEY (highlight_id) REFERENCES story_highlights(id) ON DELETE CASCADE,
+  CONSTRAINT fk_hli_story FOREIGN KEY (story_id) REFERENCES pro_stories(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 2026_12_13_business_profiles.sql
+CREATE TABLE IF NOT EXISTS business_profiles (
+  user_id INT UNSIGNED NOT NULL PRIMARY KEY,
+  legal_name VARCHAR(200) NOT NULL,
+  brand_mark VARCHAR(80) NOT NULL,
+  brand_mark_approved TINYINT(1) NOT NULL DEFAULT 0,
+  categories_json JSON NOT NULL,
+  service_area VARCHAR(120) NOT NULL DEFAULT 'Türkiye geneli',
+  website_url VARCHAR(255) NULL,
+  review_status ENUM('PENDING','NEEDS_INFO','VERIFIED','REJECTED','DISABLED') NOT NULL DEFAULT 'PENDING',
+  review_note VARCHAR(500) NULL,
+  reviewed_at DATETIME NULL,
+  reviewed_by_admin_id INT UNSIGNED NULL,
+  verified_at DATETIME NULL,
+  verified_by_admin_id INT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  version INT UNSIGNED NOT NULL DEFAULT 1,
+  INDEX idx_business_review (review_status, updated_at),
+  CONSTRAINT fk_business_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- Gifts on showcase posts (includes/post_gifts.php): level by likes / jobs,
+-- INSERT-only ledger, 85/15 split like live gifts.
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS post_gift_transactions (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  receipt_code VARCHAR(64) NOT NULL UNIQUE,
+  talent_post_id INT UNSIGNED NOT NULL,
+  sender_user_id INT UNSIGNED NOT NULL,
+  pro_user_id INT UNSIGNED NOT NULL,
+  cluster_code VARCHAR(40) NOT NULL,
+  gift_code VARCHAR(40) NOT NULL,
+  gift_tier ENUM('STANDARD', 'PRO', 'LEGEND') NOT NULL DEFAULT 'STANDARD',
+  post_level ENUM('BRONZE', 'SILVER', 'GOLD') NOT NULL,
+  quantity SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+  total_coins INT UNSIGNED NOT NULL,
+  gross_amount_kurus BIGINT UNSIGNED NOT NULL,
+  creator_net_kurus BIGINT UNSIGNED NOT NULL,
+  platform_fee_kurus BIGINT UNSIGNED NOT NULL,
+  supporter_note VARCHAR(240) NOT NULL DEFAULT '',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_post_gift_post FOREIGN KEY (talent_post_id) REFERENCES talent_posts(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT fk_post_gift_sender FOREIGN KEY (sender_user_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT fk_post_gift_pro FOREIGN KEY (pro_user_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  INDEX idx_post_gift_pro_created (pro_user_id, created_at),
+  INDEX idx_post_gift_post (talent_post_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS crash_reports (

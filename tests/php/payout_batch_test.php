@@ -82,4 +82,11 @@ check('conservation violation detected', payout_remove_failed($broken, [])['erro
 check('net by pro sums and skips no-pro', payout_net_by_pro($items + [3 => ['tx_id' => 13, 'master_id' => null, 'pro_net_kurus' => 5]]) === [2 => 105601, 3 => 44000]);
 
 echo PHP_EOL . ($failures === 0 ? 'ALL PASS' : "$failures FAILURE(S)") . PHP_EOL;
+// K3: partial settlement must not pay the pro the full held amount.
+$plain = payout_payable_split(100000, 1200, null, null);
+check('no decision: held amount split 88/12', $plain === ['gross_kurus' => 100000, 'pro_net_kurus' => 88000, 'platform_fee_kurus' => 12000]);
+$partial = payout_payable_split(100000, 1200, 52800, 7200); // 60% done: 60000 gross, 40000 refunded
+check('partial settlement: only the decided share is payable', $partial['pro_net_kurus'] === 52800 && $partial['gross_kurus'] === 60000);
+check('partial settlement: payable + refund = held', $partial['gross_kurus'] + 40000 === 100000);
+
 exit($failures === 0 ? 0 : 1);

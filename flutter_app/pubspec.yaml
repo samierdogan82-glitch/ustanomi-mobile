@@ -13,6 +13,9 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_riverpod: ^3.5.0
+  # Same package flutter_riverpod already pulls in; needed only for the
+  # ProviderOrFamily type in lib/app/account_scope.dart.
+  riverpod: ^3.5.0
   flutter_secure_storage: ^11.2.0
   flutter_svg: ^2.5.1
   go_router: ^18.1.4

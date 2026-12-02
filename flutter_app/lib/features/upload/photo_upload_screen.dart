@@ -71,7 +71,12 @@ class _PhotoUploadScreenState extends ConsumerState<PhotoUploadScreen> {
     }
   }
 
+  /// One key per screen visit: retries of the same publish stay one post.
+  late final String _requestId =
+      'p${DateTime.now().microsecondsSinceEpoch}${identityHashCode(this)}';
+
   PhotoUploadDraft get _draft => PhotoUploadDraft(
+        clientRequestId: _requestId,
         photoPaths: List<String>.of(_photos),
         title: _title.text,
         category: _category,

@@ -105,7 +105,7 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
         loading: () => const SkeletonList(),
         error: (Object e, _) => Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-            Text('$e',
+            Text(userMessage(e),
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: UstanomiTokens.textMuted)),
             TextButton(
@@ -160,7 +160,7 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
                       child: _OfferCard(
                         offer: o,
                         isCheapest: o.priceKurus == cheapest && list.length > 1,
-                        canAccept: !anyAccepted,
+                        canAccept: !anyAccepted && o.isAcceptable,
                         onAccept: () => _confirmAndAccept(o),
                       )),
                   const SizedBox(height: 10),
@@ -325,7 +325,7 @@ class _CheckoutConsentSheetState extends State<CheckoutConsentSheet> {
               const SizedBox(height: 12),
               const Text(
                 'Ödeme güvenli havuzda tutulur; iş bitip onaylayana kadar uzmana geçmez. '
-                'Uzman işe başlamadan iptal ederseniz tutarın tamamı iade edilir.',
+                'Uzman işe başlamazsa İşlerim\'den itiraz açabilirsiniz; inceleme sonrası iade edilir.',
                 style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 13),
               ),
               const SizedBox(height: 12),

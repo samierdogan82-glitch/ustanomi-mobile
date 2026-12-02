@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ustanomi_flutter/core/network/api_client.dart';
 import 'package:ustanomi_flutter/core/session/session_store.dart';
 import 'package:ustanomi_flutter/features/auth/auth_controller.dart';
 import 'package:ustanomi_flutter/features/auth/auth_repository.dart';
@@ -157,6 +158,65 @@ void main() {
     await tester.pump();
     expect(find.text('Teklifiniz gönderildi.'), findsOneWidget);
     expect(find.text('1.500,00 ₺'), findsOneWidget);
+    expect(find.text('Bekliyor'), findsOneWidget);
+  });
+
+  test('one live offer per lead; withdraw, then bid again', () async {
+    final DemoOffersRepository repo = DemoOffersRepository();
+    const OfferDraft d = OfferDraft(
+        leadId: 101,
+        priceKurus: 120000,
+        estimatedDuration: 'Bugün',
+        warrantyLabel: '6 Ay',
+        proposalNote: 'Hemen gelirim.');
+    final Offer first = await repo.submit(d);
+    await expectLater(
+        repo.submit(d),
+        throwsA(isA<ApiException>().having(
+            (ApiException e) => e.errorCode, 'code', 'OFFER_ALREADY_PENDING')));
+    await repo.withdraw(first.offerId);
+    expect((await repo.myOffers()).first.state, 'WITHDRAWN');
+    expect((await repo.myOffers()).first.isAcceptable, isFalse);
+    final Offer again = await repo.submit(d);
+    expect(again.offerId, isNot(first.offerId));
+    await expectLater(
+        repo.withdraw(first.offerId), throwsA(isA<ApiException>()),
+        reason: 'not pending any more');
+  });
+
+  test('an offer on a closed lead is not acceptable', () {
+    final Offer o = Offer.fromJson(<String, Object?>{
+      'offerId': 1,
+      'leadId': 2,
+      'priceTl': 10,
+      'state': 'PENDING',
+      'leadState': 'EXPIRED',
+    });
+    expect(o.isPending, isTrue);
+    expect(o.isAcceptable, isFalse);
+    expect(o.leadState, 'EXPIRED');
+  });
+
+  testWidgets('"Tekliflerim" tab lists the offers made',
+      (WidgetTester tester) async {
+    final ProviderContainer c = (await tester.runAsync(_proContainer))!;
+    addTearDown(c.dispose);
+    await tester.runAsync(() => c.read(offersRepositoryProvider).submit(
+        const OfferDraft(
+            leadId: 101,
+            priceKurus: 99900,
+            estimatedDuration: 'Bugün',
+            warrantyLabel: '6 Ay',
+            proposalNote: 'Hemen gelirim.')));
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: c, child: const MaterialApp(home: RequestsScreen())));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Tekliflerim'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Talep #101'), findsOneWidget);
+    expect(find.textContaining('999,00 ₺'), findsOneWidget);
     expect(find.text('Bekliyor'), findsOneWidget);
   });
 }

@@ -453,7 +453,21 @@ class DemoSocialRepository implements SocialRepository {
       isBlocked: _blocked.contains(userId),
       isMe: false,
       posts: posts,
+      // Demo: the best level any clip reaches (likes only; no job count).
+      giftLevel: _demoBestGiftLevel(posts),
     );
+  }
+
+  /// Same thresholds as includes/post_gifts.php; demo pros have no job count.
+  static String? _demoBestGiftLevel(List<FeedVideo> posts) {
+    if (posts.isEmpty || !posts.first.verifiedKyc) return null;
+    final int best = posts
+        .map((FeedVideo v) => v.likesCount)
+        .fold<int>(0, (int a, int b) => a > b ? a : b);
+    if (best >= 10000) return 'GOLD';
+    if (best >= 1000) return 'SILVER';
+    if (best >= 100) return 'BRONZE';
+    return null;
   }
 
   @override

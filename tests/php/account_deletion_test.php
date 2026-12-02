@@ -65,14 +65,29 @@ check('table order', $tables === [
     'dm_thread_mutes',
     'story_poll_votes',
     'story_question_answers',
+    'close_friends',
+    'story_audience',
+    'story_highlights',
+    'business_profiles',
     'user_kyc_identities',
+    'uploaded_documents', // KYC scans only
+    'pro_payout_profiles',
+    'user_notifications',
+    'story_views',
+    'user_blocks',
+    'password_reset_tokens',
+    'dm_media_uploads',
+    'leads',              // phone number only
     'user_identities',
     'users',
 ]);
 check('users row is last', end($tables) === 'users');
+$leadSql = implode(' ', array_column(array_filter($stmts, static fn(array $x): bool => str_contains($x[0], 'UPDATE leads')), 0));
+check('leads keep everything but the phone number', $leadSql === 'UPDATE leads SET phone = :lphone WHERE owner_customer_id = :uid');
+check('KYC scans and IBAN removed', in_array('pro_payout_profiles', $tables, true) && in_array('uploaded_documents', $tables, true));
 
 // Legal retention: money tables are never touched.
-foreach (['service_requests', 'escrow_transactions', 'ledger_transactions', 'pro_offers', 'leads', 'user_consents'] as $kept) {
+foreach (['service_requests', 'escrow_transactions', 'ledger_transactions', 'pro_offers', 'user_consents'] as $kept) {
     check("$kept untouched", !in_array($kept, $tables, true));
 }
 

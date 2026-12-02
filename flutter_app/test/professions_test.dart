@@ -8,12 +8,13 @@ import 'package:ustanomi_flutter/features/requests/lead_models.dart';
 import 'package:ustanomi_flutter/features/upload/upload_repository.dart';
 
 void main() {
-  test('the six clusters match the server (live_work_streams ENUM)', () {
+  test('the seven clusters match the server (live_work_streams ENUM)', () {
     expect(kProfessionClusters.map((ProfessionCluster c) => c.code), <String>[
       'HOME_TECH',
       'AUTO_LOGISTICS',
       'DIGITAL_AI',
       'EVENTS_MEDIA',
+      'ARTS_CREATIVE',
       'PERSONAL_WELLNESS',
       'EDUCATION_CONSULT',
     ]);

@@ -74,6 +74,48 @@ $pdo      = db();
 $existing = payout_load_row($pdo, (int)$user['id']);
 $status   = payout_status_after_save($existing);
 
+// The TCKN given for payouts must be the one verified in KYC.
+if (($values['taxIdKind'] ?? '') === 'TCKN') {
+    $kyc = $pdo->prepare('SELECT tckn_sha256 FROM user_kyc_identities WHERE user_id = :u ORDER BY id DESC LIMIT 1');
+    $kyc->execute([':u' => (int)$user['id']]);
+    $kycHash = $kyc->fetchColumn();
+    if (is_string($kycHash) && !hash_equals($kycHash, tax_id_hash($values['taxId']))) {
+        json_response(['status' => 'error', 'errorCode' => 'TAX_ID_MISMATCH',
+            'message' => 'T.C. Kimlik No, kimlik doğrulamanızdakiyle aynı olmalı.'], 400);
+    }
+}
+
+// K18: changing where money goes while money is on its way is refused (an
+// account takeover would redirect it); any change is told to the owner.
+if ($existing !== null) {
+    $old = $pdo->prepare('SELECT iban_encrypted FROM pro_payout_profiles WHERE user_id = :u');
+    $old->execute([':u' => (int)$user['id']]);
+    $blob = $old->fetchColumn();
+    $oldIban = '';
+    try {
+        $oldIban = is_string($blob) ? decrypt_iban($blob, $key) : '';
+    } catch (Throwable) {
+        $oldIban = '';
+    }
+    $changed = !hash_equals($oldIban, $values['iban']) || !hash_equals((string)$existing['tax_id_hash'], tax_id_hash($values['taxId']));
+    if ($changed) {
+        $inFlight = $pdo->prepare("SELECT
+              (SELECT COUNT(*) FROM service_requests WHERE master_id = :u1 AND escrow_status IN ('FUNDS_HELD_IN_POOL', 'WORK_IN_PROGRESS', 'DISPUTED'))
+            + (SELECT COUNT(*) FROM escrow_transactions t JOIN service_requests r ON r.id = t.service_request_id
+                 LEFT JOIN payout_batches b ON b.id = t.payout_batch_id
+               WHERE r.master_id = :u2 AND t.status = 'RELEASED_TO_MASTER' AND (t.payout_batch_id IS NULL OR b.status <> 'PAID'))");
+        $inFlight->execute([':u1' => (int)$user['id'], ':u2' => (int)$user['id']]);
+        if ((int)$inFlight->fetchColumn() > 0) {
+            log_security_audit('PAYOUT_CHANGE_BLOCKED', 'USER', (string)$user['id'], ['iban_last4' => iban_last4($values['iban'])]);
+            json_response(['status' => 'error', 'errorCode' => 'PAYOUT_CHANGE_LOCKED',
+                'message' => 'Havuzda veya ödeme sırasında paranız varken IBAN/vergi bilgisi değiştirilemez. Destek ile iletişime geçin.'], 409);
+        }
+        require_once __DIR__ . '/../includes/notifications.php';
+        notify_user($pdo, (int)$user['id'], 'SYSTEM', 'Ödeme bilgin değiştirildi',
+            'IBAN …' . iban_last4($values['iban']) . ' olarak güncellendi. Sen yapmadıysan hemen destekle iletişime geç.', '/profile/payout');
+    }
+}
+
 $stmt = $pdo->prepare(
     'INSERT INTO pro_payout_profiles (user_id, legal_name, tax_id_hash, iban_encrypted, iban_masked, iban_last4, status, created_at, updated_at)
      VALUES (:user_id, :legal_name, :tax_hash, :iban_enc, :iban_masked, :iban_last4, :status, NOW(), NOW())

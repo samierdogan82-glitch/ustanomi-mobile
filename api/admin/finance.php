@@ -16,8 +16,11 @@ $pdo     = db();
  * @return list<array<string, mixed>>
  */
 function admin_payable_rows(PDO $pdo, bool $forUpdate = false): array {
+    // A dispute decision's own split wins (partial settlement: part was refunded).
     $sql = "SELECT t.id AS tx_id, t.amount_cents, t.created_at AS tx_created_at, r.id AS request_id, r.request_code,
-                   r.master_id, r.created_at AS request_created_at, u.full_name AS master_name
+                   r.master_id, r.created_at AS request_created_at, u.full_name AS master_name,
+                   (SELECT d.pro_payout_kurus FROM escrow_dispute_decisions d WHERE d.service_request_id = r.id ORDER BY d.id DESC LIMIT 1) AS dec_pro,
+                   (SELECT d.platform_fee_kurus FROM escrow_dispute_decisions d WHERE d.service_request_id = r.id ORDER BY d.id DESC LIMIT 1) AS dec_fee
             FROM escrow_transactions t
             JOIN service_requests r ON r.id = t.service_request_id
             LEFT JOIN users u ON u.id = r.master_id
@@ -27,16 +30,18 @@ function admin_payable_rows(PDO $pdo, bool $forUpdate = false): array {
     $stmt->execute();
     $rows = [];
     foreach ($stmt->fetchAll() as $r) {
-        $split = admin_split_kurus((int)$r['amount_cents'], admin_escrow_fee_bps_at((string)$r['request_created_at']));
+        $split = payout_payable_split(
+            (int)$r['amount_cents'],
+            admin_escrow_fee_bps_at((string)$r['request_created_at']),
+            $r['dec_pro'] !== null ? (int)$r['dec_pro'] : null,
+            $r['dec_fee'] !== null ? (int)$r['dec_fee'] : null,
+        );
         $rows[] = [
             'tx_id'              => (int)$r['tx_id'],
             'request_code'       => (string)$r['request_code'],
             'master_id'          => $r['master_id'] !== null ? (int)$r['master_id'] : null,
             'master_name'        => (string)($r['master_name'] ?? ''),
-            'gross_kurus'        => (int)$r['amount_cents'],
-            'pro_net_kurus'      => $split['net_kurus'],
-            'platform_fee_kurus' => $split['fee_kurus'],
-        ];
+        ] + $split;
     }
     return $rows;
 }

@@ -18,6 +18,9 @@ typedef ThreadPage = ({
   ChatPerson? other,
   bool contactRevealed,
 
+  /// Older messages exist before the first one returned (beforeId paging).
+  bool hasMore,
+
   /// A message request for me: the chat shows accept / delete / block.
   bool isRequest,
 
@@ -29,7 +32,11 @@ typedef SendResult = ({ChatMessage message, String threadCode, bool masked});
 
 abstract interface class MessagesRepository {
   Future<({List<ChatThread> threads, int totalUnread})> inbox();
-  Future<ThreadPage> thread(String threadCode, {int afterId = 0});
+
+  /// [afterId] fetches only newer messages (polling); [beforeId] an older
+  /// page (history), newest first within the page.
+  Future<ThreadPage> thread(String threadCode,
+      {int afterId = 0, int beforeId = 0});
 
   /// [replyToId] quotes a message of the thread; [mediaToken] (from
   /// [uploadPhoto]) makes it a photo message, [body] then being its caption.
@@ -82,10 +89,12 @@ class ApiMessagesRepository implements MessagesRepository {
   }
 
   @override
-  Future<ThreadPage> thread(String threadCode, {int afterId = 0}) async {
+  Future<ThreadPage> thread(String threadCode,
+      {int afterId = 0, int beforeId = 0}) async {
     final Object? r = await _api.get(kDmPath, query: <String, Object?>{
       'threadCode': threadCode,
       if (afterId > 0) 'afterId': afterId,
+      if (beforeId > 0) 'beforeId': beforeId,
     });
     final Map<Object?, Object?> m =
         r is Map ? r as Map<Object?, Object?> : <Object?, Object?>{};
@@ -96,6 +105,7 @@ class ApiMessagesRepository implements MessagesRepository {
           ? ChatPerson.fromJson(other.cast<String, Object?>())
           : null,
       contactRevealed: m['contactRevealed'] == true,
+      hasMore: m['hasMore'] == true,
       isRequest: m['isRequest'] == true,
       muted: m['muted'] == true,
     );
@@ -284,12 +294,16 @@ class DemoMessagesRepository implements MessagesRepository {
   }
 
   @override
-  Future<ThreadPage> thread(String threadCode, {int afterId = 0}) async => (
+  Future<ThreadPage> thread(String threadCode,
+          {int afterId = 0, int beforeId = 0}) async =>
+      (
         messages: (_threads[threadCode] ?? const <ChatMessage>[])
-            .where((ChatMessage m) => m.id > afterId)
+            .where((ChatMessage m) =>
+                m.id > afterId && (beforeId == 0 || m.id < beforeId))
             .toList(),
         other: _personOf(threadCode),
         contactRevealed: false,
+        hasMore: false,
         isRequest: _requests.contains(threadCode),
         muted: _muted.contains(threadCode),
       );

@@ -184,8 +184,9 @@ void main() {
     await tester.pumpWidget(UncontrolledProviderScope(
         container: customer, child: const MaterialApp(home: JobsScreen())));
     await _settle(tester, 300);
-    expect(find.text('İtiraz et'), findsOneWidget);
-    await tester.tap(find.text('İtiraz et'));
+    // Started job first; the paid-but-not-started one can be disputed too (K15).
+    expect(find.text('İtiraz et'), findsNWidgets(2));
+    await tester.tap(find.text('İtiraz et').first);
     await _settle(tester);
     expect(find.text('Uyuşmazlık merkezi'), findsOneWidget);
     expect(find.text('İtiraz aç'), findsOneWidget);
@@ -226,7 +227,8 @@ void main() {
     expect(find.text('Zaman çizelgesi'), findsNothing, reason: 'popped');
     expect(find.text('İtiraz açıldı'), findsOneWidget);
     expect(find.text('İtiraz detayı'), findsOneWidget);
-    expect(find.text('İtiraz et'), findsNothing);
+    // Only the not-started job still offers it.
+    expect(find.text('İtiraz et'), findsOneWidget);
 
     // The pro answers from the same shared demo repository (fresh tree, so
     // the customer's snackbar queue is gone).
@@ -274,6 +276,9 @@ void main() {
     await tester.pumpWidget(UncontrolledProviderScope(
         container: pro,
         child: const MaterialApp(home: DisputeScreen(jobId: 99))));
+    await _settle(tester, 300);
+    // The screen now also asks the dispute endpoint for the job (one more
+    // round trip) before giving up.
     await _settle(tester, 300);
     expect(find.text('İş kaydı bulunamadı.'), findsOneWidget);
   });

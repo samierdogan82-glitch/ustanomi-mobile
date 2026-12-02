@@ -5,6 +5,8 @@ import 'dart:convert';
 
 import '../session/session_store.dart';
 import 'session_interceptor.dart';
+import 'media_auth.dart';
+import 'html_unescape.dart';
 
 /// Base URL comes from `--dart-define=USTANOMI_API_BASE=...`; empty means offline demo mode.
 const String kApiBase = String.fromEnvironment('USTANOMI_API_BASE');
@@ -17,6 +19,20 @@ const String kErrorAccountSuspended = 'ACCOUNT_SUSPENDED';
 /// wrong attempts on the pending code. Both point the user to support.
 const String kErrorOtpPhoneLocked = 'OTP_PHONE_LOCKED';
 const String kErrorOtpLocked = 'OTP_LOCKED';
+
+/// What a screen shows for any failure: the server's own sentence for an
+/// [ApiException], a calm generic line for everything else (never a raw
+/// `ApiException(403, …)` or a stack-trace string).
+String userMessage(Object? error) => error is ApiException
+    ? error.message
+    : 'Bir sorun oluştu. Lütfen tekrar deneyin.';
+
+/// A dead server session: the server said 401 to a request that carried a
+/// session cookie, so that cookie is worthless now.
+const Set<String> kSessionGoneCodes = <String>{
+  'UNAUTHORIZED',
+  'ACCOUNT_INACTIVE'
+};
 
 class ApiException implements Exception {
   ApiException(this.message, {this.statusCode, this.errorCode});
@@ -44,6 +60,7 @@ class ApiClient {
         _store = store {
     _dio.interceptors.add(_session);
     _session.onChanged = _persist;
+    MediaAuth.update(_session.cookies);
   }
 
   static const String _kCookies = 'session.cookies';
@@ -62,6 +79,12 @@ class ApiClient {
   /// the local session is dropped and before the error reaches the caller.
   /// The auth controller signs the user out and shows `/suspended`.
   void Function(ApiException error)? onAccountSuspended;
+
+  /// Fired once when a request with a session cookie comes back 401
+  /// (`UNAUTHORIZED` / `ACCOUNT_INACTIVE`): the server session is gone, the
+  /// local one has already been dropped. The auth controller signs the
+  /// user out locally and tells them to sign in again.
+  void Function(ApiException error)? onSessionExpired;
 
   /// True once a cookie jar exists (restored or received).
   bool get hasSession => _session.hasSession;
@@ -96,12 +119,14 @@ class ApiClient {
       final Map<String, String> cookies =
           (jsonDecode(raw) as Map<Object?, Object?>).cast<String, String>();
       _session.restore(cookies, await st.read(_kCsrf), refreshToken: refresh);
+      MediaAuth.update(_session.cookies);
     } on Object {
       await st.delete(_kCookies);
     }
   }
 
   void _persist() {
+    MediaAuth.update(_session.cookies);
     final SessionStore? st = _store;
     if (st == null) return;
     final String? refresh = _session.refreshToken;
@@ -124,11 +149,27 @@ class ApiClient {
       _send(() => _dio.get<Object?>(path, queryParameters: query));
 
   /// POST with session cookie + CSRF token (fetched once on demand).
-  Future<Object?> post(String path, Map<String, Object?> body) async {
+  Future<Object?> post(String path, Map<String, Object?> body) =>
+      _withCsrf(() => _send(() => _dio.post<Object?>(path, data: body)));
+
+  /// Runs a state-changing call with a CSRF token. When the server answers
+  /// 403 CSRF_VALIDATION_FAILED the PHP session (and so its token) was
+  /// renewed behind our back; fetch a fresh token and retry exactly once —
+  /// before, every write failed until the app was restarted.
+  Future<Object?> _withCsrf(Future<Object?> Function() call) async {
     if (_session.csrfToken == null) {
       await get(_session.csrfPath);
     }
-    return _send(() => _dio.post<Object?>(path, data: body));
+    try {
+      return await call();
+    } on ApiException catch (e) {
+      if (e.statusCode != 403 || e.errorCode != 'CSRF_VALIDATION_FAILED') {
+        rethrow;
+      }
+      _session.forgetCsrf();
+      await get(_session.csrfPath);
+      return call();
+    }
   }
 
   /// Multipart upload with progress (0..1). Long send timeout for large videos.
@@ -140,28 +181,30 @@ class ApiClient {
     Map<String, String> extraFiles = const <String, String>{},
     void Function(double progress)? onProgress,
     CancelToken? cancelToken,
-  }) async {
-    if (_session.csrfToken == null) {
-      await get(_session.csrfPath);
-    }
-    // Built per attempt: a FormData cannot be sent twice (retry after refresh).
-    return _send(() async => _dio.post<Object?>(
+  }) {
+    // A FormData can be sent once; build it per attempt (CSRF retry and
+    // session refresh both resend).
+    Future<FormData> form() async => FormData.fromMap(<String, Object?>{
+          ...fields,
+          fileField: await MultipartFile.fromFile(filePath),
+          for (final MapEntry<String, String> e in extraFiles.entries)
+            e.key: await MultipartFile.fromFile(e.value),
+        });
+    return _withCsrf(() => _send(() async => _dio.post<Object?>(
           path,
-          data: FormData.fromMap(<String, Object?>{
-            ...fields,
-            fileField: await MultipartFile.fromFile(filePath),
-            for (final MapEntry<String, String> e in extraFiles.entries)
-              e.key: await MultipartFile.fromFile(e.value),
-          }),
+          data: await form(),
           cancelToken: cancelToken,
           options: Options(sendTimeout: const Duration(minutes: 10)),
           onSendProgress: (int sent, int total) {
             if (total > 0) onProgress?.call(sent / total);
           },
-        ));
+        )));
   }
 
-  void resetSession() => _session.clear();
+  void resetSession() {
+    _session.clear();
+    MediaAuth.update(const <String, String>{});
+  }
 
   /// Runs [call]; when the server no longer knows the PHP session (401, or a
   /// CSRF failure, which is how a POST on a dead session shows up) and a
@@ -170,7 +213,14 @@ class ApiClient {
     try {
       return await _attempt(call);
     } on ApiException catch (e) {
-      if (!_sessionGone(e) || !await _refreshSession()) throw _notify(e);
+      if (!_sessionGone(e)) throw _notify(e);
+      if (!await _refreshSession()) {
+        // Token still held: the refresh failed on the network. Keep the
+        // session for the next try instead of signing the user out.
+        if (_session.refreshToken != null) rethrow;
+        // The server refused the token (and the jar was cleared): signed out.
+        throw _notify(e, signedIn: true);
+      }
     }
     try {
       return await _attempt(call);
@@ -185,11 +235,8 @@ class ApiClient {
       return unwrapEnvelope(res.data, res.statusCode);
     } on DioException catch (e) {
       final Object? body = e.response?.data;
-      throw ApiException(
-          _messageOf(body) ??
-              'Bağlantı kurulamadı. İnternetinizi kontrol edin.',
-          statusCode: e.response?.statusCode,
-          errorCode: _codeOf(body));
+      throw ApiException(_messageOf(body) ?? networkErrorMessage(e.type),
+          statusCode: e.response?.statusCode, errorCode: _codeOf(body));
     }
   }
 
@@ -231,18 +278,37 @@ class ApiClient {
 
   /// The server already destroyed the session; forget the cookie here too so
   /// the next request does not carry a dead one, then tell the listener.
-  ApiException _notify(ApiException e) {
+  /// [signedIn]: the session was live before a refresh attempt cleared it.
+  ApiException _notify(ApiException e, {bool signedIn = false}) {
     if (e.isAccountSuspended) {
       _session.clear();
       onAccountSuspended?.call(e);
+    } else if (e.statusCode == 401 &&
+        kSessionGoneCodes.contains(e.errorCode) &&
+        (signedIn || _session.hasSession)) {
+      _session.clear();
+      onSessionExpired?.call(e);
     }
     return e;
   }
 
+  /// Transport failures told apart: no network vs. a server that is up but
+  /// slow (the old single text blamed the user's internet for both).
+  static String networkErrorMessage(DioExceptionType type) => switch (type) {
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.sendTimeout ||
+        DioExceptionType.receiveTimeout =>
+          'Sunucu yanıt vermedi (zaman aşımı). Lütfen tekrar deneyin.',
+        DioExceptionType.connectionError =>
+          'İnternet bağlantısı yok gibi görünüyor. Bağlantını kontrol edip tekrar dene.',
+        DioExceptionType.cancel => 'İşlem iptal edildi.',
+        _ => 'Bağlantı kurulamadı. İnternetinizi kontrol edin.',
+      };
+
   static String? _messageOf(Object? body) {
     if (body is! Map) return null;
     final Object? m = body['message'] ?? body['error'];
-    return m is String && m.isNotEmpty ? m : null;
+    return m is String && m.isNotEmpty ? htmlUnescape(m) : null;
   }
 
   static String? _codeOf(Object? body) {
@@ -251,7 +317,10 @@ class ApiClient {
     return c is String && c.isNotEmpty ? c : null;
   }
 
-  static Object? unwrapEnvelope(Object? body, int? statusCode) {
+  /// The server HTML-escapes every text it returns (`e()` → `&#039;`, `&amp;`);
+  /// the app renders plain text, so every string is decoded once here.
+  static Object? unwrapEnvelope(Object? rawBody, int? statusCode) {
+    final Object? body = htmlUnescapeDeep(rawBody);
     if (body is! Map) return body;
     if (body['status'] == 'error' || body['success'] == false) {
       throw ApiException(_messageOf(body) ?? 'Sunucu hatası',

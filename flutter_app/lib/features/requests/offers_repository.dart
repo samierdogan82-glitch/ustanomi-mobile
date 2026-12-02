@@ -19,6 +19,12 @@ abstract interface class OffersRepository {
   /// Pro side: POST a new offer; returns it as stored.
   Future<Offer> submit(OfferDraft draft);
 
+  /// Every offer the signed-in pro made, newest first ("Tekliflerim").
+  Future<List<Offer>> myOffers();
+
+  /// Takes a pending offer back; the pro may then bid again.
+  Future<void> withdraw(int offerId);
+
   /// Moves the payment into escrow for [offer]. Idempotent per lead+offer.
   /// [consent] carries the two checkout documents the customer ticked; the
   /// server refuses (400 CONSENT_REQUIRED) unless both are accepted.
@@ -34,17 +40,34 @@ class ApiOffersRepository implements OffersRepository {
   Future<List<Offer>> offersFor(int leadId) async {
     final Object? r =
         await _api.get(kOffersPath, query: <String, Object?>{'leadId': leadId});
+    return _parse(r);
+  }
+
+  static List<Offer> _parse(Object? r) {
     final Object? list = r is Map ? r['offers'] : r;
     if (list is! List) return const <Offer>[];
+    // The lead's state travels in the envelope; every offer carries it.
+    final Object? leadState = r is Map ? r['leadState'] : null;
     return list
         .whereType<Map<Object?, Object?>>()
-        .map((Map<Object?, Object?> m) =>
-            Offer.fromJson(m.cast<String, Object?>()))
+        .map((Map<Object?, Object?> m) => Offer.fromJson(<String, Object?>{
+              ...m.cast<String, Object?>(),
+              if (m['leadState'] == null && leadState is String)
+                'leadState': leadState,
+            }))
         .toList(growable: false);
   }
 
   @override
   Future<List<Offer>> myOffersFor(int leadId) => offersFor(leadId);
+
+  @override
+  Future<List<Offer>> myOffers() async =>
+      _parse(await _api.get(kOffersPath, query: <String, Object?>{'mine': 1}));
+
+  @override
+  Future<void> withdraw(int offerId) => _api.post(
+      kOffersPath, <String, Object?>{'action': 'withdraw', 'offerId': offerId});
 
   @override
   Future<Offer> submit(OfferDraft draft) async {
@@ -91,10 +114,35 @@ class DemoOffersRepository implements OffersRepository {
   }
 
   @override
+  Future<List<Offer>> myOffers() async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    return _submitted.reversed.toList(growable: false);
+  }
+
+  @override
+  Future<void> withdraw(int offerId) async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final int i = _submitted.indexWhere((Offer o) => o.offerId == offerId);
+    if (i < 0) throw ApiException('Teklif bulunamadı.', statusCode: 404);
+    if (!_submitted[i].isPending) {
+      throw ApiException('Yalnız bekleyen teklif geri çekilebilir.',
+          statusCode: 409);
+    }
+    _submitted[i] = _submitted[i].copyWith(state: 'WITHDRAWN');
+  }
+
+  @override
   Future<Offer> submit(OfferDraft draft) async {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     final Map<String, String> errors = draft.validate();
     if (errors.isNotEmpty) throw ApiException(errors.values.first);
+    // One live offer per lead, as on the server.
+    if (_submitted.any((Offer o) => o.leadId == draft.leadId && o.isPending)) {
+      throw ApiException(
+          'Bu talepte bekleyen bir teklifin var. Yeni teklif için önce onu geri çek.',
+          statusCode: 409,
+          errorCode: 'OFFER_ALREADY_PENDING');
+    }
     final bool Function()? gate = _payoutReady;
     if (gate != null && !gate()) {
       throw ApiException(
@@ -114,6 +162,8 @@ class DemoOffersRepository implements OffersRepository {
       warrantyLabel: draft.warrantyLabel,
       proposalNote: draft.proposalNote.trim(),
       state: 'PENDING',
+      leadTitle: 'Talep #${draft.leadId}',
+      leadState: 'OPEN_FOR_OFFERS',
     );
     _submitted.add(offer);
     return offer;
@@ -189,3 +239,8 @@ final myOffersProvider = FutureProvider.family<List<Offer>, int>(
 final offersProvider = FutureProvider.family<List<Offer>, int>(
     (Ref ref, int leadId) =>
         ref.watch(offersRepositoryProvider).offersFor(leadId));
+
+/// All of the signed-in pro's offers ("Tekliflerim" tab).
+final FutureProvider<List<Offer>> myAllOffersProvider =
+    FutureProvider<List<Offer>>(
+        (Ref ref) => ref.watch(offersRepositoryProvider).myOffers());

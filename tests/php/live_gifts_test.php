@@ -23,7 +23,7 @@ function check(string $name, bool $ok): void
     }
 }
 
-$clusters = ['HOME_TECH', 'AUTO_LOGISTICS', 'DIGITAL_AI', 'EVENTS_MEDIA', 'PERSONAL_WELLNESS', 'EDUCATION_CONSULT'];
+$clusters = ['HOME_TECH', 'AUTO_LOGISTICS', 'DIGITAL_AI', 'EVENTS_MEDIA', 'ARTS_CREATIVE', 'PERSONAL_WELLNESS', 'EDUCATION_CONSULT'];
 foreach ($clusters as $c) {
     $g = live_gifts_for_cluster($c);
     $own = array_filter($g, static fn(array $x): bool => $x['cluster'] === $c);

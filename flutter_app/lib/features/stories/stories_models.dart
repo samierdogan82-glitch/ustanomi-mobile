@@ -100,6 +100,26 @@ class StoryPoll {
 }
 
 /// A reply to a question sticker (only the story owner sees them).
+/// Someone who watched one of my stories (server: action=viewers).
+class StoryViewer {
+  const StoryViewer(
+      {required this.userId,
+      required this.displayName,
+      this.handle,
+      this.viewedAt});
+  final int userId;
+  final String displayName;
+  final String? handle;
+  final DateTime? viewedAt;
+
+  factory StoryViewer.fromJson(Map<String, Object?> j) => StoryViewer(
+        userId: int.tryParse('${j['userId'] ?? 0}') ?? 0,
+        displayName: '${j['displayName'] ?? 'Kullanıcı'}',
+        handle: j['handle'] as String?,
+        viewedAt: j['viewedAt'] == null ? null : parseServerTime(j['viewedAt']),
+      );
+}
+
 class StoryAnswer {
   const StoryAnswer(
       {required this.body, required this.authorName, this.handle});
@@ -126,8 +146,23 @@ class StoryItem {
     this.sticker,
     this.poll,
     this.answerCount = 0,
+    this.closeFriends = false,
+    this.expiresAt,
+    this.viewCount,
   });
 
+  /// When the story leaves the feed (server `expiresAt`); null = unknown
+  /// (demo / local). A cached story past this is never opened.
+  final DateTime? expiresAt;
+
+  /// My own story: how many people saw it (null for others' stories).
+  final int? viewCount;
+
+  bool get isExpired =>
+      expiresAt != null && !expiresAt!.isAfter(DateTime.now());
+
+  /// Shared with the owner's close-friends list only (green ring).
+  final bool closeFriends;
   final StorySticker? sticker;
 
   /// Poll sticker results; null for other stories.
@@ -160,6 +195,9 @@ class StoryItem {
         sticker: sticker,
         poll: poll,
         answerCount: answerCount,
+        closeFriends: closeFriends,
+        expiresAt: expiresAt,
+        viewCount: viewCount,
       );
 
   StoryItem copyWith({bool? seen}) => StoryItem(
@@ -173,6 +211,9 @@ class StoryItem {
         sticker: sticker,
         poll: poll,
         answerCount: answerCount,
+        closeFriends: closeFriends,
+        expiresAt: expiresAt,
+        viewCount: viewCount,
       );
 
   factory StoryItem.fromJson(Map<String, Object?> j) => StoryItem(
@@ -187,6 +228,12 @@ class StoryItem {
         sticker: StorySticker.fromJson(j['sticker']),
         poll: StoryPoll.fromJson(j['poll']),
         answerCount: int.tryParse('${j['answerCount'] ?? 0}') ?? 0,
+        closeFriends: j['closeFriends'] == true,
+        expiresAt: j['expiresAt'] == null || '${j['expiresAt']}'.isEmpty
+            ? null
+            : parseServerTime(j['expiresAt']),
+        viewCount:
+            j['viewCount'] == null ? null : int.tryParse('${j['viewCount']}'),
       );
 }
 
@@ -208,6 +255,26 @@ class StoryGroup {
   final List<StoryItem> stories;
 
   bool get hasUnseen => stories.any((StoryItem s) => !s.seen);
+
+  /// Something unseen was shared with me as a close friend (green ring).
+  bool get hasUnseenCloseFriends =>
+      stories.any((StoryItem s) => !s.seen && s.closeFriends);
+
+  /// Same group without stories past their `expiresAt` (a cached feed can
+  /// outlive them); null when nothing is left.
+  StoryGroup? get withoutExpired {
+    final List<StoryItem> live =
+        stories.where((StoryItem s) => !s.isExpired).toList(growable: false);
+    if (live.isEmpty) return null;
+    if (live.length == stories.length) return this;
+    return StoryGroup(
+        proUserId: proUserId,
+        handle: handle,
+        displayName: displayName,
+        isVerified: isVerified,
+        isMe: isMe,
+        stories: live);
+  }
 
   /// Index of the first unseen story (where playback starts), else 0.
   int get firstUnseenIndex {
@@ -250,3 +317,73 @@ class StoryGroup {
             .toList(growable: false),
       );
 }
+
+/// A highlight on a profile as the viewer may see it (server: highlight_view):
+/// the cover is a story they may see, the count only what they may see.
+class StoryHighlight {
+  const StoryHighlight({
+    required this.id,
+    required this.title,
+    required this.count,
+    this.coverStoryId,
+    this.coverUrl,
+    this.coverIsVideo = false,
+    this.coverCloseFriends = false,
+  });
+
+  final int id;
+  final String title;
+  final int count;
+  final int? coverStoryId;
+  final String? coverUrl;
+  final bool coverIsVideo;
+
+  /// The cover is a close-friends file: fetch it with the session cookie.
+  final bool coverCloseFriends;
+
+  factory StoryHighlight.fromJson(Map<String, Object?> j) => StoryHighlight(
+        id: int.tryParse('${j['id'] ?? 0}') ?? 0,
+        title: '${j['title'] ?? ''}',
+        count: int.tryParse('${j['count'] ?? 0}') ?? 0,
+        coverStoryId: int.tryParse('${j['coverStoryId']}'),
+        coverUrl: (j['coverUrl'] is String && '${j['coverUrl']}'.isNotEmpty)
+            ? j['coverUrl']! as String
+            : null,
+        coverIsVideo: j['coverIsVideo'] == true,
+        coverCloseFriends: j['coverCloseFriends'] == true,
+      );
+}
+
+/// One of my own stories in the archive (expired ones too).
+class ArchivedStory {
+  const ArchivedStory({
+    required this.id,
+    required this.isVideo,
+    required this.mediaUrl,
+    required this.createdAt,
+    this.closeFriends = false,
+    this.expired = false,
+  });
+
+  final int id;
+  final bool isVideo;
+  final String mediaUrl;
+  final DateTime createdAt;
+  final bool closeFriends;
+  final bool expired;
+
+  factory ArchivedStory.fromJson(Map<String, Object?> j) => ArchivedStory(
+        id: int.tryParse('${j['id'] ?? 0}') ?? 0,
+        isVideo: '${j['mediaType'] ?? ''}' == 'VIDEO',
+        mediaUrl: '${j['mediaUrl'] ?? ''}',
+        createdAt: parseServerTime(j['createdAt']),
+        closeFriends: j['closeFriends'] == true,
+        expired: j['expired'] == true,
+      );
+}
+
+/// Groups with their expired stories dropped (empty groups removed).
+List<StoryGroup> liveStoryGroups(List<StoryGroup> groups) => <StoryGroup>[
+      for (final StoryGroup g in groups)
+        if (g.withoutExpired != null) g.withoutExpired!,
+    ];

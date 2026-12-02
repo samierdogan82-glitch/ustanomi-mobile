@@ -171,7 +171,10 @@ void main() {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     await tester.pumpWidget(ProviderScope(
-      overrides: [onboardingEnabledProvider.overrideWithValue(false)],
+      overrides: [
+        sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+        onboardingEnabledProvider.overrideWithValue(false),
+      ],
       child: const UstanomiApp(),
     ));
     await tester.pump();

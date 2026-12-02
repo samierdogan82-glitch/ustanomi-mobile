@@ -241,13 +241,25 @@ final feedProvider = Provider.family<AsyncValue<List<FeedVideo>>, FeedScope>(
       ? ref.watch(myUploadsProvider)
       : const <FeedVideo>[];
   final Map<String, FeedVideo?> overrides = ref.watch(postOverridesProvider);
-  return ref.watch(remoteFeedProvider(scope)).whenData((FeedPage page) =>
-      PostOverrides.apply(overrides, <FeedVideo>[...mine, ...page.items]));
+  // Once the server lists a fresh upload, the local copy steps aside, so a
+  // refresh never shows the same post twice.
+  return ref
+      .watch(remoteFeedProvider(scope))
+      .whenData((FeedPage page) => PostOverrides.apply(overrides, <FeedVideo>[
+            for (final FeedVideo v in mine)
+              if (!page.items.any((FeedVideo s) => s.id == v.id)) v,
+            ...page.items,
+          ]));
 });
 
 // Demo clips (H.264 MP4, byte-range capable). Big Buck Bunny and Sintel are
 // (c) Blender Foundation, CC-BY 3.0. The old gtv-videos-bucket returns 403.
 const String _tv = 'https://test-videos.co.uk/vids';
+
+/// Demo covers: real photographs served by Lorem Picsum (seeded, so each
+/// clip keeps its picture). Demo only; real posts carry their own poster.
+String demoCover(String seed, {int w = 720, int h = 900}) =>
+    'https://picsum.photos/seed/ustanomi-$seed/$w/$h';
 
 const List<FeedVideo> demoFeed = <FeedVideo>[
   FeedVideo(
@@ -261,6 +273,7 @@ const List<FeedVideo> demoFeed = <FeedVideo>[
       rating: 4.9,
       likesCount: 1240,
       verifiedKyc: true,
+      posterUrl: 'https://picsum.photos/seed/ustanomi-d1/720/900',
       commentsCount: 1), // matches DemoSocialRepository's seeded comment
   FeedVideo(
       id: 'd2',
@@ -272,6 +285,7 @@ const List<FeedVideo> demoFeed = <FeedVideo>[
       city: 'Ankara',
       rating: 4.8,
       likesCount: 980,
+      posterUrl: 'https://picsum.photos/seed/ustanomi-d2/720/900',
       verifiedKyc: true),
   FeedVideo(
       id: 'd3',
@@ -283,6 +297,7 @@ const List<FeedVideo> demoFeed = <FeedVideo>[
       city: 'İzmir',
       rating: 4.7,
       likesCount: 2310,
+      posterUrl: 'https://picsum.photos/seed/ustanomi-d3/720/900',
       verifiedKyc: false),
   FeedVideo(
       id: 'd4',
@@ -294,5 +309,6 @@ const List<FeedVideo> demoFeed = <FeedVideo>[
       city: 'Bursa',
       rating: 5.0,
       likesCount: 3105,
+      posterUrl: 'https://picsum.photos/seed/ustanomi-d4/720/900',
       verifiedKyc: true),
 ];

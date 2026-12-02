@@ -44,6 +44,11 @@ const LIVE_GIFT_CATALOG = [
     'ARCH_COMPASS'      => ['cluster' => 'EDUCATION_CONSULT', 'title' => 'Mimari Pergel',   'tier' => 'STANDARD', 'coins' => 80],
     'GOLD_FOUNTAIN_PEN' => ['cluster' => 'EDUCATION_CONSULT', 'title' => 'Dolma Kalem',     'tier' => 'PRO',      'coins' => 250],
     'MASTER_CHARTER'    => ['cluster' => 'EDUCATION_CONSULT', 'title' => 'Başusta Beratı',  'tier' => 'LEGEND',   'coins' => 700],
+    // Sanat & yaratıcılık
+    'PAINT_BRUSH'       => ['cluster' => 'ARTS_CREATIVE',     'title' => 'Fırça',           'tier' => 'STANDARD', 'coins' => 10],
+    'GOLDEN_PALETTE'    => ['cluster' => 'ARTS_CREATIVE',     'title' => 'Altın Palet',     'tier' => 'STANDARD', 'coins' => 80],
+    'VELVET_CURTAIN'    => ['cluster' => 'ARTS_CREATIVE',     'title' => 'Kadife Perde',    'tier' => 'PRO',      'coins' => 300],
+    'LAUREL_CROWN'      => ['cluster' => 'ARTS_CREATIVE',     'title' => 'Defne Tacı',      'tier' => 'LEGEND',   'coins' => 800],
 ];
 
 /** Gifts a viewer can send on a stream of $cluster (own + universal), cheapest first. */

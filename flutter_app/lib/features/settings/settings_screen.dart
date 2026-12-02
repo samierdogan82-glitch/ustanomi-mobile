@@ -3,16 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../stories/close_friends_screen.dart' show kCloseFriendsPath;
 import '../../app/theme.dart';
 import '../../app/theme_mode.dart';
 import '../../core/network/api_client.dart';
 import '../auth/account_sheets.dart';
 import '../auth/auth_controller.dart';
 import '../legal/legal_texts.dart';
-import '../live/live_gifts.dart';
+import '../live/live_gifts.dart' show kLiveGiftsPath, kLiveGiftsTitle;
 import '../pro_onboarding/payout_profile_screen.dart';
 import '../profile/account_repository.dart';
-import '../requests/leads_repository.dart';
 import 'notification_prefs.dart';
 
 const String kSettingsTitle = 'Ayarlar ve gizlilik';
@@ -46,15 +46,17 @@ class SettingsScreen extends ConsumerWidget {
               _Item(Icons.workspace_premium_outlined, 'Profesyonel hesaba geç',
                   onTap: () => context.push('/become-pro')),
             const _Header('Gizlilik'),
+            _Item(Icons.stars_rounded, 'Yakın Arkadaşlar',
+                onTap: () => context.push(kCloseFriendsPath)),
             _Item(Icons.block, 'Engellenen hesaplar',
                 onTap: () => context.push('/profile/blocked')),
             const _Header('Aktivite'),
+            _Item(Icons.card_giftcard_rounded, kLiveGiftsTitle,
+                onTap: () => context.push(kLiveGiftsPath)),
             _Item(Icons.notifications_none, 'Bildirimler',
                 onTap: () => context.push('/notifications')),
             _Item(Icons.tune, kNotifPrefsTitle,
                 onTap: () => context.push(kNotifPrefsPath)),
-            _Item(Icons.card_giftcard, kLiveGiftsTitle,
-                onTap: () => context.push(kLiveGiftsPath)),
           ],
           if (ref.watch(lightThemeAvailableProvider)) ...<Widget>[
             const _Header('Görünüm'),
@@ -112,7 +114,6 @@ class SettingsScreen extends ConsumerWidget {
       final String msg =
           await ref.read(accountRepositoryProvider).deleteAccount();
       ref.read(authControllerProvider.notifier).logout();
-      ref.invalidate(leadsProvider);
       messenger.showSnackBar(SnackBar(content: Text(msg)));
     } on ApiException catch (e) {
       messenger.showSnackBar(SnackBar(

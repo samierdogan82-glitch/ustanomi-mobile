@@ -6,12 +6,26 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../feed/feed_models.dart' show formatCompactCount;
 import '../moderation/report_sheet.dart';
+import '../auth/auth_controller.dart';
+import 'block_actions.dart';
 import 'linked_text.dart';
 import 'social_controller.dart';
 import 'social_models.dart';
 import 'social_repository.dart';
 
 /// [isOwner]: the viewer owns the video, so they may pin a comment.
+/// Emoji row above the comment box; tapping one appends it to the text.
+const List<String> kQuickReactions = <String>[
+  '👏',
+  '🔥',
+  '👍',
+  '😍',
+  '💪',
+  '🙏',
+  '😂',
+  '🤩'
+];
+
 Future<void> showCommentsSheet(BuildContext context, String postId,
     {bool isOwner = false}) {
   return showModalBottomSheet<void>(
@@ -230,7 +244,22 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
         onLike: () => _toggleLike(c),
         onDelete: () => _delete(c),
         onPin: () => _togglePin(c),
+        onBlockAuthor: !c.mine &&
+                c.authorUserId != null &&
+                ref.read(authControllerProvider).isLoggedIn
+            ? () => _blockAuthor(c)
+            : null,
       );
+
+  /// Blocks the comment's author and reloads: their comments vanish.
+  Future<void> _blockAuthor(VideoComment c) async {
+    final bool done = await confirmAndBlock(context, ref,
+        userId: c.authorUserId!, displayName: c.authorHandle ?? c.authorName);
+    if (done && mounted) {
+      _replies.clear();
+      await _load();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -322,10 +351,42 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
             ),
           ]),
         ),
+      // One-tap reactions: the emoji lands in the box, send stays explicit.
+      SizedBox(
+        height: 40,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          children: <Widget>[
+            for (final String e in kQuickReactions)
+              Semantics(
+                button: true,
+                label: 'Tepki $e',
+                child: InkResponse(
+                  radius: 22,
+                  onTap: () {
+                    final String t = _input.text;
+                    _input.text =
+                        t.isEmpty || t.endsWith(' ') ? '$t$e' : '$t $e';
+                    _input.selection =
+                        TextSelection.collapsed(offset: _input.text.length);
+                    _focus.requestFocus();
+                    setState(() {});
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                    child: Center(
+                        child: Text(e, style: const TextStyle(fontSize: 22))),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
       SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+          padding: const EdgeInsets.fromLTRB(12, 4, 4, 8),
           child: Row(children: <Widget>[
             Expanded(
               child: TextField(
@@ -372,7 +433,11 @@ class CommentTile extends StatelessWidget {
     required this.onDelete,
     required this.onPin,
     this.canPin = false,
+    this.onBlockAuthor,
   });
+
+  /// Readers may block the author from here (null: own comment or guest).
+  final VoidCallback? onBlockAuthor;
 
   final VideoComment comment;
   final VoidCallback onReply;
@@ -446,6 +511,7 @@ class CommentTile extends StatelessWidget {
                   onSelected: (String v) => switch (v) {
                     'delete' => onDelete(),
                     'pin' => onPin(),
+                    'block' => onBlockAuthor?.call(),
                     _ => showReportSheet(context,
                         targetType: 'COMMENT', targetId: '${c.id}'),
                   },
@@ -458,9 +524,13 @@ class CommentTile extends StatelessWidget {
                     if (c.mine)
                       const PopupMenuItem<String>(
                           value: 'delete', child: Text('Sil'))
-                    else
+                    else ...<PopupMenuEntry<String>>[
                       const PopupMenuItem<String>(
                           value: 'report', child: Text('Şikâyet et')),
+                      if (onBlockAuthor != null)
+                        const PopupMenuItem<String>(
+                            value: 'block', child: Text('Yazarı engelle')),
+                    ],
                   ],
                 ),
               ]),

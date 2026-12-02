@@ -26,7 +26,7 @@ function me_load_user(PDO $pdo, array $user): array
 {
     $q = $pdo->prepare(
         'SELECT u.phone, u.terms_version, u.role, u.is_verified_master, u.bio, u.avatar_path,
-                sp.handle, sp.profession_title, sp.city, k.kyc_status, k.rejection_reason,
+                sp.handle, sp.profession_title, sp.city, sp.district, sp.work_mode, sp.warranty_months, k.kyc_status, k.rejection_reason,
                 (SELECT COUNT(*) FROM pro_follows f WHERE f.pro_user_id = u.id) AS followers_count,
                 (SELECT COUNT(*) FROM pro_follows f WHERE f.follower_user_id = u.id) AS following_count,
                 (SELECT COALESCE(SUM(t.likes_count), 0) FROM talent_posts t
@@ -116,18 +116,19 @@ if ($method === 'POST') {
                         json_response(['status' => 'error', 'message' => 'Bir kullanıcı adı seçin.', 'errors' => ['handle' => 'Bir kullanıcı adı seçin.']], 400);
                     }
                     $pdo->prepare(
-                        'INSERT INTO pro_social_profiles (user_id, handle, profession_title, city)
-                         VALUES (:id, :h, :t, :c)'
+                        'INSERT INTO pro_social_profiles (user_id, handle, profession_title, city, district)
+                         VALUES (:id, :h, :t, :c, :d)'
                     )->execute([
                         ':id' => $user['id'],
                         ':h'  => $handle,
                         ':t'  => $values['professionTitle'] ?? 'Usta',
                         ':c'  => $values['city'] ?? 'İstanbul',
+                        ':d'  => $values['district'] ?? '',
                     ]);
                 } else {
                     $sets = [];
                     $params = [':id' => $user['id']];
-                    foreach (['handle' => 'handle', 'professionTitle' => 'profession_title', 'city' => 'city'] as $key => $col) {
+                    foreach (['handle' => 'handle', 'professionTitle' => 'profession_title', 'city' => 'city', 'district' => 'district', 'workMode' => 'work_mode', 'warrantyMonths' => 'warranty_months'] as $key => $col) {
                         if (isset($values[$key])) {
                             $sets[] = "$col = :$key";
                             $params[":$key"] = $values[$key];
@@ -221,11 +222,11 @@ if ($method === 'POST') {
             $existingHandle = $has->fetchColumn();
             if ($existingHandle === false) {
                 $pdo->prepare(
-                    'INSERT INTO pro_social_profiles (user_id, handle, profession_title, city) VALUES (:id, :h, :t, :c)'
-                )->execute([':id' => $user['id'], ':h' => $values['handle'], ':t' => $values['professionTitle'], ':c' => $values['city']]);
+                    'INSERT INTO pro_social_profiles (user_id, handle, profession_title, city, district) VALUES (:id, :h, :t, :c, :d)'
+                )->execute([':id' => $user['id'], ':h' => $values['handle'], ':t' => $values['professionTitle'], ':c' => $values['city'], ':d' => $values['district'] ?? '']);
             } else {
-                $pdo->prepare('UPDATE pro_social_profiles SET handle = :h, profession_title = :t, city = :c WHERE user_id = :id')
-                    ->execute([':id' => $user['id'], ':h' => $values['handle'], ':t' => $values['professionTitle'], ':c' => $values['city']]);
+                $pdo->prepare('UPDATE pro_social_profiles SET handle = :h, profession_title = :t, city = :c, district = :d WHERE user_id = :id')
+                    ->execute([':id' => $user['id'], ':h' => $values['handle'], ':t' => $values['professionTitle'], ':c' => $values['city'], ':d' => $values['district'] ?? '']);
                 if ($values['handle'] !== $existingHandle) {
                     $pdo->prepare('UPDATE talent_posts SET pro_handle = :h WHERE pro_user_id = :id')
                         ->execute([':h' => $values['handle'], ':id' => $user['id']]);

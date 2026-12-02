@@ -36,7 +36,7 @@ check('missing preInfoAccepted', array_keys($e) === ['preInfoAccepted'] && $e['p
 $e = checkout_consent_errors(['preInfoAccepted' => true, 'distanceContractAccepted' => false, 'termsVersion' => USTANOMI_TERMS_VERSION]);
 check('false distanceContractAccepted', array_keys($e) === ['distanceContractAccepted'] && $e['distanceContractAccepted'] === USTANOMI_CONSENT_MSG_CONTRACT);
 $e = checkout_consent_errors(['preInfoAccepted' => true, 'distanceContractAccepted' => true, 'termsVersion' => '2020-01-01']);
-check('stale termsVersion', array_keys($e) === ['termsVersion'] && $e['termsVersion'] === USTANOMI_CONSENT_MSG_VERSION);
+check('stale termsVersion (old app → update message)', array_keys($e) === ['termsVersion'] && $e['termsVersion'] === USTANOMI_CONSENT_MSG_APP_OUTDATED);
 $e = checkout_consent_errors(['preInfoAccepted' => true, 'distanceContractAccepted' => true]);
 check('missing termsVersion', array_keys($e) === ['termsVersion']);
 $e = checkout_consent_errors(['preInfoAccepted' => 'yes', 'distanceContractAccepted' => 'on', 'termsVersion' => USTANOMI_TERMS_VERSION]);

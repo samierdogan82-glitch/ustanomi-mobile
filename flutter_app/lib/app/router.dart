@@ -7,7 +7,7 @@ import '../features/auth/auth_controller.dart';
 import '../features/auth/otp_login_screen.dart';
 import '../features/auth/suspended_screen.dart';
 import '../features/explore/explore_screen.dart';
-import '../features/feed/feed_screen.dart';
+import '../features/home/home_screen.dart';
 import '../features/jobs/dispute_screen.dart';
 import '../features/jobs/jobs_screen.dart';
 import '../features/legal/legal_screen.dart';
@@ -35,6 +35,8 @@ import '../features/social/hashtag_screen.dart';
 import '../features/social/linked_text.dart';
 import '../features/social/pro_details_edit_screen.dart';
 import '../features/social/pro_profile_screen.dart';
+import '../features/stories/close_friends_screen.dart';
+import '../features/stories/highlights.dart';
 import '../features/stories/story_upload_screen.dart';
 import '../features/upload/drafts.dart';
 import '../features/upload/drafts_screen.dart';
@@ -57,22 +59,75 @@ String? suspensionRedirect(AuthState auth, String location) {
   return location == kSuspendedPath ? '/feed' : null;
 }
 
+/// Screens that only make sense with an account. A guest is sent to
+/// `/login?from=…` and comes back here afterwards (before: a 401 text).
+/// Tabs (`/requests`, inbox) are not listed: they show their own
+/// "Giriş yap" state and must keep the bar.
+const List<String> kAuthRequiredPrefixes = <String>[
+  '/jobs',
+  '/notifications',
+  '/messages',
+  '/requests/new',
+  '/requests/', // offers / teklif ver
+  '/upload',
+  '/stories/new',
+  '/become-pro',
+  '/profile/edit',
+  kPayoutProfilePathRoute,
+  '/profile/blocked',
+  kCloseFriendsPath,
+  '/profile/highlights',
+  kFollowListPath,
+  kDraftsPath,
+  kNotifPrefsPath,
+];
+
+bool routeRequiresAuth(String path) => kAuthRequiredPrefixes.any(
+    (String p) => path == p || path.startsWith(p.endsWith('/') ? p : '$p/'));
+
+/// Full redirect: suspension first, then the sign-in gate. While the saved
+/// session is still being restored at startup nothing is bounced, so a cold
+/// deep link to /jobs waits for the answer instead of hitting the login.
+String? appRedirect(AuthState auth, Uri uri) {
+  final String? s = suspensionRedirect(auth, uri.path);
+  if (s != null || auth.isSuspended) return s;
+  if (!auth.isLoggedIn && !auth.restoring && routeRequiresAuth(uri.path)) {
+    return Uri(path: '/login', queryParameters: <String, String>{
+      'from': uri.toString(),
+    }).toString();
+  }
+  return null;
+}
+
+/// Where to go after signing in from the guard: only our own paths.
+String? loginReturnPath(GoRouterState state) {
+  final String? from = state.uri.queryParameters['from'];
+  if (from == null || !from.startsWith('/') || from.startsWith('//')) {
+    return null;
+  }
+  return from.startsWith('/login') ? null : from;
+}
+
 final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
   // Re-run the redirect whenever the suspension flag flips.
   final ValueNotifier<int> authTick = ValueNotifier<int>(0);
   ref.onDispose(authTick.dispose);
-  ref.listen<bool>(
-    authControllerProvider.select((AuthState s) => s.isSuspended),
-    (bool? _, bool __) => authTick.value++,
+  ref.listen<(bool, bool, bool)>(
+    authControllerProvider
+        .select((AuthState s) => (s.isSuspended, s.isLoggedIn, s.restoring)),
+    ((bool, bool, bool)? _, (bool, bool, bool) __) => authTick.value++,
   );
   ref.listen<bool>(onboardingProvider, (bool? _, bool __) => authTick.value++);
   return GoRouter(
     initialLocation: '/feed',
     refreshListenable: authTick,
     redirect: (BuildContext context, GoRouterState state) =>
+        // Suspension first, then the first-launch intro, then the sign-in gate.
         suspensionRedirect(
             ref.read(authControllerProvider), state.matchedLocation) ??
-        onboardingRedirect(ref.read(onboardingProvider), state.matchedLocation),
+        onboardingRedirect(
+            ref.read(onboardingProvider), state.matchedLocation) ??
+        appRedirect(ref.read(authControllerProvider), state.uri),
     routes: <RouteBase>[
       GoRoute(
         path: kOnboardingPath,
@@ -88,10 +143,14 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
           initialServiceTitle:
               state.extra is String ? state.extra! as String : null,
           onVerified: (int leadId) {
+            final String? from = loginReturnPath(state);
             if (leadId > 0) {
               // Quote flow: verify_otp.php created the lead; show it.
               ProviderScope.containerOf(context).invalidate(leadsProvider);
               context.go('/requests');
+            } else if (from != null) {
+              // Sent here by the sign-in gate: continue where they wanted.
+              context.go(from);
             } else if (context.canPop()) {
               // Plain sign-in: back to where "Giriş yap" was tapped.
               context.pop();
@@ -142,6 +201,19 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
         path: kPhotoUploadRoute,
         builder: (BuildContext context, GoRouterState state) =>
             PhotoUploadScreen(onPublished: (_) => context.go('/feed')),
+      ),
+      GoRoute(
+          path: kCloseFriendsPath,
+          builder: (_, __) => const CloseFriendsScreen()),
+      GoRoute(
+          path: kHighlightNewPath,
+          builder: (_, __) => const HighlightEditorScreen()),
+      GoRoute(
+        path: '/profile/highlights/:id',
+        builder: (BuildContext context, GoRouterState state) =>
+            HighlightEditorScreen(
+                highlightId:
+                    int.tryParse(state.pathParameters['id'] ?? '') ?? 0),
       ),
       GoRoute(
         path: kDraftsPath,
@@ -232,7 +304,10 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
             UstanomiShell(shell: shell),
         branches: <StatefulShellBranch>[
           StatefulShellBranch(routes: <RouteBase>[
-            GoRoute(path: '/feed', builder: (_, __) => const FeedScreen()),
+            // Home: posts first; the vertical video feed is its second tab.
+            // The path stays `/feed` so every "go home" in the app and in
+            // notifications keeps working.
+            GoRoute(path: '/feed', builder: (_, __) => const HomeScreen()),
           ]),
           StatefulShellBranch(routes: <RouteBase>[
             GoRoute(
@@ -265,9 +340,9 @@ class UstanomiShell extends StatelessWidget {
 
   static const List<FloatingNavItem> _tabs = <FloatingNavItem>[
     FloatingNavItem(
-        icon: Icons.play_circle_outline,
-        selectedIcon: Icons.play_circle,
-        label: 'Akış'),
+        icon: Icons.home_outlined,
+        selectedIcon: Icons.home,
+        label: 'Ana Sayfa'),
     FloatingNavItem(
         icon: Icons.search, selectedIcon: Icons.manage_search, label: 'Keşfet'),
     FloatingNavItem(

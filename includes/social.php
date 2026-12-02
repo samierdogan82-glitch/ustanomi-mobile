@@ -93,6 +93,19 @@ function social_id(mixed $value): ?int
 }
 
 /** Handles are stored without '@', lowercase a-z0-9_. */
+/**
+ * The handle a user's posts carry: their own pro_social_profiles.handle, or
+ * the neutral "uzman_<id>" when they have no profile. Never taken from the
+ * request (a client-sent handle let anyone post as another pro).
+ */
+function author_handle(PDO $pdo, int $userId): string
+{
+    $q = $pdo->prepare('SELECT handle FROM pro_social_profiles WHERE user_id = :u LIMIT 1');
+    $q->execute([':u' => $userId]);
+    $h = $q->fetchColumn();
+    return is_string($h) && $h !== '' ? $h : 'uzman_' . $userId;
+}
+
 function normalize_handle(string $raw): ?string
 {
     $h = strtolower(ltrim(trim($raw), '@'));
@@ -235,6 +248,8 @@ function comment_row(array $r, int $me): array
         'parentId'     => ($r['parent_comment_id'] ?? null) !== null ? (int)$r['parent_comment_id'] : null,
         'authorName'   => $esc((string)$r['full_name']),
         'authorHandle' => $handle !== null && $handle !== '' ? '@' . $esc((string)$handle) : null,
+        // So a reader can block the author from the comment itself.
+        'authorUserId' => (int)$r['user_id'],
         'body'         => $esc((string)$r['body']),
         'createdAt'    => (string)$r['created_at'],
         'mine'         => $me > 0 && (int)$r['user_id'] === $me,
@@ -290,10 +305,12 @@ function extract_hashtags(string $text): array
  */
 function extract_mentions(string $text): array
 {
-    preg_match_all('/(?<![\p{L}\p{N}_.])@([A-Za-z0-9_]{2,64})/u', $text, $m);
+    // Dots are consumed as part of the token (the app links "@ali.usta" as one
+    // handle) so "@ali.usta" never notifies a user called "ali".
+    preg_match_all('/(?<![\p{L}\p{N}_.])@([A-Za-z0-9_.]{2,64})/u', $text, $m);
     $out = [];
     foreach ($m[1] as $raw) {
-        $h = normalize_handle($raw);
+        $h = normalize_handle(rtrim($raw, '.'));
         if ($h !== null && !in_array($h, $out, true)) {
             $out[] = $h;
             if (count($out) === SOCIAL_MAX_MENTIONS) {

@@ -223,12 +223,24 @@ ThemeData buildUstanomiTheme({Brightness brightness = Brightness.dark}) {
           foregroundColor: c.amberText,
           textStyle: const TextStyle(fontWeight: FontWeight.w700)),
     ),
+    // Chips: a selected chip is solid amber with dark text (not a faint tint
+    // on navy), unselected ones sit on the elevated surface with a thin edge.
     chipTheme: base.chipTheme.copyWith(
       shape: pill,
       side: BorderSide(color: c.borderSubtle),
-      backgroundColor: c.bgSurface,
-      selectedColor: c.accentAmber.withValues(alpha: 0.22),
-      labelStyle: const TextStyle(fontWeight: FontWeight.w600),
+      backgroundColor: c.bgElevated,
+      selectedColor: c.accentAmber,
+      secondarySelectedColor: c.accentAmber,
+      checkmarkColor: c.onAccent,
+      iconTheme: IconThemeData(color: c.textMuted, size: 16),
+      labelStyle: WidgetStateTextStyle.resolveWith((Set<WidgetState> states) =>
+          TextStyle(
+              fontWeight: FontWeight.w700,
+              color: states.contains(WidgetState.selected)
+                  ? c.onAccent
+                  : c.textPrimary)),
+      secondaryLabelStyle:
+          TextStyle(fontWeight: FontWeight.w700, color: c.onAccent),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,

@@ -106,6 +106,40 @@ void main() {
     expect(find.text('Teklifler'), findsOneWidget);
   });
 
+  testWidgets(
+      'filter chips show one kind at a time; "Tümü" keeps unknown types',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final GoRouter router = _router(<String>[]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        notificationsRepositoryProvider
+            .overrideWithValue(DemoNotificationsRepository()),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    ));
+    await tester.pumpAndSettle();
+    // Demo inbox: one message, three offer/job rows.
+    expect(find.text('Talebine yeni teklif geldi'), findsOneWidget);
+    await tester.ensureVisible(find.text('Mesaj'));
+    await tester.tap(find.text('Mesaj'));
+    await tester.pumpAndSettle();
+    expect(find.text('Talebine yeni teklif geldi'), findsNothing);
+    await tester.ensureVisible(find.text('Sistem'));
+    await tester.tap(find.text('Sistem'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bu türde bildirim yok.'), findsOneWidget);
+    await tester.ensureVisible(find.text('Teklif & iş'));
+    await tester.tap(find.text('Teklif & iş'));
+    await tester.pumpAndSettle();
+    expect(find.text('Talebine yeni teklif geldi'), findsOneWidget);
+    expect(NotificationFilter.all.matches('SOMETHING_NEW'), isTrue);
+    expect(NotificationFilter.market.matches('SOMETHING_NEW'), isFalse);
+  });
+
   testWidgets('accepted offer goes to jobs, an unknown link stays put',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 2400);

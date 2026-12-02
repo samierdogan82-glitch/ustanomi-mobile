@@ -111,7 +111,8 @@ function admin_current_session(): ?array {
     $stmt = db()->prepare(
         'SELECT s.id AS session_id, s.csrf_token, s.totp_verified, s.expires_at, s.revoked_at,
                 TIMESTAMPDIFF(SECOND, s.last_activity_at, NOW()) AS idle_seconds,
-                a.id, a.email, a.full_name, a.role, a.linked_user_id, a.is_active
+                a.id, a.email, a.full_name, a.role, a.linked_user_id, a.is_active,
+                TIMESTAMPDIFF(SECOND, COALESCE(a.role_changed_at, a.created_at), NOW()) AS role_age_seconds
          FROM admin_sessions s
          JOIN admin_users a ON a.id = s.admin_user_id
          WHERE s.session_token_sha256 = :tok
@@ -140,6 +141,7 @@ function admin_current_session(): ?array {
         'linked_user_id' => $row['linked_user_id'] !== null ? (int)$row['linked_user_id'] : null,
         'csrf_token'     => (string)$row['csrf_token'],
         'totp_verified'  => (int)$row['totp_verified'] === 1,
+        'role_age_seconds' => (int)($row['role_age_seconds'] ?? 0),
     ];
 }
 
@@ -159,7 +161,21 @@ function require_admin_permission(string $permission): array {
         admin_audit($admin, 'RBAC_DENIED', 'PERMISSION', $permission, null, null, '');
         json_response(['success' => false, 'error' => 'FORBIDDEN', 'permission' => $permission, 'message' => 'Bu işlem için yetkiniz yok.'], 403);
     }
+    // A new admin, or one just given a role, cannot move money for 24 h:
+    // a single SUPER_ADMIN could otherwise create dummy accounts to satisfy
+    // four-eyes. The wait is visible in the audit log (ADMIN_CREATED / ROLE_CHANGED).
+    if (admin_money_cooling_off($permission, (int)($admin['role_age_seconds'] ?? PHP_INT_MAX))) {
+        admin_audit($admin, 'MONEY_COOLING_OFF', 'PERMISSION', $permission, null, null, '');
+        json_response(['success' => false, 'error' => 'ADMIN_COOLING_OFF', 'message' => 'Yeni yetkilendirilen hesap para işlemlerini 24 saat sonra yapabilir.'], 403);
+    }
     return $admin;
+}
+
+const ADMIN_MONEY_COOLING_OFF_SECONDS = 86400;
+
+function admin_money_cooling_off(string $permission, int $roleAgeSeconds): bool {
+    $money = admin_policy()['moneyMovingPermissions'] ?? [];
+    return is_array($money) && in_array($permission, $money, true) && $roleAgeSeconds < ADMIN_MONEY_COOLING_OFF_SECONDS;
 }
 
 function require_admin_csrf(array $admin): void {
@@ -202,6 +218,12 @@ function admin_assert_not_party(array $admin, array $partyUserIds): void {
     }
     foreach ($partyUserIds as $uid) {
         if ($uid !== null && (int)$uid === $linked) {
+            // Callers are usually inside a transaction that the exit below
+            // would roll back, taking this audit entry with it: end it first.
+            $pdo = db();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             admin_audit($admin, 'SELF_DEALING_BLOCKED', 'USER', (string)$linked, null, null, '');
             json_response(['success' => false, 'error' => 'SELF_DEALING_FORBIDDEN', 'message' => 'Taraf olduğunuz işlemde işlem yapamazsınız.'], 403);
         }
@@ -367,16 +389,22 @@ function admin_totp_code(string $rawSecret, int $timestamp, int $digits = 6, int
 }
 
 function admin_totp_verify(string $rawSecret, string $code, int $window = 1): bool {
+    return admin_totp_match_step($rawSecret, $code, $window) !== null;
+}
+
+/** The 30 s time step the code belongs to, or null (callers refuse steps already used). */
+function admin_totp_match_step(string $rawSecret, string $code, int $window = 1, ?int $now = null): ?int {
     if (!preg_match('/^\d{6}$/', $code)) {
-        return false;
+        return null;
     }
-    $now = time();
+    $now ??= time();
     for ($i = -$window; $i <= $window; $i++) {
-        if (hash_equals(admin_totp_code($rawSecret, $now + ($i * 30)), $code)) {
-            return true;
+        $t = $now + ($i * 30);
+        if (hash_equals(admin_totp_code($rawSecret, $t), $code)) {
+            return intdiv($t, 30);
         }
     }
-    return false;
+    return null;
 }
 
 function admin_totp_key(): string {

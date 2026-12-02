@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/escrow-jobs.php'; // DISPUTE_EVIDENCE_MAX
 require_once __DIR__ . '/../includes/leads.php';
 
 init_secure_session();
@@ -57,6 +58,25 @@ if ($docCategory === 'LEAD_PHOTO') {
     $maxBytes = lead_photo_limits()['maxBytes'];
 } else {
     $leadId = null;
+}
+
+// Dispute evidence must belong to a job, is capped per uploader (both sides
+// get their own DISPUTE_EVIDENCE_MAX) and stops once the dispute is decided.
+if ($docCategory === 'DAMAGE_REPORT') {
+    if ($requestId === null || $requestId <= 0) {
+        json_response(['success' => false, 'errorCode' => 'JOB_REQUIRED', 'message' => 'Kanıt bir işe bağlı olmalıdır.'], 400);
+    }
+    $dc = $pdo->prepare('SELECT status FROM dispute_cases WHERE service_request_id = :id LIMIT 1');
+    $dc->execute([':id' => $requestId]);
+    $disputeStatus = (string)($dc->fetchColumn() ?: '');
+    if ($disputeStatus !== '' && !in_array($disputeStatus, ['OPEN', 'PRO_REPLIED'], true)) {
+        json_response(['success' => false, 'errorCode' => 'DISPUTE_CLOSED', 'message' => 'Karar verilmiş itiraza kanıt eklenemez.'], 409);
+    }
+    $mine = $pdo->prepare("SELECT COUNT(*) FROM uploaded_documents WHERE service_request_id = :id AND uploader_user_id = :u AND doc_category = 'DAMAGE_REPORT'");
+    $mine->execute([':id' => $requestId, ':u' => $user['id']]);
+    if ((int)$mine->fetchColumn() >= DISPUTE_EVIDENCE_MAX) {
+        json_response(['success' => false, 'errorCode' => 'EVIDENCE_LIMIT', 'message' => 'En fazla ' . DISPUTE_EVIDENCE_MAX . ' kanıt ekleyebilirsiniz.'], 409);
+    }
 }
 
 // Anti-IDOR check if linked to a specific service_request_id: either party of the

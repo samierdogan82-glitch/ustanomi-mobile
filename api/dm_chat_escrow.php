@@ -152,7 +152,7 @@ if ($method === 'GET') {
                    GROUP BY thread_code) t ON t.last_id = m.id
              WHERE ' . blocked_filter_sql('m.sender_user_id', ':b1') . '
                AND ' . blocked_filter_sql('m.recipient_user_id', ':b2') . '
-             ORDER BY m.id DESC LIMIT 50'
+             ORDER BY m.id DESC LIMIT 100'
         );
         $last->execute([':u' => $uid, ':u2' => $uid, ':b1' => $uid, ':b2' => $uid]);
         $rows = $last->fetchAll();
@@ -214,19 +214,29 @@ if ($method === 'GET') {
     if ($parts === null || !in_array($uid, $parts, true)) {
         json_response(['status' => 'error', 'message' => 'Sohbet bulunamadı.'], 404);
     }
-    $afterId = max(0, (int)($_GET['afterId'] ?? 0));
+    $otherId = $parts[0] === $uid ? $parts[1] : $parts[0];
+    // A block ends the conversation both ways, also through a direct link.
+    if (is_blocked_between($pdo, $uid, $otherId)) {
+        json_response(['status' => 'error', 'message' => 'Bu sohbet kullanılamıyor.'], 403);
+    }
+    // afterId: only newer (polling). beforeId: older history, one page at a
+    // time; hasMore tells the app whether to offer another page.
+    $afterId  = max(0, (int)($_GET['afterId'] ?? 0));
+    $beforeId = max(0, (int)($_GET['beforeId'] ?? 0));
     $stmt = $pdo->prepare(
         DM_MESSAGE_SELECT . '
-         WHERE m.thread_code = :t AND m.id > :after AND m.moderation_state = "VISIBLE"
-         ORDER BY m.id DESC LIMIT 100'
+         WHERE m.thread_code = :t AND m.id > :after AND (:before = 0 OR m.id < :before2) AND m.moderation_state = "VISIBLE"
+         ORDER BY m.id DESC LIMIT 101'
     );
-    $stmt->execute([':t' => $threadCode, ':after' => $afterId]);
-    $messages = array_reverse(dm_message_rows($pdo, $stmt->fetchAll(), $uid));
-    $otherId = $parts[0] === $uid ? $parts[1] : $parts[0];
+    $stmt->execute([':t' => $threadCode, ':after' => $afterId, ':before' => $beforeId, ':before2' => $beforeId]);
+    $rows    = $stmt->fetchAll();
+    $hasMore = count($rows) > 100;
+    $messages = array_reverse(dm_message_rows($pdo, array_slice($rows, 0, 100), $uid));
     $people  = dm_people($pdo, [$otherId]);
     json_response([
         'status'          => 'ok',
         'messages'        => $messages,
+        'hasMore'         => $hasMore,
         'other'           => $people[$otherId] ?? dm_person_from_row(null, $otherId),
         'contactRevealed' => dm_contact_revealed($pdo, $uid, $otherId),
         'isRequest'       => dm_requests_for($pdo, $user, [$otherId => $threadCode], $people)[$otherId] ?? false,
@@ -249,7 +259,11 @@ if ($action === 'read') {
     if ($parts === null || !in_array($uid, $parts, true)) {
         json_response(['status' => 'error', 'message' => 'Sohbet bulunamadı.'], 404);
     }
-    // GREATEST: an older client cannot move the read marker backwards.
+    // Never past the newest message of the thread (a forged id would hide
+    // unread messages for good); GREATEST: never backwards either.
+    $mx = $pdo->prepare('SELECT COALESCE(MAX(id), 0) FROM dm_messages WHERE thread_code = :t');
+    $mx->execute([':t' => $threadCode]);
+    $lastId = min($lastId, (int)$mx->fetchColumn());
     $pdo->prepare(
         'INSERT INTO dm_thread_reads (user_id, thread_code, last_read_message_id) VALUES (:u, :t, :id)
          ON DUPLICATE KEY UPDATE last_read_message_id = GREATEST(last_read_message_id, VALUES(last_read_message_id))'
@@ -379,9 +393,14 @@ if ($messageType === 'PHOTO') {
 }
 
 $totalKurus = $messageType === 'PROFORMA_ESCROW_CARD' ? (int)round($totalTl * 100) : 0;
+if (!is_finite($totalTl) || $totalKurus > 10_000_000 * 100) {
+    json_response(['status' => 'error', 'message' => 'Teklif tutarı en fazla 10.000.000 TL olabilir.'], 400);
+}
 $feeKurus   = (int)round(($totalKurus * 1200) / 10000);
 $netKurus   = $totalKurus - $feeKurus;
 
+// Message, its photo link and the sender's read marker land together.
+$pdo->beginTransaction();
 $stmt = $pdo->prepare(
     'INSERT INTO dm_messages (
         thread_code, sender_user_id, recipient_user_id, message_type,
@@ -412,13 +431,19 @@ $pdo->prepare(
     'INSERT INTO dm_thread_reads (user_id, thread_code, last_read_message_id) VALUES (:u, :t, :id)
      ON DUPLICATE KEY UPDATE last_read_message_id = GREATEST(last_read_message_id, VALUES(last_read_message_id))'
 )->execute([':u' => $uid, ':t' => $threadCode, ':id' => $msgId]);
+$pdo->commit();
 
 // For the recipient this may be a message request (dm_is_request, seen from their side).
 $rcptUser   = ['id' => $recipientId, 'role' => (string)($recipient['role'] ?? '')];
 $rcptPeople = dm_people($pdo, [$uid]);
 $asRequest  = dm_requests_for($pdo, $rcptUser, [$uid => $threadCode], $rcptPeople)[$uid] ?? false;
 // A muted thread stays quiet: the message is delivered, nobody is pinged.
-if (!isset(dm_muted_threads($pdo, $recipientId, [$threadCode])[$threadCode])) {
+// Otherwise one unread notification per conversation, not one per message:
+// the badge and the bell say "there is something new", the chat shows how much.
+$muted = isset(dm_muted_threads($pdo, $recipientId, [$threadCode])[$threadCode]);
+$already = $pdo->prepare("SELECT 1 FROM user_notifications WHERE user_id = :u AND notif_type = 'NEW_MESSAGE' AND deep_link = :l AND is_read = 0 LIMIT 1");
+$already->execute([':u' => $recipientId, ':l' => '/messages/' . $threadCode]);
+if (!$muted && !$already->fetchColumn()) {
     notify_user($pdo, $recipientId, 'NEW_MESSAGE', ($user['full_name'] ?? 'Bir kullanıcı') . ($asRequest ? ' sana mesaj isteği gönderdi' : ' sana mesaj gönderdi'),
         dm_preview($safeBody), '/messages/' . $threadCode);
 }

@@ -44,12 +44,15 @@ function feed_next_cursor(int $offset, int $fetched, int $pageSize = FEED_PAGE_S
     return $next <= FEED_MAX_OFFSET ? (string)$next : null;
 }
 
-/** ORDER BY for a scope: trending for "Senin için", newest first for "Takip". */
-function feed_order_sql(string $scope): string
+/**
+ * ORDER BY for a scope: trending for "Senin için", newest first for "Takip".
+ * $t qualifies the columns ("p.") when the query joins other tables.
+ */
+function feed_order_sql(string $scope, string $t = ''): string
 {
     return $scope === 'following'
-        ? ' ORDER BY created_at DESC, id DESC'
-        : ' ORDER BY trending_score DESC, likes_count DESC, created_at DESC, id DESC';
+        ? " ORDER BY {$t}created_at DESC, {$t}id DESC"
+        : " ORDER BY {$t}trending_score DESC, {$t}likes_count DESC, {$t}created_at DESC, {$t}id DESC";
 }
 
 /** Counted views per client per minute; a fast swiper sees ~1 video a second. */

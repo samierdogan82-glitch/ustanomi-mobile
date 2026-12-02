@@ -17,6 +17,9 @@ import 'jobs_repository.dart';
 
 String _tl(int kurus) => UstanomiDomain.formatMoneyFromKurus(kurus);
 
+String _date(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+
 /// Standalone "İşlerim" page (customers reach it from Talepler).
 class JobsScreen extends StatelessWidget {
   const JobsScreen({super.key});
@@ -25,9 +28,7 @@ class JobsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => backOrHome(context)),
+        leading: backOrHome(context),
         title: const Text('İşlerim'),
         backgroundColor: UstanomiTokens.bgPrimary,
       ),
@@ -45,12 +46,14 @@ class JobsList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bool isPro =
         ref.watch(authControllerProvider.select((AuthState s) => s.isPro));
+    final int? myId =
+        ref.watch(authControllerProvider.select((AuthState s) => s.user?.id));
     final AsyncValue<List<EscrowJob>> jobs = ref.watch(jobsProvider);
     return jobs.when(
       loading: () => const SkeletonList(),
       error: (Object e, _) => Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-          Text('$e',
+          Text(userMessage(e),
               textAlign: TextAlign.center,
               style: const TextStyle(color: UstanomiTokens.textMuted)),
           TextButton(
@@ -72,20 +75,38 @@ class JobsList extends ConsumerWidget {
                 itemCount: list.length,
                 separatorBuilder: (_, __) => const SizedBox(height: 10),
                 itemBuilder: (BuildContext context, int i) => EntranceAnimation(
-                    index: i, child: _JobCard(job: list[i], isPro: isPro)),
+                    index: i,
+                    // What I am on this job decides the buttons: a pro who
+                    // ordered it as a customer approves it as the customer.
+                    child: _JobCard(
+                        job: list[i],
+                        isPro: isPro && list[i].customerId != myId)),
               ),
       ),
     );
   }
 }
 
-class _JobCard extends ConsumerWidget {
+class _JobCard extends ConsumerStatefulWidget {
   const _JobCard({required this.job, required this.isPro});
   final EscrowJob job;
   final bool isPro;
 
+  @override
+  ConsumerState<_JobCard> createState() => _JobCardState();
+}
+
+class _JobCardState extends ConsumerState<_JobCard> {
+  EscrowJob get job => widget.job;
+  bool get isPro => widget.isPro;
+
+  /// A money action is running: the buttons stay down until it answers, so
+  /// a double tap cannot send the same transition twice.
+  bool _busy = false;
+
   Future<void> _run(
       BuildContext context, WidgetRef ref, JobAction action) async {
+    if (_busy) return;
     if (action == JobAction.dispute) {
       // Reason, description and photos live in the dispute center.
       openDisputeScreen(context, job.id);
@@ -97,12 +118,15 @@ class _JobCard extends ConsumerWidget {
     }
     if (!ok || !context.mounted) return;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
     try {
       await ref.read(jobsProvider.notifier).apply(job, action);
       HapticFeedback.mediumImpact();
       messenger.showSnackBar(SnackBar(
           content: Text(switch (action) {
         JobAction.start => 'İş başlatıldı.',
+        JobAction.markDone =>
+          'Müşteriye bildirildi. ${job.autoReleaseDays} gün içinde yanıt gelmezse ödeme otomatik geçer.',
         JobAction.approve =>
           '${_tl(UstanomiDomain.calculateEscrowSplitKurus(job.amountKurus).proPayoutKurus)} ustaya aktarıldı.',
         JobAction.dispute => 'İtiraz açıldı.',
@@ -112,10 +136,59 @@ class _JobCard extends ConsumerWidget {
           content: Text(e.message),
           backgroundColor: UstanomiTokens.accentCoral));
       return;
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
     // The money is with the pro: ask for a rating (skippable).
     if (action == JobAction.approve && context.mounted) {
       await _review(context, ref);
+    }
+  }
+
+  /// Edit (prefilled sheet) or delete an existing review.
+  Future<void> _manageReview(
+      BuildContext context, WidgetRef ref, JobReview review) async {
+    final String? choice = await showModalBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      builder: (BuildContext sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Değerlendirmeyi düzenle'),
+              subtitle: const Text('30 gün içinde değiştirilebilir'),
+              onTap: () => Navigator.of(sheet).pop('edit')),
+          ListTile(
+              leading: const Icon(Icons.delete_outline,
+                  color: UstanomiTokens.accentCoral),
+              title: const Text('Değerlendirmeyi sil',
+                  style: TextStyle(color: UstanomiTokens.accentCoral)),
+              onTap: () => Navigator.of(sheet).pop('delete')),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      if (choice == 'edit') {
+        final ReviewDraft? draft = await showReviewSheet(context,
+            jobTitle: job.title,
+            initial: ReviewDraft(stars: review.stars, comment: review.comment));
+        if (draft == null) return;
+        await ref.read(myReviewsProvider.notifier).edit(review, draft);
+        messenger.showSnackBar(
+            const SnackBar(content: Text('Değerlendirmen güncellendi.')));
+      } else {
+        await ref.read(myReviewsProvider.notifier).remove(review);
+        messenger.showSnackBar(
+            const SnackBar(content: Text('Değerlendirmen silindi.')));
+      }
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(e.message),
+          backgroundColor: UstanomiTokens.accentCoral));
     }
   }
 
@@ -142,16 +215,18 @@ class _JobCard extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final List<JobAction> actions =
-        jobActionsFor(job.escrowStatus, isPro: isPro);
+  Widget build(BuildContext context) {
+    final List<JobAction> actions = jobActionsFor(job.escrowStatus,
+        isPro: isPro, workDone: job.workDoneAt != null);
     final JobReview? myReview = isPro
         ? null
         : ref.watch(myReviewsProvider
             .select((AsyncValue<Map<int, JobReview>> s) => s.value?[job.id]));
+    // Released or refunded: either way the customer went through the job.
     final bool canReview = !isPro &&
         myReview == null &&
-        job.escrowStatus == 'CUSTOMER_APPROVED_RELEASED' &&
+        (job.escrowStatus == 'CUSTOMER_APPROVED_RELEASED' ||
+            job.escrowStatus == 'REFUNDED') &&
         ref.watch(myReviewsProvider).hasValue;
     final Color tone = switch (job.escrowStatus) {
       'CUSTOMER_APPROVED_RELEASED' => UstanomiTokens.accentSecondary,
@@ -190,6 +265,28 @@ class _JobCard extends ConsumerWidget {
                       color: UstanomiTokens.accentAmber, fontSize: 12)),
               const SizedBox(height: 6),
               Text(_tl(job.amountKurus), style: UstanomiTokens.tabularMono),
+              if (job.paymentReference != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: SelectableText(
+                      'İşlem no: ${job.paymentReference}'
+                      '${job.paidAt != null ? ' · ${_date(job.paidAt!)}' : ''}',
+                      style: const TextStyle(
+                          fontSize: 11.5, color: UstanomiTokens.textMuted)),
+                ),
+              if (job.escrowStatus == 'WORK_IN_PROGRESS' &&
+                  job.autoReleaseAt != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                      isPro
+                          ? 'İşi bitirdiğini bildirdin. Müşteri onaylamazsa ödeme '
+                              '${_date(job.autoReleaseAt!)} tarihinde otomatik geçer.'
+                          : 'Usta işi bitirdiğini bildirdi. ${_date(job.autoReleaseAt!)} '
+                              'tarihine kadar onaylamaz veya itiraz etmezsen ödeme otomatik ustaya geçer.',
+                      style: const TextStyle(
+                          fontSize: 12, color: UstanomiTokens.textMuted)),
+                ),
               if (job.escrowStatus == 'DISPUTED')
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -207,11 +304,13 @@ class _JobCard extends ConsumerWidget {
                   padding: const EdgeInsets.only(top: 8),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: Chip(
+                    child: ActionChip(
                       avatar: const Icon(Icons.star_rounded,
                           size: 18, color: UstanomiTokens.accentAmber),
                       label: Text('Değerlendirmen · ${myReview.stars}/5'),
+                      tooltip: 'Düzenle veya sil',
                       visualDensity: VisualDensity.compact,
+                      onPressed: () => _manageReview(context, ref, myReview),
                     ),
                   ),
                 ),
@@ -233,11 +332,19 @@ class _JobCard extends ConsumerWidget {
                   for (final JobAction a in actions)
                     a == JobAction.dispute
                         ? OutlinedButton(
-                            onPressed: () => _run(context, ref, a),
+                            onPressed:
+                                _busy ? null : () => _run(context, ref, a),
                             child: Text(a.label))
                         : FilledButton(
-                            onPressed: () => _run(context, ref, a),
-                            child: Text(a.label)),
+                            onPressed:
+                                _busy ? null : () => _run(context, ref, a),
+                            child: _busy
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2))
+                                : Text(a.label)),
                 ]),
               ],
             ]),

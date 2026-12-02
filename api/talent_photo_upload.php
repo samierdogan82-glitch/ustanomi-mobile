@@ -9,6 +9,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/photo-posts.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/notifications.php';
@@ -38,6 +39,19 @@ if (preg_match('/^[A-Z_]{3,40}$/', $clusterCode) !== 1) {
 }
 if (!is_finite($priceTl) || $priceTl < 0 || $priceTl > 10_000_000) {
     json_response(['status' => 'error', 'message' => 'Geçersiz başlangıç fiyatı.'], 400);
+}
+// Retry / double tap: the same request id returns the post already made.
+$clientRequestId = trim((string)($_POST['clientRequestId'] ?? ''));
+if ($clientRequestId !== '' && preg_match('/^[A-Za-z0-9_-]{8,64}$/', $clientRequestId) !== 1) {
+    json_response(['status' => 'error', 'message' => 'Geçersiz istek kimliği.'], 400);
+}
+if ($clientRequestId !== '') {
+    $same = db()->prepare('SELECT id FROM talent_posts WHERE pro_user_id = :u AND client_request_id = :r LIMIT 1');
+    $same->execute([':u' => $user['id'], ':r' => $clientRequestId]);
+    $sameId = (int)($same->fetchColumn() ?: 0);
+    if ($sameId > 0) {
+        json_response(['status' => 'ok', 'id' => $sameId, 'duplicate' => true, 'message' => 'Bu paylaşım zaten yapıldı.']);
+    }
 }
 if (!function_exists('imagecreatefromstring')) {
     json_response(['status' => 'error', 'message' => 'Fotoğraf paylaşımı şu an kullanılamıyor.'], 503);
@@ -90,8 +104,8 @@ if (@copy($photoDir . '/' . $stored[0]['file'], $posterDir . '/' . $posterName))
     $posterName = null;
 }
 
-$handle = preg_replace('/[^a-z0-9_]/', '', strtolower((string)($user['pro_handle'] ?? ('uzman_' . $user['id']))));
-$handle = mb_substr($handle !== '' ? $handle : ('uzman_' . $user['id']), 0, 64);
+// The author's own handle, never one from the request.
+$handle = author_handle(db(), (int)$user['id']);
 
 $pdo = db();
 try {
@@ -99,12 +113,13 @@ try {
     $pdo->prepare(
         'INSERT INTO talent_posts (
             pro_user_id, pro_handle, cluster_code, media_type, skill_title, description, starting_price_kurus,
-            poster_filename, likes_count, work_requests_count, trending_score, created_at
+            poster_filename, client_request_id, likes_count, work_requests_count, trending_score, created_at
          ) VALUES (
             :uid, :handle, :cluster, "PHOTO", :title, :desc, :price,
-            :poster, 0, 0, 150, NOW()
+            :poster, :req, 0, 0, 150, NOW()
          )'
     )->execute([
+        ':req'     => $clientRequestId === '' ? null : $clientRequestId,
         ':uid'     => $user['id'],
         ':handle'  => $handle,
         ':cluster' => $clusterCode,
