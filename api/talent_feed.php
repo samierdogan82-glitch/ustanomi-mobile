@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/video-upload.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/feed.php';
+require_once __DIR__ . '/../includes/feed-rank.php';
 require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/photo-posts.php';
 require_once __DIR__ . '/../includes/post_gifts.php';
@@ -65,7 +66,13 @@ if ($method === 'GET') {
     }
 
     // One extra row tells whether another page exists. Both are validated ints.
-    $sql .= feed_order_sql($scope, 'talent_posts.') . ' LIMIT ' . (FEED_PAGE_SIZE + 1) . ' OFFSET ' . $offset;
+    // Quality ranking (USTANOMI_FEED_RANK=1): refresh stale scores on the
+    // first page only, so paging stays stable while someone scrolls.
+    $ranked = $scope === 'foryou' && feed_rank_enabled();
+    if ($ranked && $offset === 0) {
+        feed_rank_refresh_if_stale(db());
+    }
+    $sql .= feed_order_sql($scope, 'talent_posts.', $ranked) . ' LIMIT ' . (FEED_PAGE_SIZE + 1) . ' OFFSET ' . $offset;
     $stmt = db()->prepare($sql);
     $stmt->execute($params);
     $rows       = $stmt->fetchAll();
