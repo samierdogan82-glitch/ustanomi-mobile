@@ -13,32 +13,32 @@ class BecomeProCard extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
         child: Material(
-          color: UstanomiTokens.bgElevated,
+          color: context.colors.bgElevated,
           borderRadius: BorderRadius.circular(16),
           child: InkWell(
             onTap: onApply,
             borderRadius: BorderRadius.circular(16),
-            child: const Padding(
-              padding: EdgeInsets.all(16),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
               child: Row(children: <Widget>[
                 Icon(Icons.handyman_outlined,
-                    color: UstanomiTokens.accentAmber, size: 28),
-                SizedBox(width: 12),
+                    color: context.colors.amberText, size: 28),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text('Hizmet vermek istiyorum',
+                        const Text('Hizmet vermek istiyorum',
                             style: TextStyle(
                                 fontWeight: FontWeight.w700, fontSize: 15)),
-                        SizedBox(height: 2),
+                        const SizedBox(height: 2),
                         Text(
                             'Kimliğini doğrula, taleplere teklif ver, güvenli havuzla kazan.',
                             style: TextStyle(
-                                color: UstanomiTokens.textMuted, fontSize: 12)),
+                                color: context.colors.textMuted, fontSize: 12)),
                       ]),
                 ),
-                Icon(Icons.chevron_right, color: UstanomiTokens.textMuted),
+                Icon(Icons.chevron_right, color: context.colors.textMuted),
               ]),
             ),
           ),
@@ -60,24 +60,24 @@ class KycStatusCard extends StatelessWidget {
     final (IconData icon, Color color, String detail) = switch (status) {
       KycStatus.approved => (
           Icons.verified,
-          UstanomiTokens.accentSecondary,
+          context.colors.accentSecondary,
           'Doğrulanmış uzman rozetin profilinde görünür; taleplere teklif verebilirsin.'
         ),
       KycStatus.rejected => (
           Icons.cancel_outlined,
-          UstanomiTokens.accentCoral,
+          context.colors.accentCoral,
           user.kycRejectionReason == null || user.kycRejectionReason!.isEmpty
               ? 'Belgelerin yeterli bulunmadı.'
               : 'Neden: ${user.kycRejectionReason}'
         ),
       KycStatus.pending => (
           Icons.hourglass_top,
-          UstanomiTokens.accentAmber,
+          context.colors.amberText,
           'Başvurun inceleniyor. Onaylanınca bildirim alırsın; o zamana kadar teklif veremezsin.'
         ),
       _ => (
           Icons.badge_outlined,
-          UstanomiTokens.textMuted,
+          context.colors.textMuted,
           'Uzman doğrulaman için henüz başvuru yok.'
         ),
     };
@@ -86,7 +86,7 @@ class KycStatusCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: UstanomiTokens.bgElevated,
+          color: context.colors.bgElevated,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: color.withValues(alpha: 0.5)),
         ),
@@ -117,8 +117,8 @@ class KycStatusCard extends StatelessWidget {
               ]),
               const SizedBox(height: 8),
               Text(detail,
-                  style: const TextStyle(
-                      color: UstanomiTokens.textMuted, fontSize: 13)),
+                  style:
+                      TextStyle(color: context.colors.textMuted, fontSize: 13)),
               if (status == KycStatus.rejected &&
                   onReapply != null) ...<Widget>[
                 const SizedBox(height: 10),

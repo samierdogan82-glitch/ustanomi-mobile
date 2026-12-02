@@ -117,7 +117,7 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
       appBar: AppBar(
         leading: backOrHome(context),
         title: Text(lead?.serviceTitle ?? 'Talep #${widget.leadId}'),
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
@@ -131,9 +131,9 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
             AsyncValue<List<Offer>>(hasValue: true, :final value)
                 when value != null =>
               value.isEmpty
-                  ? const <Widget>[
+                  ? <Widget>[
                       Text('Bu talebe henüz teklif vermediniz.',
-                          style: TextStyle(color: UstanomiTokens.textMuted))
+                          style: TextStyle(color: context.colors.textMuted))
                     ]
                   : <Widget>[
                       for (final Offer o in value)
@@ -145,7 +145,7 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
                     ],
             AsyncValue<List<Offer>>(hasError: true, :final error) => <Widget>[
                 Text(userMessage(error),
-                    style: const TextStyle(color: UstanomiTokens.textMuted))
+                    style: TextStyle(color: context.colors.textMuted))
               ],
             _ => const <Widget>[ShimmerBox(height: 64)],
           },
@@ -190,8 +190,8 @@ class _LeadDetails extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text('${lead.category} · ${lead.city} · ${lead.urgency}',
-                  style: const TextStyle(
-                      color: UstanomiTokens.accentAmber, fontSize: 12)),
+                  style:
+                      TextStyle(color: context.colors.amberText, fontSize: 12)),
               const SizedBox(height: 6),
               Text(lead.details.isEmpty ? 'Ayrıntı yok.' : lead.details),
               if (lead.photos.isNotEmpty) ...<Widget>[
@@ -201,14 +201,14 @@ class _LeadDetails extends StatelessWidget {
               if (lead.contactPhone.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 8),
                 Text('İletişim: ${lead.contactPhone}',
-                    style: const TextStyle(color: UstanomiTokens.textMuted)),
+                    style: TextStyle(color: context.colors.textMuted)),
               ],
               const SizedBox(height: 8),
               Text(lead.stateLabel,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: UstanomiTokens.accentSecondary)),
+                      color: context.colors.accentSecondary)),
             ]),
       ),
     );
@@ -231,7 +231,7 @@ Future<void> _withdraw(BuildContext context, WidgetRef ref, Offer o) async {
         FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             style: FilledButton.styleFrom(
-                backgroundColor: UstanomiTokens.accentCoral),
+                backgroundColor: context.colors.accentCoral),
             child: const Text('Geri çek')),
       ],
     ),
@@ -274,8 +274,8 @@ class _MyOfferTile extends StatelessWidget {
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: offer.isAccepted
-                        ? UstanomiTokens.accentSecondary
-                        : UstanomiTokens.textMuted)),
+                        ? context.colors.accentSecondary
+                        : context.colors.textMuted)),
             if (onWithdraw != null)
               TextButton(
                   onPressed: onWithdraw,
@@ -283,7 +283,7 @@ class _MyOfferTile extends StatelessWidget {
                       minimumSize: const Size(0, 28),
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      foregroundColor: UstanomiTokens.accentCoral),
+                      foregroundColor: context.colors.accentCoral),
                   child: const Text('Geri çek')),
           ]),
     );
@@ -299,11 +299,10 @@ class _Banner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: UstanomiTokens.bgElevated,
+        color: context.colors.bgElevated,
         borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
       ),
-      child:
-          Text(text, style: const TextStyle(color: UstanomiTokens.textMuted)),
+      child: Text(text, style: TextStyle(color: context.colors.textMuted)),
     );
   }
 }
@@ -363,8 +362,8 @@ class _OfferForm extends StatelessWidget {
                   '${UstanomiDomain.formatMoneyFromKurus(split.proPayoutKurus)}, '
                   'platform payı '
                   '${UstanomiDomain.formatMoneyFromKurus(split.platformFeeKurus)}',
-                  style: const TextStyle(
-                      color: UstanomiTokens.textMuted, fontSize: 12)),
+                  style:
+                      TextStyle(color: context.colors.textMuted, fontSize: 12)),
             ),
           const SizedBox(height: 12),
           DropdownMenu<String>(

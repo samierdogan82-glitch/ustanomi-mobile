@@ -101,7 +101,7 @@ class DisputeScreen extends ConsumerWidget {
       appBar: AppBar(
         leading: backOrHome(context),
         title: const Text('Uyuşmazlık merkezi'),
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
       ),
       body: body,
     );
@@ -120,7 +120,7 @@ class _Message extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
             Text(text,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: UstanomiTokens.textMuted)),
+                style: TextStyle(color: context.colors.textMuted)),
             if (retry != null)
               TextButton(onPressed: retry, child: const Text('Tekrar dene')),
           ]),
@@ -130,7 +130,8 @@ class _Message extends StatelessWidget {
 
 String _tl(int kurus) => UstanomiDomain.formatMoneyFromKurus(kurus);
 
-Widget _jobHeader(EscrowJob job, {Widget? trailing}) => Card(
+Widget _jobHeader(BuildContext context, EscrowJob job, {Widget? trailing}) =>
+    Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(children: <Widget>[
@@ -143,8 +144,8 @@ Widget _jobHeader(EscrowJob job, {Widget? trailing}) => Card(
                           fontWeight: FontWeight.w700, fontSize: 16)),
                   const SizedBox(height: 4),
                   Text('${job.category} · ${job.city} · ${job.requestCode}',
-                      style: const TextStyle(
-                          color: UstanomiTokens.accentAmber, fontSize: 12)),
+                      style: TextStyle(
+                          color: context.colors.amberText, fontSize: 12)),
                   const SizedBox(height: 6),
                   Text(_tl(job.amountKurus), style: UstanomiTokens.tabularMono),
                 ]),
@@ -195,6 +196,7 @@ class _DisputeFormState extends ConsumerState<_DisputeForm> {
     if (errors.isNotEmpty) return;
     setState(() => _busy = true);
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final Color errorColor = context.colors.accentCoral;
     final JobsController jobs = ref.read(jobsProvider.notifier);
     try {
       await jobs.openDispute(widget.job.id,
@@ -211,9 +213,8 @@ class _DisputeFormState extends ConsumerState<_DisputeForm> {
       }
       messenger.showSnackBar(SnackBar(content: Text(note)));
     } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(e.message),
-          backgroundColor: UstanomiTokens.accentCoral));
+      messenger.showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: errorColor));
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -223,7 +224,7 @@ class _DisputeFormState extends ConsumerState<_DisputeForm> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: <Widget>[
-        _jobHeader(widget.job),
+        _jobHeader(context, widget.job),
         const SizedBox(height: 16),
         const Text('İtiraz nedeni',
             style: TextStyle(fontWeight: FontWeight.w700)),
@@ -246,8 +247,8 @@ class _DisputeFormState extends ConsumerState<_DisputeForm> {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(_errors['reasonCode']!,
-                style: const TextStyle(
-                    color: UstanomiTokens.accentCoral, fontSize: 12)),
+                style:
+                    TextStyle(color: context.colors.accentCoral, fontSize: 12)),
           ),
         const SizedBox(height: 16),
         const Text('Sorunu açıklayın',
@@ -284,9 +285,9 @@ class _DisputeFormState extends ConsumerState<_DisputeForm> {
               _busy ? null : (int i) => setState(() => _photos.removeAt(i)),
         ),
         const SizedBox(height: 8),
-        const Text(
+        Text(
             'Ödeme güvenli havuzda dondurulur; uzman gerekçeni görür ve yanıtlar, karar destek ekibinde.',
-            style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
+            style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
         const SizedBox(height: 16),
         FilledButton.icon(
           onPressed: _busy ? null : _submit,
@@ -329,8 +330,8 @@ class _PhotoStrip extends StatelessWidget {
                       onTap: () => onRemove!(i),
                       child: Container(
                         padding: const EdgeInsets.all(2),
-                        decoration: const BoxDecoration(
-                            color: UstanomiTokens.bgPrimary,
+                        decoration: BoxDecoration(
+                            color: context.colors.bgPrimary,
                             shape: BoxShape.circle),
                         child: const Icon(Icons.close, size: 14),
                       ),
@@ -348,11 +349,11 @@ class _PhotoStrip extends StatelessWidget {
                 child: Container(
                   width: 84,
                   decoration: BoxDecoration(
-                    border: Border.all(color: UstanomiTokens.borderSubtle),
+                    border: Border.all(color: context.colors.borderSubtle),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.add_a_photo_outlined,
-                      color: UstanomiTokens.textMuted),
+                  child: Icon(Icons.add_a_photo_outlined,
+                      color: context.colors.textMuted),
                 ),
               ),
             ),
@@ -368,9 +369,9 @@ class _Thumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget placeholder() => const ColoredBox(
-          color: UstanomiTokens.bgElevated,
-          child: Icon(Icons.image_outlined, color: UstanomiTokens.textMuted),
+    Widget placeholder() => ColoredBox(
+          color: context.colors.bgElevated,
+          child: Icon(Icons.image_outlined, color: context.colors.textMuted),
         );
     Widget img;
     if (url.startsWith('http')) {
@@ -423,6 +424,7 @@ class _DisputeDetailViewState extends ConsumerState<_DisputeDetailView> {
     if (err != null) return;
     setState(() => _busy = true);
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final Color errorColor = context.colors.accentCoral;
     try {
       await ref
           .read(jobsProvider.notifier)
@@ -431,9 +433,8 @@ class _DisputeDetailViewState extends ConsumerState<_DisputeDetailView> {
       messenger.showSnackBar(
           const SnackBar(content: Text('Yanıtın müşteriye iletildi.')));
     } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(e.message),
-          backgroundColor: UstanomiTokens.accentCoral));
+      messenger.showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: errorColor));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -445,15 +446,15 @@ class _DisputeDetailViewState extends ConsumerState<_DisputeDetailView> {
     if (!mounted || picked.isEmpty) return;
     setState(() => _busy = true);
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final Color errorColor = context.colors.accentCoral;
     try {
       final int n = await ref
           .read(jobsProvider.notifier)
           .uploadEvidence(widget.job.id, picked);
       messenger.showSnackBar(SnackBar(content: Text('$n fotoğraf eklendi.')));
     } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(e.message),
-          backgroundColor: UstanomiTokens.accentCoral));
+      messenger.showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: errorColor));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -467,13 +468,13 @@ class _DisputeDetailViewState extends ConsumerState<_DisputeDetailView> {
     final int remaining = kDisputeEvidenceMax - d.evidence.length;
     final bool canAttach = !c.isResolved && remaining > 0;
     final Color tone = c.isResolved
-        ? UstanomiTokens.accentSecondary
-        : UstanomiTokens.accentCoral;
+        ? context.colors.accentSecondary
+        : context.colors.accentCoral;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: <Widget>[
-        _jobHeader(widget.job,
+        _jobHeader(context, widget.job,
             trailing: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
@@ -499,8 +500,8 @@ class _DisputeDetailViewState extends ConsumerState<_DisputeDetailView> {
             style: const TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         if (d.evidence.isEmpty && !canAttach)
-          const Text('Fotoğraf eklenmedi.',
-              style: TextStyle(color: UstanomiTokens.textMuted)),
+          Text('Fotoğraf eklenmedi.',
+              style: TextStyle(color: context.colors.textMuted)),
         _PhotoStrip(
           paths: d.evidence.map((DisputeEvidence e) => e.url).toList(),
           onAdd: canAttach && !_busy ? () => _addPhotos(remaining) : null,
@@ -509,8 +510,8 @@ class _DisputeDetailViewState extends ConsumerState<_DisputeDetailView> {
           const SizedBox(height: 16),
           const Text('Yanıtın', style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
-          const Text('Tek bir yanıt hakkın var; müşteri ve destek ekibi görür.',
-              style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
+          Text('Tek bir yanıt hakkın var; müşteri ve destek ekibi görür.',
+              style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
           const SizedBox(height: 8),
           TextField(
             controller: _reply,
@@ -535,9 +536,9 @@ class _DisputeDetailViewState extends ConsumerState<_DisputeDetailView> {
         ],
         if (!widget.isPro && !c.isResolved) ...<Widget>[
           const SizedBox(height: 16),
-          const Text(
+          Text(
               'Sorun çözüldüyse işler listesinden ödemeyi yine de serbest bırakabilirsin.',
-              style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
+              style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
         ],
       ],
     );
@@ -552,8 +553,8 @@ class _TimelineRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color dot = entry.done
-        ? UstanomiTokens.accentSecondary
-        : UstanomiTokens.borderSubtle;
+        ? context.colors.accentSecondary
+        : context.colors.borderSubtle;
     return IntrinsicHeight(
       child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -569,7 +570,7 @@ class _TimelineRow extends StatelessWidget {
                 Expanded(
                     child: Container(
                         width: 2,
-                        color: UstanomiTokens.borderSubtle,
+                        color: context.colors.borderSubtle,
                         margin: const EdgeInsets.symmetric(vertical: 2))),
             ]),
             const SizedBox(width: 12),
@@ -585,13 +586,13 @@ class _TimelineRow extends StatelessWidget {
                               style: TextStyle(
                                   fontWeight: FontWeight.w700,
                                   color: entry.done
-                                      ? UstanomiTokens.textPrimary
-                                      : UstanomiTokens.textMuted)),
+                                      ? context.colors.textPrimary
+                                      : context.colors.textMuted)),
                         ),
                         if (entry.at != null)
                           Text(relativeTimeTr(entry.at!),
-                              style: const TextStyle(
-                                  color: UstanomiTokens.textMuted,
+                              style: TextStyle(
+                                  color: context.colors.textMuted,
                                   fontSize: 11)),
                       ]),
                       if (entry.body.isNotEmpty)
@@ -600,8 +601,8 @@ class _TimelineRow extends StatelessWidget {
                           child: Text(entry.body,
                               style: TextStyle(
                                   color: entry.done
-                                      ? UstanomiTokens.textPrimary
-                                      : UstanomiTokens.textMuted,
+                                      ? context.colors.textPrimary
+                                      : context.colors.textMuted,
                                   fontSize: 13)),
                         ),
                     ]),
@@ -623,12 +624,12 @@ class _DecisionCard extends StatelessWidget {
           child: Row(children: <Widget>[
             Expanded(
                 child: Text(label,
-                    style: const TextStyle(color: UstanomiTokens.textMuted))),
+                    style: TextStyle(color: context.colors.textMuted))),
             Text(_tl(kurus), style: UstanomiTokens.tabularMono),
           ]),
         );
     return Card(
-      color: UstanomiTokens.bgElevated,
+      color: context.colors.bgElevated,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(

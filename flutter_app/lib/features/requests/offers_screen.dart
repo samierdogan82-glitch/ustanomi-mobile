@@ -41,6 +41,7 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
     if (consent == null || !mounted) return;
 
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final Color errorColor = context.colors.accentCoral;
     try {
       final CheckoutResult r = await ref
           .read(offersRepositoryProvider)
@@ -64,7 +65,7 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
         }
         messenger.showSnackBar(SnackBar(
           content: Text(paymentReturnMessage(result)),
-          backgroundColor: paid ? null : UstanomiTokens.accentCoral,
+          backgroundColor: paid ? null : context.colors.accentCoral,
           action: paid
               ? SnackBarAction(
                   label: 'İşlerim',
@@ -88,9 +89,8 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
             }),
       ));
     } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(e.message),
-          backgroundColor: UstanomiTokens.accentCoral));
+      messenger.showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: errorColor));
     }
   }
 
@@ -101,7 +101,7 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: backOrHome(context),
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
         title: Text(widget.leadTitle ?? 'Teklifler',
             overflow: TextOverflow.ellipsis),
       ),
@@ -111,7 +111,7 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
             Text(userMessage(e),
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: UstanomiTokens.textMuted)),
+                style: TextStyle(color: context.colors.textMuted)),
             TextButton(
               onPressed: () => ref.invalidate(offersProvider(widget.leadId)),
               child: const Text('Tekrar dene'),
@@ -166,8 +166,7 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
                     ),
                     const SizedBox(height: 12),
                     Text('${list.length} teklif',
-                        style:
-                            const TextStyle(color: UstanomiTokens.textMuted)),
+                        style: TextStyle(color: context.colors.textMuted)),
                     const SizedBox(height: 8),
                     // Full width: three sort options fit on a small phone.
                     SizedBox(
@@ -240,9 +239,16 @@ class _OffersSummary extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          gradient: UstanomiTokens.nightGradient,
+          // Night backdrop in dark; a plain raised surface in light, so the
+          // text on it stays readable.
+          gradient: Theme.of(context).brightness == Brightness.dark
+              ? UstanomiTokens.nightGradient
+              : null,
+          color: Theme.of(context).brightness == Brightness.dark
+              ? null
+              : context.colors.bgElevated,
           borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
-          border: Border.all(color: UstanomiTokens.borderSubtle),
+          border: Border.all(color: context.colors.borderSubtle),
         ),
         child: Row(children: <Widget>[
           Expanded(
@@ -259,15 +265,15 @@ class _OffersSummary extends StatelessWidget {
                       accepted
                           ? 'Bir teklif kabul edildi; iş İşlerim\'de.'
                           : 'Seçtiğin teklifin ödemesi iş bitip onaylayana kadar güvenli havuzda bekler.',
-                      style: const TextStyle(
-                          color: UstanomiTokens.textMuted,
+                      style: TextStyle(
+                          color: context.colors.textMuted,
                           fontSize: 12.5,
                           height: 1.4)),
                 ]),
           ),
           const SizedBox(width: 12),
-          const Icon(Icons.lock_outline_rounded,
-              color: UstanomiTokens.accentSecondary, size: 28),
+          Icon(Icons.lock_outline_rounded,
+              color: context.colors.accentSecondary, size: 28),
         ]),
       );
 }
@@ -280,9 +286,9 @@ class _AcceptBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        decoration: const BoxDecoration(
-          color: UstanomiTokens.bgSurface,
-          border: Border(top: BorderSide(color: UstanomiTokens.borderSubtle)),
+        decoration: BoxDecoration(
+          color: context.colors.bgSurface,
+          border: Border(top: BorderSide(color: context.colors.borderSubtle)),
         ),
         child: SafeArea(
           top: false,
@@ -296,8 +302,8 @@ class _AcceptBar extends StatelessWidget {
                     Text(offer.proDisplayName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: UstanomiTokens.textMuted, fontSize: 12.5)),
+                        style: TextStyle(
+                            color: context.colors.textMuted, fontSize: 12.5)),
                     Text(_tl(offer.priceKurus),
                         style:
                             UstanomiTokens.tabularMono.copyWith(fontSize: 18)),
@@ -337,8 +343,8 @@ class _OfferCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color border = offer.isAccepted
-        ? UstanomiTokens.accentSecondary
-        : (selected ? UstanomiTokens.accentAmber : UstanomiTokens.borderSubtle);
+        ? context.colors.accentSecondary
+        : (selected ? context.colors.accentAmber : context.colors.borderSubtle);
     final String initial = offer.proDisplayName.trim().isEmpty
         ? '?'
         : offer.proDisplayName.trim().characters.first.toUpperCase();
@@ -346,7 +352,7 @@ class _OfferCard extends StatelessWidget {
       selected: selected,
       button: selectable,
       child: Material(
-        color: UstanomiTokens.bgSurface,
+        color: context.colors.bgSurface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
           side: BorderSide(
@@ -364,12 +370,12 @@ class _OfferCard extends StatelessWidget {
                     CircleAvatar(
                       radius: 22,
                       backgroundColor:
-                          UstanomiTokens.accentAmber.withValues(alpha: 0.18),
+                          context.colors.accentAmber.withValues(alpha: 0.18),
                       child: Text(initial,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 18,
-                              color: UstanomiTokens.accentAmber)),
+                              color: context.colors.amberText)),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -403,8 +409,8 @@ class _OfferCard extends StatelessWidget {
                               ? Icons.radio_button_checked_rounded
                               : Icons.radio_button_unchecked_rounded,
                           color: selected
-                              ? UstanomiTokens.accentAmber
-                              : UstanomiTokens.textMuted),
+                              ? context.colors.amberText
+                              : context.colors.textMuted),
                   ]),
                   const SizedBox(height: 12),
                   Row(
@@ -451,13 +457,13 @@ class _OfferCard extends StatelessWidget {
                       width: double.infinity,
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: UstanomiTokens.bgElevated.withValues(alpha: 0.6),
+                        color: context.colors.bgElevated.withValues(alpha: 0.6),
                         borderRadius:
                             BorderRadius.circular(UstanomiTokens.radiusSm),
                       ),
                       child: Text('"${offer.proposalNote}"',
-                          style: const TextStyle(
-                              color: UstanomiTokens.textPrimary,
+                          style: TextStyle(
+                              color: context.colors.textPrimary,
                               fontSize: 13.5,
                               height: 1.4)),
                     ),
@@ -488,15 +494,15 @@ class _TrustLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const TextStyle muted =
-        TextStyle(color: UstanomiTokens.textMuted, fontSize: 13);
+    final TextStyle muted =
+        TextStyle(color: context.colors.textMuted, fontSize: 13);
     return Text.rich(
       TextSpan(children: <InlineSpan>[
         if (offer.hasRating) ...<InlineSpan>[
-          const WidgetSpan(
+          WidgetSpan(
             alignment: PlaceholderAlignment.middle,
             child: Icon(Icons.star_rounded,
-                size: 15, color: UstanomiTokens.accentAmber),
+                size: 15, color: context.colors.accentAmber),
           ),
           TextSpan(
               text:
@@ -510,7 +516,7 @@ class _TrustLine extends StatelessWidget {
                   '${offer.hasRating ? ' · ' : ''}${offer.proCompletedJobs} iş tamamladı',
               style: muted),
         if (!offer.hasRating && offer.proCompletedJobs == 0)
-          const TextSpan(text: 'Yeni uzman', style: muted),
+          TextSpan(text: 'Yeni uzman', style: muted),
       ]),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -527,7 +533,7 @@ Future<CheckoutConsent?> showCheckoutConsentSheet(
     useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
-    backgroundColor: UstanomiTokens.bgSurface,
+    backgroundColor: context.colors.bgSurface,
     builder: (BuildContext context) => CheckoutConsentSheet(offer: offer),
   );
 }
@@ -571,8 +577,8 @@ class _CheckoutConsentSheetState extends State<CheckoutConsentSheet> {
               Text(
                   '${offer.proDisplayName} · ${offer.estimatedDuration}'
                   '${offer.warrantyLabel.isNotEmpty ? ' · ${offer.warrantyLabel}' : ''}',
-                  style: const TextStyle(
-                      color: UstanomiTokens.textMuted, fontSize: 13)),
+                  style:
+                      TextStyle(color: context.colors.textMuted, fontSize: 13)),
               const SizedBox(height: 16),
               _Row(label: 'Toplam', value: _tl(s.totalKurus), strong: true),
               _Row(
@@ -582,10 +588,10 @@ class _CheckoutConsentSheetState extends State<CheckoutConsentSheet> {
                   label: 'Ustanomi hizmet bedeli (%12)',
                   value: _tl(s.platformFeeKurus)),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Ödeme güvenli havuzda tutulur; iş bitip onaylayana kadar uzmana geçmez. '
                 'Uzman işe başlamazsa İşlerim\'den itiraz açabilirsiniz; inceleme sonrası iade edilir.',
-                style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 13),
+                style: TextStyle(color: context.colors.textMuted, fontSize: 13),
               ),
               const SizedBox(height: 12),
               _ConsentTick(
@@ -612,8 +618,8 @@ class _CheckoutConsentSheetState extends State<CheckoutConsentSheet> {
                     : null,
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(50),
-                  backgroundColor: UstanomiTokens.accentAmber,
-                  foregroundColor: UstanomiTokens.bgPrimary,
+                  backgroundColor: context.colors.accentAmber,
+                  foregroundColor: context.colors.onAccent,
                   textStyle: const TextStyle(
                       fontWeight: FontWeight.w800, fontSize: 16),
                 ),
@@ -650,12 +656,12 @@ class _ConsentTick extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const TextStyle base = TextStyle(fontSize: 13, height: 1.4);
-    const TextStyle link = TextStyle(
-        color: UstanomiTokens.accentAmber,
+    final TextStyle link = TextStyle(
+        color: context.colors.amberText,
         fontSize: 13,
         fontWeight: FontWeight.w700,
         decoration: TextDecoration.underline,
-        decorationColor: UstanomiTokens.accentAmber);
+        decorationColor: context.colors.amberText);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -663,8 +669,8 @@ class _ConsentTick extends StatelessWidget {
           key: checkboxKey,
           value: value,
           onChanged: (bool? v) => onChanged(v ?? false),
-          activeColor: UstanomiTokens.accentAmber,
-          checkColor: UstanomiTokens.bgPrimary,
+          activeColor: context.colors.accentAmber,
+          checkColor: context.colors.onAccent,
           semanticLabel: '$linkLabel $tail',
         ),
         Expanded(
@@ -711,8 +717,8 @@ class _Row extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                     color: strong
-                        ? UstanomiTokens.textPrimary
-                        : UstanomiTokens.textMuted)),
+                        ? context.colors.textPrimary
+                        : context.colors.textMuted)),
           ),
           const SizedBox(width: 12),
           Text(value,
@@ -730,14 +736,13 @@ class _Meta extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
-        Icon(icon, size: 15, color: UstanomiTokens.textMuted),
+        Icon(icon, size: 15, color: context.colors.textMuted),
         const SizedBox(width: 4),
         Flexible(
           child: Text(text,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  fontSize: 13, color: UstanomiTokens.textMuted)),
+              style: TextStyle(fontSize: 13, color: context.colors.textMuted)),
         ),
       ]);
 }

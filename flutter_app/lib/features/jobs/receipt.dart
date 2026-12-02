@@ -99,7 +99,7 @@ Future<void> showReceiptSheet(
     useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
-    backgroundColor: UstanomiTokens.bgPrimary,
+    backgroundColor: context.colors.bgPrimary,
     builder: (BuildContext ctx) => DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.85,
@@ -133,9 +133,9 @@ class ReceiptCard extends StatelessWidget {
     final JobReceipt r = receipt;
     return Container(
       decoration: BoxDecoration(
-        color: UstanomiTokens.bgSurface,
+        color: context.colors.bgSurface,
         borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
-        border: Border.all(color: UstanomiTokens.borderSubtle),
+        border: Border.all(color: context.colors.borderSubtle),
       ),
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -175,7 +175,7 @@ class ReceiptCard extends StatelessWidget {
                 if (r.paidAt != null) ...<Widget>[
                   const SizedBox(height: 4),
                   Text(_dateTime(r.paidAt!),
-                      style: const TextStyle(color: UstanomiTokens.textMuted)),
+                      style: TextStyle(color: context.colors.textMuted)),
                 ],
               ]),
             ),
@@ -207,8 +207,8 @@ class ReceiptCard extends StatelessWidget {
                         const _Dashed(),
                         const _Section('Onaylanan koşullar'),
                         Text(r.terms!,
-                            style: const TextStyle(
-                                color: UstanomiTokens.textMuted,
+                            style: TextStyle(
+                                color: context.colors.textMuted,
                                 fontSize: 13,
                                 height: 1.45)),
                         if (r.termsVersion != null)
@@ -216,22 +216,22 @@ class ReceiptCard extends StatelessWidget {
                             padding: const EdgeInsets.only(top: 6),
                             child: Text(
                                 'Ön Bilgilendirme Formu ve Mesafeli Hizmet Sözleşmesi · sürüm ${r.termsVersion}',
-                                style: const TextStyle(
-                                    color: UstanomiTokens.textMuted,
+                                style: TextStyle(
+                                    color: context.colors.textMuted,
                                     fontSize: 12)),
                           ),
                       ],
                       if (r.agreementHash != null) ...<Widget>[
                         const _Dashed(),
                         Row(children: <Widget>[
-                          const Icon(Icons.fingerprint_rounded,
-                              size: 18, color: UstanomiTokens.textMuted),
+                          Icon(Icons.fingerprint_rounded,
+                              size: 18, color: context.colors.textMuted),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
                                 'Doğrulama kodu ${r.agreementHash!.substring(0, 16)}…',
-                                style: const TextStyle(
-                                    color: UstanomiTokens.textMuted,
+                                style: TextStyle(
+                                    color: context.colors.textMuted,
                                     fontSize: 12,
                                     fontFamily: 'monospace')),
                           ),
@@ -244,10 +244,10 @@ class ReceiptCard extends StatelessWidget {
                       ],
                     ] else ...<Widget>[
                       const _Dashed(),
-                      const Text(
+                      Text(
                           'Bu ödeme, onay kopyası tutulmaya başlanmadan önce yapıldı; burada yalnız ödeme bilgileri var.',
                           style: TextStyle(
-                              color: UstanomiTokens.textMuted, fontSize: 12.5)),
+                              color: context.colors.textMuted, fontSize: 12.5)),
                     ],
                   ]),
             ),
@@ -264,8 +264,8 @@ class _Section extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
         child: Text(title.toUpperCase(),
-            style: const TextStyle(
-                color: UstanomiTokens.textMuted,
+            style: TextStyle(
+                color: context.colors.textMuted,
                 fontSize: 11.5,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.8)),
@@ -287,7 +287,7 @@ class _Dashed extends StatelessWidget {
                 child: Container(
                   height: 1,
                   margin: const EdgeInsets.symmetric(horizontal: 2),
-                  color: UstanomiTokens.borderSubtle,
+                  color: context.colors.borderSubtle,
                 ),
               ),
           ]);
@@ -310,7 +310,7 @@ class _Line extends StatelessWidget {
               Expanded(
                   flex: 5,
                   child: Text(label,
-                      style: const TextStyle(color: UstanomiTokens.textMuted))),
+                      style: TextStyle(color: context.colors.textMuted))),
               Expanded(
                 flex: 7,
                 child: copy
