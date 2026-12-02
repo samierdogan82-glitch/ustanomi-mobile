@@ -7,7 +7,14 @@ abstract final class UstanomiTokens {
   static const Color bgElevated = Color(0xFF1A2642);
   static const Color textPrimary = Color(0xFFF8FAFC);
   static const Color textMuted = Color(0xFF94A3B8);
+
+  /// Legacy blue. Not a brand accent any more: amber is the one action
+  /// colour. Blue only means "verified" / "information" ([verified], [info]).
   static const Color accentPrimary = Color(0xFF2563EB);
+
+  /// Verified badge (blue tick) and informational states.
+  static const Color verified = Color(0xFF3B82F6);
+  static const Color info = Color(0xFF60A5FA);
   static const Color accentSecondary = Color(0xFF10B981);
   static const Color accentCoral = Color(0xFFF43F5E);
   static const Color accentAmber = Color(0xFFF59E0B);
@@ -49,11 +56,13 @@ abstract final class UstanomiTokens {
 
 ThemeData buildUstanomiTheme() {
   final ColorScheme scheme = ColorScheme.fromSeed(
-    seedColor: UstanomiTokens.accentPrimary,
+    seedColor: UstanomiTokens.accentAmber,
     brightness: Brightness.dark,
   ).copyWith(
     surface: UstanomiTokens.bgSurface,
-    primary: UstanomiTokens.accentPrimary,
+    // One action colour across the app: amber (dark text on it).
+    primary: UstanomiTokens.accentAmber,
+    onPrimary: UstanomiTokens.bgPrimary,
     secondary: UstanomiTokens.accentSecondary,
     tertiary: UstanomiTokens.accentAmber,
     error: UstanomiTokens.accentCoral,
@@ -89,6 +98,26 @@ ThemeData buildUstanomiTheme() {
           color: UstanomiTokens.textPrimary,
           letterSpacing: -0.3),
     ),
+    // Selected tab: white label on an amber underline; others muted.
+    tabBarTheme: const TabBarThemeData(
+      labelColor: UstanomiTokens.textPrimary,
+      unselectedLabelColor: UstanomiTokens.textMuted,
+      indicatorColor: UstanomiTokens.accentAmber,
+      dividerColor: UstanomiTokens.borderSubtle,
+      labelStyle: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+      unselectedLabelStyle:
+          TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+    ),
+    progressIndicatorTheme:
+        const ProgressIndicatorThemeData(color: UstanomiTokens.accentAmber),
+    // Opaque pages that slide in: no half-faded previous page on top. iOS and
+    // macOS keep the default (Cupertino) transition and its swipe-back.
+    pageTransitionsTheme: const PageTransitionsTheme(
+        builders: <TargetPlatform, PageTransitionsBuilder>{
+          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+        }),
     navigationBarTheme: const NavigationBarThemeData(
       backgroundColor: UstanomiTokens.bgPrimary,
       indicatorColor: Colors.transparent,

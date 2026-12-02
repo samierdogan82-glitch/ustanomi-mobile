@@ -248,8 +248,7 @@ class _ProfileBody extends ConsumerWidget {
         ),
         if (p.isVerifiedPro) ...<Widget>[
           const SizedBox(width: 4),
-          const Icon(Icons.verified,
-              size: 18, color: UstanomiTokens.accentPrimary),
+          const Icon(Icons.verified, size: 18, color: UstanomiTokens.verified),
         ],
       ]),
       const SizedBox(height: 2),

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/motion.dart';
 import '../../app/nav.dart';
 import '../../app/theme.dart';
+import '../../app/ui_kit.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
 import 'messages_models.dart';
@@ -115,12 +116,12 @@ class InboxScreen extends ConsumerWidget {
         onRefresh: () => ref.refresh(inboxProvider.future),
         child: d.threads.isEmpty
             ? ListView(children: const <Widget>[
-                SizedBox(height: 120),
-                Center(
-                    child: Text(
-                        'Henüz mesajın yok. Bir uzmanın profilinden yazabilirsin.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: UstanomiTokens.textMuted))),
+                EmptyState(
+                  icon: Icons.chat_bubble_outline_rounded,
+                  title: 'Henüz mesajın yok.',
+                  message: 'Bir uzmanın profilinden yazabilirsin.',
+                  compact: true,
+                ),
               ])
             : _mainList(context, d.threads),
       ),
