@@ -5,8 +5,17 @@
 	--fg: #262626;
 	--muted: #737373;
 	--line: #dbdbdb;
-	--blue: #0095f6;
-	--red: #ed4956;
+	/* Brand: the app's navy and amber. --blue stays the name of the
+	   interactive accent (links, focus, active); it is amber-700 so text
+	   and outlines keep 4.5:1 on white. */
+	--navy: #0a0f1d;
+	--navy-2: #111a2e;
+	--navy-line: #1e2d4a;
+	--accent: #f59e0b;
+	--accent-ink: #0a0f1d;
+	--blue: #b45309;
+	--info: #0369a1;
+	--red: #e11d48;
 	--ok: #1f9d55;
 	--warn: #d97706;
 }
@@ -97,8 +106,9 @@ button {
 }
 
 .sidebar {
-	background: var(--bg);
-	border-right: 1px solid var(--line);
+	background: var(--navy);
+	color: #e2e8f0;
+	border-right: 1px solid var(--navy-line);
 	padding: 16px 12px;
 	display: flex;
 	flex-direction: column;
@@ -114,8 +124,16 @@ button {
 	font-weight: 700;
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
-	color: var(--muted);
+	color: #94a3b8;
 	padding: 10px 10px 4px;
+}
+
+.sidebar .brand-row h1 {
+	color: #fff;
+}
+
+.sidebar .brand-sub {
+	color: #94a3b8;
 }
 
 .nav-item {
@@ -130,17 +148,22 @@ button {
 	background: transparent;
 	text-align: left;
 	font-weight: 500;
-	color: var(--fg);
+	color: #e2e8f0;
 }
 
 .nav-item:hover {
-	background: var(--faint);
+	background: rgb(255 255 255 / 0.06);
+}
+
+.nav-item:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
 }
 
 .nav-item.active {
-	background: #f0f8ff;
-	color: var(--blue);
-	font-weight: 600;
+	background: rgb(245 158 11 / 0.16);
+	color: #fbbf24;
+	font-weight: 700;
 }
 
 .nav-badge {
@@ -148,13 +171,13 @@ button {
 	font-weight: 700;
 	padding: 1px 7px;
 	border-radius: 999px;
-	background: var(--soft);
-	color: var(--fg);
+	background: rgb(255 255 255 / 0.12);
+	color: #fff;
 }
 
 .nav-item.active .nav-badge {
-	background: var(--blue);
-	color: #fff;
+	background: var(--accent);
+	color: var(--accent-ink);
 }
 
 .main-col {
@@ -214,6 +237,95 @@ button {
 	display: flex;
 }
 
+/* Dashboard: what needs the admin now */
+.todo-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 10px;
+}
+
+.todo-item {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 56px;
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	background: var(--bg);
+	text-align: left;
+	font-weight: 600;
+}
+
+.todo-item:hover,
+.todo-item:focus-visible {
+	border-color: var(--blue);
+	outline: none;
+}
+
+.todo-count {
+	flex: none;
+	min-width: 34px;
+	padding: 4px 8px;
+	border-radius: 999px;
+	background: var(--accent);
+	color: var(--accent-ink);
+	font-weight: 800;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+}
+
+.todo-item.urgent .todo-count {
+	background: var(--red);
+	color: #fff;
+}
+
+.todo-text {
+	flex: 1;
+	min-width: 0;
+}
+
+.todo-hint {
+	display: block;
+	font-size: 12px;
+	font-weight: 400;
+	color: var(--muted);
+}
+
+.todo-empty {
+	margin: 0;
+	color: var(--muted);
+}
+
+/* Share bars (gift split by profession cluster) */
+.share-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 4px 12px;
+	align-items: baseline;
+	margin-bottom: 12px;
+}
+
+.share-row .share-amount {
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+.share-track {
+	grid-column: 1 / -1;
+	height: 8px;
+	border-radius: 999px;
+	background: var(--soft);
+	overflow: hidden;
+}
+
+.share-fill {
+	height: 100%;
+	border-radius: 999px;
+	background: var(--accent);
+}
+
 /* KPI Grid & Cards */
 .kpi-grid {
 	display: grid;
@@ -235,8 +347,9 @@ button {
 }
 
 .kpi-value {
-	font-size: 22px;
-	font-weight: 700;
+	font-size: 24px;
+	font-weight: 800;
+	letter-spacing: -0.01em;
 	margin-top: 4px;
 	font-variant-numeric: tabular-nums;
 }
@@ -314,9 +427,18 @@ button {
 }
 
 .btn-primary {
-	background: var(--blue);
-	border-color: var(--blue);
-	color: #fff;
+	background: var(--accent);
+	border-color: var(--accent);
+	color: var(--accent-ink);
+}
+
+.btn-primary:hover {
+	background: #fbbf24;
+}
+
+.btn:focus-visible {
+	outline: 2px solid var(--blue);
+	outline-offset: 2px;
 }
 
 .btn-danger {
@@ -363,7 +485,7 @@ button {
 
 .pill.blue {
 	background: #e0f2fe;
-	color: #0369a1;
+	color: var(--info);
 }
 
 /* Tabulator light theme overrides */
