@@ -148,3 +148,87 @@ class SectionHeader extends StatelessWidget {
         ]),
       );
 }
+
+/// A shortcut card: where something lives and how much is waiting there.
+/// Two of them sit side by side on the profile and the inbox.
+class ShortcutTile extends StatelessWidget {
+  const ShortcutTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.subtitle,
+    this.badge = 0,
+    this.color = UstanomiTokens.accentAmber,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback onTap;
+
+  /// Unread / waiting count; 0 hides the badge and shows a chevron.
+  final int badge;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: badge > 0 ? '$title, $badge yeni' : title,
+      child: Material(
+        color: UstanomiTokens.bgSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
+          side: const BorderSide(color: UstanomiTokens.borderSubtle),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(children: <Widget>[
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: color.withValues(alpha: 0.16),
+                      ),
+                      child: Icon(icon, size: 20, color: color),
+                    ),
+                    const Spacer(),
+                    if (badge > 0)
+                      Badge(
+                          label: Text(badge > 99 ? '99+' : '$badge'),
+                          backgroundColor: UstanomiTokens.accentCoral)
+                    else
+                      const Icon(Icons.chevron_right_rounded,
+                          color: UstanomiTokens.textMuted),
+                  ]),
+                  const SizedBox(height: 12),
+                  Text(title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 14.5)),
+                  if (subtitle != null) ...<Widget>[
+                    const SizedBox(height: 2),
+                    Text(subtitle!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: UstanomiTokens.textMuted,
+                            fontSize: 12.5,
+                            height: 1.35)),
+                  ],
+                ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
