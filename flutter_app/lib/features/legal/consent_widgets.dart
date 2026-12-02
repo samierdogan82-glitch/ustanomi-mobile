@@ -22,11 +22,11 @@ class ConsentStatement extends StatelessWidget {
   Widget build(BuildContext context) {
     final TextStyle base = TextStyle(fontSize: fontSize, height: 1.4);
     final TextStyle link = TextStyle(
-        color: UstanomiTokens.accentAmber,
+        color: context.colors.amberText,
         fontSize: fontSize,
         fontWeight: FontWeight.w700,
         decoration: TextDecoration.underline,
-        decorationColor: UstanomiTokens.accentAmber);
+        decorationColor: context.colors.amberText);
     Widget doc(String slug, String label) => Semantics(
           link: true,
           child: GestureDetector(
@@ -69,8 +69,8 @@ class ConsentCheckbox extends StatelessWidget {
           key: const Key('consent-checkbox'),
           value: value,
           onChanged: (bool? v) => onChanged(v ?? false),
-          activeColor: UstanomiTokens.accentAmber,
-          checkColor: UstanomiTokens.bgPrimary,
+          activeColor: context.colors.accentAmber,
+          checkColor: context.colors.onAccent,
           semanticLabel: kConsentStatement,
         ),
         Expanded(
@@ -98,7 +98,7 @@ Future<bool> showReconsentSheet(BuildContext rootContext) async {
     isScrollControlled: true,
     isDismissible: false,
     enableDrag: false,
-    backgroundColor: UstanomiTokens.bgSurface,
+    backgroundColor: rootContext.colors.bgSurface,
     builder: (_) => const ReconsentSheet(),
   );
   return ok ?? false;
@@ -170,8 +170,7 @@ class _ReconsentSheetState extends ConsumerState<ReconsentSheet> {
                 outdated
                     ? 'Yasal metinler bu sürümden sonra güncellendi. Devam etmek için Ustanomi\'nin yeni sürümünü mağazadan yükleyin.'
                     : 'Kullanım Koşulları ve KVKK Aydınlatma Metni yenilendi. Ustanomi\'yi kullanmaya devam etmek için güncel metinleri kabul etmeniz gerekir.',
-                style: const TextStyle(
-                    color: UstanomiTokens.textMuted, height: 1.4),
+                style: TextStyle(color: context.colors.textMuted, height: 1.4),
               ),
               const SizedBox(height: 12),
               if (!outdated)
@@ -184,8 +183,7 @@ class _ReconsentSheetState extends ConsumerState<ReconsentSheet> {
                 Semantics(
                   liveRegion: true,
                   child: Text(_error!,
-                      style:
-                          const TextStyle(color: UstanomiTokens.accentCoral)),
+                      style: TextStyle(color: context.colors.accentCoral)),
                 ),
               ],
               const SizedBox(height: 16),
@@ -194,18 +192,17 @@ class _ReconsentSheetState extends ConsumerState<ReconsentSheet> {
                   onPressed: _accepted && !_busy ? _accept : null,
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(52),
-                    backgroundColor: UstanomiTokens.accentAmber,
-                    foregroundColor: UstanomiTokens.bgPrimary,
+                    backgroundColor: context.colors.accentAmber,
+                    foregroundColor: context.colors.onAccent,
                     textStyle: const TextStyle(
                         fontWeight: FontWeight.w800, fontSize: 16),
                   ),
                   child: _busy
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 22,
                           height: 22,
                           child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: UstanomiTokens.bgPrimary))
+                              strokeWidth: 2.5, color: context.colors.onAccent))
                       : const Text('Kabul ediyorum'),
                 ),
               TextButton(

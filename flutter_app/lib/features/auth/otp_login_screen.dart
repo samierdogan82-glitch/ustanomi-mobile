@@ -79,7 +79,17 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen> {
             : backOrHome(context),
       ),
       body: DecoratedBox(
-        decoration: const BoxDecoration(gradient: UstanomiTokens.nightGradient),
+        // Dark keeps the night backdrop; light gets a soft white-to-page fade.
+        decoration: BoxDecoration(
+            gradient: Theme.of(context).brightness == Brightness.dark
+                ? UstanomiTokens.nightGradient
+                : LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                        context.colors.bgSurface,
+                        context.colors.bgPrimary
+                      ])),
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -106,8 +116,8 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen> {
                     child: Text(
                       subtitle,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          color: UstanomiTokens.textMuted, height: 1.4),
+                      style: TextStyle(
+                          color: context.colors.textMuted, height: 1.4),
                     ),
                   ),
                   const SizedBox(height: 28),
@@ -145,8 +155,7 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen> {
                       liveRegion: true,
                       child: Text(s.error!,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
-                              color: UstanomiTokens.accentCoral)),
+                          style: TextStyle(color: context.colors.accentCoral)),
                     ),
                   ],
                   if (s.supportNeeded) ...<Widget>[
@@ -160,8 +169,7 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: <Widget>[
                         Text(_signUp ? 'Hesabın var mı?' : 'Hesabın yok mu?',
-                            style: const TextStyle(
-                                color: UstanomiTokens.textMuted)),
+                            style: TextStyle(color: context.colors.textMuted)),
                         TextButton(
                           onPressed: () => setState(() => _signUp = !_signUp),
                           child: Text(_signUp ? 'Giriş yap' : 'Hesap oluştur',
@@ -178,10 +186,10 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen> {
                   ],
                   if (!ref.read(apiClientProvider).isConfigured) ...<Widget>[
                     const SizedBox(height: 24),
-                    const Text('Demo modu: kod $kDemoOtp',
+                    Text('Demo modu: kod $kDemoOtp',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                            color: UstanomiTokens.textMuted, fontSize: 12)),
+                            color: context.colors.textMuted, fontSize: 12)),
                   ],
                 ],
               ),
@@ -214,7 +222,7 @@ class _BrandBadge extends StatelessWidget {
           gradient: UstanomiTokens.brandGradient,
           boxShadow: <BoxShadow>[
             BoxShadow(
-              color: UstanomiTokens.accentCoral.withValues(alpha: 0.45),
+              color: context.colors.accentCoral.withValues(alpha: 0.45),
               blurRadius: 40,
               spreadRadius: 4,
             ),
@@ -340,14 +348,14 @@ class _AppleSignInSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         const SizedBox(height: 18),
-        const Row(children: <Widget>[
-          Expanded(child: Divider()),
+        Row(children: <Widget>[
+          const Expanded(child: Divider()),
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             child:
-                Text('veya', style: TextStyle(color: UstanomiTokens.textMuted)),
+                Text('veya', style: TextStyle(color: context.colors.textMuted)),
           ),
-          Expanded(child: Divider()),
+          const Expanded(child: Divider()),
         ]),
         const SizedBox(height: 18),
         SizedBox(
@@ -523,16 +531,16 @@ class _PrimaryButton extends StatelessWidget {
       onPressed: busy ? null : onPressed,
       style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(52),
-        backgroundColor: UstanomiTokens.accentAmber,
-        foregroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.accentAmber,
+        foregroundColor: context.colors.onAccent,
         textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
       ),
       child: busy
-          ? const SizedBox(
+          ? SizedBox(
               width: 22,
               height: 22,
               child: CircularProgressIndicator(
-                  strokeWidth: 2.5, color: UstanomiTokens.bgPrimary))
+                  strokeWidth: 2.5, color: context.colors.onAccent))
           : Text(label),
     );
   }
@@ -544,14 +552,14 @@ class _ConsentLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const TextStyle base =
-        TextStyle(color: UstanomiTokens.textMuted, fontSize: 12, height: 1.4);
-    const TextStyle link = TextStyle(
-        color: UstanomiTokens.accentAmber,
+    final TextStyle base =
+        TextStyle(color: context.colors.textMuted, fontSize: 12, height: 1.4);
+    final TextStyle link = TextStyle(
+        color: context.colors.amberText,
         fontSize: 12,
         fontWeight: FontWeight.w700,
         decoration: TextDecoration.underline,
-        decorationColor: UstanomiTokens.accentAmber);
+        decorationColor: context.colors.amberText);
     Widget doc(String slug, String label) => GestureDetector(
           onTap: () => context.push('/legal/$slug'),
           child: Text(label, style: link),
@@ -561,11 +569,11 @@ class _ConsentLine extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 4,
       children: <Widget>[
-        const Text('Devam ederek', style: base),
+        Text('Devam ederek', style: base),
         doc('kullanim-kosullari', 'Kullanım Koşulları'),
-        const Text('kabul etmiş,', style: base),
+        Text('kabul etmiş,', style: base),
         doc('kvkk', 'KVKK Aydınlatma Metni'),
-        const Text('okumuş sayılırsınız.', style: base),
+        Text('okumuş sayılırsınız.', style: base),
       ],
     );
   }

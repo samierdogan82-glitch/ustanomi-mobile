@@ -47,10 +47,11 @@ abstract final class UstanomiTokens {
     colors: <Color>[Color(0xFF1B2440), bgPrimary],
   );
 
+  /// No colour of its own: figures take the surrounding text colour, so
+  /// they read on both themes.
   static const TextStyle tabularMono = TextStyle(
     fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
     fontWeight: FontWeight.w800,
-    color: textPrimary,
   );
 }
 

@@ -19,7 +19,7 @@ Future<void> showReportSheet(
     useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
-    backgroundColor: UstanomiTokens.bgSurface,
+    backgroundColor: context.colors.bgSurface,
     builder: (BuildContext context) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: ReportSheet(
@@ -105,9 +105,9 @@ class _ReportSheetState extends ConsumerState<ReportSheet> {
                     .titleMedium
                     ?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
-            const Text('Şikâyetiniz gizli tutulur.',
+            Text('Şikâyetiniz gizli tutulur.',
                 style:
-                    TextStyle(color: UstanomiTokens.textMuted, fontSize: 13)),
+                    TextStyle(color: context.colors.textMuted, fontSize: 13)),
             const SizedBox(height: 8),
             RadioGroup<String>(
               groupValue: _reason,
@@ -139,14 +139,14 @@ class _ReportSheetState extends ConsumerState<ReportSheet> {
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(_error!,
-                    style: const TextStyle(color: UstanomiTokens.accentCoral)),
+                    style: TextStyle(color: context.colors.accentCoral)),
               ),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: _canSend ? _send : null,
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
-                backgroundColor: UstanomiTokens.accentCoral,
+                backgroundColor: context.colors.accentCoral,
                 foregroundColor: Colors.white,
               ),
               child: _busy

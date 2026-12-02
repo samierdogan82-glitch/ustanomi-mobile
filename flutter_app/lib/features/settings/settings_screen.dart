@@ -31,7 +31,7 @@ class SettingsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
           title: const Text(kSettingsTitle),
-          backgroundColor: UstanomiTokens.bgPrimary),
+          backgroundColor: context.colors.bgPrimary),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: <Widget>[
@@ -83,10 +83,10 @@ class SettingsScreen extends ConsumerWidget {
               onTap: () => showLogoutSheet(context, ref),
             ),
             ListTile(
-              leading: const Icon(Icons.delete_forever_outlined,
-                  color: UstanomiTokens.accentCoral),
-              title: const Text('Hesabımı sil',
-                  style: TextStyle(color: UstanomiTokens.accentCoral)),
+              leading: Icon(Icons.delete_forever_outlined,
+                  color: context.colors.accentCoral),
+              title: Text('Hesabımı sil',
+                  style: TextStyle(color: context.colors.accentCoral)),
               subtitle: const Text('Kalıcıdır, geri alınamaz.'),
               onTap: () => _deleteAccount(context, ref),
             ),
@@ -110,15 +110,15 @@ class SettingsScreen extends ConsumerWidget {
     );
     if (ok != true || !context.mounted) return;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final Color errorColor = context.colors.accentCoral;
     try {
       final String msg =
           await ref.read(accountRepositoryProvider).deleteAccount();
       ref.read(authControllerProvider.notifier).logout();
       messenger.showSnackBar(SnackBar(content: Text(msg)));
     } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(e.message),
-          backgroundColor: UstanomiTokens.accentCoral));
+      messenger.showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: errorColor));
     }
   }
 }
@@ -131,8 +131,8 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
         child: Text(text,
-            style: const TextStyle(
-                color: UstanomiTokens.textMuted,
+            style: TextStyle(
+                color: context.colors.textMuted,
                 fontSize: 13,
                 fontWeight: FontWeight.w700)),
       );
@@ -193,7 +193,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
         FilledButton(
           onPressed: _understood ? () => Navigator.of(context).pop(true) : null,
           style: FilledButton.styleFrom(
-              backgroundColor: UstanomiTokens.accentCoral),
+              backgroundColor: context.colors.accentCoral),
           child: const Text('Kalıcı olarak sil'),
         ),
       ],
