@@ -5,6 +5,9 @@ require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/leads.php';
 require_once __DIR__ . '/../includes/payout.php';
 
+/** Smallest offer accepted (10 TL), mirrored in OfferDraft.validate(). */
+const PRO_OFFER_MIN_KURUS = 1000;
+
 init_secure_session();
 $nowUtc = new DateTimeImmutable('now', new DateTimeZone('UTC'));
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -180,6 +183,10 @@ if ($leadId <= 0 || $priceKurus <= 0 || mb_strlen($proposalNote) < 5) {
 // Kuruş fits a BIGINT; a float that large has already lost precision anyway.
 if (!is_finite($priceTl) || $priceTl > 10_000_000) {
     json_response(['errorCode' => 'VALIDATION_ERROR', 'message' => 'Teklif tutarı en fazla 10.000.000 TL olabilir.'], 400);
+}
+// A floor keeps the commission and the provider's minimum charge meaningful.
+if ($priceKurus < PRO_OFFER_MIN_KURUS) {
+    json_response(['errorCode' => 'VALIDATION_ERROR', 'message' => 'Teklif tutarı en az 10 TL olmalı.'], 400);
 }
 
 // The lead row is locked for the whole check + insert so an acceptance that

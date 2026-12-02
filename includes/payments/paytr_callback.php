@@ -63,13 +63,18 @@ function pending_escrow_transaction_row(string $provider, string $providerRefere
  * What a verified callback should do. $escrowStatus is null when no escrow
  * row has this merchant_oid. Every outcome is answered "OK" (PayTR resends
  * until it gets OK, and duplicates are normal); only a DB error is not.
+ * LATE_SUCCESS: the money was taken but the order is already closed (expired
+ * or moved on); the row is kept as LATE_PAID for an admin refund.
  *
- * @return 'HOLD'|'FAIL'|'DUPLICATE'|'UNKNOWN_ORDER'|'AMOUNT_MISMATCH'|'STATE_CONFLICT'|'UNKNOWN_STATUS'
+ * @return 'HOLD'|'FAIL'|'DUPLICATE'|'UNKNOWN_ORDER'|'AMOUNT_MISMATCH'|'STATE_CONFLICT'|'UNKNOWN_STATUS'|'LATE_SUCCESS'
  */
 function paytr_callback_action(?string $escrowStatus, string $jobStatus, string $callbackStatus, int $totalAmountKurus, int $expectedKurus): string
 {
     if ($escrowStatus === null) {
         return 'UNKNOWN_ORDER';
+    }
+    if ($escrowStatus === 'EXPIRED') {
+        return $callbackStatus === 'success' ? 'LATE_SUCCESS' : 'DUPLICATE';
     }
     if ($escrowStatus !== 'PENDING') {
         return 'DUPLICATE';
@@ -79,7 +84,8 @@ function paytr_callback_action(?string $escrowStatus, string $jobStatus, string 
         if ($totalAmountKurus < $expectedKurus) {
             return 'AMOUNT_MISMATCH';
         }
-        return can_transition_escrow($jobStatus, 'FUNDS_HELD_IN_POOL') ? 'HOLD' : 'STATE_CONFLICT';
+        // Charged, but the job can no longer take the money: refund, never drop it.
+        return can_transition_escrow($jobStatus, 'FUNDS_HELD_IN_POOL') ? 'HOLD' : 'LATE_SUCCESS';
     }
     if ($callbackStatus === 'failed') {
         return can_transition_escrow($jobStatus, 'PAYMENT_FAILED') ? 'FAIL' : 'STATE_CONFLICT';
@@ -139,6 +145,8 @@ function paytr_apply_callback(PDO $pdo, array $post): string
             paytr_hold_payment($pdo, $tx, $job, $lead, $oid);
         } elseif ($action === 'FAIL') {
             paytr_fail_payment($pdo, $tx, $job, $lead);
+        } elseif ($action === 'LATE_SUCCESS') {
+            paytr_mark_late_paid($pdo, $tx, $total);
         }
         $pdo->commit();
     } catch (Throwable $e) {
@@ -191,11 +199,18 @@ function paytr_hold_payment(PDO $pdo, array $tx, array $job, ?array $lead, strin
         ->execute([':lead_id' => (int)$lead['id'], ':id' => $offerId]);
 }
 
-/** Payment failed/abandoned: escrow FAILED, job PAYMENT_FAILED (code freed), lead and accepted offer reopened. */
-function paytr_fail_payment(PDO $pdo, array $tx, array $job, ?array $lead): void
+/**
+ * Payment failed/abandoned: escrow FAILED (or EXPIRED when no callback ever
+ * came), job PAYMENT_FAILED (code freed), lead and accepted offer reopened.
+ */
+function paytr_fail_payment(PDO $pdo, array $tx, array $job, ?array $lead, string $txStatus = 'FAILED'): void
 {
-    $pdo->prepare("UPDATE escrow_transactions SET status = 'FAILED', webhook_verified = 1 WHERE id = :id")
-        ->execute([':id' => (int)$tx['id']]);
+    if (!in_array($txStatus, ['FAILED', 'EXPIRED'], true)) {
+        throw new InvalidArgumentException('fail status: ' . $txStatus);
+    }
+    // EXPIRED was decided here, not reported by PayTR: not webhook-verified.
+    $pdo->prepare('UPDATE escrow_transactions SET status = :s, webhook_verified = :v WHERE id = :id')
+        ->execute([':s' => $txStatus, ':v' => $txStatus === 'FAILED' ? 1 : 0, ':id' => (int)$tx['id']]);
     $pdo->prepare("UPDATE service_requests SET escrow_status = 'PAYMENT_FAILED', request_code = :code, updated_at = NOW() WHERE id = :id")
         ->execute([':code' => failed_job_request_code((int)$job['id']), ':id' => (int)$job['id']]);
     if ($lead === null || (string)$lead['state'] !== 'OFFER_ACCEPTED') {
@@ -233,4 +248,72 @@ function paytr_notify_accepted(PDO $pdo, array $job, array $lead): void
     ];
     notify_marketplace($pdo, [$winner], (int)$job['customer_id'], 'OFFER_ACCEPTED', $ctx);
     notify_marketplace($pdo, array_diff(array_map('intval', array_column($losers->fetchAll(), 'pro_user_id')), [$winner]), (int)$job['customer_id'], 'OFFER_REJECTED', $ctx);
+}
+
+/** Money taken for a closed order: kept visible until an admin refunds it. */
+function paytr_mark_late_paid(PDO $pdo, array $tx, int $totalKurus): void
+{
+    $pdo->prepare(
+        "UPDATE escrow_transactions SET status = 'LATE_PAID', webhook_verified = 1,
+                late_paid_amount_cents = :amt, late_paid_at = :at WHERE id = :id"
+    )->execute([':amt' => max($totalKurus, (int)$tx['amount_cents']), ':at' => gmdate('Y-m-d H:i:s'), ':id' => (int)$tx['id']]);
+}
+
+/** A PENDING payment older than this had no callback: the customer left the page. */
+const PAYMENT_PENDING_GRACE_S = 7200; // PayTR's page closes after 30 min (timeout_limit)
+
+/**
+ * Closes abandoned 3DS payments: escrow EXPIRED, job PAYMENT_FAILED, lead and
+ * offer reopened (same as a failed callback). One transaction per row, each
+ * row re-read under lock so a callback racing the job wins cleanly.
+ *
+ * @return list<int> ids of the jobs closed
+ */
+function expire_stale_pending_payments(PDO $pdo, int $now, int $graceSeconds = PAYMENT_PENDING_GRACE_S, bool $dryRun = false): array
+{
+    $due = $pdo->prepare(
+        "SELECT id FROM escrow_transactions WHERE status = 'PENDING' AND created_at < :cutoff ORDER BY id LIMIT 200"
+    );
+    $due->execute([':cutoff' => gmdate('Y-m-d H:i:s', $now - $graceSeconds)]);
+    $closed = [];
+    foreach ($due->fetchAll(PDO::FETCH_COLUMN) as $txId) {
+        $pdo->beginTransaction();
+        try {
+            $txStmt = $pdo->prepare("SELECT id, service_request_id, amount_cents, status FROM escrow_transactions WHERE id = :id AND status = 'PENDING'" . paytr_lock_clause($pdo));
+            $txStmt->execute([':id' => (int)$txId]);
+            $tx = $txStmt->fetch() ?: null;
+            $job = null;
+            if ($tx !== null) {
+                $jobStmt = $pdo->prepare('SELECT id, request_code, customer_id, agreed_amount_cents, escrow_status FROM service_requests WHERE id = :id' . paytr_lock_clause($pdo));
+                $jobStmt->execute([':id' => (int)$tx['service_request_id']]);
+                $job = $jobStmt->fetch() ?: null;
+            }
+            if ($tx === null || $job === null || !can_transition_escrow((string)$job['escrow_status'], 'PAYMENT_FAILED')) {
+                $pdo->rollBack();
+                continue;
+            }
+            $leadStmt = $pdo->prepare('SELECT id, accepted_offer_id, service_title, state FROM leads WHERE assigned_job_id = :code' . paytr_lock_clause($pdo));
+            $leadStmt->execute([':code' => (string)$job['request_code']]);
+            $lead = $leadStmt->fetch() ?: null;
+            if ($dryRun) {
+                $pdo->rollBack();
+            } else {
+                paytr_fail_payment($pdo, $tx, $job, $lead, 'EXPIRED');
+                $pdo->commit();
+            }
+            $closed[] = (int)$job['id'];
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+    return $closed;
+}
+
+/** Row lock on MySQL; SQLite (tests) locks the whole database per transaction. */
+function paytr_lock_clause(PDO $pdo): string
+{
+    return $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? '' : ' FOR UPDATE';
 }

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../stories/close_friends_screen.dart' show kCloseFriendsPath;
 import '../../app/theme.dart';
+import '../../app/theme_mode.dart';
 import '../../core/network/api_client.dart';
 import '../auth/account_sheets.dart';
 import '../auth/auth_controller.dart';
@@ -56,6 +57,10 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => context.push('/notifications')),
             _Item(Icons.tune, kNotifPrefsTitle,
                 onTap: () => context.push(kNotifPrefsPath)),
+          ],
+          if (ref.watch(lightThemeAvailableProvider)) ...<Widget>[
+            const _Header('Görünüm'),
+            const ThemeModeTile(),
           ],
           const _Header('Destek ve hakkında'),
           _Item(Icons.support_agent, 'Destek ekibine yaz',
