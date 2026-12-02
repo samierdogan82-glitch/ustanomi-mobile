@@ -464,6 +464,8 @@ class AuthController extends Notifier<AuthState> {
     state = const AuthState();
     if (userId != null) await _forget(userId);
     await _store.delete(_kAuthKey);
+    // Clear user-specific cache to prevent showing stale data on the next login.
+    if (ref.mounted) ref.invalidate(savedAccountsProvider);
     try {
       await _repo.signOut();
     } finally {
