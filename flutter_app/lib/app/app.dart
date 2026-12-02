@@ -5,10 +5,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/auth/auth_controller.dart';
 import '../features/legal/consent_widgets.dart';
+import '../features/messages/messages_repository.dart';
+import '../features/push/push_controller.dart';
+import '../features/push/push_transport.dart';
 import 'account_scope.dart';
+import '../features/onboarding/onboarding.dart';
+import 'brand_mark.dart';
 import 'router.dart';
 import 'server_gate.dart';
 import 'theme.dart';
+import 'theme_mode.dart';
 
 class UstanomiApp extends ConsumerStatefulWidget {
   const UstanomiApp({super.key});
@@ -41,6 +47,14 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
   bool _booted = false;
   Timer? _splashCap;
 
+  /// False until the first-launch check has read the device store, so the
+  /// feed never flashes before the intro.
+  late bool _introChecked = !ref.read(onboardingEnabledProvider);
+
+  late final ThemeData _dark = buildUstanomiTheme();
+  late final ThemeData _light =
+      buildUstanomiTheme(brightness: Brightness.light);
+
   @override
   void initState() {
     super.initState();
@@ -54,17 +68,59 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
     Future<void>.microtask(
             () => ref.read(authControllerProvider.notifier).restore())
         .whenComplete(_boot);
+    // The saved look; a no-op while the light theme is switched off.
+    final Future<void> look = ref.read(themeModeProvider.notifier).load();
+    if (!_introChecked) {
+      Future.wait(<Future<void>>[
+        look,
+        ref.read(onboardingProvider.notifier).load(),
+      ]).whenComplete(() {
+        if (mounted) setState(() => _introChecked = true);
+      });
+    }
   }
 
   void _boot() {
     _splashCap?.cancel();
     _splashCap = null;
-    if (mounted && !_booted) setState(() => _booted = true);
+    if (mounted && !_booted) {
+      setState(() => _booted = true);
+      _listenToPush();
+    }
+  }
+
+  final List<StreamSubscription<Object?>> _pushSubs =
+      <StreamSubscription<Object?>>[];
+
+  /// Taps on notifications open their screen; a push that arrives while the
+  /// app is in front refreshes the bell and chat badges.
+  void _listenToPush() {
+    final PushTransport t = ref.read(pushTransportProvider);
+    if (!t.available) return;
+    _pushSubs
+      ..add(t.openedLinks.listen(_openPushLink))
+      ..add(t.foregroundMessages.listen((_) {
+        ref.invalidate(notificationsProvider);
+        ref.invalidate(inboxProvider);
+      }));
+    // The router is built on the next frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final String? link = await t.initialLink();
+      if (link != null) _openPushLink(link);
+    });
+  }
+
+  void _openPushLink(String link) {
+    if (!mounted || !isSafeInAppLink(link)) return;
+    ref.read(routerProvider).push(link);
   }
 
   @override
   void dispose() {
     _splashCap?.cancel();
+    for (final StreamSubscription<Object?> s in _pushSubs) {
+      s.cancel();
+    }
     super.dispose();
   }
 
@@ -117,7 +173,11 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
     ref.listen<int?>(
       authControllerProvider.select((AuthState s) => s.user?.id),
       (int? previous, int? next) {
-        if (previous != next) resetAccountScopedState(ref.invalidate);
+        if (previous == next) return;
+        resetAccountScopedState(ref.invalidate);
+        final PushController push = ref.read(pushControllerProvider);
+        unawaited(
+            next == null ? push.afterSessionLost() : push.onSignedIn(next));
       },
     );
     ref.listen<bool>(
@@ -130,29 +190,38 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
       return MaterialApp(
         title: 'Ustanomi',
         debugShowCheckedModeBanner: false,
-        theme: buildUstanomiTheme(),
+        theme: _light,
+        darkTheme: _dark,
+        themeMode: ref.watch(themeModeProvider),
         locale: kAppLocale,
         supportedLocales: kSupportedLocales,
         localizationsDelegates: kLocalizationsDelegates,
         home: const ServerNotConfiguredPage(),
       );
     }
-    if (!_booted) {
+    if (!_booted || !_introChecked) {
       return MaterialApp(
         title: 'Ustanomi',
         debugShowCheckedModeBanner: false,
-        theme: buildUstanomiTheme(),
+        theme: _light,
+        darkTheme: _dark,
+        themeMode: ref.watch(themeModeProvider),
         locale: kAppLocale,
         supportedLocales: kSupportedLocales,
         localizationsDelegates: kLocalizationsDelegates,
         home: const ColoredBox(
-            key: Key('restore-splash'), color: UstanomiTokens.bgPrimary),
+          key: Key('restore-splash'),
+          color: UstanomiTokens.bgPrimary,
+          child: Center(child: UstanomiMark(size: 96, tile: true)),
+        ),
       );
     }
     return MaterialApp.router(
       title: 'Ustanomi',
       debugShowCheckedModeBanner: false,
-      theme: buildUstanomiTheme(),
+      theme: _light,
+      darkTheme: _dark,
+      themeMode: ref.watch(themeModeProvider),
       locale: kAppLocale,
       supportedLocales: kSupportedLocales,
       localizationsDelegates: kLocalizationsDelegates,

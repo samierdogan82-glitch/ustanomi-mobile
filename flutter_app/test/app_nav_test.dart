@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ustanomi_flutter/app/app.dart';
 import 'package:ustanomi_flutter/core/session/session_store.dart';
 import 'package:ustanomi_flutter/features/feed/feed_repository.dart';
+import 'package:ustanomi_flutter/features/onboarding/onboarding.dart';
 
 void main() {
   testWidgets('real app: tapping the handle in the feed opens the profile',
@@ -13,7 +14,10 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(ProviderScope(
-      overrides: [sessionStoreProvider.overrideWithValue(MemorySessionStore())],
+      overrides: [
+        sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+        onboardingEnabledProvider.overrideWithValue(false),
+      ],
       child: const UstanomiApp(),
     ));
     await tester.pump();
