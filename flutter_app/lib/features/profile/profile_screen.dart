@@ -43,10 +43,10 @@ class _MyPosts extends ConsumerWidget {
           loading: () => const Padding(
               padding: EdgeInsets.all(24),
               child: Center(child: CircularProgressIndicator())),
-          error: (Object e, _) => const Padding(
-              padding: EdgeInsets.all(16),
+          error: (Object e, _) => Padding(
+              padding: const EdgeInsets.all(16),
               child: Text('Paylaşımlar yüklenemedi.',
-                  style: TextStyle(color: UstanomiTokens.textMuted))),
+                  style: TextStyle(color: context.colors.textMuted))),
           data: (List<FeedVideo> v) => Column(children: <Widget>[
             // Unpublished videos on this device, above the posts (TikTok).
             const DraftsEntry(),
@@ -70,10 +70,10 @@ class _SavedVideos extends ConsumerWidget {
           loading: () => const Padding(
               padding: EdgeInsets.all(24),
               child: Center(child: CircularProgressIndicator())),
-          error: (Object e, _) => const Padding(
-              padding: EdgeInsets.all(16),
+          error: (Object e, _) => Padding(
+              padding: const EdgeInsets.all(16),
               child: Text('Kaydedilenler yüklenemedi.',
-                  style: TextStyle(color: UstanomiTokens.textMuted))),
+                  style: TextStyle(color: context.colors.textMuted))),
           data: (List<FeedVideo> v) => VideoGrid(
               videos: v, emptyText: 'Kaydettiğin videolar burada görünür.'),
         );
@@ -102,10 +102,10 @@ class _LikedVideos extends ConsumerWidget {
           loading: () => const Padding(
               padding: EdgeInsets.all(24),
               child: Center(child: CircularProgressIndicator())),
-          error: (Object e, _) => const Padding(
-              padding: EdgeInsets.all(16),
+          error: (Object e, _) => Padding(
+              padding: const EdgeInsets.all(16),
               child: Text('Beğenilenler yüklenemedi.',
-                  style: TextStyle(color: UstanomiTokens.textMuted))),
+                  style: TextStyle(color: context.colors.textMuted))),
           data: (List<FeedVideo> v) => VideoGrid(
               videos: v,
               emptyText: 'Beğendiğin videoları yalnızca sen görürsün.'),
@@ -131,7 +131,7 @@ class _ProfileTabsState extends State<_ProfileTabs> {
         length: 3,
         child: TabBar(
           onTap: (int i) => setState(() => _tab = i),
-          indicatorColor: UstanomiTokens.accentAmber,
+          indicatorColor: context.colors.accentAmber,
           tabs: const <Widget>[
             Tab(icon: Icon(Icons.grid_on, size: 20), text: kTabPosts),
             Tab(icon: Icon(Icons.bookmark_border, size: 20), text: kTabSaved),
@@ -168,8 +168,8 @@ class _CountsRow extends StatelessWidget {
                   style: const TextStyle(
                       fontSize: 18, fontWeight: FontWeight.w800)),
               Text(label,
-                  style: const TextStyle(
-                      color: UstanomiTokens.textMuted, fontSize: 12)),
+                  style:
+                      TextStyle(color: context.colors.textMuted, fontSize: 12)),
             ]),
           ),
         );
@@ -210,7 +210,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return Scaffold(
       appBar: AppBar(
           title: const Text('Profil'),
-          backgroundColor: UstanomiTokens.bgPrimary,
+          backgroundColor: context.colors.bgPrimary,
           actions: <Widget>[
             IconButton(
               tooltip: kSettingsTitle,
@@ -251,8 +251,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         auth.user!.professionTitle,
                       if (auth.user!.city.isNotEmpty) auth.user!.city,
                     ].join(' · '),
-                    style: const TextStyle(
-                        color: UstanomiTokens.textMuted, fontSize: 13),
+                    style: TextStyle(
+                        color: context.colors.textMuted, fontSize: 13),
                   ),
                 ),
               ),
@@ -355,7 +355,6 @@ class _Stat extends StatelessWidget {
         Text('$value',
             style: UstanomiTokens.tabularMono.copyWith(fontSize: 22)),
         Text(label,
-            style:
-                const TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
+            style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
       ]);
 }

@@ -209,13 +209,13 @@ class _NotificationPrefsScreenState
       appBar: AppBar(
         leading: backOrHome(context),
         title: const Text(kNotifPrefsTitle),
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
       ),
       body: muted == null
           ? Center(
               child: _loadFailed
-                  ? const Text('Tercihler yüklenemedi.',
-                      style: TextStyle(color: UstanomiTokens.textMuted))
+                  ? Text('Tercihler yüklenemedi.',
+                      style: TextStyle(color: context.colors.textMuted))
                   : const CircularProgressIndicator())
           : ListView(children: <Widget>[
               for (final MapEntry<String, String> e
@@ -236,11 +236,11 @@ class _NotificationPrefsScreenState
                   onChanged: _saving ? null : _toggleSms,
                 ),
               ],
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 12, 16, 24),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                 child: Text(kAlwaysOnNote,
                     style: TextStyle(
-                        color: UstanomiTokens.textMuted, fontSize: 12)),
+                        color: context.colors.textMuted, fontSize: 12)),
               ),
             ]),
     );

@@ -26,7 +26,7 @@ class SuspendedScreen extends ConsumerWidget {
             .select((AuthState s) => s.suspendedReason)) ??
         'Hesabınız askıya alındı.';
     return Scaffold(
-      backgroundColor: UstanomiTokens.bgPrimary,
+      backgroundColor: context.colors.bgPrimary,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -40,32 +40,32 @@ class SuspendedScreen extends ConsumerWidget {
                   height: 88,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: UstanomiTokens.accentCoral.withValues(alpha: 0.12),
+                    color: context.colors.accentCoral.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.block,
-                      size: 44, color: UstanomiTokens.accentCoral),
+                  child: Icon(Icons.block,
+                      size: 44, color: context.colors.accentCoral),
                 ),
                 const SizedBox(height: UstanomiTokens.space6),
-                const Text(title,
+                Text(title,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w800,
-                        color: UstanomiTokens.textPrimary)),
+                        color: context.colors.textPrimary)),
                 const SizedBox(height: UstanomiTokens.space3),
                 Text(text,
                     key: const Key('suspended-reason'),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        color: UstanomiTokens.textMuted, height: 1.5)),
+                    style: TextStyle(
+                        color: context.colors.textMuted, height: 1.5)),
                 const SizedBox(height: UstanomiTokens.space4),
-                const Text(
+                Text(
                   'Bir hata olduğunu düşünüyorsanız destek ekibine yazın; '
                   'kayıtlı telefon numaranızı belirtin.',
                   textAlign: TextAlign.center,
                   style:
-                      TextStyle(color: UstanomiTokens.textMuted, height: 1.5),
+                      TextStyle(color: context.colors.textMuted, height: 1.5),
                 ),
                 const SizedBox(height: UstanomiTokens.space8),
                 FilledButton.icon(
@@ -76,8 +76,8 @@ class SuspendedScreen extends ConsumerWidget {
                 const SizedBox(height: UstanomiTokens.space2),
                 Text(supportEmail,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        color: UstanomiTokens.textMuted, fontSize: 12)),
+                    style: TextStyle(
+                        color: context.colors.textMuted, fontSize: 12)),
                 const SizedBox(height: UstanomiTokens.space4),
                 TextButton(
                   // Clearing the flag is enough: the router's redirect sends

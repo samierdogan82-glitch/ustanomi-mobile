@@ -102,7 +102,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Widget build(BuildContext context) {
     final bool last = _index == _pages.length - 1;
     return Scaffold(
-      backgroundColor: UstanomiTokens.bgPrimary,
+      backgroundColor: context.colors.bgPrimary,
       body: SafeArea(
         child: Column(children: <Widget>[
           Align(
@@ -133,7 +133,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           const UstanomiMark(size: 120, tile: true)
                         else
                           Icon(p.icon,
-                              size: 96, color: UstanomiTokens.accentAmber),
+                              size: 96, color: context.colors.accentAmber),
                         const SizedBox(height: 32),
                         Text(p.title,
                             textAlign: TextAlign.center,
@@ -142,10 +142,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         const SizedBox(height: 12),
                         Text(p.body,
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 16,
                                 height: 1.4,
-                                color: UstanomiTokens.textMuted)),
+                                color: context.colors.textMuted)),
                       ]),
                 );
               },
@@ -165,8 +165,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         height: 8,
                         decoration: BoxDecoration(
                           color: i == _index
-                              ? UstanomiTokens.accentAmber
-                              : UstanomiTokens.borderSubtle,
+                              ? context.colors.accentAmber
+                              : context.colors.borderSubtle,
                           borderRadius: BorderRadius.circular(4),
                         ),
                       ),

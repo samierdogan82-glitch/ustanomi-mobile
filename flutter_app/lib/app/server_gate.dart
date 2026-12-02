@@ -26,7 +26,7 @@ class ServerNotConfiguredPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     return Scaffold(
-      backgroundColor: UstanomiTokens.bgPrimary,
+      backgroundColor: context.colors.bgPrimary,
       body: SafeArea(
         child: Center(
           child: Padding(
@@ -34,20 +34,20 @@ class ServerNotConfiguredPage extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                const Icon(Icons.cloud_off_rounded,
-                    size: 64, color: UstanomiTokens.accentAmber),
+                Icon(Icons.cloud_off_rounded,
+                    size: 64, color: context.colors.accentAmber),
                 const SizedBox(height: 20),
                 Text(title,
                     textAlign: TextAlign.center,
                     style: text.headlineSmall
-                        ?.copyWith(color: UstanomiTokens.textPrimary)),
+                        ?.copyWith(color: context.colors.textPrimary)),
                 const SizedBox(height: 12),
                 Text(
                   'Bu sürüm bir sunucu adresi olmadan derlendi. '
                   'Lütfen uygulamayı mağazadan güncelleyin ya da destek ile iletişime geçin.',
                   textAlign: TextAlign.center,
                   style: text.bodyMedium
-                      ?.copyWith(color: UstanomiTokens.textMuted),
+                      ?.copyWith(color: context.colors.textMuted),
                 ),
               ],
             ),

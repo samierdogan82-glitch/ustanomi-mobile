@@ -144,7 +144,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
       appBar: AppBar(
         leading: backOrHome(context),
         title: const Text('Profili düzenle'),
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
@@ -158,8 +158,8 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
             if ((auth.user?.avatarUrl ?? '').isNotEmpty)
               TextButton(
                 onPressed: _photoBusy ? null : _removePhoto,
-                child: const Text('Fotoğrafı kaldır',
-                    style: TextStyle(color: UstanomiTokens.accentCoral)),
+                child: Text('Fotoğrafı kaldır',
+                    style: TextStyle(color: context.colors.accentCoral)),
               ),
           ]),
           const SizedBox(height: 8),
@@ -221,11 +221,11 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                   errorText: _errors['professionTitle']),
             ),
             const SizedBox(height: 16),
-            const Text('Çalışma şekli',
+            Text('Çalışma şekli',
                 style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: UstanomiTokens.textMuted)),
+                    color: context.colors.textMuted)),
             const SizedBox(height: 6),
             SegmentedButton<String>(
               key: const Key('profile-work-mode'),
@@ -242,8 +242,8 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
             ),
             if (_errors['workMode'] != null)
               Text(_errors['workMode']!,
-                  style: const TextStyle(
-                      color: UstanomiTokens.accentCoral, fontSize: 12)),
+                  style: TextStyle(
+                      color: context.colors.accentCoral, fontSize: 12)),
             const SizedBox(height: 12),
             DropdownMenu<int>(
               key: const Key('profile-warranty'),
@@ -279,7 +279,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
           if (_errors['form'] != null) ...<Widget>[
             const SizedBox(height: 12),
             Text(_errors['form']!,
-                style: const TextStyle(color: UstanomiTokens.accentCoral)),
+                style: TextStyle(color: context.colors.accentCoral)),
           ],
           const SizedBox(height: 20),
           FilledButton(

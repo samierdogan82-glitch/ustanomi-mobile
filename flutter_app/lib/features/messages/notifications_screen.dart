@@ -132,7 +132,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       appBar: AppBar(
         title: const Text('Bildirimler'),
         leading: backOrHome(context),
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
         actions: <Widget>[
           if (unread > 0)
             TextButton(
@@ -156,7 +156,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
             Text(userMessage(e),
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: UstanomiTokens.textMuted)),
+                style: TextStyle(color: context.colors.textMuted)),
             TextButton(
                 onPressed: () => ref.invalidate(notificationsProvider),
                 child: const Text('Tekrar dene')),
@@ -183,15 +183,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                         showCheckmark: false,
                         onSelected: (_) => setState(() => _filter = f),
                         selectedColor:
-                            UstanomiTokens.accentAmber.withValues(alpha: 0.25),
-                        backgroundColor: UstanomiTokens.bgElevated,
+                            context.colors.accentAmber.withValues(alpha: 0.25),
+                        backgroundColor: context.colors.bgElevated,
                         side: BorderSide.none,
                         labelStyle: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                             color: _filter == f
-                                ? UstanomiTokens.accentAmber
-                                : Colors.white),
+                                ? context.colors.amberText
+                                : context.colors.textPrimary),
                       ),
                     ),
                 ]),
@@ -208,8 +208,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                               _filter == NotificationFilter.all
                                   ? 'Bildirimin yok.'
                                   : 'Bu türde bildirim yok.',
-                              style: const TextStyle(
-                                  color: UstanomiTokens.textMuted))),
+                              style:
+                                  TextStyle(color: context.colors.textMuted))),
                     ])
                   : ListView.builder(
                       itemCount: shown.length,
@@ -220,13 +220,12 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                             child: ListTile(
                               tileColor: n.isRead
                                   ? null
-                                  : UstanomiTokens.accentAmber
+                                  : context.colors.accentAmber
                                       .withValues(alpha: 0.06),
                               leading: CircleAvatar(
-                                backgroundColor: UstanomiTokens.bgElevated,
+                                backgroundColor: context.colors.bgElevated,
                                 child: Icon(_iconFor(n.type),
-                                    size: 20,
-                                    color: UstanomiTokens.accentAmber),
+                                    size: 20, color: context.colors.amberText),
                               ),
                               title: Text(n.title,
                                   style: TextStyle(
@@ -239,9 +238,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis),
                               trailing: Text(relativeTimeTr(n.createdAt),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 12,
-                                      color: UstanomiTokens.textMuted)),
+                                      color: context.colors.textMuted)),
                               onTap: () => _open(context, ref, n),
                             ));
                       },
