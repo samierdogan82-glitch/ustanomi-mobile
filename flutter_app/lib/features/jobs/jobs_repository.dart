@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import 'job_models.dart';
+import 'receipt.dart';
 
 const String kEscrowJobsPath = String.fromEnvironment('USTANOMI_JOBS_PATH',
     defaultValue: '/api/escrow_jobs.php');
@@ -31,6 +32,9 @@ abstract interface class JobsRepository {
 
   /// Case + evidence + decision for one job (`action=dispute`).
   Future<DisputeDetail> dispute(int jobId);
+
+  /// Payment receipt + the particulars agreed at checkout (`action=receipt`).
+  Future<JobReceipt> receipt(int jobId);
 
   /// Attaches a DAMAGE_REPORT photo to the job; either party may.
   Future<DisputeEvidence> uploadEvidence(int jobId, String filePath,
@@ -97,6 +101,14 @@ class ApiJobsRepository implements JobsRepository {
         query: <String, Object?>{'action': 'dispute', 'jobId': jobId});
     if (r is! Map) throw ApiException('İtiraz bilgisi alınamadı.');
     return DisputeDetail.fromJson(r.cast<String, Object?>());
+  }
+
+  @override
+  Future<JobReceipt> receipt(int jobId) async {
+    final Object? r = await _api.get(kEscrowJobsPath,
+        query: <String, Object?>{'action': 'receipt', 'jobId': jobId});
+    if (r is! Map) throw ApiException('Makbuz alınamadı.');
+    return JobReceipt.fromJson(r.cast<String, Object?>());
   }
 
   @override
@@ -167,6 +179,30 @@ class DemoJobsRepository implements JobsRepository {
   Future<List<EscrowJob>> myJobs() async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     return List<EscrowJob>.unmodifiable(_jobs);
+  }
+
+  @override
+  Future<JobReceipt> receipt(int jobId) async {
+    final EscrowJob job = _jobs.firstWhere((EscrowJob j) => j.id == jobId,
+        orElse: () =>
+            throw ApiException('Bu iş için tamamlanmış bir ödeme yok.'));
+    final int fee = (job.amountKurus * 1200 / 10000).round();
+    return JobReceipt(
+      jobId: job.id,
+      reference: 'DEMO-${job.requestCode}',
+      amountKurus: job.amountKurus,
+      paymentStatus: 'HELD',
+      paidAt: null,
+      agreement: <String, Object?>{
+        'termsVersion': 'demo',
+        'pro': <String, Object?>{'name': 'Uzman Demo'},
+        'service': <String, Object?>{'title': job.title},
+        'price': <String, Object?>{
+          'proShareKurus': job.amountKurus - fee,
+          'platformFeeKurus': fee,
+        },
+      },
+    );
   }
 
   int _index(int jobId) {
