@@ -258,6 +258,24 @@ if ($action === 'not_interested') {
     json_response(['status' => 'ok', 'notInterested' => $on, 'stored' => true]);
 }
 
+if ($action === 'record_watch') {
+    // How long the post stayed on screen. Guests count too (per session).
+    enforce_waf_rate_limit('talent_watch', FEED_VIEW_RATE_PER_MIN, 60);
+    $postId = social_id($payload['talentPostId'] ?? null);
+    $ms     = feed_watch_clamp($payload['watchedMs'] ?? null);
+    if ($postId === null) {
+        json_response(['status' => 'error', 'message' => 'Geçersiz video.'], 400);
+    }
+    $viewer = (int)($_SESSION['user_id'] ?? 0);
+    $key    = feed_view_key($viewer, session_id());
+    if ($ms === null || $key === null || !feed_watch_available(db())) {
+        // Too short to be a watch, nobody to key on, or the migration is not applied.
+        json_response(['status' => 'ok', 'stored' => false]);
+    }
+    $result = feed_watch_record(db(), $postId, $key, $viewer, $ms);
+    json_response(['status' => 'ok', 'stored' => $result['stored'], 'completed' => $result['completed']]);
+}
+
 if ($action === 'record_view') {
     // Guests count too (per session), so no login; CSRF above still applies.
     enforce_waf_rate_limit('talent_view', FEED_VIEW_RATE_PER_MIN, 60);

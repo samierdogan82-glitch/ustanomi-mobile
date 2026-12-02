@@ -12,8 +12,12 @@ declare(strict_types=1);
  * The pure functions are tested in tests/php/feed_affinity_test.php.
  */
 
+require_once __DIR__ . '/feed-watch.php';
+
 // What an action says about interest in a cluster.
 const FEED_AFFINITY_W_VIEW    = 0.2;
+// Watching a post to the end, on top of the view itself.
+const FEED_AFFINITY_W_FINISHED = 0.6;
 const FEED_AFFINITY_W_LIKE    = 1.0;
 const FEED_AFFINITY_W_COMMENT = 1.5;
 const FEED_AFFINITY_W_SAVE    = 2.0;
@@ -113,6 +117,14 @@ function feed_affinity_compute(PDO $pdo, int $userId): array
 {
     $days = FEED_AFFINITY_WINDOW_DAYS;
     $age  = static fn(string $col): string => "TIMESTAMPDIFF(HOUR, $col, NOW()) / 24";
+    // Finished watches arrive with a later migration (includes/feed-watch.php).
+    $finished = feed_watch_available($pdo)
+        ? 'UNION ALL
+         SELECT p.cluster_code, ' . FEED_AFFINITY_W_FINISHED . ', ' . $age('w.created_at') . "
+           FROM talent_post_watches w JOIN talent_posts p ON p.id = w.talent_post_id
+          WHERE w.viewer_user_id = :u8 AND w.completed = 1
+            AND w.created_at >= DATE_SUB(NOW(), INTERVAL $days DAY) AND p.pro_user_id <> :s8"
+        : '';
     $stmt = $pdo->prepare(
         'SELECT p.cluster_code AS cluster, ' . FEED_AFFINITY_W_VIEW . ' AS weight, ' . $age('v.created_at') . " AS age_days
            FROM talent_post_views v JOIN talent_posts p ON p.id = v.talent_post_id
@@ -144,9 +156,10 @@ function feed_affinity_compute(PDO $pdo, int $userId): array
          UNION ALL
          SELECT p.cluster_code, -" . FEED_AFFINITY_W_NOT_INTERESTED . ', ' . $age('ni.created_at') . "
            FROM post_not_interested ni JOIN talent_posts p ON p.id = ni.talent_post_id
-          WHERE ni.user_id = :u7 AND ni.created_at >= DATE_SUB(NOW(), INTERVAL $days DAY)"
+          WHERE ni.user_id = :u7 AND ni.created_at >= DATE_SUB(NOW(), INTERVAL $days DAY)
+         " . $finished
     );
-    $stmt->execute([':u1' => $userId, ':s1' => $userId, ':u2' => $userId, ':s2' => $userId, ':u3' => $userId, ':s3' => $userId,
+    $stmt->execute(($finished !== '' ? [':u8' => $userId, ':s8' => $userId] : []) + [':u1' => $userId, ':s1' => $userId, ':u2' => $userId, ':s2' => $userId, ':u3' => $userId, ':s3' => $userId,
         ':u4' => $userId, ':s4' => $userId, ':u5' => $userId, ':u6' => $userId, ':u7' => $userId]);
     $events = [];
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {

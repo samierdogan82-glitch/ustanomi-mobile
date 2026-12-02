@@ -13,6 +13,8 @@ declare(strict_types=1);
  * The pure functions are tested in tests/php/feed_rank_test.php.
  */
 
+require_once __DIR__ . '/feed-watch.php';
+
 // What an action is worth. A quote request is the marketplace's goal, so it
 // outweighs everything a viewer can do by just watching.
 const FEED_RANK_W_LIKE    = 1.0;
@@ -36,6 +38,13 @@ const FEED_RANK_EVERGREEN       = 0.25;
 const FEED_RANK_EXPLORE_VIEWS = 30;
 const FEED_RANK_EXPLORE_HOURS = 48.0;
 const FEED_RANK_EXPLORE_BOOST = 1.5;
+
+// Finished videos: the share of watches that reached the end, pulled toward
+// the prior so a post with two watches is not judged on them. The factor is
+// 1.0 at the prior and moves the score by at most about +/-20%.
+const FEED_RANK_COMPLETION_PRIOR         = 0.3;
+const FEED_RANK_COMPLETION_PRIOR_WATCHES = 10.0;
+const FEED_RANK_COMPLETION_GAIN          = 0.3;
 
 /** Seconds after which the lazy refresh recomputes (no cron needed). */
 const FEED_RANK_STALE_SECONDS = 600;
@@ -83,8 +92,18 @@ function feed_rank_author(bool $verified, float $ratingAvg, int $ratingCount): f
     return $factor;
 }
 
+/** 1.0 with no watch data; above it when more viewers finish the video than usual. */
+function feed_rank_completion(int $watches, int $completions): float
+{
+    $watches = max(0, $watches);
+    $completions = max(0, min($completions, $watches));
+    $rate = ($completions + FEED_RANK_COMPLETION_PRIOR * FEED_RANK_COMPLETION_PRIOR_WATCHES)
+        / ($watches + FEED_RANK_COMPLETION_PRIOR_WATCHES);
+    return 1.0 + FEED_RANK_COMPLETION_GAIN * ($rate - FEED_RANK_COMPLETION_PRIOR);
+}
+
 /**
- * @param array{likes?: int, comments?: int, saves?: int, requests?: int, views?: int,
+ * @param array{likes?: int, comments?: int, saves?: int, requests?: int, views?: int, watches?: int, completions?: int,
  *              age_seconds?: int, verified?: bool, rating_avg?: float, rating_count?: int,
  *              open_reports?: int} $p
  */
@@ -103,6 +122,7 @@ function feed_rank_score(array $p): float
         // post does not bury everything else.
         * (1.0 + log(1.0 + $weighted) / 5.0)
         * feed_rank_recency($ageHours)
+        * feed_rank_completion((int)($p['watches'] ?? 0), (int)($p['completions'] ?? 0))
         * feed_rank_author((bool)($p['verified'] ?? false), (float)($p['rating_avg'] ?? 0), (int)($p['rating_count'] ?? 0))
         // Open reports push a post down until a moderator has looked at it.
         / (1.0 + 0.5 * max(0, (int)($p['open_reports'] ?? 0)));
@@ -123,8 +143,10 @@ function feed_rank_score(array $p): float
 function feed_rank_recompute(PDO $pdo, int $limit = 2000, bool $write = true): int|array
 {
     $limit = max(1, min(20000, $limit));
+    // Watch columns arrive with a later migration; without them the factor is neutral.
+    $watch = feed_watch_available($pdo) ? 'p.watch_count, p.completions_count,' : '0 AS watch_count, 0 AS completions_count,';
     $rows = $pdo->query(
-        'SELECT p.id, p.likes_count, p.comments_count, p.views_count, p.work_requests_count,
+        'SELECT p.id, p.likes_count, p.comments_count, p.views_count, p.work_requests_count, ' . $watch . '
                 TIMESTAMPDIFF(SECOND, p.created_at, NOW()) AS age_seconds,
                 (SELECT COUNT(*) FROM talent_saves s WHERE s.talent_post_id = p.id) AS saves,
                 (SELECT COUNT(*) FROM moderation_reports r
@@ -146,6 +168,8 @@ function feed_rank_recompute(PDO $pdo, int $limit = 2000, bool $write = true): i
             'saves'        => (int)$r['saves'],
             'requests'     => (int)$r['work_requests_count'],
             'views'        => (int)$r['views_count'],
+            'watches'      => (int)$r['watch_count'],
+            'completions'  => (int)$r['completions_count'],
             'age_seconds'  => (int)$r['age_seconds'],
             'verified'     => (int)$r['is_verified_master'] === 1,
             'rating_avg'   => (float)$r['rating_avg'],

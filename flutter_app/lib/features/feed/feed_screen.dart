@@ -227,12 +227,16 @@ class _FeedPagerState extends ConsumerState<FeedPager>
       PageController(initialPage: widget.initialIndex);
 
   /// Turns a video that stays on screen into a view (see [ViewWatch]).
-  late final ViewWatch _views =
-      ViewWatch((String id) => ref.read(viewRecorderProvider).record(id));
+  /// Read once: the last watch is reported from dispose(), where `ref` must
+  /// not be used any more.
+  late final ViewRecorder _recorder;
+  late final ViewWatch _views = ViewWatch((String id) => _recorder.record(id),
+      onWatched: (String id, Duration d) => _recorder.recordWatch(id, d));
 
   @override
   void initState() {
     super.initState();
+    _recorder = ref.read(viewRecorderProvider);
     WidgetsBinding.instance.addObserver(this);
     _pool.focus(widget.initialIndex);
     _showView(widget.initialIndex);

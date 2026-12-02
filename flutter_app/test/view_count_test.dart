@@ -138,4 +138,86 @@ void main() {
       expect(seen, isEmpty);
     });
   });
+
+  group('watch time', () {
+    test('recorder posts record_watch in milliseconds', () async {
+      final _Server s = _Server();
+      final ViewRecorder r = ViewRecorder(_repo(s));
+      expect(await r.recordWatch('42', const Duration(milliseconds: 7300)),
+          isTrue);
+      expect(s.posts.single['action'], 'record_watch');
+      expect(s.posts.single['talentPostId'], 42);
+      expect(s.posts.single['watchedMs'], 7300);
+    });
+
+    test('demo ids and swipes are not sent; a longer watch is sent again',
+        () async {
+      final _Server s = _Server();
+      final ViewRecorder r = ViewRecorder(_repo(s));
+      expect(await r.recordWatch('d1', const Duration(seconds: 9)), isFalse);
+      expect(
+          await r.recordWatch('local_3', const Duration(seconds: 9)), isFalse);
+      expect(await r.recordWatch('42', const Duration(milliseconds: 600)),
+          isFalse);
+      expect(s.posts, isEmpty);
+      await r.recordWatch('42', const Duration(seconds: 3));
+      await r.recordWatch('42', const Duration(seconds: 8));
+      expect(s.posts.map((Map<String, Object?> p) => p['watchedMs']),
+          <int>[3000, 8000]);
+    });
+
+    test('a refused report is dropped quietly', () async {
+      final ViewRecorder r = ViewRecorder(_repo(_Server(status: 429)));
+      expect(await r.recordWatch('42', const Duration(seconds: 5)), isTrue);
+    });
+
+    test('time on screen is reported when the video is left', () {
+      DateTime now = DateTime(2026, 12, 3, 10);
+      final List<(String, Duration)> out = <(String, Duration)>[];
+      final ViewWatch w = ViewWatch((_) {},
+          onWatched: (String id, Duration d) => out.add((id, d)),
+          now: () => now)
+        ..show('1');
+      now = now.add(const Duration(seconds: 6));
+      w.show('2');
+      expect(out, <(String, Duration)>[('1', const Duration(seconds: 6))]);
+      now = now.add(const Duration(seconds: 2));
+      w.dispose();
+      expect(out.last, ('2', const Duration(seconds: 2)));
+    });
+
+    test('hidden time does not count; each report is the total so far', () {
+      DateTime now = DateTime(2026, 12, 3, 10);
+      final List<(String, Duration)> out = <(String, Duration)>[];
+      final ViewWatch w = ViewWatch((_) {},
+          onWatched: (String id, Duration d) => out.add((id, d)),
+          now: () => now)
+        ..show('1');
+      now = now.add(const Duration(seconds: 4));
+      w.setVisible(false); // app hidden: report now, it may never come back
+      expect(out, <(String, Duration)>[('1', const Duration(seconds: 4))]);
+      now = now.add(const Duration(minutes: 5)); // in the background
+      w.setVisible(true);
+      now = now.add(const Duration(seconds: 3));
+      w.show(null);
+      expect(out.last, ('1', const Duration(seconds: 7)));
+      w.dispose();
+      expect(out, hasLength(2)); // nothing on screen: nothing more to report
+    });
+
+    test('showing the same video again keeps its running total', () {
+      DateTime now = DateTime(2026, 12, 3, 10);
+      final List<(String, Duration)> out = <(String, Duration)>[];
+      final ViewWatch w = ViewWatch((_) {},
+          onWatched: (String id, Duration d) => out.add((id, d)),
+          now: () => now)
+        ..show('1');
+      now = now.add(const Duration(seconds: 2));
+      w.show('1');
+      expect(out, isEmpty);
+      now = now.add(const Duration(seconds: 2));
+      w.dispose();
+      expect(out.single, ('1', const Duration(seconds: 4)));
+    });
+  });
 }
