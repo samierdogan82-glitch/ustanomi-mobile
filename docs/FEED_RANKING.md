@@ -29,6 +29,25 @@ Puanı olmayan (0) videolar kendi aralarında eski `trending_score` sırasını 
 
 Önizleme: `php scripts/feed-rank.php --dry-run` ilk 20 videoyu puanıyla yazar, hiçbir şey kaydetmez.
 
+## 2. Kişisel ilgi (`includes/feed-affinity.php`)
+
+Giriş yapmış izleyici için, son 30 günde yaptıklarından çıkarılır ve 30 dakika önbellekte tutulur (`user_cluster_affinity`, `user_feed_profiles`). Hesap silinince birlikte silinir.
+
+| Sinyal | Ağırlık |
+|---|---|
+| izleme | 0,2 |
+| beğeni | 1 |
+| yorum | 1,5 |
+| kaydetme | 2 |
+| takip | 3 |
+| teklif isteği (bir videodan veya ustaya doğrudan) | 5 |
+
+Ağırlıklar 14 günde yarılanır; en güçlü kategori 1,0 olacak şekilde ölçeklenir, en çok 8 kategori tutulur. Kendi videoların sayılmaz. Ev şehri: son talebin şehri, yoksa ustanın kendi profil şehri.
+
+Bir videoya etkisi (kalite puanıyla çarpılır): kategori ilgisi +%60'a kadar, aynı şehir ×1,25, takip edilen usta ×1,15, daha önce görülmüş ×0,35.
+
+Açma: migration `2026_12_28_feed_affinity.sql`, sonra `USTANOMI_FEED_RANK=1` ile birlikte `USTANOMI_FEED_PERSONAL=1`. Bu adımda yalnız veri ve hesap var; akışa bağlanması sıradaki adımda.
+
 ## Sıradaki adımlar
 
-Kişisel ilgi (kategori, şehir, takip, görülmüş), akışın kurulması (çeşitlilik, keşif payı), "İlgilenmiyorum" ve kişiselleştirme ayarı, izleme süresi ve ölçüm.
+Akışın kurulması (aday havuzu, kişisel yeniden sıralama, çeşitlilik, keşif payı), "İlgilenmiyorum" ve kişiselleştirme ayarı, izleme süresi ve ölçüm.
