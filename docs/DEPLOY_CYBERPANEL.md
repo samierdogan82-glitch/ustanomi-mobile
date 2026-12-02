@@ -141,6 +141,14 @@ Saatlik crontab:
 7 * * * * php /home/ustanomi.com/public_html/scripts/escrow-auto-release.php >> /home/ustanomi.com/logs/auto-release.log 2>&1
 ```
 
+**Yarım kalan 3DS ödemeleri** (`2026_12_25_payment_expiry.sql` migration'ından sonra): müşteri
+PayTR sayfasından ödemeden çıkarsa bildirim gelmez; 2 saatten eski bekleyen ödeme kapanır, talep
+yeniden açılır. Bu süreden sonra gelen başarılı ödeme panelde "İade Bekleyen Geç Ödemeler"e düşer.
+```
+php /home/ustanomi.com/public_html/scripts/expire-pending-payments.php --dry-run
+*/15 * * * * php /home/ustanomi.com/public_html/scripts/expire-pending-payments.php >> /home/ustanomi.com/logs/payment-expiry.log 2>&1
+```
+
 ## Video işleme (ffmpeg / ffprobe)
 Yüklenen her video sunucuda ölçülür ve her telefonda oynayacak biçime getirilir
 (iPhone HEVC/.mov → H.264/AAC MP4, zaten H.264 olan MP4 yalnız `faststart` ile yeniden paketlenir).
@@ -152,6 +160,16 @@ ffmpeg yoksa: süre için cihazın bildirdiği değer kullanılır, dosya olduğ
 denetim kaydı düşmez (yalnız ffmpeg varken başarısız olursa düşer). Bir dönüştürme en fazla 3 dakika sürebilir
 (`USTANOMI_FFMPEG_TIMEOUT_S`); lsphp82 için `max_execution_time` en az 300 olmalı.
 Eski kayıtlar: `php scripts/make-posters.php` kapak üretir; eski .mov dosyalarını toplu dönüştürme betiği henüz yok.
+
+## SMS yedek bildirimi (isteğe bağlı)
+Push bildirimi gelene kadar: teklif, iş, ödeme ve hakediş bildirimleri 10 dakika içinde okunmazsa kullanıcıya
+tek bir SMS gider (kullanıcı başına günde en fazla 3; sosyal bildirimler asla). Kullanıcı uygulamadan kapatabilir.
+**Varsayılan kapalıdır ve her SMS ücretlidir.** Açmak için `ustanomi.env`'e `USTANOMI_SMS_FALLBACK=1` ekleyin
+(SMS sağlayıcı ayarları giriş SMS'i ile aynıdır) ve root crontab'a:
+```
+* * * * * /usr/local/lsws/lsphp82/bin/php /home/ustanomi.com/public_html/scripts/sms-fallback.php >> /home/ustanomi.com/backups/sms-fallback.log 2>&1
+```
+Önce deneyin (gönderim yapmaz, yalnız ne göndereceğini yazar): `php scripts/sms-fallback.php --dry-run`
 
 ## Notlar
 - Yükleme sınırı: `.user.ini` 100 MB ister; ayrıca CyberPanel → PHP → Edit PHP Configs

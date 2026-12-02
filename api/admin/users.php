@@ -38,6 +38,9 @@ function admin_public_user(array $row): array {
         'suspended_reason'      => $row['suspended_reason'],
         'deletion_requested_at' => $row['deletion_requested_at'],
         'created_at'            => (string)$row['created_at'],
+        // Only the list query selects these; other callers get 0.
+        'followers_count'       => (int)($row['followers_count'] ?? 0),
+        'posts_count'           => (int)($row['posts_count'] ?? 0),
     ];
 }
 
@@ -64,8 +67,12 @@ if ($method === 'GET') {
         } elseif ($status === 'active') {
             $where[] = 'is_suspended = 0 AND is_active = 1';
         }
+        // Reach of each account for moderation decisions: followers (pros only
+        // have a social profile) and visible posts.
         $sql = 'SELECT id, email, phone, full_name, role, is_verified_master, is_active, is_suspended, suspended_reason,
-                       efatura_badge, deletion_requested_at, created_at
+                       efatura_badge, deletion_requested_at, created_at,
+                       COALESCE((SELECT sp.followers_count FROM pro_social_profiles sp WHERE sp.user_id = users.id), 0) AS followers_count,
+                       (SELECT COUNT(*) FROM talent_posts tp WHERE tp.pro_user_id = users.id AND tp.moderation_state = "VISIBLE") AS posts_count
                 FROM users WHERE ' . implode(' AND ', $where) . '
                 ORDER BY id DESC LIMIT :lim OFFSET :off';
         $stmt = $pdo->prepare($sql);

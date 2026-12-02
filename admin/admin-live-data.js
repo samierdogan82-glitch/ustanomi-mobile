@@ -23,6 +23,8 @@ export const mapUser = (r) => ({
 	escrowStates: Array.isArray(r.escrow_states) ? r.escrow_states : [],
 	deletionRequestedAt: r.deletion_requested_at ?? null,
 	createdAt: r.created_at ?? null,
+	followers: num(r.followers_count),
+	posts: num(r.posts_count),
 });
 
 export const mapKyc = (r) => ({
@@ -74,6 +76,18 @@ export const mapDeletionRequest = (r) => ({
 	blockedReason:
 		r.blocked_reason ??
 		(bool(r.blocked_by_escrow) ? "ACTIVE_ESCROW_BLOCKS_DELETION" : null),
+});
+
+/** api/admin/escrow.php late_payments row: charged after the order closed. */
+export const mapLatePayment = (r) => ({
+	id: num(r.id),
+	provider: r.provider ?? "",
+	providerReference: r.provider_reference ?? "",
+	amountKurus: num(r.late_paid_amount_cents ?? r.amount_cents),
+	paidAt: r.late_paid_at ?? "",
+	serviceRequestId: num(r.service_request_id),
+	title: r.title ?? "",
+	customerId: num(r.customer_id),
 });
 
 export const mapDispute = (r) => {
@@ -246,13 +260,15 @@ export const LIVE_SOURCES = [
 	{
 		perm: "escrow.view",
 		load: async (api) => {
-			const [list, approvals] = await Promise.all([
+			const [list, approvals, late] = await Promise.all([
 				api("escrow", { query: { action: "list" } }),
 				api("escrow", { query: { action: "approvals" } }),
+				api("escrow", { query: { action: "late_payments" } }),
 			]);
 			return {
 				escrow: (list.rows ?? []).map(mapEscrow),
 				dualApprovals: (approvals.rows ?? []).map(mapApproval),
+				latePayments: (late.rows ?? []).map(mapLatePayment),
 			};
 		},
 	},
@@ -364,6 +380,7 @@ export const EMPTY_LIVE_DATA = Object.freeze({
 	kyc: [],
 	escrow: [],
 	dualApprovals: [],
+	latePayments: [],
 	disputes: [],
 	tenders: [],
 	streams: [],

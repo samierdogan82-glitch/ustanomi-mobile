@@ -1,5 +1,6 @@
 import '../feed/feed_models.dart';
 import '../messages/messages_models.dart' show parseServerTime;
+import 'pro_details.dart';
 
 class VideoComment {
   const VideoComment({
@@ -99,6 +100,7 @@ class ProProfile {
     this.business,
     this.giftLevel,
     this.giftCoinsTotal = 0,
+    this.details,
   });
 
   /// Best gift level among the posts (BRONZE / SILVER / GOLD, null = none
@@ -129,6 +131,9 @@ class ProProfile {
   final double ratingAvg;
   final int ratingCount;
 
+  /// Working hours and price list; null when the server sent none.
+  final ProDetails? details;
+
   ProProfile copyWith(
           {bool? isFollowing, int? followersCount, bool? isBlocked}) =>
       ProProfile(
@@ -150,6 +155,7 @@ class ProProfile {
         business: business,
         giftLevel: giftLevel,
         giftCoinsTotal: giftCoinsTotal,
+        details: details,
       );
 
   factory ProProfile.fromJson(Map<String, Object?> p, List<FeedVideo> posts) {
@@ -178,6 +184,7 @@ class ProProfile {
           ? '${p['giftLevel']}'
           : null,
       giftCoinsTotal: n('giftCoinsTotal'),
+      details: ProDetails.fromJson(p),
     );
   }
 }

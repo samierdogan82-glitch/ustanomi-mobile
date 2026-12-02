@@ -9,6 +9,7 @@ import {
 	mapDispute,
 	mapEscrow,
 	mapKyc,
+	mapLatePayment,
 	mapStream,
 	mapUser,
 } from "../admin/admin-live-data.js";
@@ -33,6 +34,12 @@ describe("admin live data mappers", () => {
 		assert.equal(u.efatura, false);
 		assert.equal(u.isSuspended, false);
 		assert.deepEqual(u.escrowStates, []);
+		// Counters come only from the list query; missing means 0.
+		assert.equal(u.followers, 0);
+		assert.equal(u.posts, 0);
+		const c = mapUser({ id: 8, followers_count: "1280", posts_count: 34 });
+		assert.equal(c.followers, 1280);
+		assert.equal(c.posts, 34);
 	});
 
 	it("maps kyc, escrow, streams and audit rows", () => {
@@ -83,6 +90,25 @@ describe("admin live data mappers", () => {
 			"ACTIVE_ESCROW_BLOCKS_DELETION",
 		);
 		assert.ok(Array.isArray(EMPTY_LIVE_DATA.deletionQueue));
+	});
+
+	it("maps late payments waiting for a refund", () => {
+		const p = mapLatePayment({
+			id: "7",
+			provider: "PAYTR",
+			provider_reference: "UST-TX-1",
+			amount_cents: "165000",
+			late_paid_amount_cents: "171000",
+			late_paid_at: "2026-12-01 21:14:00",
+			service_request_id: "512",
+		});
+		assert.equal(p.amountKurus, 171000); // what was actually charged
+		assert.equal(p.serviceRequestId, 512);
+		assert.equal(
+			mapLatePayment({ id: 8, amount_cents: 5000 }).amountKurus,
+			5000,
+		);
+		assert.ok(Array.isArray(EMPTY_LIVE_DATA.latePayments));
 	});
 
 	it("turns dispute evidence into the flags the UI reads", () => {
@@ -154,6 +180,6 @@ describe("loadLiveData", () => {
 
 	it("covers all 12 data modules of the console", () => {
 		assert.equal(LIVE_SOURCES.length, 12); // escrow and live each fill two keys; + crashes
-		assert.equal(Object.keys(EMPTY_LIVE_DATA).length, 18); // + finance batches, crashes
+		assert.equal(Object.keys(EMPTY_LIVE_DATA).length, 19); // + finance batches, crashes
 	});
 });
