@@ -48,6 +48,7 @@ Future<void> showLogoutSheet(BuildContext context, WidgetRef ref) async {
 /// sheet only returns the choice; acting on it uses the caller's [context],
 /// which (unlike the sheet's) is still mounted afterwards.
 Future<void> showAccountSwitcher(BuildContext context, WidgetRef ref) async {
+  final int? currentUserId = ref.read(authControllerProvider).user?.id;
   final Object? choice = await showModalBottomSheet<Object>(
     context: context,
     builder: (BuildContext sheet) => const _AccountSwitcher(),
@@ -58,7 +59,13 @@ Future<void> showAccountSwitcher(BuildContext context, WidgetRef ref) async {
     await auth.switchAccount(choice);
   } else if (choice == _kAddAccount) {
     await auth.addAccount();
-    if (context.mounted) await context.push('/login');
+    if (context.mounted) {
+      await context.push('/login');
+      // If user dismissed login and no one is logged in, restore the previous account.
+      if (!ref.read(authControllerProvider).isLoggedIn && currentUserId != null) {
+        await auth.switchAccount(currentUserId);
+      }
+    }
   }
 }
 
