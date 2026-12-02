@@ -171,16 +171,16 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 
 ### 1.8 Talepler / teklifler
 - O Usta "Hizmet talebi oluştur"u görüyor, sunucu reddediyor — `create_sheet.dart:49`
-- O KYC'siz usta panelinde ham 403; KYC'ye yönlendirme yok — `requests_screen.dart:276-287`
+- ✅ O KYC'siz usta panelinde ham 403; KYC'ye yönlendirme yok — `requests_screen.dart:276-287`
 - O Usta için "Tekliflerim" görünümü yok; atanan talepler listeden düşüyor — `requests_screen.dart:289`
 - O Aynı usta aynı talebe sınırsız teklif verebiliyor (her biri bildirim); teklif geri çekme, düzenleme, karşı teklif yok — `api/pro_offers.php:159`
 - ✅ O Teklif fiyatına üst ve alt sınır yok (float taşma) — `api/pro_offers.php:109`
 - O Teklif verirken talep kilitlenmiyor; kabul ile aynı anda gelen teklif sonsuza dek PENDING — `pro_offers.php:119-173`
 - O Süresi dolan talepte bekleyen teklifler kapanmıyor, kimseye bildirim gitmiyor — `leads.php:49`
 - O DRAFT talep açılabiliyor ama yayınlanamıyor/iptal edilemiyor; talep düzenleme yok — `leads.php:252`
-- O Bildirimden kapanmış talebin teklif sayfası açılınca boş form çıkıyor, gönderim 409 — `pro_offer_screen.dart:92`
+- ✅ O Bildirimden kapanmış talebin teklif sayfası açılınca boş form çıkıyor, gönderim 409 — `pro_offer_screen.dart:92`
 - O Kabul butonu talep iptal/süresi dolmuş ya da teklif reddedilmiş olsa da aktif — `offers_screen.dart:116,146`
-- O Talep oluşturmada idempotency yok → tekrar denemede çift talep ve çift bildirim — `leads.php:297`
+- ✅ O Talep oluşturmada idempotency yok → tekrar denemede çift talep ve çift bildirim — `leads.php:297`
 - D Talep listesinde sayfalama yok (100); talepte adres alanı yok, usta müşteriye ulaşamıyor (telefon maskeli) — `escrow-jobs.php:33`, `leads.php:304`
 
 ### 1.9 Ödeme / iş / itiraz / değerlendirme
