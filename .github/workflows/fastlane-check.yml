@@ -1,0 +1,27 @@
+name: Fastlane check
+
+# Parses both Fastfiles (`fastlane lanes` needs no credentials and uploads
+# nothing) so a syntax error is caught before anyone runs a store upload.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['flutter_app/android/fastlane/**', 'flutter_app/ios/fastlane/**', 'flutter_app/*/Gemfile', '.github/workflows/fastlane-check.yml']
+
+jobs:
+  lanes:
+    name: Fastlane lanes
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        platform: [android, ios]
+    defaults:
+      run:
+        working-directory: flutter_app/${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+          working-directory: flutter_app/${{ matrix.platform }}
+      - run: bundle exec fastlane lanes
