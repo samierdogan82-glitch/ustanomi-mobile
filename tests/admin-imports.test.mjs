@@ -32,6 +32,18 @@ describe("admin-app.js imports", () => {
 		assert.match(app, /adminApi\("moderation", \{\s*method: "POST"/);
 		assert.match(app, /"X-Admin-CSRF": state\.csrf/);
 	});
+	it("sealed bids are loaded per tender, only with tenders.view_sealed", () => {
+		// Regression: bids were never requested, so every tender looked empty.
+		assert.match(
+			app,
+			/adminApi\("tenders", \{\s*query: \{ action: "bids", tender_id: t\.id \}/,
+		);
+		assert.match(
+			app,
+			/async function openSealedBids\(t\) \{\s*if \(!hasPerm\("tenders\.view_sealed"\)\)/,
+		);
+	});
+
 	it("the admins page can create, change role, (de)activate and reset 2FA", () => {
 		// Regression: "Yeni Yönetici Ekle" had no handler at all.
 		assert.match(

@@ -149,6 +149,23 @@ export const mapTender = (r) => ({
 	bidsCount: num(r.bids_count),
 });
 
+/** api/admin/tenders.php?action=bids row (tenders.view_sealed only). */
+export const mapSealedBid = (r) => ({
+	proformaRefCode: r.proforma_ref_code ?? "",
+	supplierCompanyTitle: r.supplier_company_title ?? "",
+	partOrigin: r.part_origin_type ?? "",
+	partsKurus: num(r.parts_amount_kurus),
+	laborKurus: num(r.labor_amount_kurus),
+	kdvKurus: num(r.kdv_amount_kurus),
+	grandTotalKurus: num(r.grand_total_kurus),
+	supplierNetKurus: num(r.supplier_net_share_kurus),
+	poolFeeKurus: num(r.escrow_pool_fee_kurus),
+	warrantyMonths: num(r.warranty_months),
+	deliveryDays: num(r.delivery_days),
+	status: r.status ?? "",
+	createdAt: r.created_at ?? "",
+});
+
 export const mapStream = (r) => ({
 	id: num(r.id),
 	streamCode: r.stream_code ?? "",

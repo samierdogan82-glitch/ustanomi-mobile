@@ -18,7 +18,6 @@ import {
 	maskPhone,
 	maskTckn,
 	milestonesKurus,
-	presentSealedBids,
 	resolveModerationDecision,
 	splitKurus,
 	suggestDisputeDecision,
@@ -29,6 +28,7 @@ import {
 	EMPTY_LIVE_DATA,
 	loadLiveData,
 	mapBusiness,
+	mapSealedBid,
 } from "./admin-live-data.js";
 
 const POLICY = await fetch("../includes/admin-rbac-policy.json").then((r) =>
@@ -1333,24 +1333,77 @@ function renderTenders() {
 	document.getElementById("sealed-notice-pill").textContent = canSeeSealed
 		? "Yetkili Görünüm: Kapalı Zarf Açık"
 		: "Kısıtlı Görünüm: Tutarlar Maskeli";
-	const rows = state.data.tenders.map((t) => {
-		const visibleBids = presentSealedBids(POLICY, state.admin.role, t.bids);
-		const summary = visibleBids
-			.map((b) =>
-				b.sealed
-					? `${b.supplierCompanyTitle} (Gizli)`
-					: `${b.supplierCompanyTitle}: ${formatTl(b.grandTotalKurus)}`,
-			)
-			.join(" | ");
-		return { ...t, bidsSummary: summary };
-	});
+	const rows = state.data.tenders.map((t) => ({
+		...t,
+		// Live rows carry only the count; preview rows carry sample bids.
+		bidsTotal: t.bids.length || t.bidsCount,
+	}));
 	makeTable("table-tenders", rows, [
 		{ title: "Kod", field: "tenderCode", width: 100 },
 		{ title: "Başlık", field: "title", minWidth: 180 },
 		{ title: "Şehir", field: "city", width: 100 },
 		{ title: "Durum", field: "status", width: 165 },
-		{ title: "Kapalı Zarf Teklifler", field: "bidsSummary", minWidth: 240 },
+		{
+			title: "Kapalı Zarf Teklifler",
+			field: "bidsTotal",
+			minWidth: 220,
+			headerSort: false,
+			formatter: (c) => {
+				const n = c.getValue();
+				if (!n) return '<span class="muted">Teklif yok</span>';
+				return canSeeSealed
+					? `${n} teklif <button class="btn btn-sm" data-t="bids">Teklifleri aç</button>`
+					: `${n} teklif <span class="pill">Tutarlar gizli</span>`;
+			},
+			cellClick: (e, cell) => {
+				if (e.target.dataset?.t !== "bids") return;
+				openSealedBids(cell.getRow().getData());
+			},
+		},
 	]);
+}
+
+/**
+ * Sealed bids of one tender, cheapest first. Fetched on demand: every
+ * opening is written to the audit log (SEALED_BIDS_VIEWED).
+ */
+async function openSealedBids(t) {
+	if (!hasPerm("tenders.view_sealed"))
+		return toast("Kapalı zarf tutarlarını görme yetkiniz yok (403).");
+	let bids = t.bids;
+	if (!isPreview) {
+		try {
+			const res = await adminApi("tenders", {
+				query: { action: "bids", tender_id: t.id },
+			});
+			bids = (res.rows ?? []).map(mapSealedBid);
+		} catch (err) {
+			return toast(`Teklifler yüklenemedi: ${err.message}`);
+		}
+	}
+	bids = [...bids].sort((a, b) => a.grandTotalKurus - b.grandTotalKurus);
+	const rowsHtml = bids
+		.map(
+			(b, i) => `<tr>
+			<td>${i === 0 ? '<span class="pill ok">En düşük</span> ' : ""}${esc(b.supplierCompanyTitle)}<br><span class="muted">${esc(b.proformaRefCode)}</span></td>
+			<td style="text-align:right">${formatTl(b.grandTotalKurus)}</td>
+			<td style="text-align:right">${b.supplierNetKurus ? formatTl(b.supplierNetKurus) : "-"}</td>
+			<td>${b.warrantyMonths ? `${b.warrantyMonths} ay` : "-"}</td>
+			<td>${b.deliveryDays ? `${b.deliveryDays} gün` : "-"}</td>
+			<td>${esc(b.status ?? "")}</td>
+		</tr>`,
+		)
+		.join("");
+	openModal(
+		`${t.tenderCode} · ${t.title}`,
+		bids.length
+			? `<p class="muted">Bu görüntüleme denetim kaydına yazıldı.</p>
+		<div style="overflow-x:auto"><table class="plain-table" style="width:100%;border-collapse:collapse">
+			<thead><tr><th style="text-align:left">Tedarikçi</th><th>Toplam (KDV dahil)</th><th>Tedarikçi net</th><th>Garanti</th><th>Teslim</th><th>Durum</th></tr></thead>
+			<tbody>${rowsHtml}</tbody>
+		</table></div>`
+			: '<p class="muted">Bu ihaleye teklif yok.</p>',
+	);
 }
 
 function renderLive() {
