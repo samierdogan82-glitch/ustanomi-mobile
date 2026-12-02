@@ -72,6 +72,11 @@ jobs:
       - name: Build signed AAB (Play upload)
         if: steps.signing.outputs.signed == 'true'
         run: flutter build appbundle --release --dart-define=USTANOMI_API_BASE=${{ vars.USTANOMI_API_BASE }} --dart-define=APP_BUILD=ci-${{ github.run_number }}
+      # Public information (it is inside every APK): the value that
+      # www/.well-known/assetlinks.json must list for App Links to verify.
+      - name: Signing certificate fingerprint
+        if: steps.signing.outputs.signed == 'true'
+        run: keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab | grep -E "SHA-?256"
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.signed == 'true'
         with:
