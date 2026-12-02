@@ -1,5 +1,6 @@
 import '../feed/feed_models.dart';
 import '../messages/messages_models.dart' show parseServerTime;
+import 'pro_details.dart';
 
 class VideoComment {
   const VideoComment({
@@ -89,6 +90,7 @@ class ProProfile {
     this.isBlocked = false,
     this.ratingAvg = 0,
     this.ratingCount = 0,
+    this.details,
   });
 
   final int userId;
@@ -111,6 +113,9 @@ class ProProfile {
   final double ratingAvg;
   final int ratingCount;
 
+  /// Working hours and price list; null when the server sent none.
+  final ProDetails? details;
+
   ProProfile copyWith(
           {bool? isFollowing, int? followersCount, bool? isBlocked}) =>
       ProProfile(
@@ -129,6 +134,7 @@ class ProProfile {
         posts: posts,
         ratingAvg: ratingAvg,
         ratingCount: ratingCount,
+        details: details,
       );
 
   factory ProProfile.fromJson(Map<String, Object?> p, List<FeedVideo> posts) {
@@ -149,6 +155,7 @@ class ProProfile {
       posts: posts,
       ratingAvg: double.tryParse('${p['ratingAvg'] ?? 0}') ?? 0,
       ratingCount: n('ratingCount'),
+      details: ProDetails.fromJson(p),
     );
   }
 }

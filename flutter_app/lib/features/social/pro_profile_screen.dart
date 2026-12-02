@@ -14,6 +14,7 @@ import '../messages/messages_models.dart';
 import '../moderation/report_sheet.dart';
 import '../reviews/review_models.dart' show formatRating;
 import '../reviews/reviews_section.dart';
+import 'pro_details.dart';
 import 'social_models.dart';
 import '../stories/stories_models.dart';
 import '../stories/stories_repository.dart';
@@ -347,6 +348,7 @@ class _ProfileBody extends ConsumerWidget {
           ]),
         ),
       const SizedBox(height: 16),
+      if (p.details case final ProDetails d) ProDetailsSection(details: d),
       const Divider(height: 1),
       const Padding(
         padding: EdgeInsets.symmetric(vertical: 10),

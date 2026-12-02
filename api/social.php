@@ -27,6 +27,7 @@ require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/avatar.php';
 require_once __DIR__ . '/../includes/photo-posts.php';
+require_once __DIR__ . '/../includes/pro-details.php';
 init_secure_session();
 
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -139,6 +140,7 @@ if ($method === 'GET') {
         $p = $pdo->prepare(
             'SELECT sp.user_id, sp.handle, sp.profession_title, sp.cluster_code, sp.city, sp.district,
                     sp.followers_count, sp.response_time_minutes, sp.rating_avg, sp.rating_count,
+                    sp.availability_mode, sp.open_hour, sp.close_hour, sp.price_menu_json,
                     u.full_name, u.is_verified_master
              FROM pro_social_profiles sp JOIN users u ON u.id = sp.user_id AND u.is_suspended = 0
              WHERE sp.handle = :h LIMIT 1'
@@ -189,6 +191,12 @@ if ($method === 'GET') {
                 'responseTimeMinutes' => (int)$pro['response_time_minutes'],
                 'ratingAvg'           => round((float)($pro['rating_avg'] ?? 0), 2),
                 'ratingCount'         => (int)($pro['rating_count'] ?? 0),
+                'availabilityMode'    => (string)$pro['availability_mode'],
+                'openHour'            => (int)$pro['open_hour'],
+                'closeHour'           => (int)$pro['close_hour'],
+                'openNow'             => pro_open_now((string)$pro['availability_mode'], (int)$pro['open_hour'], (int)$pro['close_hour'], pro_istanbul_hour(time())),
+                // Plain text: pro_price_item() strips angle brackets on the way in and out.
+                'priceMenu'           => pro_price_menu_read($pro['price_menu_json'] !== null ? (string)$pro['price_menu_json'] : null),
                 'isFollowing'         => $isFollowing,
                 'isBlocked'           => $isBlocked,
                 'isMe'                => $me === $proId,
