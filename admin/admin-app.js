@@ -576,7 +576,11 @@ function renderDashboard() {
 		// G9: bu KPI onaylanan (APPROVED) ve ödenen (PAID) paketleri birlikte
 		// sayıyor; yalnızca bankaya ödenen tutar Finans > Ödeme Paketleri
 		// özetinde ("Ödenen") ayrı gösterilir (payout_mark_paid).
-		["Onaylanan Ödeme", formatTl(k.released_to_pro_kurus), "Net hak ediş (onaylı)"],
+		[
+			"Onaylanan Ödeme",
+			formatTl(k.released_to_pro_kurus),
+			"Net hak ediş (onaylı)",
+		],
 		[
 			"Platform Geliri",
 			formatTl(k.platform_revenue_kurus),
@@ -741,8 +745,36 @@ function renderUsers() {
 						<p><b>Havuz Durumları:</b> ${esc(row.escrowStates.join(", ") || "Yok")}</p>
 						<div class="field"><label>Yönetici Notu</label><input id="m-user-note" class="input" placeholder="Not yazın..."></div>
 						<button type="button" class="btn btn-primary" id="m-save-note">Notu Kaydet</button>
+						${
+							hasPerm("users.delete") && !row.deletionRequestedAt
+								? `<hr><p class="muted">Uygulama dışından (e-posta, dilekçe, KEP) gelen KVKK silme başvurusunu kaydeder; hesap KVKK kuyruğuna girer; anonimleştirme oradan ayrı bir adımdır.</p>
+						<button type="button" class="btn btn-sm" id="m-record-deletion">KVKK silme talebini kaydet</button>`
+								: ""
+						}
 					`,
 						(b) => {
+							b.querySelector("#m-record-deletion")?.addEventListener(
+								"click",
+								() => {
+									closeModal();
+									performAdminAction({
+										module: "users",
+										body: {
+											action: "record_deletion_request",
+											user_id: row.id,
+										},
+										reasonTitle: `${row.fullName}: başvuru kanalı ve referansı (ör. e-posta tarihi, KEP no)`,
+										preview: () => {
+											const u = state.data.users.find((x) => x.id === row.id);
+											u.deletionRequestedAt = new Date()
+												.toISOString()
+												.slice(0, 19)
+												.replace("T", " ");
+										},
+										success: "Silme talebi kaydedildi; KVKK kuyruğunda.",
+									});
+								},
+							);
 							b.querySelector("#m-save-note").addEventListener("click", () => {
 								const note = b.querySelector("#m-user-note").value.trim();
 								if (note.length < 3) return toast("Not boş olamaz.");
@@ -760,41 +792,53 @@ function renderUsers() {
 		},
 	]);
 
-	const delRows = state.data.users
-		.filter((u) => u.deletionRequestedAt)
-		.map((u) => {
-			const check = evaluateUserDeletion(u.escrowStates);
-			return { ...u, blockedByEscrow: !check.allowed };
-		});
+	// Live: the server's queue (its own escrow + unpaid-earnings check).
+	// Preview: derived from the sample users.
+	const delRows = isPreview
+		? state.data.users
+				.filter((u) => u.deletionRequestedAt)
+				.map((u) => ({
+					...u,
+					blockedReason: evaluateUserDeletion(u.escrowStates).allowed
+						? null
+						: "ACTIVE_ESCROW_BLOCKS_DELETION",
+				}))
+		: (state.data.deletionQueue ?? []);
+	const BLOCK_LABELS = {
+		ACTIVE_ESCROW_BLOCKS_DELETION: "Engelli (havuzda para var)",
+		UNPAID_EARNINGS_BLOCK_DELETION: "Engelli (ödenmemiş hak ediş)",
+	};
 	makeTable("table-deletion-queue", delRows, [
 		{ title: "ID", field: "id", width: 64 },
 		{ title: "Ad Soyad", field: "fullName" },
 		{ title: "Talep Tarihi", field: "deletionRequestedAt" },
 		{
-			title: "Havuz Kontrolü",
-			field: "blockedByEscrow",
+			title: "Silme Kontrolü",
+			field: "blockedReason",
 			formatter: (c) =>
 				c.getValue()
-					? '<span class="pill danger">Engelli (Havuzda Para Var)</span>'
+					? `<span class="pill danger">${esc(BLOCK_LABELS[c.getValue()] ?? c.getValue())}</span>`
 					: '<span class="pill ok">Silinebilir</span>',
 		},
 		{
 			title: "KVKK İşlem",
 			headerSort: false,
 			formatter: (c) =>
-				c.getRow().getData().blockedByEscrow
+				c.getRow().getData().blockedReason
 					? '<span class="pill">Beklemede</span>'
 					: '<button class="btn btn-sm btn-danger">Anonimleştir</button>',
 			cellClick: (_e, cell) => {
 				const row = cell.getRow().getData();
-				if (row.blockedByEscrow)
-					return toast("Havuzda parası olan hesap silinemez (409).");
+				if (row.blockedReason)
+					return toast(
+						`${BLOCK_LABELS[row.blockedReason] ?? "Engelli"}: önce süreç tamamlanmalı (409).`,
+					);
 				if (!hasPerm("users.delete"))
 					return toast("Yalnızca SUPER_ADMIN hesap silebilir (403).");
 				performAdminAction({
 					module: "users",
 					body: { action: "process_deletion", user_id: row.id },
-					reasonTitle: `${row.fullName}: KVKK anonimleştirme`,
+					reasonTitle: `${row.fullName}: KVKK anonimleştirme (GERİ ALINAMAZ: içerik, dosyalar ve oturumlar silinir)`,
 					preview: () => {
 						state.data.users = state.data.users.filter((u) => u.id !== row.id);
 					},

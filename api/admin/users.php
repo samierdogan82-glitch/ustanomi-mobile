@@ -2,23 +2,13 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../../includes/admin-security.php';
 require_once __DIR__ . '/../../includes/auth-sessions.php';
+require_once __DIR__ . '/../../includes/account-deletion.php';
 
 admin_endpoint_headers();
 $method  = admin_method();
 $payload = $method === 'POST' ? read_json_body() : [];
 $action  = admin_action($payload);
 $pdo     = db();
-
-/** Money sits in the pool in PENDING_PAYMENT, FUNDS_HELD_IN_POOL, WORK_IN_PROGRESS and DISPUTED; such accounts cannot be deleted. */
-function admin_user_has_active_escrow(PDO $pdo, int $userId): bool {
-    $stmt = $pdo->prepare(
-        "SELECT COUNT(*) FROM service_requests
-         WHERE (customer_id = :u1 OR master_id = :u2)
-           AND escrow_status IN ('PENDING_PAYMENT', 'FUNDS_HELD_IN_POOL', 'WORK_IN_PROGRESS', 'DISPUTED')"
-    );
-    $stmt->execute([':u1' => $userId, ':u2' => $userId]);
-    return (int)$stmt->fetchColumn() > 0;
-}
 
 function admin_load_user(PDO $pdo, int $userId): array {
     $stmt = $pdo->prepare(
@@ -117,7 +107,10 @@ if ($method === 'GET') {
         $rows = [];
         foreach ($stmt->fetchAll() as $r) {
             $pub = admin_public_user($r);
-            $pub['blocked_by_escrow'] = admin_user_has_active_escrow($pdo, (int)$r['id']);
+            // Same rule as the deletion itself: pool money or unpaid earnings.
+            $block = account_deletion_blocker($pdo, (int)$r['id']);
+            $pub['blocked_by_escrow'] = $block !== null;
+            $pub['blocked_reason'] = $block['code'] ?? null;
             $rows[] = $pub;
         }
         json_response(['success' => true, 'rows' => $rows]);
@@ -214,36 +207,65 @@ if ($action === 'reveal_pii') {
     json_response(['success' => true, 'field' => $field, 'value' => $value, 'note' => $note]);
 }
 
+// A KVKK deletion request that arrived outside the app (e-mail, letter,
+// KEP): recorded with its reference so it enters the queue below.
+if ($action === 'record_deletion_request') {
+    $admin = require_admin_permission('users.delete');
+    require_admin_csrf($admin);
+    $reason = require_admin_reason($payload);
+    $user = admin_load_user($pdo, $userId);
+    if ((int)$user['is_active'] !== 1) {
+        json_response(['success' => false, 'error' => 'USER_ALREADY_DELETED'], 409);
+    }
+    if ($user['deletion_requested_at'] === null) {
+        $pdo->prepare('UPDATE users SET deletion_requested_at = UTC_TIMESTAMP() WHERE id = :id AND deletion_requested_at IS NULL')
+            ->execute([':id' => $userId]);
+    }
+    admin_audit($admin, 'USER_DELETION_REQUEST_RECORDED', 'USER', (string)$userId,
+        ['deletion_requested_at' => $user['deletion_requested_at']], ['requested' => true], $reason);
+    json_response(['success' => true]);
+}
+
+// Executes a queued request: the same full cleanup as the user's own
+// deletion (content, files, sessions), never an account nobody asked for.
 if ($action === 'process_deletion') {
     $admin = require_admin_permission('users.delete');
     require_admin_csrf($admin);
     $reason = require_admin_reason($payload);
     $pdo->beginTransaction();
     try {
-        $lock = $pdo->prepare('SELECT id, is_active FROM users WHERE id = :id FOR UPDATE');
+        $lock = $pdo->prepare('SELECT id, is_active, deletion_requested_at FROM users WHERE id = :id FOR UPDATE');
         $lock->execute([':id' => $userId]);
-        if (!$lock->fetch()) {
+        $row = $lock->fetch();
+        if (!$row) {
             $pdo->rollBack();
             json_response(['success' => false, 'error' => 'USER_NOT_FOUND'], 404);
         }
-        if (admin_user_has_active_escrow($pdo, $userId)) {
+        if ((int)$row['is_active'] !== 1) {
             $pdo->rollBack();
-            json_response(['success' => false, 'error' => 'ACTIVE_ESCROW_BLOCKS_DELETION', 'message' => 'Havuzda parası olan hesap silinemez.'], 409);
+            json_response(['success' => false, 'error' => 'USER_ALREADY_DELETED'], 409);
         }
-        $anon = $pdo->prepare(
-            "UPDATE users SET email = CONCAT('deleted_', id, '@anon.ustanomi.local'), phone = '', full_name = 'Silinmiş Kullanıcı',
-                    password_hash = '', is_active = 0, deletion_requested_at = COALESCE(deletion_requested_at, NOW())
-             WHERE id = :id"
-        );
-        $anon->execute([':id' => $userId]);
-        admin_audit($admin, 'USER_DELETED_ANONYMIZED', 'USER', (string)$userId, null, ['anonymized' => true], $reason);
+        if ($row['deletion_requested_at'] === null) {
+            $pdo->rollBack();
+            json_response(['success' => false, 'error' => 'NO_DELETION_REQUEST',
+                'message' => 'Bu hesap için kayıtlı bir silme talebi yok.'], 409);
+        }
+        $done = account_delete_now($pdo, $userId);
+        admin_audit($admin, 'USER_DELETED_ANONYMIZED', 'USER', (string)$userId, null,
+            ['anonymized' => true, 'tables' => $done['tables']], $reason);
         $pdo->commit();
+    } catch (AccountDeletionBlocked $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        json_response(['success' => false, 'error' => $e->errorCode, 'message' => $e->getMessage()], 409);
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
         throw $e;
     }
+    account_deletion_finish($done);
     json_response(['success' => true]);
 }
 

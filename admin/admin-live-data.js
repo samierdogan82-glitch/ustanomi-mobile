@@ -66,6 +66,16 @@ export const mapApproval = (r) => ({
 	requestedByAdminId: r.requested_by_admin_id ?? null,
 });
 
+/** api/admin/users.php deletion_queue row: blocked by the server's own check. */
+export const mapDeletionRequest = (r) => ({
+	id: num(r.id),
+	fullName: r.full_name ?? "",
+	deletionRequestedAt: r.deletion_requested_at ?? "",
+	blockedReason:
+		r.blocked_reason ??
+		(bool(r.blocked_by_escrow) ? "ACTIVE_ESCROW_BLOCKS_DELETION" : null),
+});
+
 export const mapDispute = (r) => {
 	const e = r.evidence ?? {};
 	return {
@@ -214,11 +224,16 @@ export const LIVE_SOURCES = [
 	},
 	{
 		perm: "users.view",
-		load: async (api) => ({
-			users: (
-				(await api("users", { query: { action: "list" } })).rows ?? []
-			).map(mapUser),
-		}),
+		load: async (api) => {
+			const [list, queue] = await Promise.all([
+				api("users", { query: { action: "list" } }),
+				api("users", { query: { action: "deletion_queue" } }),
+			]);
+			return {
+				users: (list.rows ?? []).map(mapUser),
+				deletionQueue: (queue.rows ?? []).map(mapDeletionRequest),
+			};
+		},
 	},
 	{
 		perm: "kyc.view",
@@ -345,6 +360,7 @@ export const EMPTY_LIVE_DATA = Object.freeze({
 	kpis: {},
 	series: [],
 	users: [],
+	deletionQueue: [],
 	kyc: [],
 	escrow: [],
 	dualApprovals: [],
