@@ -65,6 +65,42 @@ require_valid_csrf($payload);
 
 $user = require_authenticated_user(['MASTER', 'ADMIN']);
 
+// Working hours + price menu only (the app's "Saat ve fiyatlar" screen).
+// Unlike the full upsert below it never touches title, city or handle, and
+// it rejects bad input instead of storing it.
+if ((string)($payload['action'] ?? '') === 'update_details') {
+    require_once __DIR__ . '/../includes/pro-details.php';
+    enforce_waf_rate_limit('pro_details', 30, 600);
+    $hours = pro_hours_validate($payload['availabilityMode'] ?? null, $payload['openHour'] ?? null, $payload['closeHour'] ?? null);
+    $menu  = pro_price_menu_validate($payload['priceMenu'] ?? null);
+    $errors = $hours['errors'] + $menu['errors'];
+    if ($errors !== []) {
+        json_response(['status' => 'error', 'message' => reset($errors), 'errors' => $errors], 400);
+    }
+    $upd = db()->prepare(
+        'UPDATE pro_social_profiles
+         SET availability_mode = :mode, open_hour = :o, close_hour = :c, price_menu_json = :menu, updated_at = NOW()
+         WHERE user_id = :uid'
+    );
+    $upd->execute([
+        ':mode' => $hours['values']['mode'], ':o' => $hours['values']['openHour'], ':c' => $hours['values']['closeHour'],
+        ':menu' => json_encode($menu['items'], JSON_UNESCAPED_UNICODE), ':uid' => $user['id'],
+    ]);
+    $has = db()->prepare('SELECT 1 FROM pro_social_profiles WHERE user_id = :uid');
+    $has->execute([':uid' => $user['id']]);
+    if (!$has->fetchColumn()) {
+        json_response(['status' => 'error', 'message' => 'Önce usta profilinizi oluşturun.'], 409);
+    }
+    log_security_audit('PRO_DETAILS_UPDATED', 'PRO_SOCIAL_PROFILE', (string)$user['id'], ['mode' => $hours['values']['mode'], 'items' => count($menu['items'])]);
+    json_response([
+        'status'           => 'ok',
+        'availabilityMode' => $hours['values']['mode'],
+        'openHour'         => $hours['values']['openHour'],
+        'closeHour'        => $hours['values']['closeHour'],
+        'priceMenu'        => $menu['items'],
+    ]);
+}
+
 $availabilityMode = strtoupper(trim((string)($payload['availabilityMode'] ?? 'AUTO')));
 if (!in_array($availabilityMode, ['OPEN', 'CLOSED', 'ON_DUTY_24_7', 'AUTO'], true)) {
     $availabilityMode = 'AUTO';

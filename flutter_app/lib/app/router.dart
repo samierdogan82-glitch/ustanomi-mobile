@@ -32,6 +32,7 @@ import '../features/social/blocked_users_screen.dart';
 import '../features/social/follow_list_screen.dart';
 import '../features/social/hashtag_screen.dart';
 import '../features/social/linked_text.dart';
+import '../features/social/pro_details_edit_screen.dart';
 import '../features/social/pro_profile_screen.dart';
 import '../features/stories/close_friends_screen.dart';
 import '../features/stories/highlights.dart';
@@ -223,6 +224,9 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
       GoRoute(
           path: kPayoutProfilePathRoute,
           builder: (_, __) => const PayoutProfileScreen()),
+      GoRoute(
+          path: kProDetailsPath,
+          builder: (_, __) => const ProDetailsEditScreen()),
       GoRoute(
           path: '/profile/blocked',
           builder: (_, __) => const BlockedUsersScreen()),
