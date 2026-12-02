@@ -117,6 +117,29 @@ try {
         throw new RuntimeException('Dosya güvenli depolama alanına taşınamadı.');
     }
 
+    // Limits are re-counted under a lock on the parent row: two uploads at
+    // the same moment both passed the early count above.
+    $pdo->beginTransaction();
+    $overLimit = null;
+    if ($docCategory === 'DAMAGE_REPORT') {
+        $pdo->prepare('SELECT id FROM service_requests WHERE id = :id FOR UPDATE')->execute([':id' => $requestId]);
+        $mine = $pdo->prepare("SELECT COUNT(*) FROM uploaded_documents WHERE service_request_id = :id AND uploader_user_id = :u AND doc_category = 'DAMAGE_REPORT'");
+        $mine->execute([':id' => $requestId, ':u' => $user['id']]);
+        if ((int)$mine->fetchColumn() >= DISPUTE_EVIDENCE_MAX) {
+            $overLimit = ['errorCode' => 'EVIDENCE_LIMIT', 'message' => 'En fazla ' . DISPUTE_EVIDENCE_MAX . ' kanıt ekleyebilirsiniz.', 'status' => 409];
+        }
+    } elseif ($leadId !== null) {
+        $pdo->prepare('SELECT id FROM leads WHERE id = :id FOR UPDATE')->execute([':id' => $leadId]);
+        $cnt = $pdo->prepare("SELECT COUNT(*) FROM uploaded_documents WHERE lead_id = :id AND doc_category = 'LEAD_PHOTO'");
+        $cnt->execute([':id' => $leadId]);
+        $overLimit = lead_photo_error((int)$cnt->fetchColumn(), (int)$verified['size'], (string)$verified['mime']);
+    }
+    if ($overLimit !== null) {
+        $pdo->rollBack();
+        @unlink($destPath);
+        json_response(['success' => false, 'errorCode' => $overLimit['errorCode'], 'message' => $overLimit['message']], $overLimit['status']);
+    }
+
     $ins = $pdo->prepare(
         'INSERT INTO uploaded_documents (uploader_user_id, service_request_id, lead_id, doc_category, stored_filename, detected_mime, file_size_bytes, sha256_checksum, created_at)
          VALUES (:user_id, :req_id, :lead_id, :category, :filename, :mime, :size, :sha256, NOW())'
@@ -131,6 +154,8 @@ try {
         ':size'     => $verified['size'],
         ':sha256'   => $verified['sha256'],
     ]);
+    $pdo->commit();
+    $committed = true;
 
     json_response([
         'success'         => true,
@@ -142,6 +167,12 @@ try {
         'message'         => 'Dosya Magic-Byte ve MIME doğrulamasından geçerek güvenle kaydedildi.',
     ], 201);
 } catch (Throwable $ex) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    if (isset($destPath) && is_file($destPath) && !isset($committed)) {
+        @unlink($destPath); // the row was never stored
+    }
     log_security_audit('FILE_UPLOAD_REJECTED', 'DOCUMENT', $docCategory, ['reason' => $ex->getMessage()]);
     json_response(['success' => false, 'message' => e($ex->getMessage())], 400);
 }
