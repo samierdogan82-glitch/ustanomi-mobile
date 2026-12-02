@@ -1,6 +1,6 @@
 # Ustanomi — uçtan uca kalan işler (28 Kasım 2026)
 
-> 1 Aralık 2026: durumlar master'daki kod kanıtına göre güncellendi (#4–#16). ✅ "kodda var" demektir; gerçek veritabanıyla uçtan uca test (A6) hâlâ yapılmadı. B5: ödeme arayüzü + webhook imza doğrulaması var, yalnız sahte gateway; iyzico/PayTR yok. B7: sunucuda ffmpeg ile kapak + kırpma var, HLS yok. B8: profil/avatar düzenleme var, usta alanları (çalışma saati, fiyat menüsü) yok.
+> 1 Aralık 2026: durumlar master'daki kod kanıtına göre güncellendi (#4–#16). ✅ "kodda var" demektir; gerçek veritabanıyla uçtan uca test (A6) hâlâ yapılmadı. B5: ödeme arayüzü + webhook imza doğrulaması var, yalnız sahte gateway; iyzico/PayTR yok. B7: sunucuda ffmpeg ile kapak + kırpma var, HLS yok. B8: profil/avatar düzenleme ve usta alanları (çalışma saati, fiyat menüsü: `pro_showcase.php` `update_details`) var.
 
 > 1 Aralık 2026 (2): #18 PayTR kodu (B5: hesap bekliyor), #19 hakediş banka dosyası, #20 yedek/geri dönüş betikleri (A8/E5: sunucuda kurulmadı, tatbikat yalnız yerelde), #21 çökme raporlama temeli (B15: Sentry yok). 🟡 = kod hazır, dış adım bekliyor.
 

@@ -18,6 +18,7 @@ import '../reviews/review_models.dart' show formatRating;
 import '../reviews/reviews_section.dart';
 import 'block_actions.dart';
 import 'business_card.dart';
+import 'pro_details.dart';
 import 'social_models.dart';
 import '../stories/highlights.dart';
 import '../stories/stories_models.dart';
@@ -389,6 +390,7 @@ class _ProfileBody extends ConsumerWidget {
           HighlightsRow(userId: p.userId, isMe: p.isMe),
         ],
         const SizedBox(height: 16),
+        if (p.details case final ProDetails d) ProDetailsSection(details: d),
         const Divider(height: 1),
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 10),

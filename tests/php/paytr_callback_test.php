@@ -34,7 +34,8 @@ check('repeat success after HOLD -> DUPLICATE', $a('HELD', 'FUNDS_HELD_IN_POOL',
 check('late failed after HOLD -> DUPLICATE (money stays held)', $a('HELD', 'FUNDS_HELD_IN_POOL', 'failed', 0, 165000) === 'DUPLICATE');
 check('repeat failed after FAIL -> DUPLICATE', $a('FAILED', 'PAYMENT_FAILED', 'failed', 0, 165000) === 'DUPLICATE');
 check('unknown merchant_oid -> UNKNOWN_ORDER', $a(null, '', 'success', 165000, 0) === 'UNKNOWN_ORDER');
-check('pending row but job moved on -> STATE_CONFLICT', $a('PENDING', 'REFUNDED', 'success', 165000, 165000) === 'STATE_CONFLICT');
+check('charged but job moved on -> LATE_SUCCESS (refund, never drop)', $a('PENDING', 'REFUNDED', 'success', 165000, 165000) === 'LATE_SUCCESS');
+check('failed but job moved on -> STATE_CONFLICT', $a('PENDING', 'REFUNDED', 'failed', 0, 165000) === 'STATE_CONFLICT');
 check('unknown status -> UNKNOWN_STATUS', $a('PENDING', 'PENDING_PAYMENT', 'weird', 165000, 165000) === 'UNKNOWN_STATUS');
 
 // --- Buyer ---
