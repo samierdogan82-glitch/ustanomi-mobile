@@ -6,6 +6,7 @@ import {
 	loadLiveData,
 	mapAudit,
 	mapDispute,
+	mapDisputeDecision,
 	mapEscrow,
 	mapKyc,
 	mapLatePayment,
@@ -68,6 +69,72 @@ describe("admin live data mappers", () => {
 			mapAudit({ id: 5, admin_role: "FINANCE", ip_address: "1.2.3.4" }).ip,
 			"1.2.3.4",
 		);
+	});
+
+	it("carries the case, files, job rate and open approval of a dispute", () => {
+		const d = mapDispute({
+			id: 4,
+			total_kurus: 120000,
+			fee_bps: 1500,
+			suggestion: { decision: "FULL_REFUND_TO_CUSTOMER" },
+			evidence: {
+				documents: [
+					{
+						id: 9,
+						doc_category: "DAMAGE_REPORT",
+						detected_mime: "image/jpeg",
+						created_at: "2026-12-01 10:00:00",
+					},
+				],
+			},
+			case: {
+				reason_label: "Hasar oluştu",
+				description: "Duvar çatladı",
+				pro_reply: null,
+				disputed_at: "2026-12-01 09:00:00",
+			},
+			open_approval_id: 77,
+		});
+		assert.equal(d.feeBps, 1500);
+		assert.equal(d.suggestedDecision, "FULL_REFUND_TO_CUSTOMER");
+		assert.deepEqual(d.documents, [
+			{
+				id: 9,
+				category: "DAMAGE_REPORT",
+				mime: "image/jpeg",
+				createdAt: "2026-12-01 10:00:00",
+			},
+		]);
+		assert.equal(d.caseInfo.reasonLabel, "Hasar oluştu");
+		assert.equal(d.caseInfo.proReply, null);
+		assert.equal(d.openApprovalId, 77);
+		const old = mapDispute({ id: 5, total_kurus: 1 });
+		assert.equal(old.feeBps, null);
+		assert.equal(old.caseInfo, null);
+		assert.equal(old.openApprovalId, null);
+		assert.deepEqual(old.documents, []);
+	});
+
+	it("maps executed dispute decisions for the history table", () => {
+		const h = mapDisputeDecision({
+			service_request_id: "12",
+			total_kurus: "300000",
+			suggested_decision: "PARTIAL_SETTLEMENT",
+			final_decision: "FULL_REFUND_TO_CUSTOMER",
+			customer_refund_kurus: "300000",
+			pro_payout_kurus: "0",
+			platform_fee_kurus: "0",
+			reason: "Kanıt yok",
+			decided_by: "Finans",
+			created_at: "2026-12-01 12:00:00",
+		});
+		assert.equal(h.requestId, 12);
+		assert.equal(
+			h.customerRefundKurus + h.proPayoutKurus + h.platformFeeKurus,
+			h.totalKurus,
+		);
+		assert.equal(h.finalDecision, "FULL_REFUND_TO_CUSTOMER");
+		assert.ok(Array.isArray(EMPTY_LIVE_DATA.disputeDecisions));
 	});
 
 	it("maps late payments waiting for a refund", () => {
@@ -158,6 +225,6 @@ describe("loadLiveData", () => {
 
 	it("covers all 12 data modules of the console", () => {
 		assert.equal(LIVE_SOURCES.length, 12); // escrow and live each fill two keys; + crashes
-		assert.equal(Object.keys(EMPTY_LIVE_DATA).length, 18); // + finance batches, crashes
+		assert.equal(Object.keys(EMPTY_LIVE_DATA).length, 19); // + finance batches, crashes, dispute history, late payments
 	});
 });

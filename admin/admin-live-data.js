@@ -93,9 +93,40 @@ export const mapDispute = (r) => {
 			beforePhoto: bool(e.before_photo),
 			afterPhoto: bool(e.after_photo),
 		},
+		documents: (e.documents ?? []).map((d) => ({
+			id: num(d.id),
+			category: d.doc_category ?? "",
+			mime: d.detected_mime ?? "",
+			createdAt: d.created_at ?? "",
+		})),
 		completionPct: r.completion_pct ?? null,
+		// Rate the job was sold at (server); null falls back to the default.
+		feeBps: r.fee_bps == null ? null : num(r.fee_bps),
+		suggestedDecision: r.suggestion?.decision ?? null,
+		caseInfo: r.case
+			? {
+					reasonLabel: r.case.reason_label ?? "",
+					description: r.case.description ?? "",
+					proReply: r.case.pro_reply ?? null,
+					disputedAt: r.case.disputed_at ?? "",
+				}
+			: null,
+		openApprovalId: r.open_approval_id == null ? null : num(r.open_approval_id),
 	};
 };
+
+export const mapDisputeDecision = (r) => ({
+	requestId: num(r.service_request_id),
+	totalKurus: num(r.total_kurus),
+	suggestedDecision: r.suggested_decision ?? "",
+	finalDecision: r.final_decision ?? "",
+	customerRefundKurus: num(r.customer_refund_kurus),
+	proPayoutKurus: num(r.pro_payout_kurus),
+	platformFeeKurus: num(r.platform_fee_kurus),
+	reason: r.reason ?? "",
+	decidedBy: r.decided_by ?? "",
+	createdAt: r.created_at ?? "",
+});
 
 export const mapTender = (r) => ({
 	id: num(r.id),
@@ -259,11 +290,16 @@ export const LIVE_SOURCES = [
 	},
 	{
 		perm: "disputes.view",
-		load: async (api) => ({
-			disputes: (
-				(await api("disputes", { query: { action: "list" } })).rows ?? []
-			).map(mapDispute),
-		}),
+		load: async (api) => {
+			const [list, decisions] = await Promise.all([
+				api("disputes", { query: { action: "list" } }),
+				api("disputes", { query: { action: "decisions" } }),
+			]);
+			return {
+				disputes: (list.rows ?? []).map(mapDispute),
+				disputeDecisions: (decisions.rows ?? []).map(mapDisputeDecision),
+			};
+		},
 	},
 	{
 		perm: "tenders.view",
@@ -366,6 +402,7 @@ export const EMPTY_LIVE_DATA = Object.freeze({
 	dualApprovals: [],
 	latePayments: [],
 	disputes: [],
+	disputeDecisions: [],
 	tenders: [],
 	streams: [],
 	gifts: [],
