@@ -23,6 +23,8 @@ export const mapUser = (r) => ({
 	escrowStates: Array.isArray(r.escrow_states) ? r.escrow_states : [],
 	deletionRequestedAt: r.deletion_requested_at ?? null,
 	createdAt: r.created_at ?? null,
+	followers: num(r.followers_count),
+	posts: num(r.posts_count),
 });
 
 export const mapKyc = (r) => ({

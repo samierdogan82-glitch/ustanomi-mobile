@@ -386,6 +386,16 @@ if (isset(USTANOMI_SOCIAL_TOGGLES[$action])) {
             notify_user($pdo, $targetId, 'NEW_FOLLOWER', $title);
         }
     }
+    if ($action === 'like' && $on && $changed) {
+        $p = $pdo->prepare('SELECT pro_user_id, pro_handle, skill_title FROM talent_posts WHERE id = :id');
+        $p->execute([':id' => $targetId]);
+        $post = $p->fetch();
+        // Not across a block in either direction.
+        if ($post && !is_blocked_between($pdo, $uid, (int)$post['pro_user_id'])) {
+            notify_like($pdo, (int)$post['pro_user_id'], $uid, (string)($user['full_name'] ?? ''),
+                (string)($post['skill_title'] ?? ''), '/pro/' . ltrim((string)$post['pro_handle'], '@'));
+        }
+    }
     json_response(['status' => 'ok', 'action' => $action, 'targetId' => $targetId, 'on' => $on]);
 }
 
