@@ -250,7 +250,7 @@ Not: GitHub master'da bu dalda olmayan 8 commit var (PayTR, ödeme paketi). Fina
 - D `loadLiveData` yorumu "önceki veri korunur" diyor ama boş veri döndürüyor — `admin-live-data.js:287`
 
 ### 2.2 Giriş / oturum / yöneticiler
-- Y "Yeni Yönetici Ekle" çalışmıyor; rol değiştirme, aktif/pasif, 2FA sıfırlama ekranı yok; yeni yöneticinin 2FA kurulum bilgisi panelde gösterilmiyor — `index.html:278`, `api/admin/admins.php`
+- ✅ Y "Yeni Yönetici Ekle" çalışmıyor; rol değiştirme, aktif/pasif, 2FA sıfırlama ekranı yok; yeni yöneticinin 2FA kurulum bilgisi panelde gösterilmiyor — `index.html:278`, `api/admin/admins.php`
 - Y Yönetici çerezi `path=/` ve aynı kökende: uygulama tarafında bir XSS, CSRF token'ı okuyup panel işlemlerini yapabilir — `includes/admin-security.php:61-68`
 - O TOTP tekrar kullanım koruması yok (±30 sn) — `admin-security.php:369-380`
 - O E-postayı bilen biri 5 denemede yöneticiyi 15 dk kilitleyebiliyor; hata sayacı yalnız başarılı girişte sıfırlanıyor — `api/admin/auth.php:42-51`

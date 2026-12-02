@@ -4,6 +4,7 @@ import {
 	EMPTY_LIVE_DATA,
 	LIVE_SOURCES,
 	loadLiveData,
+	mapAdmin,
 	mapAudit,
 	mapDispute,
 	mapEscrow,
@@ -61,6 +62,23 @@ describe("admin live data mappers", () => {
 			mapAudit({ id: 5, admin_role: "FINANCE", ip_address: "1.2.3.4" }).ip,
 			"1.2.3.4",
 		);
+	});
+
+	it("maps admin accounts with last sign-in and linked app account", () => {
+		const a = mapAdmin({
+			id: "3",
+			full_name: "Zeynep",
+			email: "z@ustanomi.com",
+			role: "FINANCE",
+			is_active: 1,
+			totp_enabled: 1,
+			linked_user_id: "42",
+			last_login_at: "2026-12-01 08:00:00",
+		});
+		assert.equal(a.linkedUserId, 42);
+		assert.equal(a.lastLoginAt, "2026-12-01 08:00:00");
+		assert.equal(a.isActive, true);
+		assert.equal(mapAdmin({ id: 4, linked_user_id: null }).linkedUserId, null);
 	});
 
 	it("turns dispute evidence into the flags the UI reads", () => {

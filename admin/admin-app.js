@@ -576,7 +576,11 @@ function renderDashboard() {
 		// G9: bu KPI onaylanan (APPROVED) ve ödenen (PAID) paketleri birlikte
 		// sayıyor; yalnızca bankaya ödenen tutar Finans > Ödeme Paketleri
 		// özetinde ("Ödenen") ayrı gösterilir (payout_mark_paid).
-		["Onaylanan Ödeme", formatTl(k.released_to_pro_kurus), "Net hak ediş (onaylı)"],
+		[
+			"Onaylanan Ödeme",
+			formatTl(k.released_to_pro_kurus),
+			"Net hak ediş (onaylı)",
+		],
 		[
 			"Platform Geliri",
 			formatTl(k.platform_revenue_kurus),
@@ -1753,16 +1757,251 @@ document.getElementById("verify-chain-btn").addEventListener("click", () => {
 		.catch((err) => toast(`Doğrulama yapılamadı: ${err.message}`));
 });
 
+const ADMIN_ROLES = ["SUPER_ADMIN", "FINANCE", "MODERATOR", "SUPPORT"];
+const ADMIN_ROLE_LABELS = {
+	SUPER_ADMIN: "Süper yönetici",
+	FINANCE: "Finans",
+	MODERATOR: "Moderatör",
+	SUPPORT: "Destek",
+};
+const ADMIN_ERRORS = {
+	LAST_SUPER_ADMIN: "Son aktif süper yönetici kaldırılamaz.",
+	CANNOT_MODIFY_SELF: "Kendi hesabınızı buradan değiştiremezsiniz.",
+	EMAIL_ALREADY_EXISTS: "Bu e-posta ile bir yönetici zaten var.",
+	WEAK_PASSWORD:
+		"Parola en az 12 karakter olmalı; büyük/küçük harf ve rakam içermeli.",
+	LINKED_USER_NOT_FOUND: "Bağlı uygulama hesabı bulunamadı.",
+	INVALID_INPUT: "E-posta, ad (en az 3 karakter) ve rol geçerli olmalı.",
+};
+
+/** 16 characters from an unambiguous alphabet, always upper+lower+digit. */
+function generateAdminPassword() {
+	const sets = [
+		"ABCDEFGHJKLMNPQRSTUVWXYZ",
+		"abcdefghijkmnpqrstuvwxyz",
+		"23456789",
+	];
+	const all = sets.join("");
+	const pick = (chars) =>
+		chars[crypto.getRandomValues(new Uint32Array(1))[0] % chars.length];
+	const out = sets.map(pick);
+	while (out.length < 16) out.push(pick(all));
+	for (let i = out.length - 1; i > 0; i--) {
+		const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
+		[out[i], out[j]] = [out[j], out[i]];
+	}
+	return out.join("");
+}
+
+/** The authenticator setup, shown once: the secret is never stored readable. */
+function showTotpSetup(title, otpauth) {
+	const secret = new URL(otpauth).searchParams.get("secret") ?? "";
+	const grouped = secret.replace(/(.{4})/g, "$1 ").trim();
+	openModal(
+		title,
+		`<p>Bu bilgi <strong>yalnızca bir kez</strong> gösterilir. Yöneticinin doğrulayıcı uygulamasında (Google Authenticator, Microsoft Authenticator, 1Password…) "kurulum anahtarı gir" ile ekleyin.</p>
+		<p>Hesap: <code>Ustanomi Admin</code> · Tür: zamana bağlı (30 sn, 6 hane)</p>
+		<div class="field"><label>Kurulum anahtarı</label>
+		<input class="input" id="m-totp-secret" readonly value="${esc(grouped)}" style="font-family:monospace;width:100%"></div>
+		<div class="field"><label>otpauth bağlantısı (bağlantıyı açabilen doğrulayıcılar için; çevrimiçi QR sitelerine yapıştırmayın)</label>
+		<input class="input" id="m-totp-uri" readonly value="${esc(otpauth)}" style="width:100%"></div>
+		<button type="button" class="btn btn-sm" id="m-totp-copy">Anahtarı kopyala</button>
+		<p class="muted">Kapatınca bu anahtar bir daha görülemez; kaybolursa "2FA sıfırla" kullanılır.</p>`,
+		(body) => {
+			body.querySelector("#m-totp-copy").addEventListener("click", async () => {
+				try {
+					await navigator.clipboard.writeText(secret);
+					toast("Anahtar panoya kopyalandı.");
+				} catch {
+					body.querySelector("#m-totp-secret").select();
+				}
+			});
+		},
+	);
+}
+
+const adminErrorText = (err) => ADMIN_ERRORS[err.message] ?? err.message;
+
+/** POST to api/admin/admins.php with a reason; returns the response or null. */
+async function adminsAction(body, reasonTitle) {
+	const reason = await askReason(reasonTitle);
+	if (reason === null) return null;
+	try {
+		const data = isPreview
+			? {
+					success: true,
+					otpauth:
+						"otpauth://totp/Ustanomi%20Admin:onizleme%40ustanomi.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Ustanomi&digits=6&period=30",
+				}
+			: await adminApi("admins", { method: "POST", body: { ...body, reason } });
+		await loadAll();
+		renderAll();
+		return data;
+	} catch (err) {
+		toast(`İşlem başarısız: ${adminErrorText(err)}`);
+		return null;
+	}
+}
+
 function renderAdmins() {
+	const canManage = hasPerm("admins.manage");
+	document.getElementById("new-admin-btn").style.display = canManage
+		? ""
+		: "none";
 	makeTable("table-admins", state.data.admins, [
 		{ title: "ID", field: "id", width: 60 },
 		{ title: "Ad Soyad", field: "fullName" },
 		{ title: "E-posta", field: "email" },
-		{ title: "Rol", field: "role", width: 130 },
+		{
+			title: "Rol",
+			field: "role",
+			width: 130,
+			formatter: (c) => esc(ADMIN_ROLE_LABELS[c.getValue()] ?? c.getValue()),
+		},
 		{ title: "2FA", field: "totpEnabled", width: 70, formatter: "tickCross" },
 		{ title: "Aktif", field: "isActive", width: 70, formatter: "tickCross" },
+		{ title: "Son giriş", field: "lastLoginAt", width: 150 },
+		{
+			title: "İşlem",
+			headerSort: false,
+			width: 300,
+			formatter: (c) => {
+				const d = c.getRow().getData();
+				if (!canManage) return "";
+				if (d.id === state.admin.id)
+					return '<span class="muted">Kendi hesabınız</span>';
+				return `<button class="btn btn-sm" data-a="role">Rol</button> <button class="btn btn-sm" data-a="toggle">${d.isActive ? "Pasifleştir" : "Aktifleştir"}</button> <button class="btn btn-sm" data-a="totp">2FA sıfırla</button>`;
+			},
+			cellClick: async (e, cell) => {
+				const d = cell.getRow().getData();
+				const act = e.target.dataset?.a;
+				if (!act || d.id === state.admin.id) return;
+				if (act === "toggle") {
+					const ok = await adminsAction(
+						{ action: d.isActive ? "deactivate" : "activate", admin_id: d.id },
+						`${d.fullName}: ${d.isActive ? "pasifleştir (oturumları kapanır)" : "aktifleştir"}`,
+					);
+					if (ok && isPreview) {
+						d.isActive = !d.isActive;
+						renderAdmins();
+					}
+					if (ok) toast("Yönetici durumu güncellendi.");
+				} else if (act === "totp") {
+					const res = await adminsAction(
+						{ action: "reset_totp", admin_id: d.id },
+						`${d.fullName}: 2FA sıfırla (oturumları kapanır)`,
+					);
+					if (res?.otpauth)
+						showTotpSetup(`${d.fullName}: yeni 2FA anahtarı`, res.otpauth);
+				} else if (act === "role") {
+					openAdminRoleChange(d);
+				}
+			},
+		},
 	]);
 }
+
+function openAdminRoleChange(d) {
+	openModal(
+		`${d.fullName}: rol değiştir`,
+		`<div class="field"><label>Yeni rol</label>
+		<select id="m-admin-role" class="input">${ADMIN_ROLES.map((r) => `<option value="${r}"${r === d.role ? " selected" : ""}>${esc(ADMIN_ROLE_LABELS[r])}</option>`).join("")}</select></div>
+		<p class="muted">Yönetici yeniden giriş yapar; para işlemleri için 24 saatlik bekleme yeniden başlar.</p>
+		<button type="button" class="btn btn-primary" id="m-admin-role-ok">Devam</button>`,
+		(body) => {
+			body
+				.querySelector("#m-admin-role-ok")
+				.addEventListener("click", async () => {
+					const role = body.querySelector("#m-admin-role").value;
+					if (role === d.role) return toast("Rol aynı.");
+					closeModal();
+					const ok = await adminsAction(
+						{ action: "set_role", admin_id: d.id, role },
+						`${d.fullName}: ${ADMIN_ROLE_LABELS[d.role] ?? d.role} → ${ADMIN_ROLE_LABELS[role]}`,
+					);
+					if (ok && isPreview) {
+						d.role = role;
+						renderAdmins();
+					}
+					if (ok) toast("Rol güncellendi.");
+				});
+		},
+	);
+}
+
+function openNewAdmin() {
+	if (!hasPerm("admins.manage"))
+		return toast("Yalnızca süper yönetici yönetici ekleyebilir (403).");
+	openModal(
+		"Yeni yönetici",
+		`<div class="field"><label>Ad Soyad</label><input id="m-na-name" class="input" autocomplete="off"></div>
+		<div class="field"><label>E-posta</label><input id="m-na-email" class="input" type="email" autocomplete="off"></div>
+		<div class="field"><label>Rol</label>
+		<select id="m-na-role" class="input">${ADMIN_ROLES.map((r) => `<option value="${r}"${r === "SUPPORT" ? " selected" : ""}>${esc(ADMIN_ROLE_LABELS[r])}</option>`).join("")}</select></div>
+		<div class="field"><label>İlk parola (en az 12 karakter, büyük/küçük harf ve rakam)</label>
+		<div style="display:flex;gap:6px"><input id="m-na-pass" class="input" autocomplete="new-password" style="flex:1">
+		<button type="button" class="btn btn-sm" id="m-na-gen">Üret</button></div></div>
+		<div class="field"><label>Bağlı uygulama hesabı ID (varsa; kendi işine karar kontrolü için)</label>
+		<input id="m-na-linked" class="input" inputmode="numeric" placeholder="Boş bırakılabilir"></div>
+		<p class="muted">Parolayı yöneticiye güvenli bir kanaldan iletin. Sonraki adımda 2FA anahtarı bir kez gösterilir.</p>
+		<button type="button" class="btn btn-primary" id="m-na-ok">Devam</button>`,
+		(body) => {
+			const pass = body.querySelector("#m-na-pass");
+			body.querySelector("#m-na-gen").addEventListener("click", () => {
+				pass.value = generateAdminPassword();
+			});
+			body.querySelector("#m-na-ok").addEventListener("click", async () => {
+				const fullName = body.querySelector("#m-na-name").value.trim();
+				const email = body.querySelector("#m-na-email").value.trim();
+				const role = body.querySelector("#m-na-role").value;
+				const password = pass.value;
+				const linkedRaw = body.querySelector("#m-na-linked").value.trim();
+				if (fullName.length < 3) return toast("Ad en az 3 karakter olmalı.");
+				if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+					return toast("Geçerli bir e-posta girin.");
+				if (
+					password.length < 12 ||
+					!/[A-Z]/.test(password) ||
+					!/[a-z]/.test(password) ||
+					!/\d/.test(password)
+				)
+					return toast(ADMIN_ERRORS.WEAK_PASSWORD);
+				if (linkedRaw !== "" && !/^\d+$/.test(linkedRaw))
+					return toast("Bağlı hesap ID yalnızca rakam olmalı.");
+				closeModal();
+				const res = await adminsAction(
+					{
+						action: "create",
+						full_name: fullName,
+						email,
+						role,
+						password,
+						linked_user_id: linkedRaw === "" ? null : Number(linkedRaw),
+					},
+					`Yeni yönetici: ${fullName} (${ADMIN_ROLE_LABELS[role]})`,
+				);
+				if (!res) return;
+				if (isPreview) {
+					state.data.admins.push({
+						id: Math.max(...state.data.admins.map((a) => a.id)) + 1,
+						fullName,
+						email,
+						role,
+						isActive: true,
+						totpEnabled: true,
+						lastLoginAt: "",
+					});
+					renderAdmins();
+				}
+				if (res.otpauth)
+					showTotpSetup(`${fullName}: 2FA kurulum anahtarı`, res.otpauth);
+			});
+		},
+	);
+}
+document
+	.getElementById("new-admin-btn")
+	.addEventListener("click", openNewAdmin);
 
 document
 	.getElementById("user-search-input")
