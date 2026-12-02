@@ -141,6 +141,14 @@ Saatlik crontab:
 7 * * * * php /home/ustanomi.com/public_html/scripts/escrow-auto-release.php >> /home/ustanomi.com/logs/auto-release.log 2>&1
 ```
 
+**Yarım kalan 3DS ödemeleri** (`2026_12_25_payment_expiry.sql` migration'ından sonra): müşteri
+PayTR sayfasından ödemeden çıkarsa bildirim gelmez; 2 saatten eski bekleyen ödeme kapanır, talep
+yeniden açılır. Bu süreden sonra gelen başarılı ödeme panelde "İade Bekleyen Geç Ödemeler"e düşer.
+```
+php /home/ustanomi.com/public_html/scripts/expire-pending-payments.php --dry-run
+*/15 * * * * php /home/ustanomi.com/public_html/scripts/expire-pending-payments.php >> /home/ustanomi.com/logs/payment-expiry.log 2>&1
+```
+
 ## Video işleme (ffmpeg / ffprobe)
 Yüklenen her video sunucuda ölçülür ve her telefonda oynayacak biçime getirilir
 (iPhone HEVC/.mov → H.264/AAC MP4, zaten H.264 olan MP4 yalnız `faststart` ile yeniden paketlenir).
