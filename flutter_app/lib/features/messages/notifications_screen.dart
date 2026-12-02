@@ -20,6 +20,7 @@ IconData _iconFor(String type) => switch (type) {
       'JOB_STATUS' => Icons.engineering_outlined,
       'NEW_LEAD' => Icons.assignment_ind_outlined,
       'MENTION' => Icons.alternate_email,
+      'NEW_LIKE' => Icons.favorite_border,
       _ => Icons.notifications_none,
     };
 
