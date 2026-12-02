@@ -86,6 +86,7 @@ $verify = httpJson($jar, 'POST', "$base/api/verify_otp.php", ['phone' => $phone,
 $userId = (int)($verify['body']['userId'] ?? 0);
 check('purpose=login: verify signs in', $verify['status'] === 200 && ($verify['body']['verified'] ?? false) === true && $userId > 0);
 check('purpose=login: no lead id returned', $userId > 0 && (int)($verify['body']['leadId'] ?? -1) === 0 && ($verify['body']['lead'] ?? null) === null);
+check('purpose=login: a 30-day refresh token is issued', preg_match('/^[0-9a-f]{64}$/', (string)($verify['body']['refreshToken'] ?? '')) === 1);
 check('purpose=login: no lead row created', $userId > 0 && $leadsOf($userId) === ($knownId === $userId ? $before : 0));
 $me = httpJson($jar, 'GET', "$base/api/me.php");
 check('purpose=login: session is live (me.php)', $userId > 0 && (int)($me['body']['user']['id'] ?? 0) === $userId);

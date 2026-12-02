@@ -65,6 +65,9 @@ class ApiClient {
 
   static const String _kCookies = 'session.cookies';
   static const String _kCsrf = 'session.csrf';
+  static const String _kRefresh = 'session.refresh';
+  static const String _kRefreshPath = '/api/session_refresh.php';
+  static const String _kCsrfFailed = 'CSRF_VALIDATION_FAILED';
 
   final Dio _dio;
   final SessionInterceptor _session;
@@ -89,11 +92,12 @@ class ApiClient {
   /// The current cookie jar / CSRF token, saved per account for switching.
   Map<String, String> get sessionCookies => _session.cookies;
   String? get csrfToken => _session.csrfToken;
+  String? get refreshToken => _session.refreshToken;
 
   /// Puts another account's saved session in place (and persists it).
-  Future<void> useSession(
-      Map<String, String> cookies, String? csrfToken) async {
-    _session.restore(cookies, csrfToken);
+  Future<void> useSession(Map<String, String> cookies, String? csrfToken,
+      {String? refreshToken}) async {
+    _session.restore(cookies, csrfToken, refreshToken: refreshToken);
     _persist();
   }
 
@@ -102,12 +106,19 @@ class ApiClient {
   Future<void> restoreSession() async {
     final SessionStore? st = _store;
     if (st == null) return;
+    final String? refresh = await st.read(_kRefresh);
     final String? raw = await st.read(_kCookies);
-    if (raw == null || raw.isEmpty) return;
+    if (raw == null || raw.isEmpty) {
+      // The cookie can be gone while the 30-day token is still good.
+      if (refresh != null && refresh.isNotEmpty) {
+        _session.restore(const <String, String>{}, null, refreshToken: refresh);
+      }
+      return;
+    }
     try {
       final Map<String, String> cookies =
           (jsonDecode(raw) as Map<Object?, Object?>).cast<String, String>();
-      _session.restore(cookies, await st.read(_kCsrf));
+      _session.restore(cookies, await st.read(_kCsrf), refreshToken: refresh);
       MediaAuth.update(_session.cookies);
     } on Object {
       await st.delete(_kCookies);
@@ -118,6 +129,12 @@ class ApiClient {
     MediaAuth.update(_session.cookies);
     final SessionStore? st = _store;
     if (st == null) return;
+    final String? refresh = _session.refreshToken;
+    if (refresh == null) {
+      st.delete(_kRefresh);
+    } else {
+      st.write(_kRefresh, refresh);
+    }
     if (_session.cookies.isEmpty) {
       st.delete(_kCookies);
       st.delete(_kCsrf);
@@ -165,7 +182,8 @@ class ApiClient {
     void Function(double progress)? onProgress,
     CancelToken? cancelToken,
   }) {
-    // A FormData can be sent once; build it per attempt (CSRF retry).
+    // A FormData can be sent once; build it per attempt (CSRF retry and
+    // session refresh both resend).
     Future<FormData> form() async => FormData.fromMap(<String, Object?>{
           ...fields,
           fileField: await MultipartFile.fromFile(filePath),
@@ -188,30 +206,86 @@ class ApiClient {
     MediaAuth.update(const <String, String>{});
   }
 
+  /// Runs [call]; when the server no longer knows the PHP session (401, or a
+  /// CSRF failure, which is how a POST on a dead session shows up) and a
+  /// refresh token is held, trades it for a new session once and retries.
   Future<Object?> _send(Future<Response<Object?>> Function() call) async {
     try {
-      final Response<Object?> res = await call();
-      return unwrapEnvelope(res.data, res.statusCode);
-    } on DioException catch (e) {
-      final Object? body = e.response?.data;
-      throw _notify(ApiException(
-          _messageOf(body) ?? networkErrorMessage(e.type),
-          statusCode: e.response?.statusCode,
-          errorCode: _codeOf(body)));
+      return await _attempt(call);
+    } on ApiException catch (e) {
+      if (!_sessionGone(e)) throw _notify(e);
+      if (!await _refreshSession()) {
+        // Token still held: the refresh failed on the network. Keep the
+        // session for the next try instead of signing the user out.
+        if (_session.refreshToken != null) rethrow;
+        // The server refused the token (and the jar was cleared): signed out.
+        throw _notify(e, signedIn: true);
+      }
+    }
+    try {
+      return await _attempt(call);
     } on ApiException catch (e) {
       throw _notify(e);
     }
   }
 
+  Future<Object?> _attempt(Future<Response<Object?>> Function() call) async {
+    try {
+      final Response<Object?> res = await call();
+      return unwrapEnvelope(res.data, res.statusCode);
+    } on DioException catch (e) {
+      final Object? body = e.response?.data;
+      throw ApiException(_messageOf(body) ?? networkErrorMessage(e.type),
+          statusCode: e.response?.statusCode, errorCode: _codeOf(body));
+    }
+  }
+
+  bool _sessionGone(ApiException e) =>
+      _session.refreshToken != null &&
+      (e.statusCode == 401 ||
+          (e.statusCode == 403 && e.errorCode == _kCsrfFailed));
+
+  Future<bool>? _refreshing;
+
+  /// One refresh at a time: parallel 401s share it (the server rotates the
+  /// token, so a second call with the old one would be refused).
+  Future<bool> _refreshSession() =>
+      _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
+
+  Future<bool> _doRefresh() async {
+    final String? token = _session.refreshToken;
+    if (token == null) return false;
+    try {
+      // The interceptor stores the new cookie and the rotated token.
+      final Response<Object?> res = await _dio.post<Object?>(_kRefreshPath,
+          data: <String, Object?>{'refreshToken': token});
+      unwrapEnvelope(res.data, res.statusCode);
+      _session.dropCsrf();
+      final Response<Object?> csrf = await _dio.get<Object?>(_session.csrfPath);
+      unwrapEnvelope(csrf.data, csrf.statusCode);
+      return true;
+    } on DioException catch (e) {
+      final int? code = e.response?.statusCode;
+      // 401: token unknown/expired/revoked -> signed out. 403: suspended
+      // (the caller's own retry-less error path reports it). Network
+      // errors keep the token for the next try.
+      if (code == 401 || code == 403) _session.clear();
+      return false;
+    } on ApiException {
+      return false;
+    }
+  }
+
   /// The server already destroyed the session; forget the cookie here too so
   /// the next request does not carry a dead one, then tell the listener.
-  ApiException _notify(ApiException e) {
+  /// [signedIn]: the session was live before a refresh attempt cleared it.
+  ApiException _notify(ApiException e, {bool signedIn = false}) {
     if (e.isAccountSuspended) {
       _session.clear();
       onAccountSuspended?.call(e);
     } else if (e.statusCode == 401 &&
         kSessionGoneCodes.contains(e.errorCode) &&
-        _session.hasSession) {
+        (signedIn || _session.hasSession)) {
       _session.clear();
       onSessionExpired?.call(e);
     }

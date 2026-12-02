@@ -54,6 +54,9 @@ if ($method === 'POST') {
     $payload = read_json_body();
     require_valid_csrf($payload);
     if ((string)($payload['action'] ?? '') === 'logout') {
+        // This device's refresh token dies too (other devices stay signed in).
+        require_once __DIR__ . '/../includes/auth-sessions.php';
+        auth_session_revoke_token(db(), (string)($payload['refreshToken'] ?? ''), 'LOGOUT');
         $_SESSION = [];
         if (ini_get('session.use_cookies')) {
             $p = session_get_cookie_params();

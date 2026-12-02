@@ -44,10 +44,14 @@ class ChatThread {
     required this.lastMine,
     required this.unread,
     this.isRequest = false,
+    this.muted = false,
   });
 
   /// Waits in "Mesaj istekleri" until accepted (server: dm_is_request).
   final bool isRequest;
+
+  /// "Sessize al": no notification and no inbox badge for this thread.
+  final bool muted;
   final String threadCode;
   final ChatPerson other;
   final String lastMessage;
@@ -65,6 +69,7 @@ class ChatThread {
         lastMine: j['lastMine'] == true,
         unread: int.tryParse('${j['unread'] ?? 0}') ?? 0,
         isRequest: j['isRequest'] == true,
+        muted: j['muted'] == true,
       );
 }
 

@@ -83,6 +83,7 @@ function account_deletion_statements(int $userId, string $anonEmail, string $ano
         ['UPDATE dm_messages SET message_body = "", media_filename = NULL WHERE sender_user_id = :uid', $u],
         ['DELETE FROM dm_message_reactions WHERE user_id = :uid', $u],
         ['DELETE FROM dm_thread_states WHERE user_id = :uid', $u],
+        ['DELETE FROM dm_thread_mutes WHERE user_id = :uid', $u],
         ['DELETE FROM story_poll_votes WHERE user_id = :uid', $u],
         ['DELETE FROM story_question_answers WHERE user_id = :uid', $u],
         ['DELETE FROM close_friends WHERE owner_user_id = :uid OR friend_user_id = :uid2', [':uid' => $userId, ':uid2' => $userId]],

@@ -62,6 +62,7 @@ class _DeletedCounterpartRepo implements MessagesRepository {
         contactRevealed: false,
         hasMore: false,
         isRequest: false,
+        muted: false,
       );
 
   @override
@@ -83,6 +84,9 @@ class _DeletedCounterpartRepo implements MessagesRepository {
 
   @override
   Future<void> decideRequest(String threadCode, {required bool accept}) async {}
+
+  @override
+  Future<void> setMuted(String threadCode, {required bool muted}) async {}
 }
 
 void _phone(WidgetTester tester) {

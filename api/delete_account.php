@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/account-deletion.php';
+require_once __DIR__ . '/../includes/auth-sessions.php';
 
 /**
  * KVKK Article 7, Apple App Store Guideline 5.1.1(v) & Google Play Data Safety
@@ -65,6 +66,7 @@ try {
         deleted_user_phone($uid)
     );
     run_account_deletion($pdo, $statements);
+    auth_sessions_revoke_user($pdo, $uid, 'DELETED');
 
     $pdo->commit();
     account_delete_upload_files($files['delete']);

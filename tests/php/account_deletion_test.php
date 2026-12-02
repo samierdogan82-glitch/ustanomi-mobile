@@ -62,6 +62,7 @@ check('table order', $tables === [
     'dm_messages',
     'dm_message_reactions',
     'dm_thread_states',
+    'dm_thread_mutes',
     'story_poll_votes',
     'story_question_answers',
     'close_friends',

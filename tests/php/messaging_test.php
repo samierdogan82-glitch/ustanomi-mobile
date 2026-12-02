@@ -61,5 +61,12 @@ check('external link refused', !notification_deep_link_ok('https://evil.example/
 check('protocol-relative refused', !notification_deep_link_ok('//evil.example'));
 check('reveal states are escrow-held states', !in_array('PENDING_PAYMENT', USTANOMI_CONTACT_REVEAL_STATES, true));
 
+// --- Muted threads and the inbox badge ---
+check('badge counts main-box unread', dm_badge_unread([['isRequest' => false, 'muted' => false, 'unread' => 3], ['isRequest' => false, 'muted' => false, 'unread' => 2]]) === 5);
+check('muted thread does not count in the badge', dm_badge_unread([['isRequest' => false, 'muted' => true, 'unread' => 9], ['isRequest' => false, 'muted' => false, 'unread' => 1]]) === 1);
+check('request does not count in the badge', dm_badge_unread([['isRequest' => true, 'muted' => false, 'unread' => 4]]) === 0);
+check('empty inbox badge is 0', dm_badge_unread([]) === 0);
+check('thread without a muted key counts (older rows)', dm_badge_unread([['isRequest' => false, 'unread' => 2]]) === 2);
+
 echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);

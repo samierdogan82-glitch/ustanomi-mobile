@@ -39,11 +39,47 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
-      - run: flutter build apk --release --dart-define=USTANOMI_API_BASE=${{ vars.USTANOMI_API_BASE }}
+      # Release key from repository secrets (docs/ANDROID_SIGNING.md). Without
+      # them (forks, PRs from forks, not set up yet) the build is debug-signed
+      # and no AAB is produced. Secrets reach the step only through env.
+      - name: Write release keystore
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "No release key configured: debug-signed APK only."
+            exit 0
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/upload-keystore.jks
+          {
+            echo "storeFile=upload-keystore.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > android/key.properties
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - run: flutter build apk --release --dart-define=USTANOMI_API_BASE=${{ vars.USTANOMI_API_BASE }} --dart-define=APP_BUILD=ci-${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:
           name: ustanomi-flutter-android-apk
           path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
+      - name: Build signed AAB (Play upload)
+        if: steps.signing.outputs.signed == 'true'
+        run: flutter build appbundle --release --dart-define=USTANOMI_API_BASE=${{ vars.USTANOMI_API_BASE }} --dart-define=APP_BUILD=ci-${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.signed == 'true'
+        with:
+          name: ustanomi-flutter-android-aab
+          path: flutter_app/build/app/outputs/bundle/release/app-release.aab
+      - name: Remove release keystore
+        if: always()
+        run: rm -f android/upload-keystore.jks android/key.properties
 
   ios:
     name: iOS (unsigned)

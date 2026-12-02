@@ -23,6 +23,9 @@ typedef ThreadPage = ({
 
   /// A message request for me: the chat shows accept / delete / block.
   bool isRequest,
+
+  /// I muted this thread ("Sessize al").
+  bool muted,
 });
 
 typedef SendResult = ({ChatMessage message, String threadCode, bool masked});
@@ -50,6 +53,10 @@ abstract interface class MessagesRepository {
   /// Answers a message request: accept moves it to the main box, decline
   /// hides it until the sender writes again.
   Future<void> decideRequest(String threadCode, {required bool accept});
+
+  /// "Sessize al" / "Sesi aç": a muted thread sends no notification and
+  /// does not count in the inbox badge; messages still arrive.
+  Future<void> setMuted(String threadCode, {required bool muted});
 }
 
 abstract interface class NotificationsRepository {
@@ -100,6 +107,7 @@ class ApiMessagesRepository implements MessagesRepository {
       contactRevealed: m['contactRevealed'] == true,
       hasMore: m['hasMore'] == true,
       isRequest: m['isRequest'] == true,
+      muted: m['muted'] == true,
     );
   }
 
@@ -150,6 +158,14 @@ class ApiMessagesRepository implements MessagesRepository {
         'action': 'request',
         'threadCode': threadCode,
         'decision': accept ? 'accept' : 'decline',
+      });
+
+  @override
+  Future<void> setMuted(String threadCode, {required bool muted}) =>
+      _api.post(kDmPath, <String, Object?>{
+        'action': 'mute',
+        'threadCode': threadCode,
+        'muted': muted,
       });
 
   @override
@@ -234,6 +250,7 @@ class DemoMessagesRepository implements MessagesRepository {
   static const ChatPerson _stranger =
       ChatPerson(userId: 9, name: 'Kemal Yıldız', isPro: false);
   final Set<String> _requests = <String>{'DM-1-9'};
+  final Set<String> _muted = <String>{};
 
   ChatPerson _personOf(String code) => code == 'DM-1-9' ? _stranger : _pro;
 
@@ -253,15 +270,21 @@ class DemoMessagesRepository implements MessagesRepository {
             .where((ChatMessage m) => !m.mine && m.id > _readUpTo)
             .length,
         isRequest: _requests.contains(e.key),
+        muted: _muted.contains(e.key),
       );
     }).toList();
     return (
       threads: t,
-      // The badge counts the main box only, like the server.
+      // The badge counts the main box only, without muted threads, like the server.
       totalUnread: t
-          .where((ChatThread x) => !x.isRequest)
+          .where((ChatThread x) => !x.isRequest && !x.muted)
           .fold<int>(0, (int a, ChatThread x) => a + x.unread)
     );
+  }
+
+  @override
+  Future<void> setMuted(String threadCode, {required bool muted}) async {
+    muted ? _muted.add(threadCode) : _muted.remove(threadCode);
   }
 
   @override
@@ -282,6 +305,7 @@ class DemoMessagesRepository implements MessagesRepository {
         contactRevealed: false,
         hasMore: false,
         isRequest: _requests.contains(threadCode),
+        muted: _muted.contains(threadCode),
       );
 
   @override

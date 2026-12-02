@@ -426,7 +426,11 @@ class ApiAuthRepository implements AuthRepository {
   @override
   Future<void> signOut() async {
     try {
-      await _api.post(kMePath, <String, Object?>{'action': 'logout'});
+      // The refresh token dies with the session (this device only).
+      await _api.post(kMePath, <String, Object?>{
+        'action': 'logout',
+        if (_api.refreshToken != null) 'refreshToken': _api.refreshToken,
+      });
     } on ApiException {
       // Server session may already be gone; local state is cleared anyway.
     }

@@ -1241,3 +1241,43 @@ CREATE TABLE IF NOT EXISTS post_gift_transactions (
   INDEX idx_post_gift_pro_created (pro_user_id, created_at),
   INDEX idx_post_gift_post (talent_post_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS crash_reports (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  fingerprint CHAR(64) NOT NULL,
+  kind VARCHAR(16) NOT NULL,
+  message VARCHAR(500) NOT NULL,
+  stack TEXT NULL,
+  app_version VARCHAR(40) NOT NULL,
+  platform VARCHAR(16) NOT NULL,
+  os_version VARCHAR(60) NOT NULL DEFAULT '',
+  occurrences INT UNSIGNED NOT NULL DEFAULT 1,
+  last_user_id INT UNSIGNED NULL,
+  first_seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_crash_fp_version (fingerprint, app_version),
+  INDEX idx_crash_last_seen (last_seen_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS auth_sessions (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  token_hash CHAR(64) NOT NULL,
+  device_label VARCHAR(80) NOT NULL DEFAULT '',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_used_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at DATETIME NOT NULL,
+  revoked_at DATETIME NULL,
+  revoked_reason VARCHAR(16) NULL,
+  UNIQUE KEY uq_auth_session_token (token_hash),
+  INDEX idx_auth_session_user (user_id),
+  CONSTRAINT fk_auth_session_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS dm_thread_mutes (
+  user_id INT UNSIGNED NOT NULL,
+  thread_code VARCHAR(48) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, thread_code),
+  CONSTRAINT fk_dmmute_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

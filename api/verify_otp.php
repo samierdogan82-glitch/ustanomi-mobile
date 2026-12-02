@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/otp-login.php';
 require_once __DIR__ . '/../includes/consent.php';
 require_once __DIR__ . '/../includes/sms/otp_rate_limit.php';
+require_once __DIR__ . '/../includes/auth-sessions.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -81,6 +82,7 @@ $_SESSION['_otp_verified_phone'] = $phone;
 // shared device) is replaced, so the consent and the lead below land on the
 // account that proved the phone.
 $pdo = db();
+$refreshToken = null; // issued only when this request signs someone in
 $e164 = phone_e164($phone);
 $sessionUser = (int)($_SESSION['user_id'] ?? 0);
 $sameUser = false;
@@ -123,6 +125,7 @@ if (!$sameUser) {
     $_SESSION['user_id']   = $ownerId;
     $_SESSION['user_role'] = $ownerRole;
     log_security_audit('OTP_LOGIN', 'USER', (string)$ownerId);
+    $refreshToken = auth_session_issue($pdo, $ownerId, auth_device_label($_SERVER));
 }
 $user = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
 record_user_consent($pdo, (int)$user['id'], consent_client_ip($_SERVER), $consent['values']['birthDate']);
@@ -139,6 +142,7 @@ if (!empty($pending['login_only'])) {
         'needsConsent' => false,
         'lead'         => null,
         'message'      => 'Giriş yapıldı.',
+        'refreshToken' => $refreshToken,
     ]);
 }
 
@@ -170,6 +174,7 @@ json_response([
     'role'     => (string)$user['role'],
     'fullName' => e((string)$user['full_name']),
     'needsConsent' => false,
+    'refreshToken' => $refreshToken,
     'lead'     => [
         'id'           => $leadId,
         'phone'        => '***' . e(substr($phone, -4)),

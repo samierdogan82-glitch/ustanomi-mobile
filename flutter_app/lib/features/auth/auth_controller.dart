@@ -174,7 +174,8 @@ class AuthController extends Notifier<AuthState> {
         user: user,
         phone: phone,
         cookies: Map<String, String>.of(api.sessionCookies),
-        csrfToken: api.csrfToken);
+        csrfToken: api.csrfToken,
+        refreshToken: api.refreshToken);
     await _store.write(
         _kAuthKey,
         jsonEncode(<String, Object?>{
@@ -211,7 +212,8 @@ class AuthController extends Notifier<AuthState> {
     if (current != null) await _persist(current, state.phone, state.leadId);
 
     final ApiClient api = ref.read(apiClientProvider);
-    await api.useSession(target.cookies, target.csrfToken);
+    await api.useSession(target.cookies, target.csrfToken,
+        refreshToken: target.refreshToken);
     AuthUser? user = target.user;
     if (api.isConfigured) {
       try {

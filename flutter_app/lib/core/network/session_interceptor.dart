@@ -8,17 +8,27 @@ class SessionInterceptor extends Interceptor {
   final String csrfPath;
   final Map<String, String> _cookies = <String, String>{};
   String? _csrfToken;
+  String? _refreshToken;
 
   /// Called whenever the cookie jar or CSRF token changes (for persistence).
   void Function()? onChanged;
 
   /// Puts back what was persisted (cookies as name=value map).
-  void restore(Map<String, String> cookies, String? csrfToken) {
+  void restore(Map<String, String> cookies, String? csrfToken,
+      {String? refreshToken}) {
     _cookies
       ..clear()
       ..addAll(cookies);
     _csrfToken = csrfToken;
+    _refreshToken = refreshToken;
   }
+
+  /// 30-day token from sign-in (api/verify_otp.php, api/apple_login.php) or
+  /// the last refresh (api/session_refresh.php); trades for a new session.
+  String? get refreshToken => _refreshToken;
+
+  /// The CSRF token belongs to the PHP session; a new session needs a new one.
+  void dropCsrf() => _csrfToken = null;
 
   bool get hasSession => _cookies.isNotEmpty;
 
@@ -28,6 +38,7 @@ class SessionInterceptor extends Interceptor {
   void clear() {
     _cookies.clear();
     _csrfToken = null;
+    _refreshToken = null;
     onChanged?.call();
   }
 
@@ -68,13 +79,18 @@ class SessionInterceptor extends Interceptor {
   }
 
   void _capture(Response<dynamic> r) {
-    final String before = '$_cookies|$_csrfToken';
+    final String before = '$_cookies|$_csrfToken|$_refreshToken';
     storeSetCookies(r.headers['set-cookie'] ?? const <String>[]);
     final Object? body = r.data;
     if (body is Map && body['csrf_token'] is String) {
       _csrfToken = body['csrf_token'] as String;
     }
-    if ('$_cookies|$_csrfToken' != before) onChanged?.call();
+    if (body is Map &&
+        body['refreshToken'] is String &&
+        (body['refreshToken'] as String).isNotEmpty) {
+      _refreshToken = body['refreshToken'] as String;
+    }
+    if ('$_cookies|$_csrfToken|$_refreshToken' != before) onChanged?.call();
   }
 
   /// Parses `name=value; Path=/; HttpOnly` headers; an empty value deletes the cookie.
