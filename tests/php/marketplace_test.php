@@ -62,6 +62,21 @@ check('work mode sql has no placeholders', !str_contains(marketplace_work_mode_s
 check('media type normalised', marketplace_media_type('photo') === 'PHOTO' && marketplace_media_type('gif') === null);
 check('min int absent/zero/text → null', marketplace_min_int(null, 10) === null && marketplace_min_int('0', 10) === null && marketplace_min_int('x', 10) === null);
 check('min int floored and clamped', marketplace_min_int('5.9', 10) === 5 && marketplace_min_int('999', 10) === 10);
+// --- ranked (quality score) ---
+foreach (MARKETPLACE_SORT_CODES as $code) {
+    if ($code === MARKETPLACE_SORT_NEWEST) {
+        continue;
+    }
+    $plain = marketplace_sort_sql($code);
+    $ranked = marketplace_sort_sql($code, true);
+    check("ranked $code keeps what the user sorted by first", $code === MARKETPLACE_SORT_TRENDING
+        || explode(',', $plain)[0] === explode(',', $ranked)[0]);
+    check("ranked $code uses rank_score before trending_score", str_contains($ranked, 't.rank_score DESC, t.trending_score DESC'));
+    check("unranked $code never mentions rank_score", !str_contains($plain, 'rank_score'));
+}
+check('ranked TRENDING leads with the quality score', marketplace_sort_sql('TRENDING', true) === ' ORDER BY t.rank_score DESC, t.trending_score DESC, t.likes_count DESC');
+check('NEWEST is the same either way', marketplace_sort_sql('NEWEST', true) === marketplace_sort_sql('NEWEST'));
+check('unranked default is unchanged', marketplace_sort_sql('TRENDING') === ' ORDER BY t.trending_score DESC, t.likes_count DESC');
 check('unknown code sorts like trending', marketplace_sort_sql('WHATEVER') === marketplace_sort_sql('TRENDING'));
 check('PRICE alias sorts like PRICE_ASC', marketplace_sort_sql('PRICE') === marketplace_sort_sql('PRICE_ASC'));
 check('RESPONSE_TIME alias sorts like FASTEST_ETA', marketplace_sort_sql('RESPONSE_TIME') === marketplace_sort_sql('FASTEST_ETA'));

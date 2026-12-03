@@ -102,3 +102,7 @@ Admin panelinde **Genel > Akış & Algoritma** (yetki: `dashboard.view`). API: `
 Profil ziyareti: bir usta profilini başkası açtığında günlük sayaç bir artar (`feed_daily_counters`, migration `2026_12_31_feed_daily_counters.sql`). Usta kendi profilini açınca sayılmaz. Misafirler ve botlar da sayılır; tekilleştirme yoktur.
 
 Bir sıralama değişikliğini değerlendirirken bakılacak sayı: **1.000 izlenme başına teklif isteği**. Bayrağı açmadan önceki ve sonraki günleri karşılaştırın; az veride günlük dalgalanma büyüktür, tek güne bakarak karar vermeyin.
+
+## 7. Keşfet sıralaması
+
+`USTANOMI_FEED_RANK=1` iken `api/search_marketplace.php` de kalite puanını kullanır: varsayılan "Trend" sırası `rank_score` ile başlar, diğer sıralamalarda (fiyat, en hızlı, puan, en çok iş alan, en çok beğenilen) yalnız eşitlik bozucu olur. "En yeni" değişmez. Kullanıcının seçtiği ölçüt hiçbir zaman ezilmez; Keşfet'te kişiselleştirme yoktur. Keşfet isteği puanları yenilemez (akış isteği veya cron yeniler).

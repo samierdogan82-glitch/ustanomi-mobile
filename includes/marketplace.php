@@ -89,26 +89,32 @@ function marketplace_sort_code(mixed $raw): string
  * code. Aliases and unknown codes are resolved through marketplace_sort_code().
  * Table aliases match api/search_marketplace.php: t = talent_posts,
  * p = pro_social_profiles.
+ *
+ * With $ranked (USTANOMI_FEED_RANK=1, includes/feed-rank.php) the quality
+ * score leads the default order and breaks ties in the others; posts not
+ * scored yet (rank_score 0) keep the old trending order among themselves.
+ * What the user chose to sort by is never overridden.
  */
-function marketplace_sort_sql(mixed $code): string
+function marketplace_sort_sql(mixed $code, bool $ranked = false): string
 {
+    $tie = ($ranked ? 't.rank_score DESC, ' : '') . 't.trending_score DESC';
     switch (marketplace_sort_code($code)) {
         case MARKETPLACE_SORT_PRICE_ASC:
-            return ' ORDER BY t.starting_price_kurus ASC, t.trending_score DESC';
+            return ' ORDER BY t.starting_price_kurus ASC, ' . $tie;
         case MARKETPLACE_SORT_FASTEST_ETA:
-            return ' ORDER BY COALESCE(p.response_time_minutes, 15) ASC, t.trending_score DESC';
+            return ' ORDER BY COALESCE(p.response_time_minutes, 15) ASC, ' . $tie;
         case MARKETPLACE_SORT_RATING_DESC:
-            return ' ORDER BY COALESCE(p.rating_avg, 0) DESC, COALESCE(p.rating_count, 0) DESC, t.trending_score DESC';
+            return ' ORDER BY COALESCE(p.rating_avg, 0) DESC, COALESCE(p.rating_count, 0) DESC, ' . $tie;
         case MARKETPLACE_SORT_PRICE_DESC:
-            return ' ORDER BY t.starting_price_kurus DESC, t.trending_score DESC';
+            return ' ORDER BY t.starting_price_kurus DESC, ' . $tie;
         case MARKETPLACE_SORT_MOST_HIRED:
-            return ' ORDER BY t.work_requests_count DESC, t.trending_score DESC';
+            return ' ORDER BY t.work_requests_count DESC, ' . $tie;
         case MARKETPLACE_SORT_MOST_LIKED:
-            return ' ORDER BY t.likes_count DESC, t.trending_score DESC';
+            return ' ORDER BY t.likes_count DESC, ' . $tie;
         case MARKETPLACE_SORT_NEWEST:
             return ' ORDER BY t.created_at DESC, t.id DESC';
         default:
-            return ' ORDER BY t.trending_score DESC, t.likes_count DESC';
+            return ' ORDER BY ' . $tie . ', t.likes_count DESC';
     }
 }
 

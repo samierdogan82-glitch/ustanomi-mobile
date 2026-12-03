@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/marketplace.php';
+require_once __DIR__ . '/../includes/feed-rank.php';
 require_once __DIR__ . '/../includes/video-upload.php';
 
 init_secure_session();
@@ -144,7 +145,9 @@ if ($service !== '') {
     $params += $serviceParams;
 }
 
-$sql .= marketplace_sort_sql($sortBy);
+// Quality score (USTANOMI_FEED_RANK=1). Scores are refreshed by the feed
+// request or the cron worker, never here: explore adds no extra load.
+$sql .= marketplace_sort_sql($sortBy, feed_rank_enabled());
 $sql .= ' LIMIT 50';
 $stmt = db()->prepare($sql);
 $stmt->execute($params);
