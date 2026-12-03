@@ -30,6 +30,13 @@ Future<void> _results(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// Explore opens on "Uzmanlar"; the taxonomy browser is the second tab.
+Future<void> _openCategories(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('explore-tab-categories')));
+  await tester.pump(const Duration(milliseconds: 200));
+  await tester.pump();
+}
+
 void main() {
   group('areas', () {
     test('81 provinces, each in exactly one region', () {
@@ -275,6 +282,9 @@ void main() {
     testWidgets('category card → profession chips → service chips → results',
         (WidgetTester tester) async {
       final ProviderContainer c = await _pumpExplore(tester);
+      expect(c.read(exploreTabProvider), ExploreTab.pros,
+          reason: 'results first');
+      await _openCategories(tester);
       expect(find.byKey(const Key('cluster-card-HOME_TECH')), findsOneWidget);
       expect(find.byKey(const Key('cluster-bubble-HOME_TECH')), findsOneWidget,
           reason: 'story-style tray on top');
@@ -313,6 +323,7 @@ void main() {
     testWidgets('popular service chip jumps straight to matching pros',
         (WidgetTester tester) async {
       final ProviderContainer c = await _pumpExplore(tester);
+      await _openCategories(tester);
       await tester
           .ensureVisible(find.byKey(const Key('popular-Klima montajı')));
       await tester.pumpAndSettle();
@@ -341,7 +352,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.read(exploreSearchProvider).area,
           const Area(city: 'İstanbul', district: 'Kadıköy'));
-      expect(find.text('İstanbul · Kadıköy'), findsOneWidget);
+      // On "Uzmanlar" the same label is also a removable filter chip.
+      expect(
+          find.descendant(
+              of: find.byKey(const Key('explore-area')),
+              matching: find.text('İstanbul · Kadıköy')),
+          findsOneWidget);
 
       await tester.tap(find.byKey(const Key('explore-tab-pros')));
       await _results(tester);
@@ -574,6 +590,7 @@ void main() {
     testWidgets('categories tab: bubbles, city chips and recent searches',
         (WidgetTester tester) async {
       final ProviderContainer c = await _pumpExplore(tester);
+      await _openCategories(tester);
       expect(find.byKey(const Key('recent-clear')), findsNothing,
           reason: 'nothing searched yet');
       await tester.tap(find.byKey(const Key('cluster-bubble-DIGITAL_AI')));

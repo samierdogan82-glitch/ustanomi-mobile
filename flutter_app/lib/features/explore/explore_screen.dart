@@ -21,11 +21,11 @@ export 'marketplace_repository.dart' show demoMarketplace;
 /// Debounce applied to typed queries before they hit the server.
 const Duration kExploreDebounce = Duration(milliseconds: 350);
 
-/// The three faces of Explore: browse the taxonomy, see the pros that match,
-/// or jump in through a ready-made collection.
+/// The three faces of Explore: the pros that match (first, and where Explore
+/// opens), the taxonomy browser, or a ready-made collection.
 enum ExploreTab {
-  categories('Kategoriler', Icons.grid_view_rounded),
   pros('Uzmanlar', Icons.people_alt_rounded),
+  categories('Kategoriler', Icons.grid_view_rounded),
   quick('Hızlı erişim', Icons.bolt_rounded);
 
   const ExploreTab(this.label, this.icon);
@@ -39,7 +39,7 @@ final NotifierProvider<ExploreTabController, ExploreTab> exploreTabProvider =
 
 class ExploreTabController extends Notifier<ExploreTab> {
   @override
-  ExploreTab build() => ExploreTab.categories;
+  ExploreTab build() => ExploreTab.pros;
   void select(ExploreTab tab) => state = tab;
 }
 
@@ -317,7 +317,7 @@ class ExploreScreen extends ConsumerWidget {
                         ),
                       )
                     else
-                      _ResultsGrid(items: value),
+                      _ResultsList(items: value),
                   ],
                 AsyncValue<List<MarketplaceItem>>(
                   hasError: true,
@@ -336,7 +336,7 @@ class ExploreScreen extends ConsumerWidget {
                       ),
                     ),
                   ],
-                _ => <Widget>[const _SkeletonGrid()],
+                _ => <Widget>[const _SkeletonList()],
               },
             ],
         },
@@ -1885,57 +1885,156 @@ Future<void> _openFilterSheet(
 }
 
 // ---------------------------------------------------------------------------
-// Results grid
+// Results list
 // ---------------------------------------------------------------------------
 
-class _ResultsGrid extends StatelessWidget {
-  const _ResultsGrid({required this.items});
+class _ResultsList extends StatelessWidget {
+  const _ResultsList({required this.items});
   final List<MarketplaceItem> items;
 
   @override
   Widget build(BuildContext context) {
-    return SliverPadding(
-      padding: const EdgeInsets.all(2),
-      sliver: SliverGrid.builder(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 3,
-          mainAxisSpacing: 2,
-          crossAxisSpacing: 2,
-          childAspectRatio: 9 / 14,
-        ),
-        itemCount: items.length,
-        itemBuilder: (BuildContext context, int i) => EntranceAnimation(
-          index: i,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: items[i].handle.isEmpty
-                ? null
-                : () => context.push('/pro/${items[i].handle}'),
-            child: Pressable(child: _ExploreTile(item: items[i])),
-          ),
+    return SliverList.separated(
+      itemCount: items.length,
+      separatorBuilder: (BuildContext context, int _) =>
+          Divider(height: 1, indent: 92, color: context.colors.borderSubtle),
+      itemBuilder: (BuildContext context, int i) => EntranceAnimation(
+        index: i,
+        child: GestureDetector(
+          key: Key('explore-row-${items[i].id}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: items[i].handle.isEmpty
+              ? null
+              : () => context.push('/pro/${items[i].handle}'),
+          child: Pressable(child: _ResultRow(item: items[i])),
         ),
       ),
     );
   }
 }
 
-class _SkeletonGrid extends StatelessWidget {
-  const _SkeletonGrid();
+class _SkeletonList extends StatelessWidget {
+  const _SkeletonList();
 
   @override
   Widget build(BuildContext context) {
     return SliverPadding(
-      padding: const EdgeInsets.all(2),
-      sliver: SliverGrid.builder(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 3,
-          mainAxisSpacing: 2,
-          crossAxisSpacing: 2,
-          childAspectRatio: 9 / 14,
-        ),
-        itemCount: 9,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      sliver: SliverList.separated(
+        itemCount: 6,
+        separatorBuilder: (BuildContext _, int __) =>
+            const SizedBox(height: 24),
         itemBuilder: (BuildContext _, int __) =>
-            const ShimmerBox(height: 200, radius: 0),
+            const ShimmerBox(height: 64, radius: UstanomiTokens.radiusSm),
+      ),
+    );
+  }
+}
+
+/// One result on a full-width row: cover, what is offered, who and where,
+/// then rating, jobs done and the price. Colours come from the theme, so the
+/// row reads in light and dark.
+class _ResultRow extends StatelessWidget {
+  const _ResultRow({required this.item});
+  final MarketplaceItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final ProfessionCluster? cluster =
+        clusterByCode(clusterOfProfession(item.category));
+    final String place = item.district.isNotEmpty ? item.district : item.city;
+    final String who = <String>[
+      if (item.handle.isNotEmpty) '@${item.handle}',
+      item.category,
+      if (place.isNotEmpty) place,
+    ].join(' · ');
+    final TextStyle muted =
+        TextStyle(fontSize: 13, color: context.colors.textMuted);
+    return Semantics(
+      label:
+          '${item.title}, ${item.category}, $place, ${UstanomiDomain.formatMoneyFromKurus(item.priceKurus)}'
+          '${item.ratingCount > 0 ? ', puan ${formatRating(item.ratingAvg)}' : ''}'
+          '${item.verifiedKyc ? ', onaylı' : ''}',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(children: <Widget>[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(UstanomiTokens.radiusSm),
+            child: SizedBox(
+              width: 64,
+              height: 64,
+              child: item.coverUrl != null
+                  ? PosterImage(url: item.coverUrl)
+                  : ColoredBox(
+                      color: context.colors.bgElevated,
+                      child: Icon(cluster?.icon ?? Icons.handyman_outlined,
+                          color: context.colors.textMuted),
+                    ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(children: <Widget>[
+                  Flexible(
+                    child: Text(item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: context.colors.textPrimary)),
+                  ),
+                  if (item.verifiedKyc) ...<Widget>[
+                    const SizedBox(width: 6),
+                    Icon(Icons.verified,
+                        size: 16, color: context.colors.accentPrimary),
+                  ],
+                ]),
+                const SizedBox(height: 2),
+                Text(who,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: muted),
+                const SizedBox(height: 4),
+                Row(children: <Widget>[
+                  if (item.ratingCount > 0) ...<Widget>[
+                    Icon(Icons.star_rounded,
+                        size: 15, color: context.colors.accentAmber),
+                    const SizedBox(width: 2),
+                    Text(formatRating(item.ratingAvg),
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: context.colors.textPrimary)),
+                    Text(' (${item.ratingCount})', style: muted),
+                    const SizedBox(width: 8),
+                  ],
+                  if (item.hiresCount > 0)
+                    Text('${item.hiresCount} iş', style: muted),
+                  if (item.scheduleState == 'DUTY_24_7') ...<Widget>[
+                    const SizedBox(width: 8),
+                    Text('7/24',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: context.colors.accentCoral)),
+                  ],
+                  Expanded(
+                    child: Text(
+                        UstanomiDomain.formatMoneyFromKurus(item.priceKurus),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: UstanomiTokens.tabularMono.copyWith(
+                            fontSize: 13, color: context.colors.textPrimary)),
+                  ),
+                ]),
+              ],
+            ),
+          ),
+        ]),
       ),
     );
   }
@@ -1957,177 +2056,6 @@ class _Message extends StatelessWidget {
               style: TextStyle(color: context.colors.textMuted)),
         ),
         if (action != null) action!,
-      ]),
-    );
-  }
-}
-
-class _ExploreTile extends StatelessWidget {
-  const _ExploreTile({required this.item});
-  final MarketplaceItem item;
-
-  @override
-  Widget build(BuildContext context) {
-    final ProfessionCluster? cluster =
-        clusterByCode(clusterOfProfession(item.category));
-    final int hue = cluster?.hue ?? item.category.hashCode % 360;
-    final String place = item.district.isNotEmpty ? item.district : item.city;
-    final int minutes = DemoMarketplaceRepository.responseMinutesOf(item);
-    return Semantics(
-      label:
-          '${item.title}, ${item.category}, $place, ${UstanomiDomain.formatMoneyFromKurus(item.priceKurus)}'
-          '${item.ratingCount > 0 ? ', puan ${formatRating(item.ratingAvg)}' : ''}'
-          '${item.verifiedKyc ? ', onaylı' : ''}',
-      excludeSemantics: true,
-      child: Stack(fit: StackFit.expand, children: <Widget>[
-        // Cover photo of the post (server poster / demo picture); the tinted
-        // stage stays underneath for posts without one.
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: <Color>[
-                HSLColor.fromAHSL(1, hue.toDouble(), 0.45, 0.30).toColor(),
-                UstanomiTokens.bgSurface,
-              ],
-            ),
-          ),
-        ),
-        if (item.coverUrl != null) PosterImage(url: item.coverUrl),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: <double>[0, 0.35, 1],
-              colors: <Color>[
-                Color(0x66000000),
-                Color(0x00000000),
-                Color(0xCC000000)
-              ],
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(children: <Widget>[
-                const Icon(Icons.favorite, size: 12, color: Colors.white70),
-                const SizedBox(width: 3),
-                Text('${item.likesCount}',
-                    style:
-                        const TextStyle(fontSize: 11, color: Colors.white70)),
-                if (item.ratingCount > 0) ...<Widget>[
-                  const SizedBox(width: 8),
-                  const Icon(Icons.star_rounded,
-                      size: 13, color: UstanomiTokens.accentAmber),
-                  const SizedBox(width: 2),
-                  Text(formatRating(item.ratingAvg),
-                      style: const TextStyle(
-                          fontSize: 11,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700)),
-                ],
-                const Spacer(),
-                if (item.verifiedKyc)
-                  const Icon(Icons.verified,
-                      size: 13, color: UstanomiTokens.accentAmber),
-              ]),
-              if (item.scheduleState == 'DUTY_24_7')
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                        color:
-                            UstanomiTokens.accentCoral.withValues(alpha: 0.85),
-                        borderRadius: BorderRadius.circular(6)),
-                    child: const Text('7/24',
-                        style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white)),
-                  ),
-                ),
-              const Spacer(),
-              Text(item.category,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 11,
-                      color: UstanomiTokens.accentAmber,
-                      fontWeight: FontWeight.w700)),
-              Text(item.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 12,
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(height: 2),
-              Row(children: <Widget>[
-                const Icon(Icons.place_rounded,
-                    size: 11, color: Colors.white70),
-                const SizedBox(width: 2),
-                Expanded(
-                  child: Text(place,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style:
-                          const TextStyle(fontSize: 10, color: Colors.white70)),
-                ),
-                if (minutes > 0) ...<Widget>[
-                  const Icon(Icons.bolt_rounded,
-                      size: 11, color: Colors.white70),
-                  Text('$minutes dk',
-                      style:
-                          const TextStyle(fontSize: 10, color: Colors.white70)),
-                ],
-              ]),
-              if (item.warrantyMonths > 0 || item.workMode == 'REMOTE')
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Row(children: <Widget>[
-                    if (item.warrantyMonths > 0) ...<Widget>[
-                      const Icon(Icons.verified_user_rounded,
-                          size: 11, color: UstanomiTokens.accentSecondary),
-                      const SizedBox(width: 2),
-                      Text(
-                          '${_monthsLabel(item.warrantyMonths).replaceAll('+', '')} garanti',
-                          style: const TextStyle(
-                              fontSize: 10,
-                              color: UstanomiTokens.accentSecondary)),
-                    ],
-                    if (item.workMode == 'REMOTE') ...<Widget>[
-                      const SizedBox(width: 6),
-                      const Icon(Icons.laptop_rounded,
-                          size: 11, color: Colors.white70),
-                      const Text(' uzaktan',
-                          style:
-                              TextStyle(fontSize: 10, color: Colors.white70)),
-                    ],
-                  ]),
-                ),
-              const SizedBox(height: 2),
-              Row(children: <Widget>[
-                Expanded(
-                  child: Text(
-                      UstanomiDomain.formatMoneyFromKurus(item.priceKurus),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: UstanomiTokens.tabularMono.copyWith(fontSize: 12)),
-                ),
-                if (item.corporateInvoice)
-                  const Icon(Icons.receipt_long_rounded,
-                      size: 12, color: Colors.white70),
-              ]),
-            ],
-          ),
-        ),
       ]),
     );
   }
