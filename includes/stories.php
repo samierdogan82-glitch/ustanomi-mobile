@@ -373,7 +373,7 @@ function highlight_visible_items(PDO $pdo, array $highlightIds, int $viewer): ar
     }
     $q = $pdo->prepare('SELECT hi.highlight_id, s.id, s.pro_user_id, s.media_type, s.media_filename, s.duration_ms,
                s.caption, s.sticker_json, s.audience, s.created_at, s.expires_at,
-               u.full_name, u.is_verified_master, sp.handle, 1 AS seen
+               u.full_name, u.is_verified_master, COALESCE(sp.handle, u.handle) AS handle, 1 AS seen
         FROM story_highlight_items hi
         JOIN story_highlights h ON h.id = hi.highlight_id
         JOIN pro_stories s ON s.id = hi.story_id AND s.pro_user_id = h.owner_user_id AND s.moderation_state = "VISIBLE"

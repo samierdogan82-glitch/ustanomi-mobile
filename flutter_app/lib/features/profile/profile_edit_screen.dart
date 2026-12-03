@@ -11,7 +11,7 @@ import '../explore/marketplace_repository.dart' show kMarketplaceWorkModes;
 import '../requests/lead_models.dart';
 import 'avatar_repository.dart';
 
-/// Edit name, city and (for pros) handle + profession title (`/profile/edit`).
+/// Edit name, city, handle and (for pros) profession title (`/profile/edit`).
 class ProfileEditScreen extends ConsumerStatefulWidget {
   const ProfileEditScreen({super.key, this.onSaved});
   final VoidCallback? onSaved;
@@ -80,7 +80,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
             : null,
         workMode: pro ? _workMode : null,
         warrantyMonths: pro ? _warrantyMonths : null,
-        handle: pro ? _handle.text : null,
+        handle: _handle.text,
         professionTitle: pro ? _title.text : null,
         bio: _bio.text,
       );
@@ -201,17 +201,17 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
               ],
             ),
           ],
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('profile-handle'),
+            controller: _handle,
+            decoration: InputDecoration(
+                labelText: 'Kullanıcı adı',
+                prefixText: '@',
+                helperText: 'Harf, rakam ve alt çizgi; profil adresiniz olur.',
+                errorText: _errors['handle']),
+          ),
           if (pro) ...<Widget>[
-            const SizedBox(height: 12),
-            TextField(
-              controller: _handle,
-              decoration: InputDecoration(
-                  labelText: 'Kullanıcı adı',
-                  prefixText: '@',
-                  helperText:
-                      'Harf, rakam ve alt çizgi; profil adresiniz olur.',
-                  errorText: _errors['handle']),
-            ),
             const SizedBox(height: 12),
             TextField(
               controller: _title,

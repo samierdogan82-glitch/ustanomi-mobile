@@ -56,7 +56,7 @@ function dm_people(PDO $pdo, array $ids): array
     }
     $in = implode(',', array_fill(0, count($ids), '?'));
     $q = $pdo->prepare(
-        "SELECT u.id, u.full_name, u.role, u.is_verified_master, u.is_active, u.deleted_at, sp.handle
+        "SELECT u.id, u.full_name, u.role, u.is_verified_master, u.is_active, u.deleted_at, COALESCE(sp.handle, u.handle) AS handle
          FROM users u LEFT JOIN pro_social_profiles sp ON sp.user_id = u.id WHERE u.id IN ($in)"
     );
     $q->execute($ids);

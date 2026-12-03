@@ -4,11 +4,32 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ustanomi_flutter/core/network/api_client.dart';
 import 'package:ustanomi_flutter/features/feed/feed_models.dart';
 import 'package:ustanomi_flutter/features/social/comments_sheet.dart';
+import 'package:ustanomi_flutter/features/social/pro_details.dart';
 import 'package:ustanomi_flutter/features/social/pro_profile_screen.dart';
 import 'package:ustanomi_flutter/features/social/social_controller.dart';
 import 'package:ustanomi_flutter/features/social/social_models.dart';
 import 'package:ustanomi_flutter/features/social/video_grid.dart';
 import 'package:ustanomi_flutter/features/social/social_repository.dart';
+
+/// Demo repo whose profile is an account without a pro profile.
+class _CustomerProfile extends DemoSocialRepository {
+  @override
+  Future<ProProfile> profile(String handle) async =>
+      ProProfile.fromJson(<String, Object?>{
+        'userId': 77,
+        'handle': '@$handle',
+        'displayName': 'Zeynep Demir',
+        'professionTitle': '',
+        'city': '',
+        'isPro': false,
+        'isVerifiedPro': false,
+        'followersCount': 3,
+        'postsCount': 0,
+        'openHour': 0,
+        'closeHour': 0,
+        'priceMenu': <Object?>[],
+      }, const <FeedVideo>[]);
+}
 
 /// Demo repo whose like/save calls fail, to test optimistic rollback.
 class _FailingSocial extends DemoSocialRepository {
@@ -133,6 +154,39 @@ void main() {
     await tester.tap(find.text('Takip ediliyor'));
     await tester.pumpAndSettle();
     expect(find.text('157'), findsOneWidget);
+  });
+
+  test('ProProfile.isPro defaults to true for older servers', () {
+    ProProfile p(Map<String, Object?> j) =>
+        ProProfile.fromJson(j, const <FeedVideo>[]);
+    expect(p(<String, Object?>{'userId': 1}).isPro, isTrue);
+    expect(p(<String, Object?>{'userId': 1, 'isPro': false}).isPro, isFalse);
+    expect(
+        p(<String, Object?>{'userId': 1, 'isPro': false})
+            .copyWith(isFollowing: true)
+            .isPro,
+        isFalse);
+  });
+
+  testWidgets('an account without a pro profile: follow, no quote button',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        socialRepositoryProvider.overrideWithValue(_CustomerProfile()),
+      ],
+      child: const MaterialApp(home: ProProfileScreen(handle: 'zeynep_d')),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Zeynep Demir'), findsOneWidget);
+    expect(find.text('Takip et'), findsOneWidget);
+    expect(find.byTooltip('Mesaj gönder'), findsOneWidget);
+    expect(find.text('Teklif al'), findsNothing);
+    expect(find.byType(ProDetailsSection), findsNothing);
   });
 
   test('VideoComment carries the author id for blocking', () {

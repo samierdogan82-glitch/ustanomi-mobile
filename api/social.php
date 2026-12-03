@@ -73,7 +73,7 @@ function social_post_row(array $r): array
 
 /** Comment columns for comment_row(); binds :viewer (0 for guests). */
 const SOCIAL_COMMENT_COLUMNS = 'c.id, c.user_id, c.parent_comment_id, c.body, c.created_at, c.pinned_at,
-    u.full_name, sp.handle,
+    u.full_name, COALESCE(sp.handle, u.handle) AS handle,
     (SELECT COUNT(*) FROM talent_comment_likes cl WHERE cl.comment_id = c.id) AS likes_count,
     (SELECT COUNT(*) FROM talent_comments rc WHERE rc.parent_comment_id = c.id AND rc.moderation_state = "VISIBLE") AS replies_count,
     EXISTS (SELECT 1 FROM talent_comment_likes ml WHERE ml.comment_id = c.id AND ml.user_id = :viewer) AS liked_by_me';
@@ -147,17 +147,31 @@ if ($method === 'GET') {
             json_response(['status' => 'error', 'message' => 'Geçersiz kullanıcı adı.'], 400);
         }
         $p = $pdo->prepare(
-            'SELECT sp.user_id, sp.handle, sp.profession_title, sp.cluster_code, sp.city, sp.district,
+            // Every account has a profile; the pro columns are NULL for one
+            // without a pro_social_profiles row and fall back below.
+            'SELECT u.id AS user_id, COALESCE(sp.handle, u.handle) AS handle, sp.user_id AS pro_row,
+                    sp.profession_title, sp.cluster_code, sp.city, sp.district,
                     sp.followers_count, sp.response_time_minutes, sp.rating_avg, sp.rating_count,
                     sp.availability_mode, sp.open_hour, sp.close_hour, sp.price_menu_json,
-                    u.full_name, u.is_verified_master
-             FROM pro_social_profiles sp JOIN users u ON u.id = sp.user_id AND u.is_suspended = 0
-             WHERE sp.handle = :h LIMIT 1'
+                    u.full_name, u.is_verified_master,
+                    (SELECT COUNT(*) FROM pro_follows cf WHERE cf.pro_user_id = u.id) AS follows_count
+             FROM users u LEFT JOIN pro_social_profiles sp ON sp.user_id = u.id
+             WHERE (u.handle = :h OR sp.handle = :h2) AND u.is_suspended = 0 AND u.is_active = 1
+             ORDER BY sp.user_id IS NULL LIMIT 1'
         );
-        $p->execute([':h' => $handle]);
+        $p->execute([':h' => $handle, ':h2' => $handle]);
         $pro = $p->fetch();
         if (!$pro) {
             json_response(['status' => 'error', 'message' => 'Uzman bulunamadı.'], 404);
+        }
+        $hasProRow = $pro['pro_row'] !== null;
+        if (!$hasProRow) {
+            // Not a pro: no trade, hours or prices, and the city stays private.
+            $pro = array_merge($pro, [
+                'profession_title' => '', 'cluster_code' => '', 'city' => '', 'district' => '',
+                'followers_count' => (int)$pro['follows_count'], 'response_time_minutes' => 0,
+                'availability_mode' => 'CLOSED', 'open_hour' => 0, 'close_hour' => 0, 'price_menu_json' => null,
+            ]);
         }
         $proId = (int)$pro['user_id'];
         $me    = (int)($_SESSION['user_id'] ?? 0);
@@ -209,6 +223,8 @@ if ($method === 'GET') {
                 'clusterCode'         => e((string)$pro['cluster_code']),
                 'city'                => e((string)$pro['city']),
                 'district'            => e((string)$pro['district']),
+                // False for an account that only shares and follows (no pro profile).
+                'isPro'               => $hasProRow,
                 'isVerifiedPro'       => (int)$pro['is_verified_master'] === 1,
                 'followersCount'      => (int)$pro['followers_count'],
                 'postsCount'          => count($postRows),
@@ -284,7 +300,7 @@ if ($method === 'GET') {
 
     if ($action === 'blocked') {
         $stmt = $pdo->prepare(
-            'SELECT b.blocked_user_id, u.full_name, sp.handle
+            'SELECT b.blocked_user_id, u.full_name, COALESCE(sp.handle, u.handle) AS handle
              FROM user_blocks b
              JOIN users u ON u.id = b.blocked_user_id
              LEFT JOIN pro_social_profiles sp ON sp.user_id = b.blocked_user_id
@@ -299,13 +315,12 @@ if ($method === 'GET') {
         json_response(['status' => 'ok', 'blocked' => $blocked]);
     }
 
-    // Own lists only: a customer has no handle, so a public list would show
-    // real names. Nobody else's followers / following are ever returned.
+    // Own lists only: nobody else's followers / following are ever returned.
     if ($action === 'followers' || $action === 'following') {
         $mine  = $action === 'followers' ? 'f.pro_user_id' : 'f.follower_user_id';
         $other = $action === 'followers' ? 'f.follower_user_id' : 'f.pro_user_id';
         $stmt  = $pdo->prepare(
-            "SELECT $other AS user_id, u.full_name, u.avatar_path, sp.handle,
+            "SELECT $other AS user_id, u.full_name, u.avatar_path, COALESCE(sp.handle, u.handle) AS handle,
                     EXISTS (SELECT 1 FROM pro_follows mf
                             WHERE mf.follower_user_id = :me2 AND mf.pro_user_id = $other) AS i_follow
              FROM pro_follows f
@@ -349,9 +364,8 @@ if (isset(USTANOMI_SOCIAL_TOGGLES[$action])) {
         if ($targetId === $uid) {
             json_response(['status' => 'error', 'message' => 'Kendinizi takip edemezsiniz.'], 400);
         }
-        $chk = $pdo->prepare('SELECT 1 FROM pro_social_profiles WHERE user_id = :id');
-        // A suspended pro cannot gain followers meanwhile.
-        $chk = $pdo->prepare('SELECT 1 FROM pro_social_profiles sp JOIN users u ON u.id = sp.user_id AND u.is_suspended = 0 WHERE sp.user_id = :id');
+        // Any account can be followed; a suspended or closed one cannot gain followers.
+        $chk = $pdo->prepare('SELECT 1 FROM users WHERE id = :id AND is_suspended = 0 AND is_active = 1 AND deleted_at IS NULL');
     } else {
         $chk = $pdo->prepare('SELECT pro_user_id FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE"');
     }

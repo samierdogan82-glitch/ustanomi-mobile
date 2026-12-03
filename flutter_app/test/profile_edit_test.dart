@@ -25,8 +25,9 @@ void main() {
     const ProfileUpdate bad = ProfileUpdate(fullName: 'A', handle: '@Ali.Can');
     expect(bad.validate(isPro: true).keys,
         containsAll(<String>['fullName', 'handle']));
-    expect(bad.validate(isPro: false).keys, <String>['fullName'],
-        reason: 'customers have no handle');
+    expect(bad.validate(isPro: false).keys,
+        containsAll(<String>['fullName', 'handle']),
+        reason: 'every account has a handle');
     const ProfileUpdate ok = ProfileUpdate(
         fullName: ' Ali Can ',
         city: 'İzmir',
@@ -114,6 +115,10 @@ void main() {
 
   testWidgets('edit screen validates, saves and reports',
       (WidgetTester tester) async {
+    // Tall enough that Kaydet stays on screen below the error texts.
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
     final MemorySessionStore store = MemorySessionStore();
     final ProviderContainer c =
         (await tester.runAsync(() => _signedIn(store, '5321234567')))!;
@@ -123,7 +128,9 @@ void main() {
       container: c,
       child: MaterialApp(home: ProfileEditScreen(onSaved: () => saved = true)),
     ));
-    expect(find.text('Kullanıcı adı'), findsNothing, reason: 'customer');
+    expect(find.text('Kullanıcı adı'), findsOneWidget,
+        reason: 'every account has a handle');
+    expect(find.text('Meslek başlığı'), findsNothing, reason: 'customer');
 
     await tester.enterText(find.widgetWithText(TextField, 'Ad soyad'), 'A');
     await tester.tap(find.text('Kaydet'));
@@ -133,6 +140,14 @@ void main() {
 
     await tester.enterText(
         find.widgetWithText(TextField, 'Ad soyad'), 'Ayşe Yılmaz');
+    await tester.enterText(find.byKey(const Key('profile-handle')), 'Ayse.Y');
+    await tester.tap(find.text('Kaydet'));
+    await tester.pump();
+    expect(find.text('Kullanıcı adı 2-64 karakter; harf, rakam ve alt çizgi.'),
+        findsOneWidget);
+    expect(saved, isFalse);
+
+    await tester.enterText(find.byKey(const Key('profile-handle')), 'Ayse_Y');
     await tester.tap(find.text('Kaydet'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -140,6 +155,9 @@ void main() {
     expect(saved, isTrue);
     expect(find.text('Profil güncellendi.'), findsOneWidget);
     expect(c.read(authControllerProvider).user!.displayName, 'Ayşe Yılmaz');
+    expect(c.read(authControllerProvider).user!.handle, '@ayse_y');
+    expect(c.read(authControllerProvider).user!.isPro, isFalse,
+        reason: 'a handle does not make a pro');
   });
 
   testWidgets('bio is edited and saved for any account',

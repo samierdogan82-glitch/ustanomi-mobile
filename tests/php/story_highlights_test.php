@@ -49,7 +49,7 @@ if (extension_loaded('pdo_sqlite')) {
     $pdo = new PDO('sqlite::memory:');
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
-    $pdo->exec('CREATE TABLE users (id INT, full_name TEXT, is_verified_master INT, is_suspended INT)');
+    $pdo->exec('CREATE TABLE users (id INT, full_name TEXT, is_verified_master INT, is_suspended INT, handle TEXT)');
     $pdo->exec('CREATE TABLE pro_social_profiles (user_id INT, handle TEXT)');
     $pdo->exec('CREATE TABLE pro_stories (id INTEGER PRIMARY KEY, pro_user_id INT, media_type TEXT, media_filename TEXT,
         duration_ms INT, caption TEXT, sticker_json TEXT, audience TEXT, moderation_state TEXT, created_at TEXT, expires_at TEXT)');
@@ -58,7 +58,7 @@ if (extension_loaded('pdo_sqlite')) {
     $pdo->exec('CREATE TABLE story_highlights (id INTEGER PRIMARY KEY, owner_user_id INT, title TEXT, cover_story_id INT)');
     $pdo->exec('CREATE TABLE story_highlight_items (highlight_id INT, story_id INT)');
     [$A, $B, $C] = [1, 2, 3];
-    $pdo->exec("INSERT INTO users VALUES ($A, 'A', 1, 0), ($B, 'B', 0, 0), ($C, 'C', 0, 0)");
+    $pdo->exec("INSERT INTO users VALUES ($A, 'A', 1, 0, NULL), ($B, 'B', 0, 0, NULL), ($C, 'C', 0, 0, NULL)");
     $file = static fn(int $n): string => str_pad((string)$n, 32, 'a') . '.jpg';
     $story = static function (int $id, string $aud, string $expires, string $state = 'VISIBLE') use ($pdo, $A, $file): void {
         $pdo->prepare("INSERT INTO pro_stories VALUES (:id, :a, 'IMAGE', :f, 5000, '', NULL, :aud, :st, '2026-12-01 10:00:00', :ex)")
