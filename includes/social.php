@@ -279,7 +279,7 @@ function follow_list_row(array $r, ?string $avatarUrl): array
         'displayName' => $esc((string)$r['full_name']),
         'handle'      => $handle !== null && $handle !== '' ? '@' . $esc((string)$handle) : null,
         'avatarUrl'   => $avatarUrl,
-        // Only pros can be followed; isFollowing is the viewer's own follow.
+        // An account is followable once it has a handle; isFollowing is the viewer's own follow.
         'canFollow'   => $handle !== null && $handle !== '',
         'isFollowing' => (int)($r['i_follow'] ?? 0) === 1,
     ];

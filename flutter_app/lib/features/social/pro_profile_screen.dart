@@ -333,27 +333,29 @@ class _ProfileBody extends ConsumerWidget {
                       userId: p.userId,
                       name: p.displayName,
                       handle: '@${p.handle}',
-                      isPro: true,
+                      isPro: p.isPro,
                       isVerified: p.isVerifiedPro)),
               icon: const Icon(Icons.chat_bubble_outline, size: 20),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => startQuoteFlow(
-                  context,
-                  loggedIn: ref.read(authControllerProvider).isLoggedIn,
-                  serviceTitle: '${p.professionTitle} – ${p.displayName}',
-                  category: p.professionTitle,
-                  city: p.city,
-                  // Direct hire: the lead goes to this pro alone.
-                  proUserId: p.userId > 0 ? p.userId : null,
-                  handle: p.handle,
+            // Only a pro takes quote requests.
+            if (p.isPro) const SizedBox(width: 8),
+            if (p.isPro)
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => startQuoteFlow(
+                    context,
+                    loggedIn: ref.read(authControllerProvider).isLoggedIn,
+                    serviceTitle: '${p.professionTitle} – ${p.displayName}',
+                    category: p.professionTitle,
+                    city: p.city,
+                    // Direct hire: the lead goes to this pro alone.
+                    proUserId: p.userId > 0 ? p.userId : null,
+                    handle: p.handle,
+                  ),
+                  icon: const Icon(Icons.handshake_outlined, size: 18),
+                  label: const Text('Teklif al'),
                 ),
-                icon: const Icon(Icons.handshake_outlined, size: 18),
-                label: const Text('Teklif al'),
               ),
-            ),
           ]),
         ),
       // A blocked account's content stays hidden until the block is lifted.
@@ -387,7 +389,8 @@ class _ProfileBody extends ConsumerWidget {
           HighlightsRow(userId: p.userId, isMe: p.isMe),
         ],
         const SizedBox(height: 16),
-        if (p.details case final ProDetails d) ProDetailsSection(details: d),
+        if (p.isPro)
+          if (p.details case final ProDetails d) ProDetailsSection(details: d),
         const Divider(height: 1),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),

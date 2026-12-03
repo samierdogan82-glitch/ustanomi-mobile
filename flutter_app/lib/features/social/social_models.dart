@@ -95,6 +95,7 @@ class ProProfile {
     required this.isMe,
     required this.posts,
     this.isBlocked = false,
+    this.isPro = true,
     this.ratingAvg = 0,
     this.ratingCount = 0,
     this.business,
@@ -110,6 +111,10 @@ class ProProfile {
 
   /// Admin-verified business details; null for an ordinary pro.
   final BusinessProfile? business;
+
+  /// False for an account that only shares and follows: no trade, hours,
+  /// prices or quote button. Servers before this field sent pros only.
+  final bool isPro;
 
   final int userId;
   final String handle; // without '@'
@@ -148,6 +153,7 @@ class ProProfile {
         likesTotal: likesTotal,
         isFollowing: isFollowing ?? this.isFollowing,
         isBlocked: isBlocked ?? this.isBlocked,
+        isPro: isPro,
         isMe: isMe,
         posts: posts,
         ratingAvg: ratingAvg,
@@ -172,6 +178,7 @@ class ProProfile {
       likesTotal: n('likesTotal'),
       isFollowing: p['isFollowing'] == true,
       isBlocked: p['isBlocked'] == true,
+      isPro: p['isPro'] != false,
       isMe: p['isMe'] == true,
       posts: posts,
       ratingAvg: double.tryParse('${p['ratingAvg'] ?? 0}') ?? 0,

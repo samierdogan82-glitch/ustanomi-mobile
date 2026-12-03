@@ -40,7 +40,7 @@ $pdo    = db();
 $viewer = (int)($_SESSION['user_id'] ?? 0);
 
 const STORY_FEED_SQL = 'SELECT s.id, s.pro_user_id, s.media_type, s.media_filename, s.duration_ms, s.caption, s.sticker_json, s.audience,
-            s.created_at, s.expires_at, u.full_name, u.is_verified_master, sp.handle,
+            s.created_at, s.expires_at, u.full_name, u.is_verified_master, COALESCE(sp.handle, u.handle) AS handle,
             CASE WHEN v.story_id IS NULL THEN 0 ELSE 1 END AS seen,
             (SELECT COUNT(*) FROM story_views vc WHERE vc.story_id = s.id) AS view_count
      FROM pro_stories s
@@ -180,7 +180,7 @@ if ($method === 'GET') {
         if ($viewer <= 0) {
             json_response(['status' => 'error', 'message' => 'Giriş yapmalısınız.'], 401);
         }
-        $q = $pdo->prepare('SELECT cf.friend_user_id, u.full_name, sp.handle
+        $q = $pdo->prepare('SELECT cf.friend_user_id, u.full_name, COALESCE(sp.handle, u.handle) AS handle
              FROM close_friends cf JOIN users u ON u.id = cf.friend_user_id AND u.is_active = 1 AND u.is_suspended = 0
              LEFT JOIN pro_social_profiles sp ON sp.user_id = cf.friend_user_id
              WHERE cf.owner_user_id = :me AND ' . blocked_filter_sql('cf.friend_user_id', ':b') . '
@@ -257,7 +257,7 @@ if ($method === 'GET') {
         if ($viewer <= 0 || !$q->fetchColumn()) {
             json_response(['status' => 'error', 'message' => 'Hikâye bulunamadı.'], 404);
         }
-        $v = $pdo->prepare('SELECT v.viewer_user_id, v.viewed_at, u.full_name, sp.handle
+        $v = $pdo->prepare('SELECT v.viewer_user_id, v.viewed_at, u.full_name, COALESCE(sp.handle, u.handle) AS handle
              FROM story_views v JOIN users u ON u.id = v.viewer_user_id AND u.is_suspended = 0
              LEFT JOIN pro_social_profiles sp ON sp.user_id = v.viewer_user_id
              WHERE v.story_id = :id AND ' . blocked_filter_sql('v.viewer_user_id', ':me') . '
@@ -281,7 +281,7 @@ if ($method === 'GET') {
         if ($viewer <= 0 || !$q->fetchColumn()) {
             json_response(['status' => 'error', 'message' => 'Hikâye bulunamadı.'], 404);
         }
-        $a = $pdo->prepare('SELECT a.id, a.body, a.created_at, u.full_name, sp.handle
+        $a = $pdo->prepare('SELECT a.id, a.body, a.created_at, u.full_name, COALESCE(sp.handle, u.handle) AS handle
              FROM story_question_answers a JOIN users u ON u.id = a.user_id AND u.is_suspended = 0
              LEFT JOIN pro_social_profiles sp ON sp.user_id = a.user_id
              WHERE a.story_id = :id AND ' . blocked_filter_sql('a.user_id', ':me') . '

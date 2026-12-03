@@ -25,7 +25,7 @@ check('e-mail is not a mention', extract_mentions('yaz: mail@site.com') === []);
 
 $social = (string)file_get_contents(__DIR__ . '/../../api/social.php');
 check('like/save refuse a blocked pair', str_contains($social, "'Bu içerikle etkileşim kuramazsınız.'"));
-check('follow checks the pro is not suspended', str_contains($social, 'JOIN users u ON u.id = sp.user_id AND u.is_suspended = 0 WHERE sp.user_id = :id'));
+check('follow checks the account is not suspended or closed', str_contains($social, 'FROM users WHERE id = :id AND is_suspended = 0 AND is_active = 1 AND deleted_at IS NULL'));
 check('follow notification at most once a day per follower', str_contains($social, "notif_type = 'NEW_FOLLOWER'") && str_contains($social, 'INTERVAL 1 DAY'));
 check('post owner may delete comments under their post', str_contains($social, "(int)\$row['pro_user_id'] === \$uid"));
 

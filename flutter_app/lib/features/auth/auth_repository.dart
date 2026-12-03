@@ -244,9 +244,7 @@ class ProfileUpdate {
     return <String, String>{
       if (name.length < 2 || name.length > 150)
         'fullName': 'Ad soyad 2-150 karakter olmalı.',
-      if (isPro &&
-          normalizedHandle.isNotEmpty &&
-          !_handleRe.hasMatch(normalizedHandle))
+      if (normalizedHandle.isNotEmpty && !_handleRe.hasMatch(normalizedHandle))
         'handle': 'Kullanıcı adı 2-64 karakter; harf, rakam ve alt çizgi.',
       if (isPro && (professionTitle ?? '').trim().length > 140)
         'professionTitle': 'Meslek başlığı en fazla 140 karakter olabilir.',
@@ -518,12 +516,12 @@ class DemoAuthRepository implements AuthRepository {
   @override
   Future<AuthUser> updateProfile(ProfileUpdate update) async {
     await Future<void>.delayed(const Duration(milliseconds: 300));
-    final bool pro = update.handle != null;
+    final bool pro = update.professionTitle != null;
     return AuthUser(
       id: pro ? 2 : 1,
       displayName: update.fullName.trim(),
       role: pro ? 'MASTER' : 'CUSTOMER',
-      handle: pro && update.normalizedHandle.isNotEmpty
+      handle: update.normalizedHandle.isNotEmpty
           ? '@${update.normalizedHandle}'
           : (pro ? '@demo.usta' : null),
       isVerifiedMaster: pro,
