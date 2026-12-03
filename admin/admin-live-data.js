@@ -249,6 +249,13 @@ export const mapFeedStats = (d) => ({
 		lastScoredAt: d?.summary?.lastScoredAt ?? null,
 		viewersProfiled: numOrNull(d?.summary?.viewersProfiled),
 		personalOff: numOrNull(d?.summary?.personalOff),
+		hls: {
+			enabled: d?.summary?.hls?.enabled === true,
+			ready: numOrNull(d?.summary?.hls?.ready),
+			pending: numOrNull(d?.summary?.hls?.pending),
+			failed: numOrNull(d?.summary?.hls?.failed),
+			notQueued: numOrNull(d?.summary?.hls?.notQueued),
+		},
 	},
 	days: (d?.days ?? []).map((r) => ({
 		date: r.date ?? "",

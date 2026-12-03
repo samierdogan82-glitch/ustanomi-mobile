@@ -8,6 +8,8 @@ declare(strict_types=1);
  *   * * * * * /usr/local/lsws/lsphp82/bin/php /home/ustanomi.com/public_html/scripts/transcode-hls.php >> /home/ustanomi.com/backups/transcode-hls.log 2>&1
  *   php scripts/transcode-hls.php --dry-run     (lists what would be converted)
  *   php scripts/transcode-hls.php --limit=10    (posts per run, default 3)
+ *   php scripts/transcode-hls.php --backfill=200     (queue up to 200 older videos, newest first; converts nothing)
+ *   php scripts/transcode-hls.php --retry-failed=50  (give failed posts three more attempts; converts nothing)
  */
 
 if (PHP_SAPI !== 'cli') {
@@ -26,6 +28,15 @@ $limit = 3;
 foreach (array_slice($argv, 1) as $arg) {
     if (preg_match('/^--limit=(\d+)$/', $arg, $m) === 1) {
         $limit = max(1, min(50, (int)$m[1]));
+    }
+}
+// Queue commands: they only mark posts; the regular cron run converts them.
+foreach (array_slice($argv, 1) as $arg) {
+    if (preg_match('/^--(backfill|retry-failed)(?:=(\d+))?$/', $arg, $m) === 1) {
+        $n = isset($m[2]) ? (int)$m[2] : 100;
+        $queued = $m[1] === 'backfill' ? hls_queue_backfill(db(), $n) : hls_requeue_failed(db(), $n);
+        echo gmdate('Y-m-d H:i:s') . ' ' . $m[1] . ': ' . $queued . ' queued' . PHP_EOL;
+        exit(0);
     }
 }
 if (!$dryRun && ffmpeg_binary() === null) {

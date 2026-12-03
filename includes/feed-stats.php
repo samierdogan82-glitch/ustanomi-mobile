@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/feed-rank.php';
 require_once __DIR__ . '/feed-affinity.php';
+require_once __DIR__ . '/video-hls.php';
 
 const FEED_STATS_DAYS = 14;
 const FEED_STATS_METRICS = ['views', 'watches', 'completions', 'likes', 'saves', 'comments', 'follows',
@@ -131,6 +132,7 @@ function feed_stats_summary(PDO $pdo): array
         'lastScoredAt'     => ($v = $one('SELECT MAX(rank_updated_at) FROM talent_posts')) ? (string)$v : null,
         'viewersProfiled'  => $int($one('SELECT COUNT(*) FROM user_feed_profiles')),
         'personalOff'      => $int($one('SELECT COUNT(*) FROM users WHERE feed_personal = 0')),
+        'hls'              => hls_state_counts($pdo),
     ];
 }
 
