@@ -2005,13 +2005,19 @@ class _ResultRow extends StatelessWidget {
                 child: SizedBox(
                   width: 64,
                   height: 64,
-                  child: item.coverUrl != null
-                      ? PosterImage(url: item.coverUrl)
-                      : ColoredBox(
-                          color: context.colors.bgElevated,
-                          child: Icon(cluster?.icon ?? Icons.handyman_outlined,
-                              color: context.colors.textMuted),
-                        ),
+                  // The placeholder stays underneath: a cover that is still
+                  // loading, or cannot be loaded, must not leave a hole.
+                  child: Stack(fit: StackFit.expand, children: <Widget>[
+                    ColoredBox(
+                      color: context.colors.bgElevated,
+                      child: Icon(cluster?.icon ?? Icons.handyman_outlined,
+                          color: context.colors.textMuted),
+                    ),
+                    if (item.coverUrl != null)
+                      PosterImage(
+                          url: item.coverUrl,
+                          fallback: const SizedBox.shrink()),
+                  ]),
                 ),
               ),
               const SizedBox(width: 12),

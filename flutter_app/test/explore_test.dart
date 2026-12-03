@@ -456,6 +456,40 @@ void main() {
     expect(form, contains('handle=ali.tesisat'));
   });
 
+  testWidgets('a cover that cannot be loaded leaves a placeholder, not a hole',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // The cover URL fails (tests have no network), as it does on a phone that
+    // is offline. No rating and no badge, so the placeholder's icon is the
+    // only icon in the row.
+    final MarketplaceItem item = marketplaceItemFromJson(<String, Object?>{
+      'id': 9,
+      'proHandle': '@deneme',
+      'skillTitle': 'Kapağı yüklenmeyen ilan',
+      'professionTitle': 'Bilinmeyen Meslek',
+      'posterUrl': 'https://example.invalid/kapak.jpg',
+      'priceTl': '100',
+    });
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        storiesRepositoryProvider.overrideWithValue(DemoStoriesRepository()),
+        marketplaceRepositoryProvider.overrideWithValue(
+            DemoMarketplaceRepository(<MarketplaceItem>[item])),
+      ],
+      child: const MaterialApp(home: Scaffold(body: ExploreScreen())),
+    ));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Kapağı yüklenmeyen ilan'), findsOneWidget);
+    final Finder row = find.byKey(const Key('explore-row-9'));
+    expect(
+        find.descendant(of: row, matching: find.byType(Icon)), findsOneWidget,
+        reason: 'the placeholder stays under a cover that failed');
+  });
+
   testWidgets('typing in the search box jumps to the pros tab',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1200, 2400);
