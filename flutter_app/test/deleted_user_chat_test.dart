@@ -54,10 +54,13 @@ class _DeletedCounterpartRepo implements MessagesRepository {
       );
 
   @override
-  Future<ThreadPage> thread(String threadCode, {int afterId = 0}) async => (
+  Future<ThreadPage> thread(String threadCode,
+          {int afterId = 0, int beforeId = 0}) async =>
+      (
         messages: _messages.where((ChatMessage m) => m.id > afterId).toList(),
         other: other,
         contactRevealed: false,
+        hasMore: false,
         isRequest: false,
         muted: false,
       );

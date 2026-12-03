@@ -12,6 +12,12 @@ require_once __DIR__ . '/avatar.php';
 
 const PROFILE_CITIES = ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Kocaeli', 'Konya', 'Adana', 'Gaziantep', 'Kayseri'];
 
+/** pro_social_profiles.work_mode values (how the pro delivers the work). */
+const PROFILE_WORK_MODES = ['ONSITE', 'REMOTE', 'WORKSHOP', 'HYBRID'];
+
+/** Longest warranty a pro may promise (months). */
+const PROFILE_WARRANTY_MAX_MONTHS = 60;
+
 /**
  * Validates an `update_profile` payload for the given role.
  *
@@ -42,6 +48,18 @@ function validate_profile_update(array $payload, string $role): array
         }
     }
 
+    // District (ilçe) is optional; sent empty it is cleared, absent it stays.
+    if (array_key_exists('district', $payload)) {
+        $district = preg_replace('/\s+/u', ' ', trim((string)$payload['district'])) ?? '';
+        if (mb_strlen($district) > 80) {
+            $errors['district'] = 'İlçe en fazla 80 karakter olabilir.';
+        } elseif (preg_match('/[<>{}\\\\\/]/u', $district) === 1) {
+            $errors['district'] = 'İlçe geçersiz karakter içeriyor.';
+        } else {
+            $values['district'] = $district;
+        }
+    }
+
     // Bio for every role; sent empty it is cleared (null), absent it is left as is.
     if (array_key_exists('bio', $payload)) {
         $bio = trim((string)$payload['bio']);
@@ -54,22 +72,46 @@ function validate_profile_update(array $payload, string $role): array
         }
     }
 
-    if ($role === 'MASTER') {
-        $rawHandle = trim((string)($payload['handle'] ?? ''));
-        if ($rawHandle !== '') {
-            $handle = normalize_handle($rawHandle);
-            if ($handle === null) {
-                $errors['handle'] = 'Kullanıcı adı 2-64 karakter; harf, rakam ve alt çizgi.';
-            } else {
-                $values['handle'] = $handle;
-            }
+    // Every account has a handle; absent or empty = unchanged.
+    $rawHandle = trim((string)($payload['handle'] ?? ''));
+    if ($rawHandle !== '') {
+        $handle = normalize_handle($rawHandle);
+        if ($handle === null) {
+            $errors['handle'] = 'Kullanıcı adı 2-64 karakter; harf, rakam ve alt çizgi.';
+        } else {
+            $values['handle'] = $handle;
         }
+    }
+
+    if ($role === 'MASTER') {
         $title = preg_replace('/\s+/u', ' ', trim((string)($payload['professionTitle'] ?? '')));
         if ($title !== '') {
             if (mb_strlen((string)$title) > 140) {
                 $errors['professionTitle'] = 'Meslek başlığı en fazla 140 karakter olabilir.';
             } else {
                 $values['professionTitle'] = (string)$title;
+            }
+        }
+
+        // How the work is delivered; absent = unchanged.
+        $workMode = strtoupper(trim((string)($payload['workMode'] ?? '')));
+        if ($workMode !== '') {
+            if (!in_array($workMode, PROFILE_WORK_MODES, true)) {
+                $errors['workMode'] = 'Çalışma şekli geçersiz.';
+            } else {
+                $values['workMode'] = $workMode;
+            }
+        }
+
+        // Warranty in months (0 = none); absent = unchanged.
+        if (array_key_exists('warrantyMonths', $payload) && $payload['warrantyMonths'] !== null && $payload['warrantyMonths'] !== '') {
+            $raw = $payload['warrantyMonths'];
+            $isInt = is_int($raw) || (is_string($raw) && ctype_digit($raw)) || (is_float($raw) && floor($raw) === $raw);
+            $months = $isInt ? (int)$raw : -1;
+            if ($months < 0 || $months > PROFILE_WARRANTY_MAX_MONTHS) {
+                $errors['warrantyMonths'] = 'Garanti süresi 0-' . PROFILE_WARRANTY_MAX_MONTHS . ' ay olmalı.';
+            } else {
+                $values['warrantyMonths'] = $months;
             }
         }
     }
@@ -97,6 +139,9 @@ function me_user_payload(array $user, array $extra): array
         'handle'           => $handle !== '' ? '@' . e($handle) : null,
         'professionTitle'  => e((string)($extra['profession_title'] ?? '')),
         'city'             => e((string)($extra['city'] ?? '')),
+        'district'         => e((string)($extra['district'] ?? '')),
+        'workMode'         => in_array($extra['work_mode'] ?? null, PROFILE_WORK_MODES, true) ? (string)$extra['work_mode'] : 'ONSITE',
+        'warrantyMonths'   => (int)($extra['warranty_months'] ?? 0),
         // True until the account accepted the current legal texts version;
         // the app then shows the re-consent sheet (POST action=accept_terms).
         'needsConsent'     => user_needs_consent($extra),

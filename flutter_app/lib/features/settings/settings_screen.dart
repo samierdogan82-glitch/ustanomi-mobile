@@ -3,15 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../stories/close_friends_screen.dart' show kCloseFriendsPath;
 import '../../app/theme.dart';
+import '../../app/theme_mode.dart';
 import '../../core/network/api_client.dart';
 import '../auth/account_sheets.dart';
 import '../auth/auth_controller.dart';
+import '../feed/feed_feedback.dart';
 import '../legal/legal_texts.dart';
-import '../live/live_gifts.dart';
+import '../live/live_gifts.dart' show kLiveGiftsPath, kLiveGiftsTitle;
 import '../pro_onboarding/payout_profile_screen.dart';
 import '../profile/account_repository.dart';
-import '../requests/leads_repository.dart';
 import 'notification_prefs.dart';
 
 const String kSettingsTitle = 'Ayarlar ve gizlilik';
@@ -30,7 +32,7 @@ class SettingsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
           title: const Text(kSettingsTitle),
-          backgroundColor: UstanomiTokens.bgPrimary),
+          backgroundColor: context.colors.bgPrimary),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: <Widget>[
@@ -42,18 +44,25 @@ class SettingsScreen extends ConsumerWidget {
               _Item(Icons.account_balance_outlined, 'Ödeme bilgileri',
                   onTap: () => context.push(kPayoutProfilePathRoute))
             else if (auth.user!.canApplyForPro)
-              _Item(Icons.workspace_premium_outlined, 'Profesyonel hesaba geç',
+              _Item(Icons.workspace_premium_outlined, 'Uzman hesabına geç',
                   onTap: () => context.push('/become-pro')),
             const _Header('Gizlilik'),
+            _Item(Icons.stars_rounded, 'Yakın Arkadaşlar',
+                onTap: () => context.push(kCloseFriendsPath)),
             _Item(Icons.block, 'Engellenen hesaplar',
                 onTap: () => context.push('/profile/blocked')),
+            const FeedPersonalTile(),
             const _Header('Aktivite'),
+            _Item(Icons.card_giftcard_rounded, kLiveGiftsTitle,
+                onTap: () => context.push(kLiveGiftsPath)),
             _Item(Icons.notifications_none, 'Bildirimler',
                 onTap: () => context.push('/notifications')),
             _Item(Icons.tune, kNotifPrefsTitle,
                 onTap: () => context.push(kNotifPrefsPath)),
-            _Item(Icons.card_giftcard, kLiveGiftsTitle,
-                onTap: () => context.push(kLiveGiftsPath)),
+          ],
+          if (ref.watch(lightThemeAvailableProvider)) ...<Widget>[
+            const _Header('Görünüm'),
+            const ThemeModeTile(),
           ],
           const _Header('Destek ve hakkında'),
           _Item(Icons.support_agent, 'Destek ekibine yaz',
@@ -76,10 +85,10 @@ class SettingsScreen extends ConsumerWidget {
               onTap: () => showLogoutSheet(context, ref),
             ),
             ListTile(
-              leading: const Icon(Icons.delete_forever_outlined,
-                  color: UstanomiTokens.accentCoral),
-              title: const Text('Hesabımı sil',
-                  style: TextStyle(color: UstanomiTokens.accentCoral)),
+              leading: Icon(Icons.delete_forever_outlined,
+                  color: context.colors.accentCoral),
+              title: Text('Hesabımı sil',
+                  style: TextStyle(color: context.colors.accentCoral)),
               subtitle: const Text('Kalıcıdır, geri alınamaz.'),
               onTap: () => _deleteAccount(context, ref),
             ),
@@ -103,16 +112,22 @@ class SettingsScreen extends ConsumerWidget {
     );
     if (ok != true || !context.mounted) return;
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final Color errorColor = context.colors.accentCoral;
+    final GoRouter? router = GoRouter.maybeOf(context);
     try {
       final String msg =
           await ref.read(accountRepositoryProvider).deleteAccount();
-      ref.read(authControllerProvider.notifier).logout();
-      ref.invalidate(leadsProvider);
+      await ref.read(authControllerProvider.notifier).logout();
       messenger.showSnackBar(SnackBar(content: Text(msg)));
+      // The account is gone: its settings page has nothing left to show.
+      router?.go('/');
     } on ApiException catch (e) {
+      messenger.showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: errorColor));
+    } on Object {
       messenger.showSnackBar(SnackBar(
-          content: Text(e.message),
-          backgroundColor: UstanomiTokens.accentCoral));
+          content: const Text('Hesap silinemedi. Lütfen tekrar deneyin.'),
+          backgroundColor: errorColor));
     }
   }
 }
@@ -125,8 +140,8 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
         child: Text(text,
-            style: const TextStyle(
-                color: UstanomiTokens.textMuted,
+            style: TextStyle(
+                color: context.colors.textMuted,
                 fontSize: 13,
                 fontWeight: FontWeight.w700)),
       );
@@ -187,7 +202,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
         FilledButton(
           onPressed: _understood ? () => Navigator.of(context).pop(true) : null,
           style: FilledButton.styleFrom(
-              backgroundColor: UstanomiTokens.accentCoral),
+              backgroundColor: context.colors.accentCoral),
           child: const Text('Kalıcı olarak sil'),
         ),
       ],

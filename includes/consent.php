@@ -35,6 +35,8 @@ const USTANOMI_CONSENT_MSG_CONTRACT = 'Mesafeli Hizmet Sözleşmesi\'ni okuyup o
 
 const USTANOMI_CONSENT_MSG_AGE      = '18 yaşından büyük olduğunuzu onaylamanız gerekir.';
 const USTANOMI_CONSENT_MSG_VERSION  = 'Kullanım Koşulları güncellendi; lütfen güncel metni kabul edin.';
+/** The client sent a version we no longer publish: its embedded texts are old, only an app update helps. */
+const USTANOMI_CONSENT_MSG_APP_OUTDATED = 'Yasal metinler güncellendi. Devam etmek için uygulamayı mağazadan güncelleyin.';
 const USTANOMI_CONSENT_MSG_BIRTH    = 'Doğum tarihi geçersiz (GG.AA.YYYY veya YYYY-AA-GG).';
 const USTANOMI_CONSENT_MSG_UNDERAGE = 'Ustanomi 18 yaş ve üzeri kullanıcılar içindir.';
 
@@ -42,6 +44,15 @@ const USTANOMI_CONSENT_MSG_UNDERAGE = 'Ustanomi 18 yaş ve üzeri kullanıcılar
 function consent_version_is_current(?string $version): bool
 {
     return is_string($version) && trim($version) === USTANOMI_TERMS_VERSION;
+}
+
+/**
+ * Error text for a termsVersion that is not current: a missing/empty one is
+ * a consent problem, a different one means the app itself is out of date.
+ */
+function consent_version_message(mixed $version): string
+{
+    return is_string($version) && trim($version) !== '' ? USTANOMI_CONSENT_MSG_APP_OUTDATED : USTANOMI_CONSENT_MSG_VERSION;
 }
 
 /**
@@ -104,7 +115,7 @@ function validate_signup_consent(array $payload, ?DateTimeImmutable $today = nul
 
     $version = $payload['termsVersion'] ?? null;
     if (!is_string($version) || !consent_version_is_current($version)) {
-        $errors['termsVersion'] = USTANOMI_CONSENT_MSG_VERSION;
+        $errors['termsVersion'] = consent_version_message($version);
     }
 
     $birthDate = null;
@@ -152,7 +163,7 @@ function checkout_consent_errors(mixed $consents): array
     }
     $version = $c['termsVersion'] ?? null;
     if (!is_string($version) || !consent_version_is_current($version)) {
-        $errors['termsVersion'] = USTANOMI_CONSENT_MSG_VERSION;
+        $errors['termsVersion'] = consent_version_message($version);
     }
     return $errors;
 }
@@ -197,6 +208,80 @@ function record_checkout_consent(PDO $pdo, int $userId, string $ip, int $service
     }
 }
 
+/** Cancellation and refund terms as shown on the checkout sheet. */
+const USTANOMI_CHECKOUT_TERMS_TEXT = 'Ödeme güvenli havuzda tutulur; iş bitip müşteri onaylayana kadar uzmana geçmez. '
+    . "Uzman işe başlamazsa İşlerim'den itiraz açılabilir; inceleme sonrası iade edilir.";
+
+/**
+ * The filled-in particulars of one checkout, as the customer saw them on the
+ * confirmation sheet. Pure; key order is fixed so the hash is stable.
+ *
+ * @param array<string,mixed> $lead  leads row (service_title, category, city, details)
+ * @param array<string,mixed> $offer pro_offers row (id, pro_user_id, pro_display_name,
+ *                                   estimated_duration, warranty_label, proposal_note)
+ * @param array{commission:int, master:int} $split
+ * @return array<string,mixed>
+ */
+function checkout_agreement_snapshot(array $lead, array $offer, int $customerId, string $customerName,
+    int $totalKurus, array $split, string $termsVersion, string $acceptedAtUtc): array
+{
+    return [
+        'documents'     => USTANOMI_CHECKOUT_CONSENT_DOCS,
+        'termsVersion'  => $termsVersion,
+        'acceptedAt'    => $acceptedAtUtc,
+        'customer'      => ['userId' => $customerId, 'name' => $customerName],
+        'pro'           => ['userId' => (int)$offer['pro_user_id'], 'name' => (string)($offer['pro_display_name'] ?? '')],
+        'service'       => [
+            'leadId'   => (int)$lead['id'],
+            'title'    => (string)($lead['service_title'] ?? ''),
+            'category' => (string)($lead['category'] ?? ''),
+            'city'     => (string)($lead['city'] ?? ''),
+            'details'  => mb_substr((string)($lead['details'] ?? ''), 0, 500),
+        ],
+        'offer'         => [
+            'offerId'           => (int)$offer['id'],
+            'estimatedDuration' => (string)($offer['estimated_duration'] ?? ''),
+            'warranty'          => (string)($offer['warranty_label'] ?? ''),
+            'note'              => mb_substr((string)($offer['proposal_note'] ?? ''), 0, 500),
+        ],
+        'price'         => [
+            'totalKurus'      => $totalKurus,
+            'proShareKurus'   => $split['master'],
+            'platformFeeKurus'=> $split['commission'],
+            'currency'        => 'TRY',
+        ],
+        'terms'         => USTANOMI_CHECKOUT_TERMS_TEXT,
+    ];
+}
+
+/** SHA-256 of the canonical JSON: proof the stored copy was not edited. */
+function checkout_agreement_hash(array $snapshot): string
+{
+    return hash('sha256', (string)json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+}
+
+/** Stores the snapshot with the job; call inside the checkout transaction. */
+function record_checkout_agreement(PDO $pdo, int $serviceRequestId, int $leadId, array $snapshot, string $ip): void
+{
+    $json = (string)json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $pdo->prepare(
+        'INSERT INTO checkout_agreements (service_request_id, customer_user_id, pro_user_id, lead_id, offer_id, terms_version,
+                                          snapshot_json, snapshot_sha256, accepted_at, ip)
+         VALUES (:sr, :c, :p, :l, :o, :v, :j, :h, :at, :ip)'
+    )->execute([
+        ':sr' => $serviceRequestId,
+        ':c'  => (int)$snapshot['customer']['userId'],
+        ':p'  => (int)$snapshot['pro']['userId'],
+        ':l'  => $leadId,
+        ':o'  => (int)$snapshot['offer']['offerId'],
+        ':v'  => (string)$snapshot['termsVersion'],
+        ':j'  => $json,
+        ':h'  => checkout_agreement_hash($snapshot),
+        ':at' => (string)$snapshot['acceptedAt'],
+        ':ip' => mb_substr($ip, 0, 45),
+    ]);
+}
+
 /** True when the users row has not accepted the current terms version. */
 function user_needs_consent(array $row): bool
 {
@@ -213,6 +298,10 @@ function consent_error_payload(array $errors, array $extra = []): array
         'error'     => 'CONSENT_REQUIRED',
         'message'   => (string)(reset($errors) ?: USTANOMI_CONSENT_MSG_AGE),
         'errors'    => $errors,
+        // The app compares this with its embedded kLegalVersion and, when
+        // older, tells the user to update instead of retrying forever.
+        'currentTermsVersion' => USTANOMI_TERMS_VERSION,
+        'appUpdateRequired'   => ($errors['termsVersion'] ?? '') === USTANOMI_CONSENT_MSG_APP_OUTDATED,
     ], $extra);
 }
 

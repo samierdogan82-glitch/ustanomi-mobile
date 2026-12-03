@@ -31,8 +31,12 @@ class ApiLeadsRepository implements LeadsRepository {
   final ApiClient _api;
 
   @override
-  Future<List<Lead>> myLeads() async {
-    final Object? r = await _api.get(kLeadsPath);
+  Future<List<Lead>> myLeads() => _list(const <String, Object?>{'mine': 1});
+
+  /// `?mine=1`: my own requests whatever my role (a customer who became a
+  /// pro still owns them); without it a pro gets the market.
+  Future<List<Lead>> _list(Map<String, Object?> query) async {
+    final Object? r = await _api.get(kLeadsPath, query: query);
     final Object? list = r is Map ? r['leads'] : r;
     if (list is! List) return const <Lead>[];
     return list
@@ -43,7 +47,7 @@ class ApiLeadsRepository implements LeadsRepository {
   }
 
   @override
-  Future<List<Lead>> proLeads() => myLeads();
+  Future<List<Lead>> proLeads() => _list(const <String, Object?>{});
 
   @override
   Future<Lead> create(LeadDraft draft) async {
@@ -98,6 +102,8 @@ class DemoLeadsRepository implements LeadsRepository {
       details: 'Eski tip sigortalar otomatiğe çevrilecek, 3+1 daire.',
       urgency: 'Bu Hafta İçinde',
       state: 'OPEN_FOR_OFFERS',
+      // DemoOffersRepository always answers with three offers.
+      offersCount: 3,
     ),
   ];
 

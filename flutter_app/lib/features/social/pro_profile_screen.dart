@@ -10,11 +10,17 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
 import '../feed/feed_models.dart';
+import '../gifts/post_gifts.dart';
+import '../live/live_gifts.dart' show formatJeton, kLiveGiftsPath;
 import '../messages/messages_models.dart';
 import '../moderation/report_sheet.dart';
 import '../reviews/review_models.dart' show formatRating;
 import '../reviews/reviews_section.dart';
+import 'block_actions.dart';
+import 'business_card.dart';
+import 'pro_details.dart';
 import 'social_models.dart';
+import '../stories/highlights.dart';
 import '../stories/stories_models.dart';
 import '../stories/stories_repository.dart';
 import '../stories/story_ring.dart';
@@ -65,7 +71,7 @@ class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
             FilledButton(
               onPressed: () => Navigator.of(context).pop(true),
               style: FilledButton.styleFrom(
-                  backgroundColor: UstanomiTokens.accentCoral),
+                  backgroundColor: context.colors.accentCoral),
               child: const Text('Engelle'),
             ),
           ],
@@ -88,6 +94,9 @@ class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
       if (on) {
         ref.read(followedProsProvider.notifier).mark('${p.userId}', on: false);
       }
+      // Feed, Explore, stories and the blocked list forget this account
+      // (or get it back) right away; this screen keeps its local state.
+      afterBlockChange(ref);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(on ? 'Hesap engellendi.' : 'Engel kaldırıldı.')));
     } on ApiException catch (e) {
@@ -131,7 +140,7 @@ class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
         ref.watch(proProfileProvider(widget.handle));
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
         title: Text('@${widget.handle}'),
         leading: backOrHome(context),
         actions: <Widget>[
@@ -163,7 +172,7 @@ class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
         error: (Object e, _) => Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
             Text(e is ApiException ? e.message : 'Profil yüklenemedi.',
-                style: const TextStyle(color: UstanomiTokens.textMuted)),
+                style: TextStyle(color: context.colors.textMuted)),
             TextButton(
               onPressed: () =>
                   ref.invalidate(proProfileProvider(widget.handle)),
@@ -219,13 +228,13 @@ class _ProfileBody extends ConsumerWidget {
               tag: heroTag,
               child: CircleAvatar(
                 radius: 42,
-                backgroundColor: UstanomiTokens.accentAmber,
+                backgroundColor: context.colors.accentAmber,
                 child: Text(
                   p.displayName.isEmpty ? '?' : p.displayName.characters.first,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 32,
                       fontWeight: FontWeight.w900,
-                      color: UstanomiTokens.bgPrimary),
+                      color: context.colors.onAccent),
                 ),
               )),
         ),
@@ -240,8 +249,7 @@ class _ProfileBody extends ConsumerWidget {
         ),
         if (p.isVerifiedPro) ...<Widget>[
           const SizedBox(width: 4),
-          const Icon(Icons.verified,
-              size: 18, color: UstanomiTokens.accentPrimary),
+          const Icon(Icons.verified, size: 18, color: UstanomiTokens.verified),
         ],
       ]),
       const SizedBox(height: 2),
@@ -250,7 +258,7 @@ class _ProfileBody extends ConsumerWidget {
             .where((String s) => s.isNotEmpty)
             .join(' · '),
         textAlign: TextAlign.center,
-        style: const TextStyle(color: UstanomiTokens.accentAmber),
+        style: TextStyle(color: context.colors.amberText),
       ),
       if (p.ratingCount > 0) ...<Widget>[
         const SizedBox(height: 4),
@@ -261,15 +269,15 @@ class _ProfileBody extends ConsumerWidget {
             child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  const Icon(Icons.star_rounded,
-                      size: 18, color: UstanomiTokens.accentAmber),
+                  Icon(Icons.star_rounded,
+                      size: 18, color: context.colors.accentAmber),
                   const SizedBox(width: 2),
                   Text(formatRating(p.ratingAvg),
                       style: UstanomiTokens.tabularMono
                           .copyWith(fontSize: 14, fontWeight: FontWeight.w800)),
                   Text(' (${p.ratingCount})',
-                      style: const TextStyle(
-                          color: UstanomiTokens.textMuted, fontSize: 13)),
+                      style: TextStyle(
+                          color: context.colors.textMuted, fontSize: 13)),
                 ]),
           ),
         ),
@@ -280,19 +288,21 @@ class _ProfileBody extends ConsumerWidget {
         _Stat(value: followers, label: 'Takipçi'),
         _Stat(value: p.likesTotal, label: 'Beğeni'),
       ]),
+      _GiftSummary(
+          level: postGiftLevelFromCode(p.giftLevel),
+          coins: p.giftCoinsTotal,
+          isMe: p.isMe),
       const SizedBox(height: 16),
       if (!p.isMe && blocked)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(children: <Widget>[
-            const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Icon(Icons.block, size: 18, color: UstanomiTokens.textMuted),
-                  SizedBox(width: 6),
-                  Text('Bu hesabı engellediniz',
-                      style: TextStyle(color: UstanomiTokens.textMuted)),
-                ]),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: <Widget>[
+              Icon(Icons.block, size: 18, color: context.colors.textMuted),
+              const SizedBox(width: 6),
+              Text('Bu hesabı engellediniz',
+                  style: TextStyle(color: context.colors.textMuted)),
+            ]),
             const SizedBox(height: 8),
             OutlinedButton(
               onPressed: busy ? null : onUnblock,
@@ -323,38 +333,135 @@ class _ProfileBody extends ConsumerWidget {
                       userId: p.userId,
                       name: p.displayName,
                       handle: '@${p.handle}',
-                      isPro: true,
+                      isPro: p.isPro,
                       isVerified: p.isVerifiedPro)),
               icon: const Icon(Icons.chat_bubble_outline, size: 20),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => startQuoteFlow(
-                  context,
-                  loggedIn: ref.read(authControllerProvider).isLoggedIn,
-                  serviceTitle: '${p.professionTitle} – ${p.displayName}',
-                  category: p.professionTitle,
-                  city: p.city,
-                  // Direct hire: the lead goes to this pro alone.
-                  proUserId: p.userId > 0 ? p.userId : null,
-                  handle: p.handle,
+            // Only a pro takes quote requests.
+            if (p.isPro) const SizedBox(width: 8),
+            if (p.isPro)
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => startQuoteFlow(
+                    context,
+                    loggedIn: ref.read(authControllerProvider).isLoggedIn,
+                    serviceTitle: '${p.professionTitle} – ${p.displayName}',
+                    category: p.professionTitle,
+                    city: p.city,
+                    // Direct hire: the lead goes to this pro alone.
+                    proUserId: p.userId > 0 ? p.userId : null,
+                    handle: p.handle,
+                  ),
+                  icon: const Icon(Icons.handshake_outlined, size: 18),
+                  label: const Text('Teklif al'),
                 ),
-                icon: const Icon(Icons.handshake_outlined, size: 18),
-                label: const Text('Teklif al'),
               ),
-            ),
           ]),
         ),
-      const SizedBox(height: 16),
-      const Divider(height: 1),
-      const Padding(
-        padding: EdgeInsets.symmetric(vertical: 10),
-        child: Icon(Icons.grid_on, color: UstanomiTokens.textMuted),
-      ),
-      VideoGrid(videos: p.posts),
-      ReviewsSection(proUserId: p.userId),
+      // A blocked account's content stays hidden until the block is lifted.
+      if (!p.isMe && blocked)
+        Padding(
+          key: const Key('profile-blocked-hidden'),
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+          child: Text(
+              'Engellediğin hesabın paylaşımları, öne çıkanları ve yorumları gizli.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: context.colors.textMuted)),
+        )
+      else ...<Widget>[
+        if (p.business != null)
+          BusinessCard(
+            business: p.business!,
+            canRequest: !p.isMe,
+            onRequest: (BusinessCategory c) => startQuoteFlow(
+              context,
+              loggedIn: ref.read(authControllerProvider).isLoggedIn,
+              serviceTitle: '${c.label} – ${p.business!.displayName}',
+              category: c.requestCategory,
+              city: p.city,
+              // Direct hire: the lead goes to this business's account alone.
+              proUserId: p.userId > 0 ? p.userId : null,
+              handle: p.handle,
+            ),
+          ),
+        if (p.userId > 0) ...<Widget>[
+          const SizedBox(height: 8),
+          HighlightsRow(userId: p.userId, isMe: p.isMe),
+        ],
+        const SizedBox(height: 16),
+        if (p.isPro)
+          if (p.details case final ProDetails d) ProDetailsSection(details: d),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Icon(Icons.grid_on, color: context.colors.textMuted),
+        ),
+        VideoGrid(videos: p.posts),
+        ReviewsSection(proUserId: p.userId),
+      ],
     ]);
+  }
+}
+
+/// "✦ Gümüş · 1.250 jeton hediye aldı" under the counters; the owner without
+/// a level sees what unlocks it. Tap opens the gifts & levels page.
+class _GiftSummary extends StatelessWidget {
+  const _GiftSummary(
+      {required this.level, required this.coins, required this.isMe});
+  final PostGiftLevel? level;
+  final int coins;
+  final bool isMe;
+
+  @override
+  Widget build(BuildContext context) {
+    if (level == null && !isMe) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: Semantics(
+        button: true,
+        label: level == null
+            ? 'Hediye seviyesi: henüz yok'
+            : '${level!.label} seviye, ${formatJeton(coins)} hediye aldı',
+        excludeSemantics: true,
+        child: InkWell(
+          key: const Key('profile-gift-summary'),
+          onTap: () => context.push(kLiveGiftsPath),
+          borderRadius: BorderRadius.circular(UstanomiTokens.radiusSm),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: context.colors.bgSurface,
+              borderRadius: BorderRadius.circular(UstanomiTokens.radiusSm),
+              border: Border.all(color: context.colors.borderSubtle),
+            ),
+            child: Row(children: <Widget>[
+              if (level != null)
+                PostGiftLevelBadge(level: level!)
+              else
+                Icon(Icons.card_giftcard_outlined,
+                    size: 18, color: context.colors.textMuted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                    level == null
+                        ? 'Hediye almak için 100 beğeni ya da 5 tamamlanan iş'
+                        : coins > 0
+                            ? '${formatJeton(coins)} hediye aldı'
+                            : 'Hediye alabilir',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: context.colors.textPrimary)),
+              ),
+              Icon(Icons.chevron_right_rounded,
+                  size: 18, color: context.colors.textMuted),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -370,8 +477,7 @@ class _Stat extends StatelessWidget {
             format: formatCompactCount,
             style: UstanomiTokens.tabularMono.copyWith(fontSize: 18)),
         Text(label,
-            style:
-                const TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
+            style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
       ]);
 }
 
@@ -396,7 +502,7 @@ class _StoryAwareAvatar extends ConsumerWidget {
         onTap: () => openStoryViewer(context, groups, gi),
         child: StoryRing(
           size: 96,
-          state: g.hasUnseen ? StoryRingState.unseen : StoryRingState.seen,
+          state: storyRingStateOf(g.hasUnseen, g.hasUnseenCloseFriends),
           child: child,
         ),
       ),

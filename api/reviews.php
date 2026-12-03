@@ -45,14 +45,14 @@ if ($method === 'GET') {
             $h->execute([':h' => $handle]);
             $proId = (int)($h->fetchColumn() ?: 0);
             if ($proId <= 0) {
-                json_response(['status' => 'error', 'message' => 'Usta bulunamadı.'], 404);
+                json_response(['status' => 'error', 'message' => 'Uzman bulunamadı.'], 404);
             }
         }
         $stats = $pdo->prepare('SELECT rating_avg, rating_count FROM pro_social_profiles WHERE user_id = :p LIMIT 1');
         $stats->execute([':p' => $proId]);
         $profile = $stats->fetch();
         if (!$profile) {
-            json_response(['status' => 'error', 'message' => 'Usta bulunamadı.'], 404);
+            json_response(['status' => 'error', 'message' => 'Uzman bulunamadı.'], 404);
         }
         $params = [':p' => $proId];
         $filter = '';
@@ -172,6 +172,56 @@ if ($action === 'create') {
     json_response(['status' => 'ok', 'review' => $row ? review_row($row, $uid) : null], 201);
 }
 
+// action=update / delete: the reviewer changes or removes their own review.
+if ($action === 'update' || $action === 'delete') {
+    enforce_waf_rate_limit('review_update', 30, 3600);
+    $reviewId = social_id($payload['reviewId'] ?? null);
+    if ($reviewId === null) {
+        json_response(['status' => 'error', 'message' => 'Geçersiz değerlendirme.'], 400);
+    }
+    $v = $action === 'update' ? validate_review_payload($payload['stars'] ?? null, $payload['comment'] ?? null) : ['errors' => []];
+    if ($v['errors'] !== []) {
+        json_response(['status' => 'error', 'message' => e(reset($v['errors'])), 'errors' => $v['errors']], 400);
+    }
+    $pdo->beginTransaction();
+    try {
+        $q = $pdo->prepare('SELECT id, pro_user_id, reviewer_user_id, moderation_state, created_at FROM job_reviews WHERE id = :id LIMIT 1 FOR UPDATE');
+        $q->execute([':id' => $reviewId]);
+        $review = $q->fetch();
+        // Same answer for "missing" and "not yours".
+        if (!$review || (int)$review['reviewer_user_id'] !== $uid || $review['moderation_state'] !== 'VISIBLE') {
+            $pdo->rollBack();
+            json_response(['status' => 'error', 'message' => 'Değerlendirme bulunamadı.'], 404);
+        }
+        $ageDays = (time() - strtotime((string)$review['created_at'] . ' UTC')) / 86400;
+        if ($action === 'update' && $ageDays > REVIEW_EDIT_WINDOW_DAYS) {
+            $pdo->rollBack();
+            json_response(['status' => 'error', 'message' => 'Değerlendirme ' . REVIEW_EDIT_WINDOW_DAYS . ' gün sonra değiştirilemez.'], 409);
+        }
+        if ($action === 'update') {
+            $pdo->prepare('UPDATE job_reviews SET stars = :s, comment = :c, edited_at = UTC_TIMESTAMP() WHERE id = :id')
+                ->execute([':s' => $v['stars'], ':c' => $v['comment'], ':id' => $reviewId]);
+        } else {
+            $pdo->prepare('UPDATE job_reviews SET moderation_state = "DELETED" WHERE id = :id')->execute([':id' => $reviewId]);
+        }
+        $pdo->prepare(recompute_rating_sql())->execute([':pro' => (int)$review['pro_user_id']]);
+        $pdo->commit();
+    } catch (Throwable $ex) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $ex;
+    }
+    log_security_audit($action === 'update' ? 'REVIEW_UPDATED' : 'REVIEW_DELETED', 'JOB_REVIEW', (string)$reviewId);
+    if ($action === 'delete') {
+        json_response(['status' => 'ok', 'reviewId' => $reviewId, 'deleted' => true]);
+    }
+    $sel = $pdo->prepare(REVIEW_SELECT . ' WHERE r.id = :id');
+    $sel->execute([':id' => $reviewId]);
+    $row = $sel->fetch();
+    json_response(['status' => 'ok', 'review' => $row ? review_row($row, $uid) : null]);
+}
+
 if ($action === 'reply') {
     enforce_waf_rate_limit('review_reply', 30, 3600);
     $reviewId = social_id($payload['reviewId'] ?? null);
@@ -205,7 +255,7 @@ if ($action === 'reply') {
     }
     log_security_audit('REVIEW_REPLIED', 'JOB_REVIEW', (string)$reviewId);
     notify_user($pdo, (int)$review['reviewer_user_id'], 'JOB_STATUS',
-        ($user['full_name'] ?? 'Usta') . ' değerlendirmene yanıt verdi', mb_substr($v['reply'], 0, 120), '/jobs');
+        ($user['full_name'] ?? 'Uzman') . ' değerlendirmene yanıt verdi', mb_substr($v['reply'], 0, 120), '/jobs');
 
     $sel = $pdo->prepare(REVIEW_SELECT . ' WHERE r.id = :id');
     $sel->execute([':id' => $reviewId]);

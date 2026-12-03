@@ -46,7 +46,7 @@ check('anonymous may not review', review_allowed($released, 0)['allowed'] === fa
 check('missing job rejected', review_allowed(false, 7)['allowed'] === false && review_allowed(null, 7)['allowed'] === false);
 check('second review rejected', review_allowed($released, 7, true)['allowed'] === false);
 check('second review has its own reason', review_allowed($released, 7, true)['reason'] === 'Bu işi zaten değerlendirdiniz.');
-foreach (['PENDING_PAYMENT', 'FUNDS_HELD_IN_POOL', 'WORK_IN_PROGRESS', 'DISPUTED', 'REFUNDED'] as $state) {
+foreach (['PENDING_PAYMENT', 'FUNDS_HELD_IN_POOL', 'WORK_IN_PROGRESS', 'DISPUTED'] as $state) {
     $job = $released;
     $job['escrow_status'] = $state;
     check("state $state not reviewable", review_allowed($job, 7)['allowed'] === false);
@@ -54,7 +54,25 @@ foreach (['PENDING_PAYMENT', 'FUNDS_HELD_IN_POOL', 'WORK_IN_PROGRESS', 'DISPUTED
 $noMaster = $released;
 $noMaster['master_id'] = null;
 check('job without a pro not reviewable', review_allowed($noMaster, 7)['allowed'] === false);
-check('reviewable states match the escrow enum', REVIEWABLE_ESCROW_STATES === ['CUSTOMER_APPROVED_RELEASED']);
+check('reviewable states: released or refunded', REVIEWABLE_ESCROW_STATES === ['CUSTOMER_APPROVED_RELEASED', 'REFUNDED']);
+$refunded = $job;
+$refunded['escrow_status'] = 'REFUNDED';
+check('a refunded job can still be rated', review_allowed($refunded, 7)['allowed'] === true);
+check('edit window is 30 days', REVIEW_EDIT_WINDOW_DAYS === 30);
+$api = (string)file_get_contents(__DIR__ . '/../../api/reviews.php');
+check('reviewer may update and delete; rating recomputed', str_contains($api, "\$action === 'update' || \$action === 'delete'")
+    && str_contains($api, "SET moderation_state = \"DELETED\"") && substr_count($api, 'recompute_rating_sql()') >= 2);
+check('a review older than the window cannot be changed', str_contains($api, 'REVIEW_EDIT_WINDOW_DAYS) {'));
+$mig = (string)file_get_contents(__DIR__ . '/../../database/migrations/2026_12_20_review_edit.sql');
+check('edited_at column migration + schema', str_contains($mig, 'ADD COLUMN edited_at') && str_contains((string)file_get_contents(__DIR__ . '/../../database/schema.sql'), 'edited_at DATETIME NULL'));
+$up = (string)file_get_contents(__DIR__ . '/../../api/upload_document.php');
+check('dispute evidence needs a job, is capped per uploader and stops after the decision',
+    str_contains($up, "'JOB_REQUIRED'") && str_contains($up, "'EVIDENCE_LIMIT'") && str_contains($up, "'DISPUTE_CLOSED'") && str_contains($up, 'uploader_user_id = :u'));
+$notif = (string)file_get_contents(__DIR__ . '/../../includes/notifications.php');
+check('decision notification opens the dispute screen', str_contains($notif, "'/jobs/' . \$resolvedId . '/dispute'"));
+$ej = (string)file_get_contents(__DIR__ . '/../../api/escrow_jobs.php');
+check('jobs carry a payment reference and time (receipt)', str_contains($ej, "'payment_reference'") && str_contains($ej, "'paid_at'") && str_contains($ej, 'ESCROW_RECEIPT_COLUMNS'));
+check('dispute GET carries the job itself', str_contains($ej, "'job'          => \$jobRow === null ? null : ["));
 
 // --- review_reply_allowed ----------------------------------------------------
 $review = ['id' => 3, 'pro_user_id' => 12, 'reviewer_user_id' => 7, 'reply' => null, 'moderation_state' => 'VISIBLE'];

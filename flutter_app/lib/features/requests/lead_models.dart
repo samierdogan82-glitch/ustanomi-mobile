@@ -1,3 +1,4 @@
+import '../../core/areas.dart';
 import '../../core/professions.dart';
 import '../messages/messages_models.dart' show parseServerTime;
 
@@ -22,7 +23,11 @@ class Lead {
     this.targetProUserId,
     this.targetProHandle,
     this.sourceTalentPostId,
+    this.offersCount = 0,
   });
+
+  /// Live offers on the lead (waiting or accepted), for the customer's list.
+  final int offersCount;
 
   final int leadId;
   final String serviceTitle;
@@ -112,6 +117,7 @@ class Lead {
         targetProUserId: _positive(j['targetProUserId']),
         targetProHandle: _handle(j['targetProHandle']),
         sourceTalentPostId: _positive(j['sourceTalentPostId']),
+        offersCount: int.tryParse('${j['offersCount'] ?? 0}') ?? 0,
       );
 
   static int? _positive(Object? v) {
@@ -151,6 +157,7 @@ class Lead {
         targetProUserId: targetProUserId,
         targetProHandle: targetProHandle,
         sourceTalentPostId: sourceTalentPostId,
+        offersCount: offersCount,
       );
 
   String get stateLabel => switch (effectiveState()) {
@@ -176,7 +183,12 @@ class LeadDraft {
     this.targetProUserId,
     this.targetProHandle,
     this.sourceTalentPostId,
+    this.clientRequestId,
   });
+
+  /// Retry key (leads.php clientRequestId): a timeout + retry never opens
+  /// two leads and never notifies the pro twice.
+  final String? clientRequestId;
 
   final String serviceTitle;
   final String category;
@@ -216,6 +228,7 @@ class LeadDraft {
         'details': details.trim(),
         'urgency': urgency,
         'publishImmediately': true,
+        if (clientRequestId != null) 'clientRequestId': clientRequestId,
         if (isTargeted) 'targetProUserId': targetProUserId,
         if (isTargeted && sourceTalentPostId != null)
           'sourceTalentPostId': sourceTalentPostId,
@@ -239,15 +252,6 @@ const Map<String, String> kUrgencyShortLabels = <String, String>{
   'Esnek': 'Esnek',
 };
 
-const List<String> kLeadCities = <String>[
-  'İstanbul',
-  'Ankara',
-  'İzmir',
-  'Bursa',
-  'Antalya',
-  'Kocaeli',
-  'Konya',
-  'Adana',
-  'Gaziantep',
-  'Kayseri',
-];
+/// Cities a request/profile may name: all 81 provinces, popular ten first
+/// (`core/areas.dart`).
+const List<String> kLeadCities = kTurkeyCities;

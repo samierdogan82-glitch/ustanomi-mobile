@@ -83,6 +83,10 @@ void main() {
       MarketplaceSort.price: 'PRICE_ASC',
       MarketplaceSort.fastest: 'FASTEST_ETA',
       MarketplaceSort.rating: 'RATING_DESC',
+      MarketplaceSort.priceDesc: 'PRICE_DESC',
+      MarketplaceSort.mostHired: 'MOST_HIRED',
+      MarketplaceSort.mostLiked: 'MOST_LIKED',
+      MarketplaceSort.newest: 'NEWEST',
     };
     expect(codes.keys.toSet(), MarketplaceSort.values.toSet(),
         reason: 'every enum value is covered');
@@ -115,6 +119,12 @@ void main() {
     expect(crit(MarketplaceSort.price), 'PRICE_ASC');
     expect(crit(MarketplaceSort.fastest), 'DISTANCE_ASC');
     expect(crit(MarketplaceSort.rating), 'RATING_DESC');
+    // The engine has no created_at / hires / price-desc order: the demo
+    // repository re-sorts those itself.
+    expect(crit(MarketplaceSort.newest), 'TRENDING');
+    expect(crit(MarketplaceSort.mostHired), 'TRENDING');
+    expect(crit(MarketplaceSort.mostLiked), 'TRENDING');
+    expect(crit(MarketplaceSort.priceDesc), 'TRENDING');
   });
 
   test('rating fields parse camelCase and snake_case', () {
@@ -141,9 +151,39 @@ void main() {
     final MarketplaceItem m = marketplaceItemFromJson(_row);
     expect(m.id, '17');
     expect(m.handle, 'mehmet.elektrik', reason: '@ stripped for /pro/:handle');
-    expect(m.category, 'Ev');
+    expect(m.category, 'Ev', reason: 'no profession title → cluster label');
+    expect(
+        marketplaceItemFromJson(<String, Object?>{
+          ..._row,
+          'professionTitle': 'Elektrik',
+        }).category,
+        'Elektrik');
     expect(m.priceKurus, 150050);
     expect(m.scheduleState, 'DUTY_24_7');
+    // AUTO profiles: the server's isOpenNow (hours applied) decides.
+    MarketplaceItem auto(Object? open) =>
+        marketplaceItemFromJson(<String, Object?>{
+          ..._row,
+          'availabilityMode': 'AUTO',
+          'isOpenNow': open
+        });
+    expect(auto(true).scheduleState, 'OPEN_NOW');
+    expect(auto(false).scheduleState, 'CLOSED');
+    expect(auto(null).scheduleState, 'CLOSED', reason: 'legacy row');
+    expect(m.workMode, 'ONSITE', reason: 'no workMode in the row');
+    expect(m.warrantyMonths, 0);
+    final MarketplaceItem remote = marketplaceItemFromJson(<String, Object?>{
+      ..._row,
+      'workMode': 'REMOTE',
+      'warrantyMonths': '12',
+    });
+    expect(remote.workMode, 'REMOTE');
+    expect(remote.warrantyMonths, 12);
+    expect(
+        marketplaceItemFromJson(<String, Object?>{..._row, 'workMode': 'MAGIC'})
+            .workMode,
+        'ONSITE',
+        reason: 'unknown mode falls back');
     expect(m.verifiedKyc, isTrue);
     expect(m.likesCount, 12);
     expect(m.hiresCount, 4);
@@ -185,7 +225,7 @@ void main() {
         .search(const MarketplaceSearch(sort: MarketplaceSort.rating));
     expect(best.first.ratingAvg, 5.0);
     expect(best.map((MarketplaceItem m) => m.ratingAvg).toList(),
-        <double>[5.0, 4.9, 4.8, 4.7, 4.6, 4.4]);
+        <double>[5.0, 4.9, 4.9, 4.8, 4.8, 4.7, 4.6, 4.5, 4.4, 4.3]);
 
     final List<MarketplaceItem> four =
         await repo.search(const MarketplaceSearch(minRating: 4.0));
@@ -198,22 +238,27 @@ void main() {
 
     final List<MarketplaceItem> fastest = await repo
         .search(const MarketplaceSearch(sort: MarketplaceSort.fastest));
-    expect(fastest.first.distanceKm, 1.2);
+    expect(fastest.first.distanceKm, 0.5);
   });
 
   test('demo repository honours cluster chip and sort', () async {
     const DemoMarketplaceRepository repo = DemoMarketplaceRepository();
     final List<MarketplaceItem> tech =
         await repo.search(const MarketplaceSearch(cluster: 'HOME_TECH'));
-    expect(tech.map((MarketplaceItem m) => m.category).toSet(),
-        <String>{'Elektrik', 'Tesisat', 'Boya & Badana', 'Mobilya Montaj'});
+    expect(tech.map((MarketplaceItem m) => m.category).toSet(), <String>{
+      'Elektrik',
+      'Tesisat',
+      'Boya & Badana',
+      'Mobilya Montaj',
+      'Klima & Kombi'
+    });
     final List<MarketplaceItem> events =
         await repo.search(const MarketplaceSearch(cluster: 'EVENTS_MEDIA'));
     expect(events.map((MarketplaceItem m) => m.category),
         <String>['Fotoğraf & Video']);
     final List<MarketplaceItem> cheap =
         await repo.search(const MarketplaceSearch(sort: MarketplaceSort.price));
-    expect(cheap.first.priceKurus, 60000);
+    expect(cheap.first.priceKurus, 35000);
     final List<MarketplaceItem> open =
         await repo.search(const MarketplaceSearch(onlyOpen: true));
     expect(
@@ -234,8 +279,19 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
+    // Explore opens on the results; the category browser is the second tab.
+    expect(find.text('Ne lazım?'), findsNothing);
     expect(find.text('Sigorta panosu yenileme'), findsOneWidget);
     expect(find.text('Salon boya badana'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('explore-tab-categories')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    expect(find.text('Ne lazım?'), findsOneWidget);
+    expect(find.text('Sigorta panosu yenileme'), findsNothing);
+    await tester.tap(find.byKey(const Key('explore-tab-pros')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    expect(find.text('Sigorta panosu yenileme'), findsOneWidget);
 
     await tester.enterText(find.byType(SearchBar), 'boya');
     await tester.pump(const Duration(milliseconds: 100));
@@ -247,10 +303,69 @@ void main() {
     expect(find.text('Salon boya badana'), findsOneWidget);
     expect(find.text('Sigorta panosu yenileme'), findsNothing);
 
-    await tester.tap(find.text('Dijital'));
+    await tester.tap(find.text('Etkinlik'));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
     expect(find.text('Sonuç bulunamadı'), findsOneWidget);
+    expect(find.byKey(const Key('explore-empty-request')), findsOneWidget,
+        reason: 'the empty state offers to open a request');
+  });
+
+  testWidgets('opens on the results: "Uzmanlar" first, one full-width row each',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        storiesRepositoryProvider.overrideWithValue(DemoStoriesRepository()),
+      ],
+      child: const MaterialApp(home: Scaffold(body: ExploreScreen())),
+    ));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    final ProviderContainer container =
+        ProviderScope.containerOf(tester.element(find.byType(ExploreScreen)));
+    expect(container.read(exploreTabProvider), ExploreTab.pros);
+    expect(find.byKey(const Key('explore-result-header')), findsOneWidget);
+    expect(
+        tester.getTopLeft(find.byKey(const Key('explore-tab-pros'))).dx,
+        lessThan(tester
+            .getTopLeft(find.byKey(const Key('explore-tab-categories')))
+            .dx),
+        reason: '"Uzmanlar" is the first tab');
+
+    // A phone screen shows whole rows, not a three-column grid of tiles.
+    final Finder rows = find.byWidgetPredicate((Widget w) {
+      final Key? k = w.key;
+      return k is ValueKey<String> && k.value.startsWith('explore-row-');
+    });
+    expect(rows, findsWidgets);
+    expect(tester.getSize(rows.first).width, 390);
+    expect(tester.takeException(), isNull, reason: 'no overflow at 390 px');
+  });
+
+  testWidgets('typing in the search box jumps to the pros tab',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        storiesRepositoryProvider.overrideWithValue(DemoStoriesRepository()),
+      ],
+      child: const MaterialApp(home: Scaffold(body: ExploreScreen())),
+    ));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.enterText(find.byType(SearchBar), 'klima');
+    await tester.pump(kExploreDebounce);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    final ProviderContainer container =
+        ProviderScope.containerOf(tester.element(find.byType(ExploreScreen)));
+    expect(container.read(exploreTabProvider), ExploreTab.pros);
+    expect(find.text('Klima montajı ve gaz dolumu'), findsOneWidget);
+    expect(find.text('1 uzman · Tüm Türkiye'), findsOneWidget);
   });
 
   testWidgets('sort popup offers the rating option and applies it',
@@ -266,11 +381,16 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
+    await tester.tap(find.byKey(const Key('explore-tab-pros')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
 
     await tester.tap(find.text('Trend'));
     await tester.pumpAndSettle();
     expect(find.text('En yüksek puan'), findsOneWidget);
     expect(find.text('En hızlı'), findsOneWidget);
+    expect(find.text('En yeni'), findsOneWidget);
+    expect(find.text('En çok iş alan'), findsOneWidget);
     await tester.tap(find.text('En yüksek puan'));
     await tester.pumpAndSettle();
 
@@ -294,9 +414,12 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
+    await tester.tap(find.byKey(const Key('explore-tab-pros')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
     expect(find.text('Salon boya badana'), findsOneWidget);
-    // Tiles show the star only for rated pros (all six demo pros are rated).
-    expect(find.byIcon(Icons.star_rounded), findsNWidgets(6));
+    // Tiles show the star only for rated pros (every demo pro is rated).
+    expect(find.byIcon(Icons.star_rounded), findsAtLeastNWidgets(9));
     expect(find.text('4,4'), findsOneWidget);
 
     await tester.tap(find.text('Filtre'));
@@ -306,7 +429,7 @@ void main() {
     expect(find.text('4,5+'), findsOneWidget);
     await tester.tap(find.text('4,5+'));
     await tester.pump();
-    await tester.tap(find.text('Uygula'));
+    await tester.tap(find.byKey(const Key('filter-apply')));
     await tester.pumpAndSettle();
 
     final ProviderContainer container =
@@ -316,14 +439,16 @@ void main() {
     await tester.pump();
     expect(find.text('Salon boya badana'), findsNothing, reason: '4,4 < 4,5');
     expect(find.text('Sigorta panosu yenileme'), findsOneWidget);
-    expect(find.text('Filtre •'), findsOneWidget);
+    expect(find.text('Filtre (1)'), findsOneWidget);
+    expect(find.text('4,5+ puan'), findsOneWidget,
+        reason: 'active filter chip, removable');
 
     // Re-opening shows the chip selected; tapping it again clears the filter.
-    await tester.tap(find.text('Filtre •'));
+    await tester.tap(find.text('Filtre (1)'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('4,5+'));
     await tester.pump();
-    await tester.tap(find.text('Uygula'));
+    await tester.tap(find.byKey(const Key('filter-apply')));
     await tester.pumpAndSettle();
     expect(container.read(exploreSearchProvider).minRating, isNull);
   });

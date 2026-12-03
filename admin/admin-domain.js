@@ -186,7 +186,7 @@ export function buildEscrowApprovalRequest(type, totalKurus, feeBps) {
 /** Escrow state machine (mirror of can_transition_escrow in PHP). */
 const ESCROW_TRANSITIONS = {
 	PENDING_PAYMENT: ["FUNDS_HELD_IN_POOL"],
-	FUNDS_HELD_IN_POOL: ["WORK_IN_PROGRESS", "REFUNDED"],
+	FUNDS_HELD_IN_POOL: ["WORK_IN_PROGRESS", "REFUNDED", "DISPUTED"],
 	WORK_IN_PROGRESS: ["CUSTOMER_APPROVED_RELEASED", "DISPUTED"],
 	DISPUTED: ["CUSTOMER_APPROVED_RELEASED", "REFUNDED"],
 	CUSTOMER_APPROVED_RELEASED: [],
@@ -477,4 +477,101 @@ export function presentSealedBids(policy, role, bids) {
 export function csvSafeCell(value) {
 	const s = String(value ?? "");
 	return /^[=+\-@]/.test(s) ? `'${s}` : s;
+}
+
+/** İşletme profili durumları (business_profiles.review_status). */
+export const BUSINESS_STATUS_LABELS = Object.freeze({
+	PENDING: "Beklemede",
+	NEEDS_INFO: "Eksik bilgi",
+	VERIFIED: "Doğrulandı",
+	REJECTED: "Reddedildi",
+	DISABLED: "Devre dışı",
+});
+
+/**
+ * Karar düğmeleri. Hangi düğmenin gösterileceğini sunucu söyler
+ * (row.decisions, includes/business_profile.php USTANOMI_BUSINESS_DECISIONS);
+ * burada yalnız etiket ve açıklama zorunluluğu var.
+ */
+export const BUSINESS_DECISIONS = Object.freeze({
+	verify: { label: "Doğrula", reason: false, tone: "btn-ok" },
+	needs_info: { label: "Eksik bilgi: beklemeye al", reason: true, tone: "" },
+	reject: { label: "Reddet", reason: true, tone: "btn-danger" },
+	disable: { label: "Doğrulamayı kaldır", reason: true, tone: "btn-danger" },
+	reopen: { label: "Yeniden incelemeye al", reason: true, tone: "" },
+	approve_brand: { label: "Marka işaretini onayla", reason: true, tone: "" },
+	withdraw_brand: { label: "Marka onayını geri al", reason: true, tone: "" },
+});
+
+/** Karar isteği gövdesi; açıklama gerekiyorsa en az 10 karakter. */
+export function buildBusinessDecision(row, decision, reason = "") {
+	const d = BUSINESS_DECISIONS[decision];
+	if (!d) return { valid: false, error: "INVALID_DECISION" };
+	const r = String(reason ?? "").trim();
+	if (d.reason && r.length < 10)
+		return { valid: false, error: "REASON_REQUIRED" };
+	return {
+		valid: true,
+		body: {
+			action: "decide",
+			id: row.userId,
+			decision,
+			version: row.version,
+			...(r ? { reason: r } : {}),
+		},
+	};
+}
+
+export const ADMIN_ROLE_LABELS = Object.freeze({
+	SUPER_ADMIN: "Süper yönetici",
+	FINANCE: "Finans",
+	MODERATOR: "Moderatör",
+	SUPPORT: "Destek",
+});
+
+/**
+ * The dashboard's "Bekleyen İşler": what is waiting for a decision, most
+ * urgent first. `canView(view)` hides queues the role cannot open. Money and
+ * legal deadlines (disputes, four-eyes approvals, KVKK) are marked urgent.
+ */
+export function buildAdminTodo(data, canView = () => true) {
+	const count = (list, pred) => (list ?? []).filter(pred).length;
+	const items = [
+		{
+			view: "disputes",
+			count: (data.disputes ?? []).length,
+			label: "Uyuşmazlık karar bekliyor",
+			hint: "Para havuzda bekliyor",
+			urgent: true,
+		},
+		{
+			view: "escrow",
+			count: count(data.dualApprovals, (x) => x.status === "PENDING"),
+			label: "Çift imza onayı bekliyor",
+			hint: "İkinci FINANCE onayı gerekli",
+			urgent: true,
+		},
+		{
+			view: "users",
+			count: count(data.users, (u) => Boolean(u.deletionRequestedAt)),
+			label: "KVKK silme talebi",
+			hint: "Yasal süre işliyor",
+			urgent: true,
+		},
+		{
+			view: "kyc",
+			count: count(data.kyc, (x) => x.status === "PENDING_REVIEW"),
+			label: "KYC başvurusu inceleme bekliyor",
+			hint: "Usta teklif veremiyor",
+			urgent: false,
+		},
+		{
+			view: "moderation",
+			count: count(data.moderation, (x) => x.status === "OPEN"),
+			label: "İçerik şikâyeti açık",
+			hint: "İncele, gizle ya da reddet",
+			urgent: false,
+		},
+	];
+	return items.filter((i) => i.count > 0 && canView(i.view));
 }

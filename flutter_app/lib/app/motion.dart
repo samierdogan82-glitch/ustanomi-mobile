@@ -178,10 +178,10 @@ class _ShimmerBoxState extends State<ShimmerBox>
             gradient: LinearGradient(
               begin: Alignment(x - 1, 0),
               end: Alignment(x, 0),
-              colors: const <Color>[
-                UstanomiTokens.bgSurface,
-                UstanomiTokens.bgElevated,
-                UstanomiTokens.bgSurface,
+              colors: <Color>[
+                context.colors.bgSurface,
+                context.colors.bgElevated,
+                context.colors.bgSurface,
               ],
             ),
           ),
@@ -191,7 +191,8 @@ class _ShimmerBoxState extends State<ShimmerBox>
   }
 }
 
-/// A list of card-shaped shimmer rows for loading states.
+/// A list of card-shaped shimmer rows for loading states. Sizes itself to
+/// its rows, so it also works inside another scroll view (home feed).
 class SkeletonList extends StatelessWidget {
   const SkeletonList({super.key, this.count = 5, this.itemHeight = 84});
   final int count;
@@ -199,16 +200,25 @@ class SkeletonList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final List<Widget> rows = <Widget>[
+      for (int i = 0; i < count; i++) ...<Widget>[
+        if (i > 0) const SizedBox(height: UstanomiTokens.space3),
+        ShimmerBox(height: itemHeight, radius: UstanomiTokens.radiusMd),
+      ],
+    ];
     return Semantics(
       label: 'Yükleniyor',
-      child: ListView.separated(
-        padding: const EdgeInsets.all(UstanomiTokens.space4),
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: count,
-        separatorBuilder: (_, __) =>
-            const SizedBox(height: UstanomiTokens.space3),
-        itemBuilder: (_, __) =>
-            ShimmerBox(height: itemHeight, radius: UstanomiTokens.radiusMd),
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints c) => c.hasBoundedHeight
+            // Filling a screen or tab: clips instead of overflowing.
+            ? ListView(
+                padding: const EdgeInsets.all(UstanomiTokens.space4),
+                physics: const NeverScrollableScrollPhysics(),
+                children: rows)
+            // Inside another scroll view: takes its natural height.
+            : Padding(
+                padding: const EdgeInsets.all(UstanomiTokens.space4),
+                child: Column(children: rows)),
       ),
     );
   }
@@ -256,7 +266,7 @@ class GradientPill extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
           boxShadow: <BoxShadow>[
             BoxShadow(
-              color: UstanomiTokens.accentCoral.withValues(alpha: 0.35),
+              color: context.colors.accentCoral.withValues(alpha: 0.35),
               blurRadius: 18,
               offset: const Offset(0, 8),
             ),

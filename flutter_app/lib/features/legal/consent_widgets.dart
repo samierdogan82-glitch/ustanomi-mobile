@@ -22,11 +22,11 @@ class ConsentStatement extends StatelessWidget {
   Widget build(BuildContext context) {
     final TextStyle base = TextStyle(fontSize: fontSize, height: 1.4);
     final TextStyle link = TextStyle(
-        color: UstanomiTokens.accentAmber,
+        color: context.colors.amberText,
         fontSize: fontSize,
         fontWeight: FontWeight.w700,
         decoration: TextDecoration.underline,
-        decorationColor: UstanomiTokens.accentAmber);
+        decorationColor: context.colors.amberText);
     Widget doc(String slug, String label) => Semantics(
           link: true,
           child: GestureDetector(
@@ -69,8 +69,8 @@ class ConsentCheckbox extends StatelessWidget {
           key: const Key('consent-checkbox'),
           value: value,
           onChanged: (bool? v) => onChanged(v ?? false),
-          activeColor: UstanomiTokens.accentAmber,
-          checkColor: UstanomiTokens.bgPrimary,
+          activeColor: context.colors.accentAmber,
+          checkColor: context.colors.onAccent,
           semanticLabel: kConsentStatement,
         ),
         Expanded(
@@ -98,7 +98,7 @@ Future<bool> showReconsentSheet(BuildContext rootContext) async {
     isScrollControlled: true,
     isDismissible: false,
     enableDrag: false,
-    backgroundColor: UstanomiTokens.bgSurface,
+    backgroundColor: rootContext.colors.bgSurface,
     builder: (_) => const ReconsentSheet(),
   );
   return ok ?? false;
@@ -106,7 +106,11 @@ Future<bool> showReconsentSheet(BuildContext rootContext) async {
 
 /// Body of [showReconsentSheet]; a widget so tests can pump it directly.
 class ReconsentSheet extends ConsumerStatefulWidget {
-  const ReconsentSheet({super.key});
+  const ReconsentSheet({super.key, this.appOutdated});
+
+  /// Test override; by default read from the signed-in user
+  /// ([AuthUser.appOutdatedForLegal]).
+  final bool? appOutdated;
 
   @override
   ConsumerState<ReconsentSheet> createState() => _ReconsentSheetState();
@@ -133,6 +137,13 @@ class _ReconsentSheetState extends ConsumerState<ReconsentSheet> {
           _error = e.message;
         });
       }
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = 'Onay kaydedilemedi. Lütfen tekrar deneyin.';
+        });
+      }
     }
   }
 
@@ -143,6 +154,11 @@ class _ReconsentSheetState extends ConsumerState<ReconsentSheet> {
 
   @override
   Widget build(BuildContext context) {
+    // The server publishes a newer version than this build carries: the
+    // embedded texts are old, so accepting is not offered — updating is.
+    final bool outdated = widget.appOutdated ??
+        ref.watch(authControllerProvider
+            .select((AuthState s) => s.user?.appOutdatedForLegal ?? false));
     return PopScope(
       canPop: false,
       child: SafeArea(
@@ -153,45 +169,49 @@ class _ReconsentSheetState extends ConsumerState<ReconsentSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              const Text('Koşullar güncellendi',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              Text(outdated ? 'Uygulamayı güncelleyin' : 'Koşullar güncellendi',
+                  style: const TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
-              const Text(
-                'Kullanım Koşulları ve KVKK Aydınlatma Metni yenilendi. Ustanomi\'yi kullanmaya devam etmek için güncel metinleri kabul etmeniz gerekir.',
-                style: TextStyle(color: UstanomiTokens.textMuted, height: 1.4),
+              Text(
+                outdated
+                    ? 'Yasal metinler bu sürümden sonra güncellendi. Devam etmek için Ustanomi\'nin yeni sürümünü mağazadan yükleyin.'
+                    : 'Kullanım Koşulları ve KVKK Aydınlatma Metni yenilendi. Ustanomi\'yi kullanmaya devam etmek için güncel metinleri kabul etmeniz gerekir.',
+                style: TextStyle(color: context.colors.textMuted, height: 1.4),
               ),
               const SizedBox(height: 12),
-              ConsentCheckbox(
-                value: _accepted,
-                onChanged: (bool v) => setState(() => _accepted = v),
-              ),
+              if (!outdated)
+                ConsentCheckbox(
+                  value: _accepted,
+                  onChanged: (bool v) => setState(() => _accepted = v),
+                ),
               if (_error != null) ...<Widget>[
                 const SizedBox(height: 8),
                 Semantics(
                   liveRegion: true,
                   child: Text(_error!,
-                      style:
-                          const TextStyle(color: UstanomiTokens.accentCoral)),
+                      style: TextStyle(color: context.colors.accentCoral)),
                 ),
               ],
               const SizedBox(height: 16),
-              FilledButton(
-                onPressed: _accepted && !_busy ? _accept : null,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                  backgroundColor: UstanomiTokens.accentAmber,
-                  foregroundColor: UstanomiTokens.bgPrimary,
-                  textStyle: const TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 16),
+              if (!outdated)
+                FilledButton(
+                  onPressed: _accepted && !_busy ? _accept : null,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
+                    backgroundColor: context.colors.accentAmber,
+                    foregroundColor: context.colors.onAccent,
+                    textStyle: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 16),
+                  ),
+                  child: _busy
+                      ? SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2.5, color: context.colors.onAccent))
+                      : const Text('Kabul ediyorum'),
                 ),
-                child: _busy
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2.5, color: UstanomiTokens.bgPrimary))
-                    : const Text('Kabul ediyorum'),
-              ),
               TextButton(
                 onPressed: _busy ? null : _signOut,
                 child: const Text('Kabul etmiyorum, çıkış yap'),

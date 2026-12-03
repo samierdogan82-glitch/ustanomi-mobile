@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
-import '../requests/leads_repository.dart';
 import 'auth_controller.dart';
 import 'phone.dart';
 import 'saved_accounts.dart';
@@ -16,11 +15,11 @@ Future<void> showLogoutSheet(BuildContext context, WidgetRef ref) async {
     context: context,
     builder: (BuildContext sheet) => SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 20, 16, 12),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
           child: Text(kLogoutQuestion,
               textAlign: TextAlign.center,
-              style: TextStyle(color: UstanomiTokens.textMuted)),
+              style: TextStyle(color: context.colors.textMuted)),
         ),
         const Divider(height: 1),
         _SheetAction(
@@ -30,7 +29,7 @@ Future<void> showLogoutSheet(BuildContext context, WidgetRef ref) async {
         _SheetAction(
             key: const Key('logout-confirm'),
             label: 'Çıkış yap',
-            color: UstanomiTokens.accentCoral,
+            color: context.colors.accentCoral,
             onTap: () => Navigator.of(sheet).pop('logout')),
         const Divider(height: 8, thickness: 8),
         _SheetAction(label: 'İptal', onTap: () => Navigator.of(sheet).pop()),
@@ -42,7 +41,6 @@ Future<void> showLogoutSheet(BuildContext context, WidgetRef ref) async {
     await showAccountSwitcher(context, ref);
   } else if (choice == 'logout') {
     await ref.read(authControllerProvider.notifier).logout();
-    ref.invalidate(leadsProvider);
   }
 }
 
@@ -58,10 +56,8 @@ Future<void> showAccountSwitcher(BuildContext context, WidgetRef ref) async {
   final AuthController auth = ref.read(authControllerProvider.notifier);
   if (choice is int) {
     await auth.switchAccount(choice);
-    ref.invalidate(leadsProvider);
   } else if (choice == _kAddAccount) {
     await auth.addAccount();
-    ref.invalidate(leadsProvider);
     if (context.mounted) await context.push('/login');
   }
 }
@@ -96,7 +92,7 @@ class _AccountSwitcher extends ConsumerWidget {
         for (final SavedAccount a in accounts)
           ListTile(
             leading: CircleAvatar(
-              backgroundColor: UstanomiTokens.bgElevated,
+              backgroundColor: context.colors.bgElevated,
               child: Text(
                   a.user.displayName.isEmpty
                       ? '?'
@@ -108,16 +104,16 @@ class _AccountSwitcher extends ConsumerWidget {
                 ? null
                 : Text(maskTrMobile(a.phone!)),
             trailing: a.user.id == currentId
-                ? const Icon(Icons.check,
-                    key: Key('current-account'),
-                    color: UstanomiTokens.accentCoral)
+                ? Icon(Icons.check,
+                    key: const Key('current-account'),
+                    color: context.colors.accentCoral)
                 : null,
             onTap: () => Navigator.of(context).pop(a.user.id),
           ),
         ListTile(
-          leading: const CircleAvatar(
-            backgroundColor: UstanomiTokens.bgElevated,
-            child: Icon(Icons.add),
+          leading: CircleAvatar(
+            backgroundColor: context.colors.bgElevated,
+            child: const Icon(Icons.add),
           ),
           title: const Text('Hesap ekle'),
           onTap: () => Navigator.of(context).pop(_kAddAccount),

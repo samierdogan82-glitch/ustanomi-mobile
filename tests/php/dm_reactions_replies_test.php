@@ -46,7 +46,7 @@ try {
 check('empty text message still rejected', $threw);
 
 // dm_media_url
-check('own file name gives a URL', str_ends_with((string)dm_media_url(str_repeat('c', 32) . '.jpg'), '/uploads/dm/' . str_repeat('c', 32) . '.jpg'));
+check('own file name gives the access-checked URL', str_ends_with((string)dm_media_url(str_repeat('c', 32) . '.jpg'), '/api/media.php?dm=' . str_repeat('c', 32) . '.jpg'));
 check('traversal / other names rejected', dm_media_url('../x.jpg') === null && dm_media_url(str_repeat('c', 32) . '.php') === null && dm_media_url(null) === null);
 
 // Endpoint wiring (read the sources)

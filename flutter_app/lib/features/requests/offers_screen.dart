@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/nav.dart';
 import '../../app/motion.dart';
 import '../../app/theme.dart';
+import '../../app/ui_kit.dart';
 import '../../core/network/api_client.dart';
 import '../../core/ustanomi_domain.dart';
 import '../legal/legal_texts.dart';
@@ -31,12 +32,16 @@ class OffersScreen extends ConsumerStatefulWidget {
 class _OffersScreenState extends ConsumerState<OffersScreen> {
   OfferSort _sort = OfferSort.price;
 
+  /// The offer the bottom bar will accept; defaults to the cheapest.
+  int? _selectedId;
+
   Future<void> _confirmAndAccept(Offer offer) async {
     final CheckoutConsent? consent =
         await showCheckoutConsentSheet(context, offer);
     if (consent == null || !mounted) return;
 
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final Color errorColor = context.colors.accentCoral;
     try {
       final CheckoutResult r = await ref
           .read(offersRepositoryProvider)
@@ -60,7 +65,7 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
         }
         messenger.showSnackBar(SnackBar(
           content: Text(paymentReturnMessage(result)),
-          backgroundColor: paid ? null : UstanomiTokens.accentCoral,
+          backgroundColor: paid ? null : context.colors.accentCoral,
           action: paid
               ? SnackBarAction(
                   label: 'İşlerim',
@@ -84,9 +89,8 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
             }),
       ));
     } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(e.message),
-          backgroundColor: UstanomiTokens.accentCoral));
+      messenger.showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: errorColor));
     }
   }
 
@@ -97,7 +101,7 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: backOrHome(context),
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
         title: Text(widget.leadTitle ?? 'Teklifler',
             overflow: TextOverflow.ellipsis),
       ),
@@ -105,9 +109,9 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
         loading: () => const SkeletonList(),
         error: (Object e, _) => Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-            Text('$e',
+            Text(userMessage(e),
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: UstanomiTokens.textMuted)),
+                style: TextStyle(color: context.colors.textMuted)),
             TextButton(
               onPressed: () => ref.invalidate(offersProvider(widget.leadId)),
               child: const Text('Tekrar dene'),
@@ -117,12 +121,11 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
         data: (List<Offer> list) {
           if (list.isEmpty) {
             return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(32),
-                child: Text(
-                    'Henüz teklif yok. Uzmanlar talebinizi görünce burada listelenecek.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: UstanomiTokens.textMuted)),
+              child: EmptyState(
+                icon: Icons.hourglass_empty_rounded,
+                title: 'Henüz teklif yok.',
+                message:
+                    'Uzmanlar talebinizi görünce teklifler burada listelenecek. Gelince bildirim alırsınız.',
               ),
             );
           }
@@ -130,131 +133,393 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
           final int cheapest = list
               .map((Offer o) => o.priceKurus)
               .reduce((int a, int b) => a < b ? a : b);
+          final int highest = list
+              .map((Offer o) => o.priceKurus)
+              .reduce((int a, int b) => a > b ? a : b);
+          final double bestRating = list
+              .where((Offer o) => o.hasRating)
+              .fold<double>(0,
+                  (double m, Offer o) => o.proRating! > m ? o.proRating! : m);
           final bool anyAccepted = list.any((Offer o) => o.isAccepted);
-          return RefreshIndicator(
-            onRefresh: () => ref.refresh(offersProvider(widget.leadId).future),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              children: <Widget>[
-                Row(children: <Widget>[
-                  Text('${list.length} teklif',
-                      style: const TextStyle(color: UstanomiTokens.textMuted)),
-                  const Spacer(),
-                  SegmentedButton<OfferSort>(
-                    segments: const <ButtonSegment<OfferSort>>[
-                      ButtonSegment<OfferSort>(
-                          value: OfferSort.price, label: Text('Fiyat')),
-                      ButtonSegment<OfferSort>(
-                          value: OfferSort.warranty, label: Text('Garanti')),
+          final List<Offer> acceptable = anyAccepted
+              ? const <Offer>[]
+              : list.where((Offer o) => o.isAcceptable).toList();
+          Offer? selected;
+          if (acceptable.isNotEmpty) {
+            selected = acceptable.firstWhere(
+                (Offer o) => o.offerId == _selectedId,
+                orElse: () => sortOffers(acceptable, OfferSort.price).first);
+          }
+          return Column(children: <Widget>[
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: () =>
+                    ref.refresh(offersProvider(widget.leadId).future),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  children: <Widget>[
+                    _OffersSummary(
+                      count: list.length,
+                      cheapest: cheapest,
+                      highest: highest,
+                      accepted: anyAccepted,
+                    ),
+                    const SizedBox(height: 12),
+                    Text('${list.length} teklif',
+                        style: TextStyle(color: context.colors.textMuted)),
+                    const SizedBox(height: 8),
+                    // Full width: three sort options fit on a small phone.
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<OfferSort>(
+                        segments: const <ButtonSegment<OfferSort>>[
+                          ButtonSegment<OfferSort>(
+                              value: OfferSort.price, label: Text('Fiyat')),
+                          ButtonSegment<OfferSort>(
+                              value: OfferSort.rating, label: Text('Puan')),
+                          ButtonSegment<OfferSort>(
+                              value: OfferSort.warranty,
+                              label: Text('Garanti')),
+                        ],
+                        selected: <OfferSort>{_sort},
+                        showSelectedIcon: false,
+                        onSelectionChanged: (Set<OfferSort> s) =>
+                            setState(() => _sort = s.first),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    for (final Offer o in sorted) ...<Widget>[
+                      EntranceAnimation(
+                          index: sorted.indexOf(o),
+                          child: _OfferCard(
+                            offer: o,
+                            isCheapest:
+                                o.priceKurus == cheapest && list.length > 1,
+                            isTopRated: list.length > 1 &&
+                                o.hasRating &&
+                                o.proRating == bestRating,
+                            selectable: acceptable.contains(o),
+                            selected: selected?.offerId == o.offerId,
+                            onSelect: () =>
+                                setState(() => _selectedId = o.offerId),
+                          )),
+                      const SizedBox(height: 10),
                     ],
-                    selected: <OfferSort>{_sort},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (Set<OfferSort> s) =>
-                        setState(() => _sort = s.first),
-                  ),
-                ]),
-                const SizedBox(height: 12),
-                for (final Offer o in sorted) ...<Widget>[
-                  EntranceAnimation(
-                      index: sorted.indexOf(o),
-                      child: _OfferCard(
-                        offer: o,
-                        isCheapest: o.priceKurus == cheapest && list.length > 1,
-                        canAccept: !anyAccepted,
-                        onAccept: () => _confirmAndAccept(o),
-                      )),
-                  const SizedBox(height: 10),
-                ],
-              ],
+                  ],
+                ),
+              ),
             ),
-          );
+            if (selected != null)
+              _AcceptBar(
+                offer: selected,
+                onAccept: () => _confirmAndAccept(selected!),
+              ),
+          ]);
         },
       ),
     );
   }
 }
 
+/// Range and the escrow promise, above the list.
+class _OffersSummary extends StatelessWidget {
+  const _OffersSummary({
+    required this.count,
+    required this.cheapest,
+    required this.highest,
+    required this.accepted,
+  });
+
+  final int count;
+  final int cheapest;
+  final int highest;
+  final bool accepted;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          // Night backdrop in dark; a plain raised surface in light, so the
+          // text on it stays readable.
+          gradient: Theme.of(context).brightness == Brightness.dark
+              ? UstanomiTokens.nightGradient
+              : null,
+          color: Theme.of(context).brightness == Brightness.dark
+              ? null
+              : context.colors.bgElevated,
+          borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
+          border: Border.all(color: context.colors.borderSubtle),
+        ),
+        child: Row(children: <Widget>[
+          Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                      count > 1 && cheapest != highest
+                          ? '${_tl(cheapest)} – ${_tl(highest)}'
+                          : _tl(cheapest),
+                      style: UstanomiTokens.tabularMono.copyWith(fontSize: 18)),
+                  const SizedBox(height: 4),
+                  Text(
+                      accepted
+                          ? 'Bir teklif kabul edildi; iş İşlerim\'de.'
+                          : 'Seçtiğin teklifin ödemesi iş bitip onaylayana kadar güvenli havuzda bekler.',
+                      style: TextStyle(
+                          color: context.colors.textMuted,
+                          fontSize: 12.5,
+                          height: 1.4)),
+                ]),
+          ),
+          const SizedBox(width: 12),
+          Icon(Icons.lock_outline_rounded,
+              color: context.colors.accentSecondary, size: 28),
+        ]),
+      );
+}
+
+/// The single primary action: accept the selected offer.
+class _AcceptBar extends StatelessWidget {
+  const _AcceptBar({required this.offer, required this.onAccept});
+  final Offer offer;
+  final VoidCallback onAccept;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        decoration: BoxDecoration(
+          color: context.colors.bgSurface,
+          border: Border(top: BorderSide(color: context.colors.borderSubtle)),
+        ),
+        child: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          child: Row(children: <Widget>[
+            Expanded(
+              child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(offer.proDisplayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: context.colors.textMuted, fontSize: 12.5)),
+                    Text(_tl(offer.priceKurus),
+                        style:
+                            UstanomiTokens.tabularMono.copyWith(fontSize: 18)),
+                  ]),
+            ),
+            FilledButton(
+              key: const Key('offer-accept'),
+              onPressed: onAccept,
+              style: FilledButton.styleFrom(
+                  minimumSize: const Size(150, 50),
+                  textStyle: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 15)),
+              child: const Text('Teklifi kabul et'),
+            ),
+          ]),
+        ),
+      );
+}
+
 class _OfferCard extends StatelessWidget {
   const _OfferCard({
     required this.offer,
     required this.isCheapest,
-    required this.canAccept,
-    required this.onAccept,
+    required this.isTopRated,
+    required this.selectable,
+    required this.selected,
+    required this.onSelect,
   });
 
   final Offer offer;
   final bool isCheapest;
-  final bool canAccept;
-  final VoidCallback onAccept;
+  final bool isTopRated;
+  final bool selectable;
+  final bool selected;
+  final VoidCallback onSelect;
 
   @override
   Widget build(BuildContext context) {
     final Color border = offer.isAccepted
-        ? UstanomiTokens.accentSecondary
-        : (isCheapest
-            ? UstanomiTokens.accentAmber
-            : UstanomiTokens.borderSubtle);
-    return Container(
-      decoration: BoxDecoration(
-        color: UstanomiTokens.bgSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-            color: border, width: offer.isAccepted || isCheapest ? 1.5 : 1),
+        ? context.colors.accentSecondary
+        : (selected ? context.colors.accentAmber : context.colors.borderSubtle);
+    final String initial = offer.proDisplayName.trim().isEmpty
+        ? '?'
+        : offer.proDisplayName.trim().characters.first.toUpperCase();
+    return Semantics(
+      selected: selected,
+      button: selectable,
+      child: Material(
+        color: context.colors.bgSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
+          side: BorderSide(
+              color: border, width: selected || offer.isAccepted ? 2 : 1),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: selectable ? onSelect : null,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(children: <Widget>[
+                    CircleAvatar(
+                      radius: 22,
+                      backgroundColor:
+                          context.colors.accentAmber.withValues(alpha: 0.18),
+                      child: Text(initial,
+                          style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 18,
+                              color: context.colors.amberText)),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Row(children: <Widget>[
+                              Flexible(
+                                child: Text(offer.proDisplayName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 16)),
+                              ),
+                              if (offer.proVerified) ...<Widget>[
+                                const SizedBox(width: 4),
+                                const Icon(Icons.verified,
+                                    size: 16,
+                                    color: UstanomiTokens.verified,
+                                    semanticLabel: 'Doğrulanmış uzman'),
+                              ],
+                            ]),
+                            const SizedBox(height: 2),
+                            _TrustLine(offer: offer),
+                          ]),
+                    ),
+                    if (selectable)
+                      Icon(
+                          selected
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          color: selected
+                              ? context.colors.amberText
+                              : context.colors.textMuted),
+                  ]),
+                  const SizedBox(height: 12),
+                  Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: <Widget>[
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(_tl(offer.priceKurus),
+                                style: UstanomiTokens.tabularMono
+                                    .copyWith(fontSize: 24)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        if (offer.isAccepted)
+                          const Flexible(
+                              child: StatusChip('Kabul edildi',
+                                  tone: StatusTone.success))
+                        else if (isCheapest)
+                          const Flexible(
+                              child: StatusChip('En uygun',
+                                  tone: StatusTone.progress,
+                                  icon: Icons.trending_down_rounded))
+                        else if (isTopRated)
+                          const Flexible(
+                              child: StatusChip('En yüksek puan',
+                                  tone: StatusTone.info,
+                                  icon: Icons.star_rounded)),
+                      ]),
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 14, runSpacing: 6, children: <Widget>[
+                    if (offer.estimatedDuration.isNotEmpty)
+                      _Meta(
+                          icon: Icons.schedule, text: offer.estimatedDuration),
+                    if (offer.warrantyLabel.isNotEmpty)
+                      _Meta(
+                          icon: Icons.verified_user_outlined,
+                          text: offer.warrantyLabel),
+                  ]),
+                  if (offer.proposalNote.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: context.colors.bgElevated.withValues(alpha: 0.6),
+                        borderRadius:
+                            BorderRadius.circular(UstanomiTokens.radiusSm),
+                      ),
+                      child: Text('"${offer.proposalNote}"',
+                          style: TextStyle(
+                              color: context.colors.textPrimary,
+                              fontSize: 13.5,
+                              height: 1.4)),
+                    ),
+                  ],
+                  if (offer.proHandle != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () =>
+                            context.push('/pro/${offer.proHandle}'),
+                        icon:
+                            const Icon(Icons.person_search_outlined, size: 18),
+                        label: const Text('Profili ve işleri gör'),
+                      ),
+                    ),
+                ]),
+          ),
+        ),
       ),
-      padding: const EdgeInsets.all(14),
-      child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(children: <Widget>[
-              const CircleAvatar(
-                radius: 18,
-                backgroundColor: UstanomiTokens.bgElevated,
-                child: Icon(Icons.engineering,
-                    size: 20, color: UstanomiTokens.accentAmber),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(offer.proDisplayName,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w700, fontSize: 16)),
-              ),
-              if (offer.isAccepted)
-                const _Badge(
-                    text: 'Kabul edildi', color: UstanomiTokens.accentSecondary)
-              else if (isCheapest)
-                const _Badge(
-                    text: 'En uygun', color: UstanomiTokens.accentAmber),
-            ]),
-            const SizedBox(height: 10),
-            Text(_tl(offer.priceKurus),
-                style: UstanomiTokens.tabularMono.copyWith(fontSize: 22)),
-            const SizedBox(height: 8),
-            Wrap(spacing: 14, runSpacing: 4, children: <Widget>[
-              _Meta(icon: Icons.schedule, text: offer.estimatedDuration),
-              if (offer.warrantyLabel.isNotEmpty)
-                _Meta(
-                    icon: Icons.verified_user_outlined,
-                    text: offer.warrantyLabel),
-            ]),
-            if (offer.proposalNote.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 8),
-              Text(offer.proposalNote,
-                  style: const TextStyle(color: UstanomiTokens.textMuted)),
-            ],
-            if (canAccept) ...<Widget>[
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: onAccept,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(44),
-                  backgroundColor: UstanomiTokens.accentAmber,
-                  foregroundColor: UstanomiTokens.bgPrimary,
-                  textStyle: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-                child: const Text('Teklifi kabul et'),
-              ),
-            ],
-          ]),
+    );
+  }
+}
+
+/// "★ 4,9 (38) · 41 iş tamamladı" or "Yeni uzman".
+class _TrustLine extends StatelessWidget {
+  const _TrustLine({required this.offer});
+  final Offer offer;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextStyle muted =
+        TextStyle(color: context.colors.textMuted, fontSize: 13);
+    return Text.rich(
+      TextSpan(children: <InlineSpan>[
+        if (offer.hasRating) ...<InlineSpan>[
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Icon(Icons.star_rounded,
+                size: 15, color: context.colors.accentAmber),
+          ),
+          TextSpan(
+              text:
+                  ' ${offer.proRating!.toStringAsFixed(1).replaceAll('.', ',')} (${offer.proRatingCount})',
+              style:
+                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+        ],
+        if (offer.proCompletedJobs > 0)
+          TextSpan(
+              text:
+                  '${offer.hasRating ? ' · ' : ''}${offer.proCompletedJobs} iş tamamladı',
+              style: muted),
+        if (!offer.hasRating && offer.proCompletedJobs == 0)
+          TextSpan(text: 'Yeni uzman', style: muted),
+      ]),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
   }
 }
@@ -268,7 +533,7 @@ Future<CheckoutConsent?> showCheckoutConsentSheet(
     useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
-    backgroundColor: UstanomiTokens.bgSurface,
+    backgroundColor: context.colors.bgSurface,
     builder: (BuildContext context) => CheckoutConsentSheet(offer: offer),
   );
 }
@@ -312,8 +577,8 @@ class _CheckoutConsentSheetState extends State<CheckoutConsentSheet> {
               Text(
                   '${offer.proDisplayName} · ${offer.estimatedDuration}'
                   '${offer.warrantyLabel.isNotEmpty ? ' · ${offer.warrantyLabel}' : ''}',
-                  style: const TextStyle(
-                      color: UstanomiTokens.textMuted, fontSize: 13)),
+                  style:
+                      TextStyle(color: context.colors.textMuted, fontSize: 13)),
               const SizedBox(height: 16),
               _Row(label: 'Toplam', value: _tl(s.totalKurus), strong: true),
               _Row(
@@ -323,10 +588,10 @@ class _CheckoutConsentSheetState extends State<CheckoutConsentSheet> {
                   label: 'Ustanomi hizmet bedeli (%12)',
                   value: _tl(s.platformFeeKurus)),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Ödeme güvenli havuzda tutulur; iş bitip onaylayana kadar uzmana geçmez. '
-                'Uzman işe başlamadan iptal ederseniz tutarın tamamı iade edilir.',
-                style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 13),
+                'Uzman işe başlamazsa İşlerim\'den itiraz açabilirsiniz; inceleme sonrası iade edilir.',
+                style: TextStyle(color: context.colors.textMuted, fontSize: 13),
               ),
               const SizedBox(height: 12),
               _ConsentTick(
@@ -353,8 +618,8 @@ class _CheckoutConsentSheetState extends State<CheckoutConsentSheet> {
                     : null,
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(50),
-                  backgroundColor: UstanomiTokens.accentAmber,
-                  foregroundColor: UstanomiTokens.bgPrimary,
+                  backgroundColor: context.colors.accentAmber,
+                  foregroundColor: context.colors.onAccent,
                   textStyle: const TextStyle(
                       fontWeight: FontWeight.w800, fontSize: 16),
                 ),
@@ -391,12 +656,12 @@ class _ConsentTick extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const TextStyle base = TextStyle(fontSize: 13, height: 1.4);
-    const TextStyle link = TextStyle(
-        color: UstanomiTokens.accentAmber,
+    final TextStyle link = TextStyle(
+        color: context.colors.amberText,
         fontSize: 13,
         fontWeight: FontWeight.w700,
         decoration: TextDecoration.underline,
-        decorationColor: UstanomiTokens.accentAmber);
+        decorationColor: context.colors.amberText);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -404,8 +669,8 @@ class _ConsentTick extends StatelessWidget {
           key: checkboxKey,
           value: value,
           onChanged: (bool? v) => onChanged(v ?? false),
-          activeColor: UstanomiTokens.accentAmber,
-          checkColor: UstanomiTokens.bgPrimary,
+          activeColor: context.colors.accentAmber,
+          checkColor: context.colors.onAccent,
           semanticLabel: '$linkLabel $tail',
         ),
         Expanded(
@@ -452,31 +717,14 @@ class _Row extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                     color: strong
-                        ? UstanomiTokens.textPrimary
-                        : UstanomiTokens.textMuted)),
+                        ? context.colors.textPrimary
+                        : context.colors.textMuted)),
           ),
           const SizedBox(width: 12),
           Text(value,
               style: UstanomiTokens.tabularMono
                   .copyWith(fontSize: strong ? 18 : 14)),
         ]),
-      );
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge({required this.text, required this.color});
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.18),
-            borderRadius: BorderRadius.circular(20)),
-        child: Text(text,
-            style: TextStyle(
-                fontSize: 11, fontWeight: FontWeight.w800, color: color)),
       );
 }
 
@@ -488,14 +736,13 @@ class _Meta extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
-        Icon(icon, size: 15, color: UstanomiTokens.textMuted),
+        Icon(icon, size: 15, color: context.colors.textMuted),
         const SizedBox(width: 4),
         Flexible(
           child: Text(text,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  fontSize: 13, color: UstanomiTokens.textMuted)),
+              style: TextStyle(fontSize: 13, color: context.colors.textMuted)),
         ),
       ]);
 }

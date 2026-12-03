@@ -79,12 +79,12 @@ check('post update rejects non-numeric price', post_update_error(['skillTitle' =
 check('post update rejects absurd price', post_update_error(['skillTitle' => 'Tesisat', 'startingPriceTl' => 10_000_001]) !== null);
 
 // Own posts: only the author of a visible post may edit or delete it.
-check('owner of visible post may modify', post_owner_can_modify(['pro_user_id' => '7', 'moderation_state' => 'VISIBLE'], 7));
-check('other user may not modify', !post_owner_can_modify(['pro_user_id' => 7, 'moderation_state' => 'VISIBLE'], 8));
-check('hidden post is not editable by owner', !post_owner_can_modify(['pro_user_id' => 7, 'moderation_state' => 'HIDDEN'], 7));
-check('deleted post is not editable again', !post_owner_can_modify(['pro_user_id' => 7, 'moderation_state' => 'DELETED'], 7));
+check('owner of visible post may modify', post_owner_can_modify(['author_user_id' => '7', 'moderation_state' => 'VISIBLE'], 7));
+check('other user may not modify', !post_owner_can_modify(['author_user_id' => 7, 'moderation_state' => 'VISIBLE'], 8));
+check('hidden post is not editable by owner', !post_owner_can_modify(['author_user_id' => 7, 'moderation_state' => 'HIDDEN'], 7));
+check('deleted post is not editable again', !post_owner_can_modify(['author_user_id' => 7, 'moderation_state' => 'DELETED'], 7));
 check('missing post is not editable', !post_owner_can_modify(false, 7) && !post_owner_can_modify(null, 7));
-check('anonymous may not modify', !post_owner_can_modify(['pro_user_id' => 0, 'moderation_state' => 'VISIBLE'], 0));
+check('anonymous may not modify', !post_owner_can_modify(['author_user_id' => 0, 'moderation_state' => 'VISIBLE'], 0));
 
 // Comments can now be reported.
 $r = parse_content_report(['targetType' => 'comment', 'targetId' => 9, 'reasonCode' => 'ABUSE']);

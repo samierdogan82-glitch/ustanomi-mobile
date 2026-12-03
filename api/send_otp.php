@@ -52,8 +52,11 @@ if ($reviewCode === null) {
     try {
         $phoneHits = otp_phone_send_hit(db(), $phone);
     } catch (PDOException $e) {
+        // Fail closed: without the counter a number could be flooded.
         error_log('rate_limits unavailable for ' . OTP_PHONE_SEND_BUCKET . ': ' . $e->getMessage());
-        $phoneHits = 1;
+        unset($_SESSION['_pending_otp']);
+        json_response(['status' => 'error', 'errorCode' => 'OTP_TEMPORARILY_UNAVAILABLE',
+            'message' => 'Şu an kod gönderilemiyor. Lütfen biraz sonra tekrar deneyin.'], 503);
     }
     if ($phoneHits > OTP_PHONE_SEND_MAX) {
         unset($_SESSION['_pending_otp']);

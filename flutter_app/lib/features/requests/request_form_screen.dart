@@ -75,7 +75,12 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
     super.dispose();
   }
 
+  /// One key per form visit: retries of the same submit stay one lead.
+  late final String _requestId =
+      'l${DateTime.now().microsecondsSinceEpoch}${identityHashCode(this)}';
+
   LeadDraft get _draft => LeadDraft(
+        clientRequestId: _requestId,
         serviceTitle: _title.text,
         category: _category,
         city: _city,
@@ -150,7 +155,7 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
       appBar: AppBar(
           leading: backOrHome(context),
           title: const Text('Yeni talep'),
-          backgroundColor: UstanomiTokens.bgPrimary),
+          backgroundColor: context.colors.bgPrimary),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -224,9 +229,9 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
             Text('Fotoğraflar (${_photos.length}/${Lead.maxPhotos})',
                 style: t.titleSmall),
             const SizedBox(height: 4),
-            const Text(
+            Text(
               'Uzmanların doğru fiyat verebilmesi için 1-5 fotoğraf ekleyin.',
-              style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 12),
+              style: TextStyle(color: context.colors.textMuted, fontSize: 12),
             ),
             const SizedBox(height: 8),
             LeadPhotoStrip(
@@ -243,17 +248,17 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
               onPressed: _busy ? null : _submit,
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(52),
-                backgroundColor: UstanomiTokens.accentAmber,
-                foregroundColor: UstanomiTokens.bgPrimary,
+                backgroundColor: context.colors.accentAmber,
+                foregroundColor: context.colors.onAccent,
                 textStyle:
                     const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
               ),
               child: _busy
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 22,
                       height: 22,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2.5, color: UstanomiTokens.bgPrimary))
+                          strokeWidth: 2.5, color: context.colors.onAccent))
                   : Text(widget.isDirect ? 'Uzmana gönder' : 'Talebi yayınla'),
             ),
             const SizedBox(height: 8),
@@ -263,8 +268,7 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
                       'güvenli havuzda tutulur.'
                   : 'Ödeme, iş onaylanana kadar güvenli havuzda tutulur.',
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                  color: UstanomiTokens.textMuted, fontSize: 12),
+              style: TextStyle(color: context.colors.textMuted, fontSize: 12),
             ),
           ],
         ),
@@ -284,20 +288,20 @@ class _DirectHireChip extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: UstanomiTokens.accentAmber.withValues(alpha: 0.14),
+            color: context.colors.accentAmber.withValues(alpha: 0.14),
             borderRadius: BorderRadius.circular(UstanomiTokens.radiusSm),
             border: Border.all(
-                color: UstanomiTokens.accentAmber.withValues(alpha: 0.5)),
+                color: context.colors.accentAmber.withValues(alpha: 0.5)),
           ),
           child: Row(children: <Widget>[
-            const Icon(Icons.assignment_ind_outlined,
-                size: 18, color: UstanomiTokens.accentAmber),
+            Icon(Icons.assignment_ind_outlined,
+                size: 18, color: context.colors.amberText),
             const SizedBox(width: 8),
             Expanded(
               child: Text(label,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: UstanomiTokens.accentAmber)),
+                      color: context.colors.amberText)),
             ),
           ]),
         ),
@@ -312,7 +316,6 @@ class _FieldError extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 6),
         child: Text(text,
-            style: const TextStyle(
-                color: UstanomiTokens.accentCoral, fontSize: 12)),
+            style: TextStyle(color: context.colors.accentCoral, fontSize: 12)),
       );
 }

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import 'lead_models.dart';
+import '../../core/network/media_auth.dart';
 
 /// Picks up to [remaining] gallery photos for a lead; overridable in tests.
 typedef LeadPhotoPicker = Future<List<String>> Function(int remaining);
@@ -72,8 +73,8 @@ class LeadPhotoStrip extends StatelessWidget {
                         onTap: () => onRemove!(i),
                         child: Container(
                           padding: const EdgeInsets.all(2),
-                          decoration: const BoxDecoration(
-                              color: UstanomiTokens.bgPrimary,
+                          decoration: BoxDecoration(
+                              color: context.colors.bgPrimary,
                               shape: BoxShape.circle),
                           child: const Icon(Icons.close, size: 14),
                         ),
@@ -92,11 +93,11 @@ class LeadPhotoStrip extends StatelessWidget {
                 child: Container(
                   width: size,
                   decoration: BoxDecoration(
-                    border: Border.all(color: UstanomiTokens.borderSubtle),
+                    border: Border.all(color: context.colors.borderSubtle),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.add_a_photo_outlined,
-                      color: UstanomiTokens.textMuted),
+                  child: Icon(Icons.add_a_photo_outlined,
+                      color: context.colors.textMuted),
                 ),
               ),
             ),
@@ -114,14 +115,16 @@ class LeadPhotoThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget placeholder() => const ColoredBox(
-          color: UstanomiTokens.bgElevated,
-          child: Icon(Icons.image_outlined, color: UstanomiTokens.textMuted),
+    Widget placeholder() => ColoredBox(
+          color: context.colors.bgElevated,
+          child: Icon(Icons.image_outlined, color: context.colors.textMuted),
         );
     Widget img;
     if (url.startsWith('http')) {
       img = Image.network(url,
-          fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder());
+          headers: MediaAuth.headersFor(url),
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => placeholder());
     } else if (url.isNotEmpty && File(url).existsSync()) {
       img = Image.file(File(url),
           fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder());

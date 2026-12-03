@@ -8,8 +8,10 @@ import 'package:video_player/video_player.dart';
 import '../../app/motion.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
+import '../auth/auth_controller.dart';
 import '../moderation/report_sheet.dart';
 import '../social/social_models.dart' show relativeTimeTr;
+import 'highlights.dart';
 import 'stories_models.dart';
 import 'stories_repository.dart';
 import 'story_playback.dart';
@@ -18,14 +20,17 @@ import 'story_sticker.dart';
 /// Opens the full-screen viewer; refreshes the rail when it closes.
 Future<void> openStoryViewer(
     BuildContext context, List<StoryGroup> groups, int groupIndex,
-    {bool autoPlay = true}) async {
+    {bool autoPlay = true, String? title}) async {
   if (groups.isEmpty) return;
   await Navigator.of(context, rootNavigator: true).push(PageRouteBuilder<void>(
     opaque: true,
     barrierColor: Colors.black,
     transitionDuration: Motion.base,
     pageBuilder: (_, __, ___) => StoryViewerScreen(
-        groups: groups, initialGroup: groupIndex, autoPlay: autoPlay),
+        groups: groups,
+        initialGroup: groupIndex,
+        autoPlay: autoPlay,
+        title: title),
     transitionsBuilder: (_, Animation<double> a, __, Widget child) =>
         FadeTransition(
       opacity: a,
@@ -47,9 +52,13 @@ class StoryViewerScreen extends ConsumerStatefulWidget {
     required this.groups,
     this.initialGroup = 0,
     this.autoPlay = true,
+    this.title,
   });
 
   final List<StoryGroup> groups;
+
+  /// A highlight's title, shown in place of the owner line.
+  final String? title;
   final int initialGroup;
 
   /// Off in widget tests so the timer does not drive the test.
@@ -70,6 +79,12 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
   VideoPlayerController? _video;
   bool _paused = false;
 
+  /// The current video failed to load: shown instead of an endless spinner.
+  bool _videoFailed = false;
+
+  /// Progress holds while the player buffers (network stall).
+  bool _buffering = false;
+
   /// Poll results after my vote in this session, by story id.
   final Map<int, StoryPoll> _polls = <int, StoryPoll>{};
   final Set<int> _viewed = <int>{};
@@ -77,15 +92,42 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
   @override
   void initState() {
     super.initState();
-    _showCurrent();
+    // After the first frame: _showCurrent pre-caches with the context.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _showCurrent();
+    });
   }
 
   @override
   void dispose() {
     _progress.dispose();
     _pages.dispose();
+    _video?.removeListener(_onVideoTick);
     _video?.dispose();
     super.dispose();
+  }
+
+  /// Buffering pauses the bar; playing again resumes it.
+  void _onVideoTick() {
+    final VideoPlayerController? c = _video;
+    if (c == null || !mounted) return;
+    final bool b = c.value.isBuffering && !c.value.isCompleted;
+    if (b == _buffering) return;
+    _buffering = b;
+    if (b) {
+      _progress.stop();
+    } else if (widget.autoPlay && !_paused) {
+      _progress.forward();
+    }
+    setState(() {});
+  }
+
+  /// Warms the next story's image so the swipe lands on a picture.
+  void _preloadNext() {
+    final StoryItem? n = _pb.peekNext();
+    if (n == null || n.isVideo || !n.isRemote) return;
+    precacheImage(NetworkImage(n.mediaUrl, headers: _mediaHeaders(n)), context,
+        onError: (Object _, StackTrace? __) {});
   }
 
   void _onStatus(AnimationStatus s) {
@@ -96,40 +138,122 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
     final StoryItem s = _pb.story;
     _progress.stop();
     _progress.value = 0;
+    _video?.removeListener(_onVideoTick);
     _video?.dispose();
     _video = null;
+    _videoFailed = false;
+    _buffering = false;
     _markViewed(s.id);
     if (!mounted) return;
     setState(() {});
 
     if (s.isVideo && s.mediaUrl.isNotEmpty) {
       final VideoPlayerController c = s.isRemote
-          ? VideoPlayerController.networkUrl(Uri.parse(s.mediaUrl))
+          ? VideoPlayerController.networkUrl(Uri.parse(s.mediaUrl),
+              httpHeaders: _mediaHeaders(s))
           : VideoPlayerController.file(File(s.mediaUrl));
       _video = c;
       try {
         await c.initialize();
         if (!mounted || _video != c) return;
+        c.addListener(_onVideoTick);
         setState(() {});
         _progress.duration =
             c.value.duration > Duration.zero ? c.value.duration : s.duration;
         await c.play();
       } on Object {
         if (!mounted || _video != c) return;
-        _progress.duration = s.duration; // show caption, keep moving
+        // Say so and keep the story moving on its own clock.
+        setState(() => _videoFailed = true);
+        _progress.duration = s.duration;
       }
     } else {
       _progress.duration = s.duration;
+      if (s.isRemote && s.mediaUrl.isNotEmpty) {
+        // The clock starts when the picture is on screen, not before.
+        // A failed load is shown by the error builder; the story still
+        // times out on its own clock.
+        await precacheImage(
+            NetworkImage(s.mediaUrl, headers: _mediaHeaders(s)), context,
+            onError: (Object _, StackTrace? __) {});
+        if (!mounted || _pb.story.id != s.id) return;
+      }
     }
     if (widget.autoPlay && !_paused && mounted) _progress.forward();
+    if (mounted) _preloadNext();
   }
 
   void _markViewed(int id) {
     if (!_viewed.add(id)) return;
+    // Guests cannot be "seen" (the server answers 401): skip the request.
+    if (!ref.read(authControllerProvider).isLoggedIn) return;
     ref
         .read(storiesRepositoryProvider)
         .markViewed(id)
         .catchError((Object _) {});
+  }
+
+  /// My story: who watched it.
+  Future<void> _showViewers(StoryItem s) async {
+    _setPaused(true);
+    final Future<List<StoryViewer>> load =
+        ref.read(storiesRepositoryProvider).viewers(s.id);
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: UstanomiTokens.bgSurface,
+      builder: (BuildContext sheet) => FutureBuilder<List<StoryViewer>>(
+        future: load,
+        builder: (BuildContext context, AsyncSnapshot<List<StoryViewer>> a) {
+          if (a.hasError) {
+            return Padding(
+                padding: const EdgeInsets.all(32),
+                child: Text(userMessage(a.error!),
+                    key: const Key('viewers-error'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: UstanomiTokens.textMuted)));
+          }
+          if (!a.hasData) {
+            return const Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(child: CircularProgressIndicator()));
+          }
+          final List<StoryViewer> list = a.data!;
+          return ListView(shrinkWrap: true, children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('Görüntüleyenler · ${list.length}',
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w800)),
+            ),
+            if (list.isEmpty)
+              const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('Henüz kimse görmedi.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: UstanomiTokens.textMuted))),
+            for (final StoryViewer v in list)
+              ListTile(
+                leading: CircleAvatar(
+                    backgroundColor: UstanomiTokens.accentAmber,
+                    child: Text(
+                        v.displayName.isEmpty
+                            ? '?'
+                            : v.displayName.characters.first,
+                        style: const TextStyle(
+                            color: UstanomiTokens.bgPrimary,
+                            fontWeight: FontWeight.w900))),
+                title: Text(v.displayName),
+                subtitle: Text(<String>[
+                  if (v.handle != null) v.handle!,
+                  if (v.viewedAt != null) relativeTimeTr(v.viewedAt!),
+                ].join(' · ')),
+              ),
+          ]);
+        },
+      ),
+    );
+    if (mounted) _setPaused(false);
   }
 
   void _advance() {
@@ -151,6 +275,19 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
     if (_pages.hasClients && _pages.page?.round() != _pb.groupIndex) {
       _pages.jumpToPage(_pb.groupIndex);
     }
+  }
+
+  /// Close-friends media is served by an access-checked endpoint that
+  /// needs the session cookie; public files need nothing.
+  Map<String, String> _mediaHeaders(StoryItem s) {
+    if (!s.closeFriends || !s.isRemote) return const <String, String>{};
+    final Map<String, String> c = ref.read(apiClientProvider).sessionCookies;
+    if (c.isEmpty) return const <String, String>{};
+    return <String, String>{
+      'Cookie': c.entries
+          .map((MapEntry<String, String> e) => '${e.key}=${e.value}')
+          .join('; '),
+    };
   }
 
   void _setPaused(bool v) {
@@ -215,6 +352,14 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
       builder: (BuildContext sheet) => FutureBuilder<List<StoryAnswer>>(
         future: load,
         builder: (BuildContext context, AsyncSnapshot<List<StoryAnswer>> a) {
+          if (a.hasError) {
+            return Padding(
+                padding: const EdgeInsets.all(32),
+                child: Text(userMessage(a.error!),
+                    key: const Key('answers-error'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: UstanomiTokens.textMuted)));
+          }
           if (!a.hasData) {
             return const Padding(
                 padding: EdgeInsets.all(32),
@@ -275,7 +420,10 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      DarkSurface(child: Builder(builder: _dark));
+
+  Widget _dark(BuildContext context) {
     final StoryGroup g = _pb.group;
     final StoryItem s = _pb.story;
     return Scaffold(
@@ -307,9 +455,37 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
             final bool current = i == _pb.groupIndex;
             return Stack(fit: StackFit.expand, children: <Widget>[
               if (current)
-                _Media(story: s, video: _video)
+                _Media(
+                    story: s,
+                    video: _video,
+                    headers: _mediaHeaders(s),
+                    failed: _videoFailed,
+                    buffering: _buffering)
               else
                 const ColoredBox(color: Colors.black),
+              // Screen readers cannot aim at the invisible tap zones: two
+              // named buttons stand in (no effect on touch hit-testing).
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Row(children: <Widget>[
+                    Expanded(
+                      child: Semantics(
+                          button: true,
+                          label: 'Önceki hikâye',
+                          onTap: _back,
+                          child: const SizedBox.expand()),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Semantics(
+                          button: true,
+                          label: 'Sonraki hikâye',
+                          onTap: _advance,
+                          child: const SizedBox.expand()),
+                    ),
+                  ]),
+                ),
+              ),
               const IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -340,7 +516,18 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
                   _Header(
                     group: g,
                     story: s,
+                    title: widget.title,
                     onClose: () => Navigator.of(context).maybePop(),
+                    onViewers: g.isMe ? () => _showViewers(s) : null,
+                    onHighlight: g.isMe
+                        ? () {
+                            _setPaused(true);
+                            showAddToHighlightSheet(context, ref, s.id)
+                                .whenComplete(() {
+                              if (mounted) _setPaused(false);
+                            });
+                          }
+                        : null,
                     onMore: g.isMe
                         ? _delete
                         : () {
@@ -383,9 +570,17 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
 }
 
 class _Media extends StatelessWidget {
-  const _Media({required this.story, required this.video});
+  const _Media(
+      {required this.story,
+      required this.video,
+      this.headers = const <String, String>{},
+      this.failed = false,
+      this.buffering = false});
   final StoryItem story;
   final VideoPlayerController? video;
+  final Map<String, String> headers;
+  final bool failed;
+  final bool buffering;
 
   @override
   Widget build(BuildContext context) {
@@ -394,21 +589,31 @@ class _Media extends StatelessWidget {
           decoration: BoxDecoration(gradient: UstanomiTokens.nightGradient));
     }
     if (story.isVideo) {
+      if (failed) {
+        return const _MediaNotice(
+            key: Key('story-video-error'),
+            icon: Icons.videocam_off_outlined,
+            text: 'Video oynatılamadı');
+      }
       final VideoPlayerController? c = video;
       if (c == null || !c.value.isInitialized) {
         return const Center(child: CircularProgressIndicator(strokeWidth: 2));
       }
-      return FittedBox(
-        fit: BoxFit.cover,
-        clipBehavior: Clip.hardEdge,
-        child: SizedBox(
-            width: c.value.size.width,
-            height: c.value.size.height,
-            child: VideoPlayer(c)),
-      );
+      return Stack(fit: StackFit.expand, children: <Widget>[
+        FittedBox(
+          fit: BoxFit.cover,
+          clipBehavior: Clip.hardEdge,
+          child: SizedBox(
+              width: c.value.size.width,
+              height: c.value.size.height,
+              child: VideoPlayer(c)),
+        ),
+        if (buffering)
+          const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      ]);
     }
     final ImageProvider img = story.isRemote
-        ? NetworkImage(story.mediaUrl)
+        ? NetworkImage(story.mediaUrl, headers: headers)
         : FileImage(File(story.mediaUrl)) as ImageProvider;
     return Image(
       image: img,
@@ -417,9 +622,33 @@ class _Media extends StatelessWidget {
           (BuildContext context, Widget child, ImageChunkEvent? e) => e == null
               ? child
               : const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-      errorBuilder: (_, __, ___) => const Center(
-          child: Icon(Icons.broken_image_outlined,
-              color: Colors.white38, size: 48)),
+      // Also what a viewer sees once their access ended (close-friends
+      // list change): a sentence, not a broken-image glyph.
+      errorBuilder: (_, __, ___) => const _MediaNotice(
+          key: Key('story-image-error'),
+          icon: Icons.visibility_off_outlined,
+          text: 'Bu hikâye artık görüntülenemiyor'),
+    );
+  }
+}
+
+class _MediaNotice extends StatelessWidget {
+  const _MediaNotice({super.key, required this.icon, required this.text});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: UstanomiTokens.nightGradient),
+      child: Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          Icon(icon, color: Colors.white54, size: 44),
+          const SizedBox(height: 8),
+          Text(text,
+              style: const TextStyle(color: Colors.white70, fontSize: 14)),
+        ]),
+      ),
     );
   }
 }
@@ -467,11 +696,19 @@ class _Header extends StatelessWidget {
     required this.story,
     required this.onClose,
     required this.onMore,
+    this.onHighlight,
+    this.onViewers,
+    this.title,
   });
   final StoryGroup group;
   final StoryItem story;
   final VoidCallback onClose;
   final VoidCallback onMore;
+  final VoidCallback? onHighlight;
+
+  /// My story: opens the "who saw it" list.
+  final VoidCallback? onViewers;
+  final String? title;
 
   @override
   Widget build(BuildContext context) {
@@ -493,7 +730,7 @@ class _Header extends StatelessWidget {
         Expanded(
           child: Row(children: <Widget>[
             Flexible(
-              child: Text(group.isMe ? 'Hikâyen' : group.displayName,
+              child: Text(title ?? (group.isMe ? 'Hikâyen' : group.displayName),
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                       color: Colors.white, fontWeight: FontWeight.w700)),
@@ -501,13 +738,61 @@ class _Header extends StatelessWidget {
             if (group.isVerified) ...<Widget>[
               const SizedBox(width: 4),
               const Icon(Icons.verified,
-                  size: 14, color: UstanomiTokens.accentPrimary),
+                  size: 14, color: UstanomiTokens.verified),
             ],
             const SizedBox(width: 8),
             Text(relativeTimeTr(story.createdAt),
                 style: const TextStyle(color: Colors.white70, fontSize: 12)),
+            if (story.closeFriends) ...<Widget>[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: UstanomiTokens.accentSecondary,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text('Yakın Arkadaşlar',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700)),
+              ),
+            ],
           ]),
         ),
+        if (onViewers != null)
+          Semantics(
+            button: true,
+            label:
+                'Görüntüleyenler${story.viewCount != null ? ': ${story.viewCount}' : ''}',
+            excludeSemantics: true,
+            child: InkWell(
+              key: const Key('story-viewers'),
+              onTap: onViewers,
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                  const Icon(Icons.visibility_outlined,
+                      size: 18, color: Colors.white),
+                  if (story.viewCount != null) ...<Widget>[
+                    const SizedBox(width: 3),
+                    Text('${story.viewCount}',
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700)),
+                  ],
+                ]),
+              ),
+            ),
+          ),
+        if (onHighlight != null)
+          IconButton(
+            tooltip: 'Öne Çıkanlar\'a ekle',
+            onPressed: onHighlight,
+            icon: const Icon(Icons.bookmark_add_outlined, color: Colors.white),
+          ),
         IconButton(
           tooltip: group.isMe ? 'Hikâyeyi sil' : 'Şikâyet et',
           onPressed: onMore,

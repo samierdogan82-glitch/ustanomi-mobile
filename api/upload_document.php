@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/escrow-jobs.php'; // DISPUTE_EVIDENCE_MAX
 require_once __DIR__ . '/../includes/leads.php';
 
 init_secure_session();
@@ -59,6 +60,25 @@ if ($docCategory === 'LEAD_PHOTO') {
     $leadId = null;
 }
 
+// Dispute evidence must belong to a job, is capped per uploader (both sides
+// get their own DISPUTE_EVIDENCE_MAX) and stops once the dispute is decided.
+if ($docCategory === 'DAMAGE_REPORT') {
+    if ($requestId === null || $requestId <= 0) {
+        json_response(['success' => false, 'errorCode' => 'JOB_REQUIRED', 'message' => 'Kanıt bir işe bağlı olmalıdır.'], 400);
+    }
+    $dc = $pdo->prepare('SELECT status FROM dispute_cases WHERE service_request_id = :id LIMIT 1');
+    $dc->execute([':id' => $requestId]);
+    $disputeStatus = (string)($dc->fetchColumn() ?: '');
+    if ($disputeStatus !== '' && !in_array($disputeStatus, ['OPEN', 'PRO_REPLIED'], true)) {
+        json_response(['success' => false, 'errorCode' => 'DISPUTE_CLOSED', 'message' => 'Karar verilmiş itiraza kanıt eklenemez.'], 409);
+    }
+    $mine = $pdo->prepare("SELECT COUNT(*) FROM uploaded_documents WHERE service_request_id = :id AND uploader_user_id = :u AND doc_category = 'DAMAGE_REPORT'");
+    $mine->execute([':id' => $requestId, ':u' => $user['id']]);
+    if ((int)$mine->fetchColumn() >= DISPUTE_EVIDENCE_MAX) {
+        json_response(['success' => false, 'errorCode' => 'EVIDENCE_LIMIT', 'message' => 'En fazla ' . DISPUTE_EVIDENCE_MAX . ' kanıt ekleyebilirsiniz.'], 409);
+    }
+}
+
 // Anti-IDOR check if linked to a specific service_request_id: either party of the
 // job (customer or assigned pro) may attach DAMAGE_REPORT evidence for the dispute center.
 if ($requestId !== null && $requestId > 0) {
@@ -97,6 +117,29 @@ try {
         throw new RuntimeException('Dosya güvenli depolama alanına taşınamadı.');
     }
 
+    // Limits are re-counted under a lock on the parent row: two uploads at
+    // the same moment both passed the early count above.
+    $pdo->beginTransaction();
+    $overLimit = null;
+    if ($docCategory === 'DAMAGE_REPORT') {
+        $pdo->prepare('SELECT id FROM service_requests WHERE id = :id FOR UPDATE')->execute([':id' => $requestId]);
+        $mine = $pdo->prepare("SELECT COUNT(*) FROM uploaded_documents WHERE service_request_id = :id AND uploader_user_id = :u AND doc_category = 'DAMAGE_REPORT'");
+        $mine->execute([':id' => $requestId, ':u' => $user['id']]);
+        if ((int)$mine->fetchColumn() >= DISPUTE_EVIDENCE_MAX) {
+            $overLimit = ['errorCode' => 'EVIDENCE_LIMIT', 'message' => 'En fazla ' . DISPUTE_EVIDENCE_MAX . ' kanıt ekleyebilirsiniz.', 'status' => 409];
+        }
+    } elseif ($leadId !== null) {
+        $pdo->prepare('SELECT id FROM leads WHERE id = :id FOR UPDATE')->execute([':id' => $leadId]);
+        $cnt = $pdo->prepare("SELECT COUNT(*) FROM uploaded_documents WHERE lead_id = :id AND doc_category = 'LEAD_PHOTO'");
+        $cnt->execute([':id' => $leadId]);
+        $overLimit = lead_photo_error((int)$cnt->fetchColumn(), (int)$verified['size'], (string)$verified['mime']);
+    }
+    if ($overLimit !== null) {
+        $pdo->rollBack();
+        @unlink($destPath);
+        json_response(['success' => false, 'errorCode' => $overLimit['errorCode'], 'message' => $overLimit['message']], $overLimit['status']);
+    }
+
     $ins = $pdo->prepare(
         'INSERT INTO uploaded_documents (uploader_user_id, service_request_id, lead_id, doc_category, stored_filename, detected_mime, file_size_bytes, sha256_checksum, created_at)
          VALUES (:user_id, :req_id, :lead_id, :category, :filename, :mime, :size, :sha256, NOW())'
@@ -111,6 +154,8 @@ try {
         ':size'     => $verified['size'],
         ':sha256'   => $verified['sha256'],
     ]);
+    $pdo->commit();
+    $committed = true;
 
     json_response([
         'success'         => true,
@@ -122,6 +167,12 @@ try {
         'message'         => 'Dosya Magic-Byte ve MIME doğrulamasından geçerek güvenle kaydedildi.',
     ], 201);
 } catch (Throwable $ex) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    if (isset($destPath) && is_file($destPath) && !isset($committed)) {
+        @unlink($destPath); // the row was never stored
+    }
     log_security_audit('FILE_UPLOAD_REJECTED', 'DOCUMENT', $docCategory, ['reason' => $ex->getMessage()]);
     json_response(['success' => false, 'message' => e($ex->getMessage())], 400);
 }

@@ -15,7 +15,11 @@ const REVIEW_STARS_MIN = 1;
 const REVIEW_STARS_MAX = 5;
 
 /** service_requests.escrow_status values a job must be in before it can be reviewed. */
-const REVIEWABLE_ESCROW_STATES = ['CUSTOMER_APPROVED_RELEASED'];
+// A refunded job was still a job the customer went through; they may rate it.
+const REVIEWABLE_ESCROW_STATES = ['CUSTOMER_APPROVED_RELEASED', 'REFUNDED'];
+
+/** Days during which the reviewer may still change the stars / text. */
+const REVIEW_EDIT_WINDOW_DAYS = 30;
 
 /**
  * Validates the stars + optional comment of a new review.
@@ -79,7 +83,7 @@ function review_allowed(array|false|null $job, int $viewerId, bool $hasReview = 
         return ['allowed' => false, 'reason' => 'İş kaydı bulunamadı.'];
     }
     if ((int)($job['master_id'] ?? 0) <= 0) {
-        return ['allowed' => false, 'reason' => 'Bu işe henüz usta atanmadı.'];
+        return ['allowed' => false, 'reason' => 'Bu işe henüz uzman atanmadı.'];
     }
     if (!in_array((string)($job['escrow_status'] ?? ''), REVIEWABLE_ESCROW_STATES, true)) {
         return ['allowed' => false, 'reason' => 'Değerlendirme için önce işi onaylayıp ödemeyi serbest bırakmalısınız.'];

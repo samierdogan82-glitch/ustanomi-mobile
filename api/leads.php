@@ -39,24 +39,9 @@ function lead_json(array $row, array $photos, DateTimeImmutable $nowUtc): array
         'cancelledAt'              => ($row['cancelled_at'] ?? null) !== null ? e((string)$row['cancelled_at']) : null,
         'isDemoEnvironment'        => false,
         'version'                  => (int)$row['version'],
+        // Live offers (waiting or accepted): the customer's list shows progress.
+        'offersCount'              => (int)($row['offers_count'] ?? 0),
     ];
-}
-
-/** Writes EXPIRED back for open leads whose expires_at has passed (no cron). */
-function expire_open_leads(PDO $pdo, string $nowSql, ?int $ownerId): void
-{
-    try {
-        $sql = 'UPDATE leads SET state = "EXPIRED", version = version + 1
-                WHERE state = "OPEN_FOR_OFFERS" AND expires_at IS NOT NULL AND expires_at <= :now';
-        $params = [':now' => $nowSql];
-        if ($ownerId !== null) {
-            $sql .= ' AND owner_customer_id = :owner_id';
-            $params[':owner_id'] = $ownerId;
-        }
-        $pdo->prepare($sql)->execute($params);
-    } catch (Throwable $e) {
-        error_log('expire_open_leads failed: ' . $e->getMessage()); // read-side bookkeeping never blocks the list
-    }
 }
 
 /** @param list<int> $leadIds @return array<int,list<string>> */
@@ -77,7 +62,8 @@ function lead_photos_for(PDO $pdo, array $leadIds): array
 const LEAD_COLUMNS = 'id, owner_customer_id, phone, service_title, category, city, details, urgency, state,
                       accepted_offer_id, assigned_pro_user_id, assigned_job_id, version, created_at, expires_at, cancelled_at,
                       target_pro_user_id, source_talent_post_id,
-                      (SELECT psp.handle FROM pro_social_profiles psp WHERE psp.user_id = leads.target_pro_user_id LIMIT 1) AS target_pro_handle';
+                      (SELECT psp.handle FROM pro_social_profiles psp WHERE psp.user_id = leads.target_pro_user_id LIMIT 1) AS target_pro_handle,
+                      (SELECT COUNT(*) FROM pro_offers po WHERE po.lead_id = leads.id AND po.state IN ("PENDING", "ACCEPTED")) AS offers_count';
 
 if ($method === 'GET') {
     $leadId   = isset($_GET['leadId']) ? (int)$_GET['leadId'] : 0;
@@ -89,7 +75,10 @@ if ($method === 'GET') {
     $sql    = 'SELECT ' . LEAD_COLUMNS . ' FROM leads WHERE 1=1';
     $params = [];
 
-    if ($user['role'] === 'CUSTOMER') {
+    // ?mine=1: the caller's own requests, whatever the role (a customer who
+    // became a pro still owns, pays and approves the requests they opened).
+    $mine = ($_GET['mine'] ?? '') === '1';
+    if ($mine || $user['role'] === 'CUSTOMER') {
         expire_open_leads(db(), $nowSql, (int)$user['id']);
         $sql .= ' AND owner_customer_id = :owner_id';
         $params[':owner_id'] = $user['id'];
@@ -97,7 +86,7 @@ if ($method === 'GET') {
         if ((int)$user['is_verified_master'] !== 1) {
             json_response([
                 'errorCode' => 'PRO_VERIFICATION_REQUIRED',
-                'message'   => 'Açık hizmet taleplerini görüntülemek için doğrulanmış usta hesabı gereklidir.',
+                'message'   => 'Açık hizmet taleplerini görüntülemek için doğrulanmış uzman hesabı gereklidir.',
             ], 403);
         }
         expire_open_leads(db(), $nowSql, null);
@@ -193,7 +182,7 @@ if ($action === 'cancel') {
     try {
         $upd = $pdo->prepare(
             'UPDATE leads SET state = "CANCELLED", cancelled_at = :now, version = version + 1
-             WHERE id = :id AND state = "OPEN_FOR_OFFERS" AND accepted_offer_id IS NULL'
+             WHERE id = :id AND state IN ("OPEN_FOR_OFFERS", "DRAFT") AND accepted_offer_id IS NULL'
         );
         $upd->execute([':now' => $nowSql, ':id' => $leadId]);
         if ($upd->rowCount() !== 1) {
@@ -230,6 +219,36 @@ if ($action === 'cancel') {
     ]);
 }
 
+// ---------------------------------------------------------------------------
+// action=publish: the owner opens a DRAFT for offers (14-day clock starts now).
+// ---------------------------------------------------------------------------
+if ($action === 'publish') {
+    $leadId = (int)($payload['leadId'] ?? 0);
+    $pdo    = db();
+    $stmt   = $pdo->prepare('SELECT ' . LEAD_COLUMNS . ' FROM leads WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $leadId]);
+    $lead = $stmt->fetch();
+    if (!$lead || (int)$lead['owner_customer_id'] !== (int)$user['id']) {
+        json_response(['errorCode' => 'LEAD_NOT_FOUND', 'message' => 'Talep bulunamadı.'], 404);
+    }
+    if ((string)$lead['state'] !== 'DRAFT') {
+        json_response(['errorCode' => 'LEAD_NOT_DRAFT', 'message' => 'Yalnız taslak talep yayınlanabilir.'], 409);
+    }
+    $expiresAt = lead_expires_at($nowUtc);
+    $pdo->prepare('UPDATE leads SET state = "OPEN_FOR_OFFERS", expires_at = :exp, version = version + 1 WHERE id = :id AND state = "DRAFT"')
+        ->execute([':exp' => $expiresAt, ':id' => $leadId]);
+    log_security_audit('LEAD_PUBLISHED', 'LEAD', (string)$leadId);
+    if (($lead['target_pro_user_id'] ?? null) !== null) {
+        notify_marketplace($pdo, [(int)$lead['target_pro_user_id']], (int)$user['id'], 'NEW_LEAD_FOR_YOU', [
+            'leadId' => $leadId, 'leadTitle' => (string)$lead['service_title'], 'customerName' => (string)($user['full_name'] ?? ''),
+        ]);
+    }
+    $lead['state']      = 'OPEN_FOR_OFFERS';
+    $lead['expires_at'] = $expiresAt;
+    $lead['version']    = (int)$lead['version'] + 1;
+    json_response(['status' => 'ok', 'lead' => lead_json($lead, lead_photos_for($pdo, [$leadId])[$leadId] ?? [], $nowUtc)]);
+}
+
 if ($action !== 'create') {
     json_response(['errorCode' => 'UNKNOWN_ACTION', 'message' => 'Bilinmeyen işlem.'], 400);
 }
@@ -237,11 +256,25 @@ if ($action !== 'create') {
 // ---------------------------------------------------------------------------
 // Create
 // ---------------------------------------------------------------------------
-if ($user['role'] !== 'CUSTOMER' && $user['role'] !== 'ADMIN') {
-    json_response([
-        'errorCode' => 'ROLE_FORBIDDEN',
-        'message'   => 'Yalnızca müşteri hesapları hizmet talebi oluşturabilir.',
-    ], 403);
+// Any account may ask for work (a pro has a home too); a pro simply cannot
+// bid on their own lead (pro_offers.php SELF_BIDDING_FORBIDDEN).
+
+// Retry / double tap: the same request id returns the lead already made.
+$clientRequestId = trim((string)($payload['clientRequestId'] ?? ''));
+if ($clientRequestId !== '' && preg_match('/^[A-Za-z0-9_-]{8,64}$/', $clientRequestId) !== 1) {
+    json_response(['errorCode' => 'VALIDATION_ERROR', 'message' => 'Geçersiz istek kimliği.'], 400);
+}
+/** Answers with the lead this request id already made; returns when there is none. */
+$replyDuplicate = static function () use ($clientRequestId, $user, $nowUtc): void {
+    $same = db()->prepare('SELECT ' . LEAD_COLUMNS . ' FROM leads WHERE owner_customer_id = :o AND client_request_id = :r LIMIT 1');
+    $same->execute([':o' => $user['id'], ':r' => $clientRequestId]);
+    if ($sameLead = $same->fetch()) {
+        json_response(['status' => 'ok', 'duplicate' => true,
+            'lead' => lead_json($sameLead, lead_photos_for(db(), [(int)$sameLead['id']])[(int)$sameLead['id']] ?? [], $nowUtc)]);
+    }
+};
+if ($clientRequestId !== '') {
+    $replyDuplicate();
 }
 
 $serviceTitle = trim((string)($payload['serviceTitle'] ?? ''));
@@ -286,7 +319,7 @@ if ($targetProId !== null) {
     $targetProHandle = ($proRow['handle'] ?? null) !== null && (string)$proRow['handle'] !== '' ? (string)$proRow['handle'] : null;
     if ($targetPostId !== null) {
         // The video must belong to the target; otherwise forget the source, keep the target.
-        $postStmt = db()->prepare('SELECT 1 FROM talent_posts WHERE id = :id AND pro_user_id = :pro AND deleted_at IS NULL LIMIT 1');
+        $postStmt = db()->prepare('SELECT 1 FROM talent_posts WHERE id = :id AND author_user_id = :pro AND deleted_at IS NULL LIMIT 1');
         $postStmt->execute([':id' => $targetPostId, ':pro' => $targetProId]);
         if (!$postStmt->fetchColumn()) {
             $targetPostId = null;
@@ -296,10 +329,11 @@ if ($targetProId !== null) {
 
 $stmt = db()->prepare(
     'INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details, urgency, verified, state, created_at, expires_at,
-                        target_pro_user_id, source_talent_post_id)
-     VALUES (:owner_id, :phone, :title, :category, :city, :details, :urgency, 1, :state, :now, :expires_at, :target_pro, :source_post)'
+                        target_pro_user_id, source_talent_post_id, client_request_id)
+     VALUES (:owner_id, :phone, :title, :category, :city, :details, :urgency, 1, :state, :now, :expires_at, :target_pro, :source_post, :req)'
 );
-$stmt->execute([
+$insert = [
+    ':req'         => $clientRequestId === '' ? null : $clientRequestId,
     ':owner_id'    => $user['id'],
     ':phone'       => '+905*********',
     ':title'       => mb_substr($serviceTitle, 0, 180),
@@ -312,7 +346,17 @@ $stmt->execute([
     ':expires_at'  => $expiresAt,
     ':target_pro'  => $targetProId,
     ':source_post' => $targetPostId,
-]);
+];
+try {
+    $stmt->execute($insert);
+} catch (PDOException $e) {
+    // Two taps raced past the check above: the unique (owner, request id)
+    // key stopped the second insert, so answer with the first one's lead.
+    if ($clientRequestId !== '' && $e->getCode() === '23000') {
+        $replyDuplicate();
+    }
+    throw $e;
+}
 
 $leadId = (int)db()->lastInsertId();
 log_security_audit('LEAD_CREATED', 'LEAD', (string)$leadId, [

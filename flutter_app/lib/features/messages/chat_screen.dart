@@ -71,6 +71,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   bool _isRequest = false;
   bool _muted = false;
 
+  /// Older history exists before the first loaded message.
+  bool _hasOlder = false;
+  bool _loadingOlder = false;
+
+  /// Polls run only while the app is in front: no battery and data spent on
+  /// a chat nobody is looking at.
+  static bool get _appInFront {
+    final AppLifecycleState? s = WidgetsBinding.instance.lifecycleState;
+    return s == null || s == AppLifecycleState.resumed;
+  }
+
   ChatReplyQuote? _quote(ChatMessage? m) => m == null
       ? null
       : ChatReplyQuote(
@@ -119,6 +130,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _other = p.other ?? _other;
         _revealed = p.contactRevealed;
         _isRequest = p.isRequest;
+        _hasOlder = p.hasMore;
         _muted = p.muted;
         _loading = false;
       });
@@ -133,9 +145,40 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
+  /// Prepends the previous page of history (server beforeId).
+  Future<void> _loadOlder() async {
+    final String? code = _threadCode;
+    if (code == null || _loadingOlder) return;
+    final int first = _messages
+        .where((ChatMessage m) => m.id > 0)
+        .fold<int>(0, (int a, ChatMessage m) => a == 0 || m.id < a ? m.id : a);
+    if (first == 0) return;
+    setState(() => _loadingOlder = true);
+    try {
+      final ThreadPage p = await _repo.thread(code, beforeId: first);
+      if (!mounted) return;
+      final Set<int> known = _messages.map((ChatMessage m) => m.id).toSet();
+      setState(() {
+        _messages.insertAll(
+            0, p.messages.where((ChatMessage m) => !known.contains(m.id)));
+        _hasOlder = p.hasMore;
+      });
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _loadingOlder = false);
+    }
+  }
+
   Future<void> _fetchNew() async {
     final String? code = _threadCode;
-    if (code == null || !mounted || !TickerMode.valuesOf(context).enabled) {
+    if (code == null ||
+        !mounted ||
+        !TickerMode.valuesOf(context).enabled ||
+        !_appInFront) {
       return;
     }
     try {
@@ -196,7 +239,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         // Replying accepts a request (the server sees I wrote).
         _isRequest = false;
         final int i = _messages.indexOf(pending);
-        if (i >= 0) _messages[i] = r.message;
+        // The poll may have fetched the saved message meanwhile: then the
+        // pending bubble simply goes, never a second copy.
+        final bool polled =
+            _messages.any((ChatMessage m) => m.id == r.message.id);
+        if (i >= 0) {
+          if (polled) {
+            _messages.removeAt(i);
+          } else {
+            _messages[i] = r.message;
+          }
+        }
       });
       if (r.masked) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -204,7 +257,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 'İletişim bilgileri, ödeme güvenli havuza alınınca görünür.')));
       }
       ref.invalidate(inboxProvider);
-    } on ApiException catch (e) {
+    } on Object catch (e) {
+      // Also a failed photo read / upload: the bubble never stays "sending".
       if (!mounted) return;
       setState(() {
         _messages.remove(pending);
@@ -212,7 +266,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       });
       _input.text = body;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
+          .showSnackBar(SnackBar(content: Text(userMessage(e))));
     }
   }
 
@@ -315,7 +369,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: FilledButton.styleFrom(
-                backgroundColor: UstanomiTokens.accentCoral),
+                backgroundColor: context.colors.accentCoral),
             child: const Text('Engelle'),
           ),
         ],
@@ -343,7 +397,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       context: context,
       useRootNavigator: true,
       showDragHandle: true,
-      backgroundColor: UstanomiTokens.bgSurface,
+      backgroundColor: context.colors.bgSurface,
       builder: (BuildContext sheet) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
           Row(
@@ -375,8 +429,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ),
           if (!m.mine)
             ListTile(
-              leading: const Icon(Icons.flag_outlined,
-                  color: UstanomiTokens.accentCoral),
+              leading:
+                  Icon(Icons.flag_outlined, color: context.colors.accentCoral),
               title: const Text('Şikâyet et'),
               subtitle: const Text('Spam, taciz veya uygunsuz içerik'),
               onTap: () => Navigator.of(sheet).pop('report'),
@@ -410,7 +464,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final bool warn = !gone && !_revealed && containsContactInfo(_input.text);
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
         titleSpacing: 0,
         leading: backOrHome(context),
         title: InkWell(
@@ -421,7 +475,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           child: Row(children: <Widget>[
             CircleAvatar(
               radius: 16,
-              backgroundColor: UstanomiTokens.bgElevated,
+              backgroundColor: context.colors.bgElevated,
               child: Text(
                   o == null || o.name.isEmpty ? '?' : o.name.characters.first),
             ),
@@ -434,7 +488,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             if (o?.isVerified ?? false) ...<Widget>[
               const SizedBox(width: 4),
               const Icon(Icons.verified,
-                  size: 16, color: UstanomiTokens.accentPrimary),
+                  size: 16, color: UstanomiTokens.verified),
             ],
           ]),
         ),
@@ -462,7 +516,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         if (_isRequest && o != null && !gone)
           Container(
             width: double.infinity,
-            color: UstanomiTokens.bgElevated,
+            color: context.colors.bgElevated,
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -470,17 +524,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   Text('${o.name} sana mesaj göndermek istiyor.',
                       style: const TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 2),
-                  const Text(
+                  Text(
                       'Kabul edersen ya da yanıtlarsan sohbet ana kutuna geçer.',
                       style: TextStyle(
-                          fontSize: 12, color: UstanomiTokens.textMuted)),
+                          fontSize: 12, color: context.colors.textMuted)),
                   const SizedBox(height: 8),
                   Row(children: <Widget>[
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () => _blockOther(o),
                         style: OutlinedButton.styleFrom(
-                            foregroundColor: UstanomiTokens.accentCoral),
+                            foregroundColor: context.colors.accentCoral),
                         child: const Text('Engelle'),
                       ),
                     ),
@@ -496,8 +550,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       child: FilledButton(
                         onPressed: () => _decideRequest(accept: true),
                         style: FilledButton.styleFrom(
-                            backgroundColor: UstanomiTokens.accentAmber,
-                            foregroundColor: UstanomiTokens.bgPrimary),
+                            backgroundColor: context.colors.accentAmber,
+                            foregroundColor: context.colors.onAccent),
                         child: const Text('Kabul et'),
                       ),
                     ),
@@ -507,17 +561,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         if (!_revealed && !gone)
           Container(
             width: double.infinity,
-            color: UstanomiTokens.bgElevated,
+            color: context.colors.bgElevated,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: const Row(children: <Widget>[
+            child: Row(children: <Widget>[
               Icon(Icons.shield_outlined,
-                  size: 16, color: UstanomiTokens.accentAmber),
-              SizedBox(width: 8),
+                  size: 16, color: context.colors.amberText),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'Güvenliğin için telefon ve IBAN, ödeme havuza alınana kadar gizlenir.',
                   style:
-                      TextStyle(fontSize: 12, color: UstanomiTokens.textMuted),
+                      TextStyle(fontSize: 12, color: context.colors.textMuted),
                 ),
               ),
             ]),
@@ -528,19 +582,34 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               : _error != null
                   ? Center(
                       child: Text(_error!,
-                          style:
-                              const TextStyle(color: UstanomiTokens.textMuted)))
+                          style: TextStyle(color: context.colors.textMuted)))
                   : _messages.isEmpty
-                      ? const Center(
+                      ? Center(
                           child: Text('İlk mesajı sen gönder.',
                               style:
-                                  TextStyle(color: UstanomiTokens.textMuted)))
+                                  TextStyle(color: context.colors.textMuted)))
                       : ListView.builder(
                           controller: _scroll,
                           padding: const EdgeInsets.all(12),
-                          itemCount: _messages.length,
+                          itemCount: _messages.length + (_hasOlder ? 1 : 0),
                           itemBuilder: (BuildContext context, int i) {
-                            final ChatMessage m = _messages[i];
+                            if (_hasOlder && i == 0) {
+                              return Center(
+                                child: TextButton.icon(
+                                  onPressed: _loadingOlder ? null : _loadOlder,
+                                  icon: _loadingOlder
+                                      ? const SizedBox(
+                                          width: 14,
+                                          height: 14,
+                                          child: CircularProgressIndicator(
+                                              strokeWidth: 2))
+                                      : const Icon(Icons.history, size: 18),
+                                  label: const Text('Daha eski mesajlar'),
+                                ),
+                              );
+                            }
+                            final ChatMessage m =
+                                _messages[_hasOlder ? i - 1 : i];
                             // Saved messages get reactions / reply (and report,
                             // for the other party's); a deleted account's chat
                             // is read-only.
@@ -557,11 +626,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         ),
         ),
         if (warn)
-          const Padding(
-            padding: EdgeInsets.fromLTRB(14, 4, 14, 0),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
             child: Text(
               'Numara / IBAN / e-posta gönderilince gizlenecek.',
-              style: TextStyle(fontSize: 12, color: UstanomiTokens.accentAmber),
+              style: TextStyle(fontSize: 12, color: context.colors.amberText),
             ),
           ),
         if (gone)
@@ -569,17 +638,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             top: false,
             child: Container(
               width: double.infinity,
-              color: UstanomiTokens.bgElevated,
+              color: context.colors.bgElevated,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: const Row(children: <Widget>[
+              child: Row(children: <Widget>[
                 Icon(Icons.person_off_outlined,
-                    size: 16, color: UstanomiTokens.textMuted),
-                SizedBox(width: 8),
+                    size: 16, color: context.colors.textMuted),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'Bu kullanıcı hesabını sildi. Mesaj gönderilemez.',
                     style: TextStyle(
-                        fontSize: 12, color: UstanomiTokens.textMuted),
+                        fontSize: 12, color: context.colors.textMuted),
                   ),
                 ),
               ]),
@@ -588,19 +657,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         else ...<Widget>[
           if (_replyTo != null)
             Container(
-              color: UstanomiTokens.bgElevated,
+              color: context.colors.bgElevated,
               padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
               child: Row(children: <Widget>[
-                const Icon(Icons.reply,
-                    size: 16, color: UstanomiTokens.accentAmber),
+                Icon(Icons.reply, size: 16, color: context.colors.amberText),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'Yanıt: ${_quote(_replyTo)!.preview}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 12, color: UstanomiTokens.textMuted),
+                    style: TextStyle(
+                        fontSize: 12, color: context.colors.textMuted),
                   ),
                 ),
                 IconButton(
@@ -619,8 +687,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 IconButton(
                   tooltip: 'Fotoğraf gönder',
                   onPressed: _sendingPhoto ? null : _sendPhoto,
-                  icon: const Icon(Icons.image_outlined,
-                      color: UstanomiTokens.accentAmber),
+                  icon: Icon(Icons.image_outlined,
+                      color: context.colors.amberText),
                 ),
                 Expanded(
                   child: TextField(
@@ -641,8 +709,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 IconButton(
                   tooltip: 'Gönder',
                   onPressed: _input.text.trim().isEmpty ? null : () => _send(),
-                  icon: const Icon(Icons.send_rounded,
-                      color: UstanomiTokens.accentAmber),
+                  icon:
+                      Icon(Icons.send_rounded, color: context.colors.amberText),
                 ),
               ]),
             ),
@@ -671,8 +739,8 @@ class _Bubble extends StatelessWidget {
     final String text = message.caption;
     final ChatReplyQuote? q = message.replyTo;
     final Color muted = mine
-        ? UstanomiTokens.bgPrimary.withValues(alpha: 0.6)
-        : UstanomiTokens.textMuted;
+        ? context.colors.onAccent.withValues(alpha: 0.6)
+        : context.colors.textMuted;
     final Widget bubble = Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
@@ -685,7 +753,7 @@ class _Bubble extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
             decoration: BoxDecoration(
               color:
-                  mine ? UstanomiTokens.accentAmber : UstanomiTokens.bgElevated,
+                  mine ? context.colors.accentAmber : context.colors.bgElevated,
               borderRadius: BorderRadius.only(
                 topLeft: const Radius.circular(16),
                 topRight: const Radius.circular(16),
@@ -735,23 +803,23 @@ class _Bubble extends StatelessWidget {
                       style: TextStyle(
                           fontStyle: blank ? FontStyle.italic : null,
                           color: blank
-                              ? UstanomiTokens.textMuted
+                              ? context.colors.textMuted
                               : mine
-                                  ? UstanomiTokens.bgPrimary
-                                  : UstanomiTokens.textPrimary)),
+                                  ? context.colors.onAccent
+                                  : context.colors.textPrimary)),
                 const SizedBox(height: 2),
                 Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
                   Text(chatTimeLabel(message.createdAt),
                       style: TextStyle(
                           fontSize: 10,
                           color: mine
-                              ? UstanomiTokens.bgPrimary.withValues(alpha: 0.6)
-                              : UstanomiTokens.textMuted)),
+                              ? context.colors.onAccent.withValues(alpha: 0.6)
+                              : context.colors.textMuted)),
                   if (message.pending) ...<Widget>[
                     const SizedBox(width: 4),
                     Icon(Icons.schedule,
                         size: 11,
-                        color: UstanomiTokens.bgPrimary.withValues(alpha: 0.6)),
+                        color: context.colors.onAccent.withValues(alpha: 0.6)),
                   ],
                 ]),
               ],
@@ -779,11 +847,11 @@ class _Bubble extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
-                    color: UstanomiTokens.bgElevated,
+                    color: context.colors.bgElevated,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                         color: r.mine
-                            ? UstanomiTokens.accentAmber
+                            ? context.colors.accentAmber
                             : Colors.transparent),
                   ),
                   child: Text(r.count > 1 ? '${r.emoji} ${r.count}' : r.emoji,

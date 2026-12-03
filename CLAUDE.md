@@ -23,6 +23,7 @@
 7. **Bağımlılık:** yalnız MIT/Apache-2.0/BSD, `docs/OPEN_SOURCE_RADAR.md`'de gerekçesiyle, ilgili özellik yapılırken. GPL yasak.
 8. **Token tasarrufu:** yalnız istenen/ilgili dosyaları oku, aynı dosyayı tekrar okuma, uzun çıktıyı süz.
 9. Kök neden bulunan bir hata/karışıklık varsa tek satırlık önleyici not bırak (bu dosyaya veya ilgili `docs/` sayfasına).
+10. **Git:** `master`'a doğrudan push yok, her değişiklik PR ile; commit, push, PR ve birleştirme ayrı ayrı onaylanır; birleştirme yalnız merge commit (`--match-head-commit`), squash/rebase/force-push yok; başka oturumun çalışma kopyasında dal değiştirme/stash yok. Ayrıntı: `docs/PLAN.md` "Oturum düzeni".
 
 ## 4. Değişmez kurallar (invariant) — kod bunları ihlal edemez
 
@@ -53,6 +54,7 @@
 ## 5. Yol haritası
 | Sıra | İş | Belge |
 |---|---|---|
+| 0 | Aşama sırası, durum tablosu, oturum başlangıç/bitiş düzeni | `docs/PLAN.md` |
 | 1 | P0/P1/P2/P3 kapsamı, durum ve kanıt | `docs/ROADMAP.md` |
 | 2 | Paket 3 (ödeme soyutlaması) aşama aşama uygulama planı | `docs/PAKET3_PLAN.md` |
 | 3 | Açık kaynak bağımlılık kararları | `docs/OPEN_SOURCE_RADAR.md` |
@@ -83,7 +85,7 @@ iOS yalnızca CI'da (macos-latest): `.github/workflows/flutter-app.yml`. Her pus
 - `lib/features/profile/` — çıkış, hesap silme (`delete_account.php`)
 - `lib/features/social/` — beğeni/kaydet/takip/yorum (`social.php`), usta profili `/pro/:handle`
 - `lib/features/messages/` — gelen kutusu, sohbet (`dm_chat_escrow.php`), bildirimler (`notifications.php`)
-- `lib/features/explore/` — Keşfet: canlı arama (`search_marketplace.php`), çipler/sıralama, `MarketplaceRepository`
+- `lib/features/explore/` — Keşfet: 3 sekme (Kategoriler / Uzmanlar / Hızlı erişim), canlı arama (`search_marketplace.php`), taksonomi alan→meslek→hizmet (`core/professions.dart`), bölge il/ilçe (`core/areas.dart`, `area_picker.dart`), filtre sayfası, `MarketplaceRepository`
 - `lib/features/jobs/` — güvenli havuz işleri (`escrow_jobs.php`): usta başlatır, müşteri %88/%12 serbest bırakır veya itiraz eder; `/jobs`
 - `lib/features/legal/` — KVKK/gizlilik/koşullar/hesap silme metinleri (`legal_texts.dart`, `kSupportEmail`); `legal/*.html` üretimi: `dart run tool/legal/gen_legal_html.dart`
 - `lib/features/profile/profile_edit_screen.dart` — ad/şehir (+usta: kullanıcı adı, meslek) → `me.php` `update_profile`
@@ -95,6 +97,7 @@ iOS yalnızca CI'da (macos-latest): `.github/workflows/flutter-app.yml`. Her pus
 - Checkout onayı: `on-bilgilendirme` + `mesafeli-sozlesme` (`includes/consent.php` `checkout_consent_errors`, `CONSENT_REQUIRED`); pazar yeri bildirimleri `includes/notifications.php` `marketplace_notification`
 - Marka: `flutter test tool/brand/gen_brand_assets.dart` → `assets/brand`, sonra `dart run flutter_launcher_icons` ve `dart run flutter_native_splash:create`
 - Video kapakları: yüklemede `video_thumbnail`; sunucu `poster` alanı ya da ffmpeg (`USTANOMI_FFMPEG`), geriye dönük `php scripts/make-posters.php`
+- `lib/features/gifts/post_gifts.dart` — paylaşım hediyeleri: seviye (Bronz/Gümüş/Altın = beğeni veya iş eşiği, yalnız onaylı), `GiftSheet`, demo oyun cüzdanı; sunucu `includes/post_gifts.php` + `api/post_gift.php` (gönderim cüzdan gelene dek 503); canlı katalog `lib/features/live/live_gifts.dart`
 - `lib/features/stories/` — 24 saatlik hikâyeler (`stories.php`): çubuk Keşfet'te, izleyici kök Navigator'da, `/stories/new`
 - Tam ekran deneyimler ve alt pencereler **kök Navigator**'a açılır (`rootNavigator: true` / `useRootNavigator: true`), yoksa yüzen menü üstte kalır.
 - Her repository'nin Api + Demo sürümü var; `USTANOMI_API_BASE` boşsa demo (OTP `123456`). Demo'da 555 ile başlayan numara doğrulanmış usta (MASTER) olarak girer; Talepler sekmesi usta paneline döner (`/requests/:leadId/offer`).

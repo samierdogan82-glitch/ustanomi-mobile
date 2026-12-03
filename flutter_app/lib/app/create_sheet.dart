@@ -20,17 +20,17 @@ Future<void> showCreateSheet(BuildContext context) async {
   final bool guest = c.read(apiClientProvider).isConfigured && !auth.isLoggedIn;
   final String? route = await showModalBottomSheet<String>(
     context: context,
-    backgroundColor: UstanomiTokens.bgElevated,
+    backgroundColor: context.colors.bgElevated,
     showDragHandle: true,
     // As tall as its items (four for a pro), scrolling on small screens.
     isScrollControlled: true,
     builder: (BuildContext sheet) {
       Widget item(IconData icon, String label, String sub, String to) =>
           ListTile(
-            leading: Icon(icon, color: UstanomiTokens.accentAmber),
+            leading: Icon(icon, color: context.colors.amberText),
             title: Text(label),
-            subtitle: Text(sub,
-                style: const TextStyle(color: UstanomiTokens.textMuted)),
+            subtitle:
+                Text(sub, style: TextStyle(color: context.colors.textMuted)),
             onTap: () => Navigator.of(sheet).pop(guest ? '/login' : to),
           );
       return SafeArea(

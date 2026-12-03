@@ -3,6 +3,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/marketplace.php';
+require_once __DIR__ . '/../includes/feed-rank.php';
+require_once __DIR__ . '/../includes/video-upload.php';
 
 init_secure_session();
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
@@ -11,12 +13,26 @@ if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
 
 $query       = trim((string)($_GET['q'] ?? ''));
 $clusterCode = trim((string)($_GET['cluster'] ?? ''));
-$city        = trim((string)($_GET['city'] ?? ''));
+// Taxonomy below the cluster: the pro's profession title and a service chip
+// matched against the post text (core/professions.dart on the app side).
+$profession  = marketplace_text_filter($_GET['profession'] ?? '');
+$service     = marketplace_text_filter($_GET['service'] ?? '');
+$city        = marketplace_text_filter($_GET['city'] ?? '');
+$district    = $city === '' ? '' : marketplace_text_filter($_GET['district'] ?? ''); // a district needs its city
 $onlyOpen    = ((string)($_GET['onlyOpen'] ?? '0')) === '1';
+$onlyDuty    = ((string)($_GET['onlyDuty'] ?? '0')) === '1';
 $onlyKyc     = ((string)($_GET['onlyKyc'] ?? '0')) === '1';
 $onlyEfatura = ((string)($_GET['onlyEfatura'] ?? '0')) === '1';
-$maxPriceTl  = isset($_GET['maxPriceTl']) ? (float)$_GET['maxPriceTl'] : 0.0;
-// TRENDING | PRICE_ASC | FASTEST_ETA | RATING_DESC (PRICE / RESPONSE_TIME kept as aliases).
+[$minKurus, $maxKurus] = marketplace_price_range($_GET['minPriceTl'] ?? null, $_GET['maxPriceTl'] ?? null);
+$maxResponse = marketplace_max_response_minutes($_GET['maxResponseMinutes'] ?? null);
+// Work delivery, warranty, track record, post media and how recently the pro joined.
+$workMode    = marketplace_work_mode($_GET['workMode'] ?? null);
+$minWarranty = marketplace_min_int($_GET['minWarrantyMonths'] ?? null, MARKETPLACE_MAX_WARRANTY_MONTHS);
+$minReviews  = marketplace_min_int($_GET['minRatingCount'] ?? null, MARKETPLACE_MAX_COUNT_FILTER);
+$minHires    = marketplace_min_int($_GET['minHires'] ?? null, MARKETPLACE_MAX_COUNT_FILTER);
+$mediaType   = marketplace_media_type($_GET['mediaType'] ?? null);
+$joinedDays  = marketplace_min_int($_GET['joinedWithinDays'] ?? null, MARKETPLACE_MAX_JOINED_DAYS);
+// See MARKETPLACE_SORT_CODES (PRICE / RESPONSE_TIME kept as aliases).
 $sortBy      = marketplace_sort_code($_GET['sortBy'] ?? 'TRENDING');
 $minRating   = marketplace_min_rating($_GET['minRating'] ?? null); // null = no filter, else 0..5
 $currency    = strtoupper(trim((string)($_GET['currency'] ?? 'TRY')));
@@ -29,23 +45,24 @@ $fxRates = [
 ];
 $fxRate = $fxRates[$currency] ?? 1.0;
 
-$sql = 'SELECT t.id, t.pro_user_id, t.pro_handle, t.cluster_code, t.skill_title, t.description,
-               t.starting_price_kurus, t.likes_count, t.work_requests_count, t.trending_score,
-               p.city, p.district, p.availability_mode, p.response_time_minutes,
+$sql = 'SELECT t.id, t.author_user_id, t.pro_handle, t.cluster_code, t.media_type, t.poster_filename, t.skill_title, t.description,
+               t.starting_price_kurus, t.likes_count, t.work_requests_count, t.trending_score, t.created_at,
+               p.city, p.district, p.profession_title, p.work_mode, p.warranty_months,
+               p.availability_mode, p.open_hour, p.close_hour, p.response_time_minutes,
                p.rating_avg, p.rating_count,
-               k.kyc_status, uf.efatura_badge
+               k.kyc_status, uf.efatura_badge, uf.created_at AS joined_at
         FROM talent_posts t
-        LEFT JOIN pro_social_profiles p ON p.user_id = t.pro_user_id
-        LEFT JOIN user_kyc_identities k ON k.user_id = t.pro_user_id
-        LEFT JOIN users uf ON uf.id = t.pro_user_id
-        WHERE t.moderation_state = "VISIBLE" AND ' . suspended_author_filter_sql('t.pro_user_id');
+        LEFT JOIN pro_social_profiles p ON p.user_id = t.author_user_id
+        LEFT JOIN user_kyc_identities k ON k.user_id = t.author_user_id
+        LEFT JOIN users uf ON uf.id = t.author_user_id
+        WHERE t.moderation_state = "VISIBLE" AND ' . suspended_author_filter_sql('t.author_user_id');
 
 $params = [];
 
 // Signed-in viewers never see pros they blocked or who blocked them.
 $viewer = (int)($_SESSION['user_id'] ?? 0);
 if ($viewer > 0) {
-    $sql .= ' AND ' . blocked_filter_sql('t.pro_user_id', ':me');
+    $sql .= ' AND ' . blocked_filter_sql('t.author_user_id', ':me');
     $params[':me'] = $viewer;
 }
 
@@ -53,12 +70,24 @@ if ($clusterCode !== '' && $clusterCode !== 'ALL') {
     $sql .= ' AND t.cluster_code = :cluster';
     $params[':cluster'] = $clusterCode;
 }
-if ($city !== '' && $city !== 'ALL') {
+if ($profession !== '') {
+    $sql .= ' AND p.profession_title = :profession';
+    $params[':profession'] = $profession;
+}
+if ($city !== '') {
     $sql .= ' AND p.city = :city';
     $params[':city'] = $city;
 }
+if ($district !== '') {
+    $sql .= ' AND p.district = :district';
+    $params[':district'] = $district;
+}
 if ($onlyOpen) {
-    $sql .= ' AND p.availability_mode IN ("OPEN", "ON_DUTY_24_7")';
+    // AUTO profiles count as open inside their hours (includes/marketplace.php).
+    $sql .= marketplace_open_now_sql();
+}
+if ($onlyDuty) {
+    $sql .= ' AND p.availability_mode = "ON_DUTY_24_7"';
 }
 if ($onlyKyc) {
     $sql .= ' AND k.kyc_status IN ("VERIFIED_ALGORITHMIC", "NVİ_KPS_VERIFIED")';
@@ -66,9 +95,38 @@ if ($onlyKyc) {
 if ($onlyEfatura) {
     $sql .= ' AND uf.efatura_badge = 1';
 }
-if ($maxPriceTl > 0) {
+if ($minKurus !== null) {
+    $sql .= ' AND t.starting_price_kurus >= :min_kurus';
+    $params[':min_kurus'] = $minKurus;
+}
+if ($maxKurus !== null) {
     $sql .= ' AND t.starting_price_kurus <= :max_kurus';
-    $params[':max_kurus'] = (int)round($maxPriceTl * 100);
+    $params[':max_kurus'] = $maxKurus;
+}
+if ($maxResponse !== null) {
+    $sql .= ' AND COALESCE(p.response_time_minutes, 15) <= :max_response';
+    $params[':max_response'] = $maxResponse;
+}
+$sql .= marketplace_work_mode_sql($workMode);
+if ($minWarranty !== null) {
+    $sql .= ' AND COALESCE(p.warranty_months, 0) >= :min_warranty';
+    $params[':min_warranty'] = $minWarranty;
+}
+if ($minReviews !== null) {
+    $sql .= ' AND COALESCE(p.rating_count, 0) >= :min_reviews';
+    $params[':min_reviews'] = $minReviews;
+}
+if ($minHires !== null) {
+    $sql .= ' AND t.work_requests_count >= :min_hires';
+    $params[':min_hires'] = $minHires;
+}
+if ($mediaType !== null) {
+    $sql .= ' AND t.media_type = :media_type';
+    $params[':media_type'] = $mediaType;
+}
+if ($joinedDays !== null) {
+    $sql .= ' AND uf.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL :joined_days DAY)';
+    $params[':joined_days'] = $joinedDays;
 }
 if ($minRating !== null) {
     // rating_avg is 0 until the first visible review, so unrated pros drop out here.
@@ -81,27 +139,52 @@ if ($query !== '') {
     $sql .= $querySql;
     $params += $queryParams;
 }
+if ($service !== '') {
+    [$serviceSql, $serviceParams] = marketplace_service_sql($service);
+    $sql .= $serviceSql;
+    $params += $serviceParams;
+}
 
-$sql .= marketplace_sort_sql($sortBy);
+// Quality score (USTANOMI_FEED_RANK=1). Scores are refreshed by the feed
+// request or the cron worker, never here: explore adds no extra load.
+$sql .= marketplace_sort_sql($sortBy, feed_rank_enabled());
 $sql .= ' LIMIT 50';
 $stmt = db()->prepare($sql);
 $stmt->execute($params);
 
 $results = [];
+$hourTrt = marketplace_hour_trt();
 foreach ($stmt->fetchAll() as $row) {
     $priceTl        = ((int)$row['starting_price_kurus']) / 100;
     $convertedPrice = round($priceTl * $fxRate, 2);
     $results[] = [
         'id'                  => (int)$row['id'],
-        'proUserId'           => (int)$row['pro_user_id'],
+        'proUserId'           => (int)$row['author_user_id'],
         'proHandle'           => '@' . e(ltrim((string)$row['pro_handle'], '@')),
         'clusterCode'         => e((string)$row['cluster_code']),
         'skillTitle'          => e((string)$row['skill_title']),
         'description'         => e((string)$row['description']),
-        'city'                => e((string)($row['city'] ?? 'İstanbul')),
-        'district'            => e((string)($row['district'] ?? 'Kadıköy')),
+        // '' when the pro never set it (no invented defaults for the area filters).
+        'city'                => e((string)($row['city'] ?? '')),
+        'district'            => e((string)($row['district'] ?? '')),
+        'professionTitle'     => e((string)($row['profession_title'] ?? '')),
+        'workMode'            => in_array($row['work_mode'] ?? null, MARKETPLACE_WORK_MODES, true) ? (string)$row['work_mode'] : 'ONSITE',
+        'warrantyMonths'      => (int)($row['warranty_months'] ?? 0),
+        'mediaType'           => e((string)($row['media_type'] ?? 'VIDEO')),
+        'posterUrl'           => showcase_poster_url($row['poster_filename'] !== null ? (string)$row['poster_filename'] : null),
+        'createdAt'           => e((string)$row['created_at']),
+        'joinedAt'            => e((string)($row['joined_at'] ?? '')),
         'availabilityMode'    => e((string)($row['availability_mode'] ?? 'OPEN')),
-        'responseTimeMinutes' => (int)($row['response_time_minutes'] ?? 5),
+        // AUTO profiles are open inside their hours; the app shows this flag,
+        // not a guess from the mode alone.
+        'isOpenNow'           => marketplace_is_open_now(
+            isset($row['availability_mode']) ? (string)$row['availability_mode'] : null,
+            (int)($row['open_hour'] ?? 8),
+            (int)($row['close_hour'] ?? 20),
+            $hourTrt
+        ),
+        // 0 = unknown (no profile yet); the app hides the response-time hint then.
+        'responseTimeMinutes' => (int)($row['response_time_minutes'] ?? 0),
         // Only a verified status earns the badge (not PENDING_REVIEW / REJECTED / SUSPENDED).
         'isKycVerified'       => in_array($row['kyc_status'] ?? null, ['VERIFIED_ALGORITHMIC', 'NVİ_KPS_VERIFIED'], true),
         'hasEfatura'          => (int)($row['efatura_badge'] ?? 0) === 1,

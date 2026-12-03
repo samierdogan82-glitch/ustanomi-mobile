@@ -114,6 +114,7 @@ class PhotoUploadDraft {
     required this.category,
     required this.description,
     required this.startingPriceKurus,
+    this.clientRequestId,
   });
 
   /// In the order they will appear.
@@ -122,6 +123,10 @@ class PhotoUploadDraft {
   final String category;
   final String description;
   final int startingPriceKurus;
+
+  /// Retry key: the same draft sent twice (timeout, double tap) makes one
+  /// post on the server (talent_photo_upload.php clientRequestId).
+  final String? clientRequestId;
 
   Map<String, String> validate() => <String, String>{
         if (photoPaths.isEmpty) 'photos': 'En az bir fotoğraf seçin.',
@@ -137,6 +142,7 @@ class PhotoUploadDraft {
         'description': description.trim(),
         'clusterCode': kShowcaseClusters[category] ?? 'HOME_TECH',
         'startingPriceTl': (startingPriceKurus / 100).toStringAsFixed(2),
+        if (clientRequestId != null) 'clientRequestId': clientRequestId,
       };
 
   /// `photos[0]` .. `photos[n-1]`: PHP reads them as one ordered list.

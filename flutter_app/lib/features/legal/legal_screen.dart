@@ -14,23 +14,21 @@ class LegalScreen extends StatelessWidget {
     final LegalDoc? doc = LegalDoc.bySlug(slug);
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => backOrHome(context)),
+        leading: backOrHome(context),
         title: Text(doc?.title ?? 'Belge'),
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
       ),
       body: doc == null
-          ? const Center(
+          ? Center(
               child: Text('Belge bulunamadı.',
-                  style: TextStyle(color: UstanomiTokens.textMuted)))
+                  style: TextStyle(color: context.colors.textMuted)))
           : SelectionArea(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
                 children: <Widget>[
                   Text(doc.intro,
-                      style: const TextStyle(
-                          color: UstanomiTokens.textMuted, height: 1.5)),
+                      style: TextStyle(
+                          color: context.colors.textMuted, height: 1.5)),
                   for (final LegalSection s in doc.sections) ...<Widget>[
                     const SizedBox(height: 20),
                     Text(s.heading,

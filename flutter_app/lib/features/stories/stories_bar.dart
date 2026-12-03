@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/motion.dart';
 import '../../app/theme.dart';
+import '../auth/auth_controller.dart';
 import 'stories_models.dart';
 import 'stories_repository.dart';
 import 'story_ring.dart';
@@ -18,8 +19,22 @@ class StoriesBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AsyncValue<List<StoryGroup>> feed = ref.watch(storiesFeedProvider);
-    final List<StoryGroup> groups = feed.value ?? const <StoryGroup>[];
-    final int mine = groups.indexWhere((StoryGroup g) => g.isMe);
+    // A cached feed can outlive its stories: never show one past expiresAt.
+    final List<StoryGroup> groups =
+        liveStoryGroups(feed.value ?? const <StoryGroup>[]);
+    // First load: placeholder rings instead of an empty strip. Failure with
+    // nothing cached: say so and offer a retry rather than a blank bar.
+    if (!feed.hasValue && feed.isLoading) {
+      return const _LoadingBar();
+    }
+    if (!feed.hasValue && feed.hasError) {
+      return _ErrorBar(onRetry: () => ref.invalidate(storiesFeedProvider));
+    }
+    // Every signed-in account publishes stories (api/stories.php); a guest
+    // gets no "Hikâye ekle" tile that would end at the sign-in wall.
+    final bool canAdd =
+        ref.watch(authControllerProvider.select((AuthState a) => a.isLoggedIn));
+    final int mine = canAdd ? groups.indexWhere((StoryGroup g) => g.isMe) : 0;
 
     return SizedBox(
       height: height,
@@ -75,11 +90,10 @@ class _GroupTile extends StatelessWidget {
               Stack(children: <Widget>[
                 StoryRing(
                   size: 60,
-                  state: group.hasUnseen
-                      ? StoryRingState.unseen
-                      : StoryRingState.seen,
+                  state: storyRingStateOf(
+                      group.hasUnseen, group.hasUnseenCloseFriends),
                   child: ColoredBox(
-                    color: UstanomiTokens.bgElevated,
+                    color: context.colors.bgElevated,
                     child: Center(
                       child: Text(
                         group.displayName.isEmpty
@@ -105,8 +119,8 @@ class _GroupTile extends StatelessWidget {
                   style: TextStyle(
                       fontSize: 11,
                       color: group.hasUnseen
-                          ? UstanomiTokens.textPrimary
-                          : UstanomiTokens.textMuted)),
+                          ? context.colors.textPrimary
+                          : context.colors.textMuted)),
             ]),
           ),
         ),
@@ -131,13 +145,13 @@ class _AddTile extends StatelessWidget {
             width: 68,
             child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
               Stack(children: <Widget>[
-                const StoryRing(
+                StoryRing(
                   size: 60,
                   state: StoryRingState.none,
                   child: ColoredBox(
-                    color: UstanomiTokens.bgElevated,
+                    color: context.colors.bgElevated,
                     child: Icon(Icons.person_outline,
-                        color: UstanomiTokens.textMuted, size: 30),
+                        color: context.colors.textMuted, size: 30),
                   ),
                 ),
                 Positioned(
@@ -147,14 +161,70 @@ class _AddTile extends StatelessWidget {
                         _PlusBadge(onTap: () => context.push('/stories/new'))),
               ]),
               const SizedBox(height: 6),
-              const Text('Hikâye ekle',
+              Text('Hikâye ekle',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style:
-                      TextStyle(fontSize: 11, color: UstanomiTokens.textMuted)),
+                      TextStyle(fontSize: 11, color: context.colors.textMuted)),
             ]),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _LoadingBar extends StatelessWidget {
+  const _LoadingBar();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      key: const Key('stories-loading'),
+      height: StoriesBar.height,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(
+            horizontal: UstanomiTokens.space4, vertical: UstanomiTokens.space2),
+        itemCount: 5,
+        separatorBuilder: (_, __) => const SizedBox(width: 14),
+        itemBuilder: (_, __) => const SizedBox(
+          width: 68,
+          child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+            ShimmerBox(width: 60, height: 60, radius: 30),
+            SizedBox(height: 8),
+            ShimmerBox(width: 44, height: 10, radius: 5),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorBar extends StatelessWidget {
+  const _ErrorBar({required this.onRetry});
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      key: const Key('stories-error'),
+      height: StoriesBar.height,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(children: <Widget>[
+          Icon(Icons.cloud_off_rounded,
+              size: 18, color: context.colors.textMuted),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text('Hikâyeler yüklenemedi',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    TextStyle(color: context.colors.textMuted, fontSize: 12)),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Tekrar dene')),
+        ]),
       ),
     );
   }
@@ -172,11 +242,10 @@ class _PlusBadge extends StatelessWidget {
           height: 22,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: UstanomiTokens.accentAmber,
-            border: Border.all(color: UstanomiTokens.bgPrimary, width: 2),
+            color: context.colors.accentAmber,
+            border: Border.all(color: context.colors.bgPrimary, width: 2),
           ),
-          child:
-              const Icon(Icons.add, size: 14, color: UstanomiTokens.bgPrimary),
+          child: Icon(Icons.add, size: 14, color: context.colors.onAccent),
         ),
       );
 }

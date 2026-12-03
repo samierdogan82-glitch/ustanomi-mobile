@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/escrow-jobs.php';
 require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/consent.php';
+require_once __DIR__ . '/../includes/payout.php';
 require_once __DIR__ . '/../includes/payments/gateway_factory.php';
 require_once __DIR__ . '/../includes/payments/checkout_intent.php';
 require_once __DIR__ . '/../includes/payments/paytr_callback.php';
@@ -16,11 +17,15 @@ if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
 $payload = read_json_body();
 require_valid_csrf($payload);
 
-$user           = require_authenticated_user(['CUSTOMER', 'ADMIN']);
+// The lead's owner pays, also after becoming a pro (ownership checked below).
+$user           = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
 $leadId         = (int)($payload['leadId'] ?? 0);
 $offerId        = (int)($payload['offerId'] ?? 0);
 $subMerchantId  = trim((string)($payload['subMerchantId'] ?? ''));
-$idempotencyKey = trim((string)($payload['idempotencyKey'] ?? ('chk_' . $leadId . '_' . $offerId)));
+// K17: the key is scoped to the caller, so another user's key can never
+// return someone else's transaction (it used to be read before ownership).
+$clientKey      = preg_replace('/[^A-Za-z0-9_\-]/', '', (string)($payload['idempotencyKey'] ?? ('chk_' . $leadId . '_' . $offerId))) ?? '';
+$idempotencyKey = 'u' . (int)$user['id'] . ':' . substr($clientKey !== '' ? $clientKey : ('chk_' . $leadId . '_' . $offerId), 0, 80);
 
 if ($leadId <= 0 || $offerId <= 0 || $subMerchantId === '') {
     json_response(['status' => 'error', 'message' => 'Geçersiz ödeme veya teklif parametresi.'], 400);
@@ -62,7 +67,7 @@ try {
 
     // 2. Lock lead and verify ownership & OPEN_FOR_OFFERS state
     $leadStmt = $pdo->prepare(
-        'SELECT id, owner_customer_id, state, service_title, category, city, details
+        'SELECT id, owner_customer_id, state, service_title, category, city, details, expires_at
          FROM leads
          WHERE id = :lead_id
          LIMIT 1
@@ -74,16 +79,21 @@ try {
     if (!$lead) {
         throw new RuntimeException('Hizmet talebi bulunamadı.');
     }
-    if ($user['role'] === 'CUSTOMER' && (int)$lead['owner_customer_id'] !== (int)$user['id']) {
+    if ($user['role'] !== 'ADMIN' && (int)$lead['owner_customer_id'] !== (int)$user['id']) {
         throw new RuntimeException('Yalnızca talebin sahibi olan müşteri teklif kabul edebilir.');
     }
     if ((string)$lead['state'] !== 'OPEN_FOR_OFFERS') {
         throw new RuntimeException('Bu talep için daha önce bir teklif kabul edilmiş veya talep kapatılmış.');
     }
+    // Expired but not yet marked EXPIRED by the lifecycle job.
+    if (!empty($lead['expires_at']) && strtotime((string)$lead['expires_at'] . ' UTC') <= time()) {
+        throw new RuntimeException('Bu talebin süresi doldu.');
+    }
 
     // 3. Lock selected offer and use server-side price_kurus (never trust client amount)
     $offerStmt = $pdo->prepare(
-        'SELECT id, pro_user_id, sub_merchant_id, price_kurus, state
+        'SELECT id, pro_user_id, sub_merchant_id, price_kurus, state, pro_display_name,
+                estimated_duration, warranty_label, proposal_note
          FROM pro_offers
          WHERE id = :offer_id AND lead_id = :lead_id
          LIMIT 1
@@ -93,7 +103,24 @@ try {
     $offer = $offerStmt->fetch();
 
     if (!$offer || (string)$offer['state'] !== 'PENDING') {
-        throw new RuntimeException('Seçilen usta teklifi artık geçerli değil.');
+        throw new RuntimeException('Seçilen uzman teklifi artık geçerli değil.');
+    }
+    // The client's subMerchantId must be the offer's own, and the pro must
+    // still be able to take work (not suspended, still verified).
+    if (!hash_equals((string)$offer['sub_merchant_id'], $subMerchantId)) {
+        throw new RuntimeException('Seçilen uzman teklifi artık geçerli değil.');
+    }
+    $proOk = $pdo->prepare("SELECT 1 FROM users WHERE id = :id AND role = 'MASTER' AND is_active = 1 AND is_suspended = 0 AND is_verified_master = 1");
+    $proOk->execute([':id' => (int)$offer['pro_user_id']]);
+    if (!$proOk->fetchColumn()) {
+        throw new RuntimeException('Bu uzman şu an iş alamıyor.');
+    }
+    // The payout profile may have changed since the bid: without a ready one
+    // the released money would have nowhere to go (payout batches skip it).
+    $payoutStmt = $pdo->prepare('SELECT provider, sub_merchant_key, status FROM pro_payout_profiles WHERE user_id = :id LIMIT 1');
+    $payoutStmt->execute([':id' => (int)$offer['pro_user_id']]);
+    if (!payout_ready($payoutStmt->fetch() ?: null)) {
+        throw new RuntimeException('Bu uzmanın ödeme bilgileri güncelleniyor; teklif şu an kabul edilemiyor. Biraz sonra tekrar deneyin veya başka bir teklif seçin.');
     }
 
     // 4. Kuruş-exact 88% Sub-Merchant / 12% Platform Commission Split-Payment calculation
@@ -172,6 +199,11 @@ try {
 
     // 5c. Keep the two checkout consents with the job they were given for.
     record_checkout_consent($pdo, (int)$user['id'], $consentIp, $jobId);
+    // 5d. ...and the filled-in particulars they agreed to (receipt + legal copy).
+    record_checkout_agreement($pdo, $jobId, $leadId, checkout_agreement_snapshot(
+        $lead, $offer, (int)$user['id'], (string)($user['full_name'] ?? ''), $totalKurus, $split,
+        USTANOMI_TERMS_VERSION, gmdate('Y-m-d H:i:s')
+    ), $consentIp);
 
     if ($intent->requiresAction) {
         // 3DS required (PayTR): a PENDING escrow row links the provider's
@@ -200,7 +232,8 @@ try {
             'status'         => 'ok',
             'escrowStatus'   => 'PENDING_PAYMENT',
             'requiresAction' => true,
-            'paymentUrl'     => e((string)$intent->paymentUrl),
+            // A URL for the webview, not HTML: never entity-escape it.
+            'paymentUrl'     => (string)$intent->paymentUrl,
             'jobId'          => $jobId,
             'jobCode'        => e($assignedJobId),
         ]);

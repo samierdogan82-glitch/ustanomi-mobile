@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
@@ -24,8 +25,12 @@ class AuthUser {
     this.handle,
     this.isVerifiedMaster = false,
     this.city = '',
+    this.district = '',
+    this.workMode = 'ONSITE',
+    this.warrantyMonths = 0,
     this.professionTitle = '',
     this.needsConsent = false,
+    this.serverTermsVersion,
     this.kycStatus = KycStatus.none,
     this.kycRejectionReason,
     this.bio,
@@ -41,11 +46,26 @@ class AuthUser {
   final String? handle; // with '@'
   final bool isVerifiedMaster;
   final String city;
+
+  /// District (ilçe) of the pro's public profile; '' when not set.
+  final String district;
+
+  /// How the pro works: ONSITE / REMOTE / WORKSHOP / HYBRID
+  /// (`pro_social_profiles.work_mode`) and the warranty promised in months.
+  final String workMode;
+  final int warrantyMonths;
   final String professionTitle;
 
   /// True when the account has not accepted the current [kLegalVersion];
   /// the app shows the re-consent sheet until [AuthRepository.acceptTerms].
   final bool needsConsent;
+
+  /// The legal texts version the server publishes now (me.php
+  /// `termsVersion`). When it is newer than the one built into this app
+  /// ([kLegalVersion]) accepting cannot succeed: the app must be updated.
+  final String? serverTermsVersion;
+  bool get appOutdatedForLegal =>
+      serverTermsVersion != null && serverTermsVersion != kLegalVersion;
 
   /// Pro application state (`kycStatus`: NONE / PENDING_REVIEW / APPROVED /
   /// REJECTED) and the admin's reason after a rejection.
@@ -77,8 +97,15 @@ class AuthUser {
         handle: j['handle'] as String?,
         isVerifiedMaster: j['isVerifiedMaster'] == true,
         city: '${j['city'] ?? ''}',
+        district: '${j['district'] ?? ''}',
+        workMode: '${j['workMode'] ?? 'ONSITE'}',
+        warrantyMonths: _count(j['warrantyMonths']),
         professionTitle: '${j['professionTitle'] ?? ''}',
         needsConsent: j['needsConsent'] == true,
+        serverTermsVersion: j['termsVersion'] is String &&
+                (j['termsVersion'] as String).isNotEmpty
+            ? j['termsVersion'] as String
+            : null,
         kycStatus: '${j['kycStatus'] ?? KycStatus.none}',
         kycRejectionReason:
             (j['rejectionReason'] ?? j['kycRejectionReason']) is String
@@ -106,8 +133,12 @@ class AuthUser {
         'handle': handle,
         'isVerifiedMaster': isVerifiedMaster,
         'city': city,
+        'district': district,
+        'workMode': workMode,
+        'warrantyMonths': warrantyMonths,
         'professionTitle': professionTitle,
         'needsConsent': needsConsent,
+        'termsVersion': serverTermsVersion,
         'kycStatus': kycStatus,
         'rejectionReason': kycRejectionReason,
         'bio': bio,
@@ -124,8 +155,12 @@ class AuthUser {
           String? handle,
           bool? isVerifiedMaster,
           String? city,
+          String? district,
+          String? workMode,
+          int? warrantyMonths,
           String? professionTitle,
           bool? needsConsent,
+          String? serverTermsVersion,
           String? kycStatus,
           String? kycRejectionReason,
           bool clearRejectionReason = false,
@@ -144,8 +179,12 @@ class AuthUser {
         handle: handle ?? this.handle,
         isVerifiedMaster: isVerifiedMaster ?? this.isVerifiedMaster,
         city: city ?? this.city,
+        district: district ?? this.district,
+        workMode: workMode ?? this.workMode,
+        warrantyMonths: warrantyMonths ?? this.warrantyMonths,
         professionTitle: professionTitle ?? this.professionTitle,
         needsConsent: needsConsent ?? this.needsConsent,
+        serverTermsVersion: serverTermsVersion ?? this.serverTermsVersion,
         kycStatus: kycStatus ?? this.kycStatus,
         kycRejectionReason: clearRejectionReason
             ? null
@@ -164,6 +203,9 @@ class ProfileUpdate {
   const ProfileUpdate(
       {required this.fullName,
       this.city,
+      this.district,
+      this.workMode,
+      this.warrantyMonths,
       this.handle,
       this.professionTitle,
       this.bio});
@@ -172,6 +214,22 @@ class ProfileUpdate {
   /// Sent as is (trimmed); empty clears it on the server. null = not sent.
   final String? bio;
   final String? city;
+
+  /// Pro profile district; like [bio], '' clears it and null leaves it.
+  final String? district;
+
+  /// Pro only: ONSITE / REMOTE / WORKSHOP / HYBRID, and warranty 0..60
+  /// months; null = not sent.
+  final String? workMode;
+  final int? warrantyMonths;
+
+  static const int kWarrantyMaxMonths = 60;
+  static const List<String> kWorkModes = <String>[
+    'ONSITE',
+    'REMOTE',
+    'WORKSHOP',
+    'HYBRID'
+  ];
   final String? handle; // without '@'
   final String? professionTitle;
 
@@ -186,14 +244,18 @@ class ProfileUpdate {
     return <String, String>{
       if (name.length < 2 || name.length > 150)
         'fullName': 'Ad soyad 2-150 karakter olmalı.',
-      if (isPro &&
-          normalizedHandle.isNotEmpty &&
-          !_handleRe.hasMatch(normalizedHandle))
+      if (normalizedHandle.isNotEmpty && !_handleRe.hasMatch(normalizedHandle))
         'handle': 'Kullanıcı adı 2-64 karakter; harf, rakam ve alt çizgi.',
       if (isPro && (professionTitle ?? '').trim().length > 140)
         'professionTitle': 'Meslek başlığı en fazla 140 karakter olabilir.',
       if ((bio ?? '').trim().length > 300)
         'bio': 'Biyografi en fazla 300 karakter olabilir.',
+      if (isPro && workMode != null && !kWorkModes.contains(workMode))
+        'workMode': 'Çalışma şekli geçersiz.',
+      if (isPro &&
+          warrantyMonths != null &&
+          (warrantyMonths! < 0 || warrantyMonths! > kWarrantyMaxMonths))
+        'warrantyMonths': 'Garanti süresi 0-$kWarrantyMaxMonths ay olmalı.',
     };
   }
 
@@ -201,6 +263,9 @@ class ProfileUpdate {
         'action': 'update_profile',
         'fullName': fullName.trim(),
         if ((city ?? '').isNotEmpty) 'city': city,
+        if (district != null) 'district': district!.trim(),
+        if (workMode != null) 'workMode': workMode,
+        if (warrantyMonths != null) 'warrantyMonths': warrantyMonths,
         if (normalizedHandle.isNotEmpty) 'handle': normalizedHandle,
         if ((professionTitle ?? '').trim().isNotEmpty)
           'professionTitle': professionTitle!.trim(),
@@ -316,7 +381,9 @@ class ApiAuthRepository implements AuthRepository {
 
   @override
   Future<AuthUser?> currentUser() async {
-    if (!_api.hasSession) return null;
+    // On the web the browser keeps the (HttpOnly) session cookie and the app
+    // cannot see it, so only the server can tell whether one exists.
+    if (!kIsWeb && !_api.hasSession) return null;
     try {
       final Object? r = await _api.get(kMePath);
       final Object? u = r is Map ? r['user'] : null;
@@ -362,8 +429,9 @@ class ApiAuthRepository implements AuthRepository {
         'action': 'logout',
         if (_api.refreshToken != null) 'refreshToken': _api.refreshToken,
       });
-    } on ApiException {
-      // Server session may already be gone; local state is cleared anyway.
+    } on Object {
+      // Server session may already be gone, or there is no network; local
+      // state is cleared anyway.
     }
     _api.resetSession();
   }
@@ -448,16 +516,19 @@ class DemoAuthRepository implements AuthRepository {
   @override
   Future<AuthUser> updateProfile(ProfileUpdate update) async {
     await Future<void>.delayed(const Duration(milliseconds: 300));
-    final bool pro = update.handle != null;
+    final bool pro = update.professionTitle != null;
     return AuthUser(
       id: pro ? 2 : 1,
       displayName: update.fullName.trim(),
       role: pro ? 'MASTER' : 'CUSTOMER',
-      handle: pro && update.normalizedHandle.isNotEmpty
+      handle: update.normalizedHandle.isNotEmpty
           ? '@${update.normalizedHandle}'
           : (pro ? '@demo.usta' : null),
       isVerifiedMaster: pro,
       city: update.city ?? '',
+      district: update.district?.trim() ?? '',
+      workMode: update.workMode ?? 'ONSITE',
+      warrantyMonths: update.warrantyMonths ?? 0,
       professionTitle: update.professionTitle?.trim() ?? '',
       bio: (update.bio ?? '').trim().isEmpty ? null : update.bio!.trim(),
     );

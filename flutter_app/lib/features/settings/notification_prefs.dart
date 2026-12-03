@@ -70,6 +70,56 @@ final Provider<NotificationPrefsRepository>
       : DemoNotificationPrefsRepository();
 });
 
+const String kSmsFallbackTitle = 'SMS ile bilgilendir';
+const String kSmsFallbackNote =
+    'Teklif, iş ve ödeme bildirimlerini 10 dakika içinde görmezseniz SMS göndeririz (günde en fazla 3).';
+
+/// notifications.php prefs.smsFallback / set_sms_fallback: SMS for unread
+/// offer, job and payment notifications (server: includes/sms-fallback.php).
+abstract interface class SmsFallbackRepository {
+  Future<bool> load();
+  Future<bool> save(bool enabled);
+}
+
+class ApiSmsFallbackRepository implements SmsFallbackRepository {
+  ApiSmsFallbackRepository(this._api);
+  final ApiClient _api;
+
+  @override
+  Future<bool> load() async {
+    final Object? r = await _api
+        .get(kNotificationsPath, query: <String, Object?>{'action': 'prefs'});
+    // On by default, also for a server that does not report it yet.
+    return !(r is Map && r['smsFallback'] == false);
+  }
+
+  @override
+  Future<bool> save(bool enabled) async {
+    final Object? r = await _api.post(kNotificationsPath,
+        <String, Object?>{'action': 'set_sms_fallback', 'enabled': enabled});
+    return r is Map ? r['smsFallback'] == true : enabled;
+  }
+}
+
+/// Demo: kept in memory for this run.
+class DemoSmsFallbackRepository implements SmsFallbackRepository {
+  bool _enabled = true;
+
+  @override
+  Future<bool> load() async => _enabled;
+
+  @override
+  Future<bool> save(bool enabled) async => _enabled = enabled;
+}
+
+final Provider<SmsFallbackRepository> smsFallbackRepositoryProvider =
+    Provider<SmsFallbackRepository>((Ref ref) {
+  final ApiClient api = ref.watch(apiClientProvider);
+  return api.isConfigured
+      ? ApiSmsFallbackRepository(api)
+      : DemoSmsFallbackRepository();
+});
+
 /// Ayarlar > Bildirim tercihleri: one switch per mutable type.
 class NotificationPrefsScreen extends ConsumerStatefulWidget {
   const NotificationPrefsScreen({super.key});
@@ -85,6 +135,9 @@ class _NotificationPrefsScreenState
   bool _loadFailed = false;
   bool _saving = false;
 
+  /// null until loaded (or when loading failed): the switch is then hidden.
+  bool? _smsFallback;
+
   @override
   void initState() {
     super.initState();
@@ -98,6 +151,31 @@ class _NotificationPrefsScreenState
       if (mounted) setState(() => _muted = m);
     } catch (_) {
       if (mounted) setState(() => _loadFailed = true);
+    }
+    try {
+      final bool sms = await ref.read(smsFallbackRepositoryProvider).load();
+      if (mounted) setState(() => _smsFallback = sms);
+    } catch (_) {
+      // Optional setting: the rest of the screen still works without it.
+    }
+  }
+
+  Future<void> _toggleSms(bool on) async {
+    final bool before = _smsFallback!;
+    setState(() {
+      _smsFallback = on;
+      _saving = true;
+    });
+    try {
+      final bool saved = await ref.read(smsFallbackRepositoryProvider).save(on);
+      if (mounted) setState(() => _smsFallback = saved);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _smsFallback = before);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text(kPrefsSaveFailed)));
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -129,17 +207,15 @@ class _NotificationPrefsScreenState
     final List<String>? muted = _muted;
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => backOrHome(context)),
+        leading: backOrHome(context),
         title: const Text(kNotifPrefsTitle),
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
       ),
       body: muted == null
           ? Center(
               child: _loadFailed
-                  ? const Text('Tercihler yüklenemedi.',
-                      style: TextStyle(color: UstanomiTokens.textMuted))
+                  ? Text('Tercihler yüklenemedi.',
+                      style: TextStyle(color: context.colors.textMuted))
                   : const CircularProgressIndicator())
           : ListView(children: <Widget>[
               for (final MapEntry<String, String> e
@@ -150,11 +226,21 @@ class _NotificationPrefsScreenState
                   value: !muted.contains(e.key),
                   onChanged: _saving ? null : (bool on) => _toggle(e.key, on),
                 ),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 12, 16, 24),
+              if (_smsFallback != null) ...<Widget>[
+                const Divider(height: 24),
+                SwitchListTile(
+                  key: const Key('notif-pref-sms-fallback'),
+                  title: const Text(kSmsFallbackTitle),
+                  subtitle: const Text(kSmsFallbackNote),
+                  value: _smsFallback!,
+                  onChanged: _saving ? null : _toggleSms,
+                ),
+              ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                 child: Text(kAlwaysOnNote,
                     style: TextStyle(
-                        color: UstanomiTokens.textMuted, fontSize: 12)),
+                        color: context.colors.textMuted, fontSize: 12)),
               ),
             ]),
     );

@@ -44,7 +44,7 @@ function story_expires_at(DateTimeImmutable $createdAt): string
  * the viewer's own stories first, then pros with unseen stories (newest
  * first), then fully seen ones.
  *
- * @param list<array{pro_user_id:int|string, handle:?string, full_name:string, is_verified_master:int|string,
+ * @param list<array{author_user_id:int|string, handle:?string, full_name:string, is_verified_master:int|string,
  *                   id:int|string, media_type:string, media_url:?string, duration_ms:int|string,
  *                   caption:string, created_at:string, expires_at:string, seen:int|string}> $rows
  *         ordered by created_at ASC
@@ -54,7 +54,7 @@ function story_groups(array $rows, int $viewerId): array
 {
     $groups = [];
     foreach ($rows as $r) {
-        $pro = (int)$r['pro_user_id'];
+        $pro = (int)$r['author_user_id'];
         if (!isset($groups[$pro])) {
             $groups[$pro] = [
                 'proUserId'   => $pro,
@@ -73,8 +73,12 @@ function story_groups(array $rows, int $viewerId): array
             'mediaType'  => (string)$r['media_type'],
             'mediaUrl'   => $r['media_url'],
             'durationMs' => (int)$r['duration_ms'],
-            'caption'    => (string)$r['caption'],
+            // Escaped like the create reply; the app decodes once.
+            'caption'    => htmlspecialchars((string)$r['caption'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+            // Who-saw-it count is the owner's business only.
+            'viewCount'  => $pro === $viewerId ? (int)($r['view_count'] ?? 0) : null,
             'sticker'    => story_sticker_out(isset($r['sticker_json']) ? (string)$r['sticker_json'] : null),
+            'closeFriends' => ($r['audience'] ?? 'PUBLIC') === 'CLOSE_FRIENDS',
             'createdAt'  => (string)$r['created_at'],
             'expiresAt'  => (string)$r['expires_at'],
             'seen'       => $seen,
@@ -197,4 +201,217 @@ function story_poll_results(array $rows, int $viewer): array
         }
     }
     return $out;
+}
+
+/** Folder (under uploads/) of close-friends story media; never web-served. */
+const USTANOMI_STORY_PRIVATE_DIR = 'stories_private';
+const USTANOMI_CLOSE_FRIENDS_MAX = 500;
+
+/** 'PUBLIC' / 'CLOSE_FRIENDS'; anything else is null (rejected). */
+function story_audience(mixed $raw): ?string
+{
+    if ($raw === null) {
+        return 'PUBLIC';
+    }
+    if (!is_string($raw)) {
+        return null; // arrays / numbers are not an audience
+    }
+    $a = strtoupper(trim($raw));
+    if ($a === '') {
+        return 'PUBLIC';
+    }
+    return in_array($a, ['PUBLIC', 'CLOSE_FRIENDS'], true) ? $a : null;
+}
+
+/** Retry key of a publish (letters, digits, '-'); null when absent / bad. */
+function story_client_request_id(mixed $raw): ?string
+{
+    return is_string($raw) && preg_match('/^[A-Za-z0-9-]{8,64}$/', $raw) === 1 ? $raw : null;
+}
+
+/**
+ * Who may see story alias `$s`: everyone for PUBLIC; for CLOSE_FRIENDS the
+ * owner, or a viewer who was on the list when it was posted AND still is.
+ * Binds two distinct viewer placeholders (native prepares reject repeats).
+ */
+function story_access_sql(string $s, string $ownerParam, string $memberParam): string
+{
+    foreach ([$ownerParam, $memberParam] as $p) {
+        if (preg_match('/^:[a-z0-9_]+$/', $p) !== 1) {
+            throw new InvalidArgumentException('Invalid placeholder.');
+        }
+    }
+    if (preg_match('/^[a-z_]+$/', $s) !== 1) {
+        throw new InvalidArgumentException('Invalid alias.');
+    }
+    return "($s.audience = 'PUBLIC' OR $s.author_user_id = $ownerParam OR EXISTS (
+        SELECT 1 FROM story_audience sa
+        JOIN close_friends cf ON cf.owner_user_id = $s.author_user_id AND cf.friend_user_id = sa.user_id
+        WHERE sa.story_id = $s.id AND sa.user_id = $memberParam))";
+}
+
+/** Media URL of a story: public file, or the access-checked endpoint. */
+function story_media_url_for(int $storyId, string $audience, ?string $storedFilename): ?string
+{
+    if ($audience !== 'CLOSE_FRIENDS') {
+        return story_media_url($storedFilename);
+    }
+    require_once __DIR__ . '/video-upload.php';
+    return uploads_public_base() . '/api/story_media.php?id=' . $storyId;
+}
+
+/**
+ * Byte range for a media response from a Range header, or null for the
+ * whole file. Single "bytes=a-b" / "bytes=a-" / "bytes=-n" only.
+ * @return array{0:int,1:int}|false|null  [start, end] inclusive; false = unsatisfiable
+ */
+function story_byte_range(?string $header, int $size): array|false|null
+{
+    if ($header === null || $header === '' || $size <= 0) {
+        return null;
+    }
+    if (preg_match('/^bytes=(\d*)-(\d*)$/', trim($header), $m) !== 1 || ($m[1] === '' && $m[2] === '')) {
+        return null;
+    }
+    if ($m[1] === '') {
+        $n = (int)$m[2];
+        return $n <= 0 ? false : [max(0, $size - $n), $size - 1];
+    }
+    $start = (int)$m[1];
+    $end   = $m[2] === '' ? $size - 1 : min((int)$m[2], $size - 1);
+    return $start > $end || $start >= $size ? false : [$start, $end];
+}
+
+const USTANOMI_HIGHLIGHTS_MAX       = 50;   // per profile
+const USTANOMI_HIGHLIGHT_ITEMS_MAX  = 100;  // per highlight
+const USTANOMI_HIGHLIGHT_TITLE_MAX  = 30;
+
+/** Highlight name: one line, 1..30 chars; throws InvalidArgumentException. */
+function normalize_highlight_title(mixed $raw): string
+{
+    $s = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', is_string($raw) ? $raw : '') ?? '';
+    $s = trim(preg_replace('/\s+/u', ' ', $s) ?? '');
+    if ($s === '') {
+        throw new InvalidArgumentException('Öne çıkan için bir ad yazın.');
+    }
+    if (mb_strlen($s) > USTANOMI_HIGHLIGHT_TITLE_MAX) {
+        throw new InvalidArgumentException('Ad en fazla ' . USTANOMI_HIGHLIGHT_TITLE_MAX . ' karakter olabilir.');
+    }
+    return $s;
+}
+
+/** Positive int story ids, distinct, at most $max; throws on anything else. */
+function highlight_story_ids(mixed $raw, int $max = USTANOMI_HIGHLIGHT_ITEMS_MAX): array
+{
+    if (!is_array($raw)) {
+        throw new InvalidArgumentException('Geçersiz hikâye listesi.');
+    }
+    $out = [];
+    foreach ($raw as $v) {
+        $id = filter_var($v, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id === false) {
+            throw new InvalidArgumentException('Geçersiz hikâye listesi.');
+        }
+        $out[(int)$id] = true;
+    }
+    if (count($out) > $max) {
+        throw new InvalidArgumentException("Bir öne çıkanda en fazla $max hikâye olabilir.");
+    }
+    return array_keys($out);
+}
+
+/**
+ * What a viewer gets for one highlight, from the items they may see (each:
+ * id, media_url, media_type), the chosen cover id and whether they own it.
+ * Null = show nothing (a visitor with no visible item never learns it
+ * exists). The cover falls back to the first visible item when the chosen
+ * one is hidden from this viewer; the count is the visible count only.
+ *
+ * @param list<array{id:int, media_url:?string, media_type:string, audience?:string}> $visible
+ * @return array{coverStoryId: ?int, coverUrl: ?string, coverIsVideo: bool, coverCloseFriends: bool, count: int}|null
+ */
+function highlight_view(array $visible, ?int $coverId, bool $isOwner): ?array
+{
+    if ($visible === [] && !$isOwner) {
+        return null;
+    }
+    $cover = null;
+    foreach ($visible as $v) {
+        if ($coverId !== null && (int)$v['id'] === $coverId) {
+            $cover = $v;
+            break;
+        }
+    }
+    $cover ??= $visible[0] ?? null;
+    return [
+        'coverStoryId' => $cover !== null ? (int)$cover['id'] : null,
+        'coverUrl'     => $cover['media_url'] ?? null,
+        'coverIsVideo' => ($cover['media_type'] ?? '') === 'VIDEO',
+        // Close-friends cover: the app must send the session cookie.
+        'coverCloseFriends' => ($cover['audience'] ?? 'PUBLIC') === 'CLOSE_FRIENDS',
+        'count'        => count($visible),
+    ];
+}
+
+/**
+ * Stories of the given highlights that $viewer may see, grouped by highlight
+ * id, oldest first. Same access rule as the feed; expiry does not apply (that
+ * is what a highlight is for); deleted / hidden stories never come back.
+ * @return array<int, list<array<string,mixed>>>
+ */
+function highlight_visible_items(PDO $pdo, array $highlightIds, int $viewer): array
+{
+    $highlightIds = array_values(array_unique(array_map('intval', $highlightIds)));
+    if ($highlightIds === []) {
+        return [];
+    }
+    $params = [':acc_owner' => $viewer, ':acc_member' => $viewer];
+    $names  = [];
+    foreach ($highlightIds as $i => $hid) {
+        $names[] = ":h$i";
+        $params[":h$i"] = $hid;
+    }
+    $q = $pdo->prepare('SELECT hi.highlight_id, s.id, s.author_user_id, s.media_type, s.media_filename, s.duration_ms,
+               s.caption, s.sticker_json, s.audience, s.created_at, s.expires_at,
+               u.full_name, u.is_verified_master, COALESCE(sp.handle, u.handle) AS handle, 1 AS seen
+        FROM story_highlight_items hi
+        JOIN story_highlights h ON h.id = hi.highlight_id
+        JOIN pro_stories s ON s.id = hi.story_id AND s.author_user_id = h.owner_user_id AND s.moderation_state = "VISIBLE"
+        JOIN users u ON u.id = s.author_user_id AND u.is_suspended = 0
+        LEFT JOIN pro_social_profiles sp ON sp.user_id = s.author_user_id
+        WHERE hi.highlight_id IN (' . implode(',', $names) . ') AND ' . story_access_sql('s', ':acc_owner', ':acc_member') . '
+        ORDER BY s.created_at ASC, s.id ASC');
+    $q->execute($params);
+    $out = [];
+    foreach ($q->fetchAll() as $r) {
+        $r['media_url'] = story_media_url_for((int)$r['id'], (string)$r['audience'], (string)$r['media_filename']);
+        unset($r['media_filename']);
+        $out[(int)$r['highlight_id']][] = $r;
+    }
+    return $out;
+}
+
+/** My highlight $id, or null (also for someone else's: uniform 404). */
+function own_highlight(PDO $pdo, int $id, int $uid): ?array
+{
+    $q = $pdo->prepare('SELECT id, owner_user_id, title, cover_story_id FROM story_highlights WHERE id = :id AND owner_user_id = :u');
+    $q->execute([':id' => $id, ':u' => $uid]);
+    return $q->fetch() ?: null;
+}
+
+/** The subset of $ids that are my own, not deleted stories (any age). */
+function own_story_ids(PDO $pdo, array $ids, int $uid): array
+{
+    if ($ids === []) {
+        return [];
+    }
+    $params = [':u' => $uid];
+    $names  = [];
+    foreach (array_values($ids) as $i => $id) {
+        $names[] = ":s$i";
+        $params[":s$i"] = (int)$id;
+    }
+    $q = $pdo->prepare('SELECT id FROM pro_stories WHERE author_user_id = :u AND moderation_state = "VISIBLE" AND id IN (' . implode(',', $names) . ')');
+    $q->execute($params);
+    return array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
 }

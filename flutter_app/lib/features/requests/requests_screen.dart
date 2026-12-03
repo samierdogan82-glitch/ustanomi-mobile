@@ -4,12 +4,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/motion.dart';
 import '../../app/theme.dart';
+import '../../app/ui_kit.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
+import '../auth/auth_repository.dart';
+import '../pro_onboarding/kyc_status_card.dart';
+import '../pro_onboarding/pro_application.dart';
 import '../jobs/jobs_screen.dart';
+import '../../core/ustanomi_domain.dart';
 import 'lead_models.dart';
 import 'lead_photo_strip.dart';
 import 'leads_repository.dart';
+import 'offer_models.dart';
+import 'offers_repository.dart';
 
 /// The customer's requests, or in pro mode the open leads and assigned jobs.
 /// Signed-out users see a prompt to verify by SMS.
@@ -26,7 +33,7 @@ class RequestsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Taleplerim'),
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
         actions: <Widget>[
           if (loggedIn)
             IconButton(
@@ -39,8 +46,8 @@ class RequestsScreen extends ConsumerWidget {
       floatingActionButton: loggedIn
           ? FloatingActionButton.extended(
               onPressed: () => context.push('/requests/new'),
-              backgroundColor: UstanomiTokens.accentAmber,
-              foregroundColor: UstanomiTokens.bgPrimary,
+              backgroundColor: context.colors.accentAmber,
+              foregroundColor: context.colors.onAccent,
               icon: const Icon(Icons.add),
               label: const Text('Yeni talep',
                   style: TextStyle(fontWeight: FontWeight.w800)),
@@ -61,9 +68,9 @@ class _LeadList extends ConsumerWidget {
       loading: () => const SkeletonList(),
       error: (Object e, _) => Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-          Text('$e',
+          Text(userMessage(e),
               textAlign: TextAlign.center,
-              style: const TextStyle(color: UstanomiTokens.textMuted)),
+              style: TextStyle(color: context.colors.textMuted)),
           TextButton(
               onPressed: ref.read(leadsProvider.notifier).refresh,
               child: const Text('Tekrar dene')),
@@ -73,10 +80,12 @@ class _LeadList extends ConsumerWidget {
         onRefresh: ref.read(leadsProvider.notifier).refresh,
         child: list.isEmpty
             ? ListView(children: const <Widget>[
-                SizedBox(height: 120),
-                Center(
-                    child: Text('Henüz talebiniz yok.',
-                        style: TextStyle(color: UstanomiTokens.textMuted))),
+                EmptyState(
+                  icon: Icons.assignment_outlined,
+                  title: 'Henüz talebiniz yok.',
+                  message:
+                      'Ne yaptırmak istediğini yaz; uzmanlar teklif versin, sen karşılaştırıp seç.',
+                ),
               ])
             : ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -105,11 +114,11 @@ class _LeadCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bool open = lead.isOpen;
-    final Color stateColor = open
-        ? UstanomiTokens.accentSecondary
+    final StatusTone stateTone = open
+        ? StatusTone.progress
         : (lead.isCancelled || lead.isExpired
-            ? UstanomiTokens.accentCoral
-            : UstanomiTokens.textMuted);
+            ? StatusTone.danger
+            : StatusTone.success);
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -130,65 +139,145 @@ class _LeadCard extends ConsumerWidget {
                   ),
                   if (lead.isTargeted && route != null) ...<Widget>[
                     // Pro list: this lead was addressed to me alone.
-                    const _Badge(
+                    _Badge(
                         label: 'Sana özel',
                         icon: Icons.assignment_ind_outlined,
-                        color: UstanomiTokens.accentAmber),
+                        color: context.colors.amberText),
                     const SizedBox(width: 6),
                   ],
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: stateColor.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(lead.stateLabel,
-                        style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: stateColor)),
-                  ),
+                  StatusChip(lead.stateLabel,
+                      tone: stateTone,
+                      icon: open ? Icons.hourglass_top_rounded : null),
                 ]),
                 const SizedBox(height: 4),
                 Text('${lead.category} · ${lead.city} · ${lead.urgency}',
-                    style: const TextStyle(
-                        color: UstanomiTokens.accentAmber, fontSize: 12)),
+                    style: TextStyle(
+                        color: context.colors.amberText, fontSize: 12)),
                 if (lead.isTargeted && ownerActions) ...<Widget>[
                   // Customer list: the request went to one pro only.
                   const SizedBox(height: 6),
                   _Badge(
                       label: lead.targetLabel,
                       icon: Icons.assignment_ind_outlined,
-                      color: UstanomiTokens.accentSecondary),
+                      color: context.colors.accentSecondary),
                 ],
                 if (lead.details.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 6),
                   Text(lead.details,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: UstanomiTokens.textMuted)),
+                      style: TextStyle(color: context.colors.textMuted)),
                 ],
                 if (lead.photos.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 10),
                   LeadPhotoStrip(photos: lead.photos, size: 56),
                 ],
-                if (ownerActions && lead.canCancel) ...<Widget>[
-                  const SizedBox(height: 6),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: () => _confirmCancel(context, ref, lead),
-                      style: TextButton.styleFrom(
-                          foregroundColor: UstanomiTokens.accentCoral),
-                      icon: const Icon(Icons.close, size: 18),
-                      label: const Text('Talebi iptal et'),
-                    ),
-                  ),
+                if (ownerActions) ...<Widget>[
+                  const SizedBox(height: 12),
+                  _LeadProgress(lead: lead),
+                  const Divider(height: 20),
+                  // Next step first; cancelling stays quieter on the left.
+                  Row(children: <Widget>[
+                    if (lead.canCancel)
+                      Flexible(
+                        child: TextButton.icon(
+                          onPressed: () => _confirmCancel(context, ref, lead),
+                          style: TextButton.styleFrom(
+                              foregroundColor: context.colors.textMuted,
+                              padding: EdgeInsets.zero),
+                          icon: const Icon(Icons.close, size: 16),
+                          label: const Text('Talebi iptal et',
+                              overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
+                    const Spacer(),
+                    Text(
+                        maxLines: 1,
+                        lead.offersCount == 0
+                            ? (lead.isOpen ? 'Teklif bekleniyor' : '')
+                            : '${lead.offersCount} teklif · Gör',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: lead.offersCount == 0
+                                ? context.colors.textMuted
+                                : context.colors.amberText)),
+                    if (lead.offersCount > 0)
+                      Icon(Icons.chevron_right_rounded,
+                          color: context.colors.amberText),
+                  ]),
                 ],
               ]),
         ),
       ),
+    );
+  }
+}
+
+/// Where the request is: Talep → Teklifler → Ödeme → İş.
+class _LeadProgress extends StatelessWidget {
+  const _LeadProgress({required this.lead});
+  final Lead lead;
+
+  static const List<String> _steps = <String>[
+    'Talep',
+    'Teklifler',
+    'Ödeme',
+    'İş'
+  ];
+
+  int get _reached {
+    if (lead.isCancelled || lead.isExpired) return 0;
+    final String s = lead.effectiveState();
+    if (s == 'OFFER_ACCEPTED' || s == 'ASSIGNED') return 3;
+    return lead.offersCount > 0 ? 1 : 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final int reached = _reached;
+    final bool stopped = lead.isCancelled || lead.isExpired;
+    return Semantics(
+      label: 'Aşama: ${_steps[reached]}',
+      child: Row(children: <Widget>[
+        for (int i = 0; i < _steps.length; i++) ...<Widget>[
+          if (i > 0)
+            Expanded(
+              child: Container(
+                height: 2,
+                // Level with the dots, not with the dot + label column.
+                margin: const EdgeInsets.only(bottom: 18),
+                color: !stopped && i <= reached
+                    ? context.colors.accentAmber
+                    : context.colors.borderSubtle,
+              ),
+            ),
+          Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: !stopped && i <= reached
+                    ? context.colors.accentAmber
+                    : context.colors.bgElevated,
+                border: Border.all(
+                    color: !stopped && i <= reached
+                        ? context.colors.accentAmber
+                        : context.colors.borderSubtle),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(_steps[i],
+                style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight:
+                        i == reached ? FontWeight.w800 : FontWeight.w500,
+                    color: !stopped && i <= reached
+                        ? context.colors.textPrimary
+                        : context.colors.textMuted)),
+          ]),
+        ],
+      ]),
     );
   }
 }
@@ -238,7 +327,7 @@ Future<void> _confirmCancel(
         FilledButton(
           onPressed: () => Navigator.of(ctx).pop(true),
           style: FilledButton.styleFrom(
-              backgroundColor: UstanomiTokens.accentCoral),
+              backgroundColor: context.colors.accentCoral),
           child: const Text('İptal et'),
         ),
       ],
@@ -254,7 +343,8 @@ Future<void> _confirmCancel(
   }
 }
 
-/// Pro mode: "Açık talepler" to bid on and "İşlerim" assigned to this pro.
+/// Pro mode: "Açık talepler" to bid on, "Tekliflerim" made so far and
+/// "İşlerim" assigned to this pro.
 class _ProHome extends ConsumerWidget {
   const _ProHome();
 
@@ -262,36 +352,115 @@ class _ProHome extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AsyncValue<List<Lead>> leads = ref.watch(proLeadsProvider);
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Uzman paneli'),
-          backgroundColor: UstanomiTokens.bgPrimary,
+          backgroundColor: context.colors.bgPrimary,
           bottom: const TabBar(tabs: <Widget>[
             Tab(text: 'Açık talepler'),
+            Tab(text: 'Tekliflerim'),
             Tab(text: 'İşlerim'),
           ]),
         ),
         body: TabBarView(children: <Widget>[
           leads.when(
             loading: () => const SkeletonList(),
-            error: (Object e, _) => Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-                Text('$e',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: UstanomiTokens.textMuted)),
-                TextButton(
-                    onPressed: ref.read(proLeadsProvider.notifier).refresh,
-                    child: const Text('Tekrar dene')),
-              ]),
-            ),
+            error: (Object e, _) => e is ApiException &&
+                    e.errorCode == kErrorProVerificationRequired
+                ? const _VerificationNeeded()
+                : Center(
+                    child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(userMessage(e),
+                              textAlign: TextAlign.center,
+                              style:
+                                  TextStyle(color: context.colors.textMuted)),
+                          TextButton(
+                              onPressed:
+                                  ref.read(proLeadsProvider.notifier).refresh,
+                              child: const Text('Tekrar dene')),
+                        ]),
+                  ),
             data: (List<Lead> list) => _ProLeadList(
               leads: list.where((Lead l) => l.isOpen).toList(growable: false),
               empty: 'Şu an açık talep yok.',
             ),
           ),
+          const _MyOffersList(),
           const JobsList(),
         ]),
+      ),
+    );
+  }
+}
+
+/// "Tekliflerim": every offer with the lead it was made on; a pending one can
+/// be taken back here, the row opens the lead.
+class _MyOffersList extends ConsumerWidget {
+  const _MyOffersList();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<List<Offer>> offers = ref.watch(myAllOffersProvider);
+    return offers.when(
+      loading: () => const SkeletonList(),
+      error: (Object e, _) => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          Text(userMessage(e),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: context.colors.textMuted)),
+          TextButton(
+              onPressed: () => ref.invalidate(myAllOffersProvider),
+              child: const Text('Tekrar dene')),
+        ]),
+      ),
+      data: (List<Offer> list) => RefreshIndicator(
+        onRefresh: () => ref.refresh(myAllOffersProvider.future),
+        child: list.isEmpty
+            ? ListView(children: const <Widget>[
+                EmptyState(
+                  icon: Icons.local_offer_outlined,
+                  title: 'Henüz teklif vermedin.',
+                  message:
+                      'Açık talepler sekmesinden bir talep seç ve fiyatını yaz.',
+                ),
+              ])
+            : ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                itemCount: list.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (BuildContext context, int i) {
+                  final Offer o = list[i];
+                  final bool live = o.isAcceptable;
+                  return EntranceAnimation(
+                    index: i,
+                    child: Card(
+                      child: ListTile(
+                        onTap: () =>
+                            context.push('/requests/${o.leadId}/offer'),
+                        title: Text(o.leadTitle ?? 'Talep #${o.leadId}',
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text(
+                            '${UstanomiDomain.formatMoneyFromKurus(o.priceKurus)} · ${o.estimatedDuration}'),
+                        trailing: Text(
+                            live
+                                ? o.stateLabel
+                                : (o.isPending && o.leadState != null
+                                    ? 'Talep kapandı'
+                                    : o.stateLabel),
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: o.isAccepted
+                                    ? context.colors.accentSecondary
+                                    : context.colors.textMuted)),
+                      ),
+                    ),
+                  );
+                },
+              ),
       ),
     );
   }
@@ -308,10 +477,12 @@ class _ProLeadList extends ConsumerWidget {
       onRefresh: ref.read(proLeadsProvider.notifier).refresh,
       child: leads.isEmpty
           ? ListView(children: <Widget>[
-              const SizedBox(height: 120),
-              Center(
-                  child: Text(empty,
-                      style: const TextStyle(color: UstanomiTokens.textMuted))),
+              EmptyState(
+                icon: Icons.inbox_outlined,
+                title: empty,
+                message:
+                    'Yeni talepler geldiğinde burada görünür; aşağı çekip yenileyebilirsin.',
+              ),
             ])
           : ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -337,12 +508,12 @@ class _SignedOut extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-          const Icon(Icons.assignment_outlined,
-              size: 56, color: UstanomiTokens.textMuted),
+          Icon(Icons.assignment_outlined,
+              size: 56, color: context.colors.textMuted),
           const SizedBox(height: 12),
-          const Text('Taleplerinizi görmek için telefonunuzu doğrulayın.',
+          Text('Taleplerinizi görmek için telefonunuzu doğrulayın.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: UstanomiTokens.textMuted)),
+              style: TextStyle(color: context.colors.textMuted)),
           const SizedBox(height: 16),
           FilledButton(
               onPressed: () => context.push('/login'),
@@ -350,5 +521,41 @@ class _SignedOut extends StatelessWidget {
         ]),
       ),
     );
+  }
+}
+
+/// api/leads.php answers 403 with this code to a pro whose identity is not
+/// verified yet: the open leads tab explains why and where to go.
+const String kErrorProVerificationRequired = 'PRO_VERIFICATION_REQUIRED';
+
+class _VerificationNeeded extends ConsumerWidget {
+  const _VerificationNeeded();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AuthUser? user = ref.watch(authControllerProvider).user;
+    final bool pending = user?.kycStatus == KycStatus.pending;
+    return ListView(children: <Widget>[
+      if (user != null) KycStatusCard(user: user),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        child: Text(
+          pending
+              ? 'Açık talepleri doğrulama onaylanınca görürsün. Teklifler ve işler sekmeleri açık.'
+              : 'Açık talepleri görmek ve teklif vermek için kimlik ve belge doğrulaması gerekiyor.',
+          style: TextStyle(color: context.colors.textMuted),
+        ),
+      ),
+      if (!pending)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: FilledButton.icon(
+            key: const Key('kyc-apply'),
+            onPressed: () => context.push('/become-pro'),
+            icon: const Icon(Icons.badge_outlined),
+            label: const Text('Doğrulamaya başvur'),
+          ),
+        ),
+    ]);
   }
 }

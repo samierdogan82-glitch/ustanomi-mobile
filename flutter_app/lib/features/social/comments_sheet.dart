@@ -6,12 +6,26 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../feed/feed_models.dart' show formatCompactCount;
 import '../moderation/report_sheet.dart';
+import '../auth/auth_controller.dart';
+import 'block_actions.dart';
 import 'linked_text.dart';
 import 'social_controller.dart';
 import 'social_models.dart';
 import 'social_repository.dart';
 
 /// [isOwner]: the viewer owns the video, so they may pin a comment.
+/// Emoji row above the comment box; tapping one appends it to the text.
+const List<String> kQuickReactions = <String>[
+  '👏',
+  '🔥',
+  '👍',
+  '😍',
+  '💪',
+  '🙏',
+  '😂',
+  '🤩'
+];
+
 Future<void> showCommentsSheet(BuildContext context, String postId,
     {bool isOwner = false}) {
   return showModalBottomSheet<void>(
@@ -19,7 +33,7 @@ Future<void> showCommentsSheet(BuildContext context, String postId,
     useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
-    backgroundColor: UstanomiTokens.bgSurface,
+    backgroundColor: context.colors.bgSurface,
     builder: (BuildContext context) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SizedBox(
@@ -230,7 +244,22 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
         onLike: () => _toggleLike(c),
         onDelete: () => _delete(c),
         onPin: () => _togglePin(c),
+        onBlockAuthor: !c.mine &&
+                c.authorUserId != null &&
+                ref.read(authControllerProvider).isLoggedIn
+            ? () => _blockAuthor(c)
+            : null,
       );
+
+  /// Blocks the comment's author and reloads: their comments vanish.
+  Future<void> _blockAuthor(VideoComment c) async {
+    final bool done = await confirmAndBlock(context, ref,
+        userId: c.authorUserId!, displayName: c.authorHandle ?? c.authorName);
+    if (done && mounted) {
+      _replies.clear();
+      await _load();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -251,13 +280,13 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
         child: _error != null
             ? Center(
                 child: Text(_error!,
-                    style: const TextStyle(color: UstanomiTokens.textMuted)))
+                    style: TextStyle(color: context.colors.textMuted)))
             : list == null
                 ? const Center(child: CircularProgressIndicator())
                 : list.isEmpty
-                    ? const Center(
+                    ? Center(
                         child: Text('İlk yorumu sen yaz.',
-                            style: TextStyle(color: UstanomiTokens.textMuted)))
+                            style: TextStyle(color: context.colors.textMuted)))
                     : ListView.builder(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         itemCount: list.length,
@@ -280,7 +309,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                                   child: TextButton(
                                     onPressed: () => _toggleReplies(c),
                                     style: TextButton.styleFrom(
-                                      foregroundColor: UstanomiTokens.textMuted,
+                                      foregroundColor: context.colors.textMuted,
                                       visualDensity: VisualDensity.compact,
                                     ),
                                     child: _loadingReplies.contains(c.id)
@@ -302,7 +331,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
       const Divider(height: 1),
       if (to != null)
         Container(
-          color: UstanomiTokens.bgElevated,
+          color: context.colors.bgElevated,
           padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
           child: Row(children: <Widget>[
             Expanded(
@@ -310,8 +339,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                 '${to.authorHandle ?? to.authorName} kişisine yanıt veriliyor',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    color: UstanomiTokens.textMuted, fontSize: 12),
+                style: TextStyle(color: context.colors.textMuted, fontSize: 12),
               ),
             ),
             IconButton(
@@ -322,10 +350,42 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
             ),
           ]),
         ),
+      // One-tap reactions: the emoji lands in the box, send stays explicit.
+      SizedBox(
+        height: 40,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          children: <Widget>[
+            for (final String e in kQuickReactions)
+              Semantics(
+                button: true,
+                label: 'Tepki $e',
+                child: InkResponse(
+                  radius: 22,
+                  onTap: () {
+                    final String t = _input.text;
+                    _input.text =
+                        t.isEmpty || t.endsWith(' ') ? '$t$e' : '$t $e';
+                    _input.selection =
+                        TextSelection.collapsed(offset: _input.text.length);
+                    _focus.requestFocus();
+                    setState(() {});
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                    child: Center(
+                        child: Text(e, style: const TextStyle(fontSize: 22))),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
       SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+          padding: const EdgeInsets.fromLTRB(12, 4, 4, 8),
           child: Row(children: <Widget>[
             Expanded(
               child: TextField(
@@ -352,8 +412,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                       width: 20,
                       height: 20,
                       child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.send_rounded,
-                      color: UstanomiTokens.accentAmber),
+                  : Icon(Icons.send_rounded, color: context.colors.amberText),
             ),
           ]),
         ),
@@ -372,7 +431,11 @@ class CommentTile extends StatelessWidget {
     required this.onDelete,
     required this.onPin,
     this.canPin = false,
+    this.onBlockAuthor,
   });
+
+  /// Readers may block the author from here (null: own comment or guest).
+  final VoidCallback? onBlockAuthor;
 
   final VideoComment comment;
   final VoidCallback onReply;
@@ -384,15 +447,15 @@ class CommentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final VideoComment c = comment;
-    const TextStyle muted =
-        TextStyle(color: UstanomiTokens.textMuted, fontSize: 12);
+    final TextStyle muted =
+        TextStyle(color: context.colors.textMuted, fontSize: 12);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 4, 2),
       child:
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
         CircleAvatar(
           radius: c.isReply ? 12 : 16,
-          backgroundColor: UstanomiTokens.bgElevated,
+          backgroundColor: context.colors.bgElevated,
           child: Text(
             c.authorName.isEmpty ? '?' : c.authorName.characters.first,
             style: const TextStyle(fontSize: 12),
@@ -404,15 +467,15 @@ class CommentTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               if (c.pinned)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 2),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
                   child: Row(children: <Widget>[
                     Icon(Icons.push_pin,
-                        size: 12, color: UstanomiTokens.accentAmber),
-                    SizedBox(width: 3),
+                        size: 12, color: context.colors.amberText),
+                    const SizedBox(width: 3),
                     Text('Sabitlendi',
                         style: TextStyle(
-                            color: UstanomiTokens.accentAmber, fontSize: 11)),
+                            color: context.colors.amberText, fontSize: 11)),
                   ]),
                 ),
               Row(children: <Widget>[
@@ -427,12 +490,12 @@ class CommentTile extends StatelessWidget {
               ]),
               const SizedBox(height: 2),
               LinkedText(c.body,
-                  style: const TextStyle(color: UstanomiTokens.textPrimary)),
+                  style: TextStyle(color: context.colors.textPrimary)),
               Row(children: <Widget>[
                 TextButton(
                   onPressed: onReply,
                   style: TextButton.styleFrom(
-                    foregroundColor: UstanomiTokens.textMuted,
+                    foregroundColor: context.colors.textMuted,
                     padding: EdgeInsets.zero,
                     minimumSize: const Size(48, 32),
                     visualDensity: VisualDensity.compact,
@@ -446,6 +509,7 @@ class CommentTile extends StatelessWidget {
                   onSelected: (String v) => switch (v) {
                     'delete' => onDelete(),
                     'pin' => onPin(),
+                    'block' => onBlockAuthor?.call(),
                     _ => showReportSheet(context,
                         targetType: 'COMMENT', targetId: '${c.id}'),
                   },
@@ -458,9 +522,13 @@ class CommentTile extends StatelessWidget {
                     if (c.mine)
                       const PopupMenuItem<String>(
                           value: 'delete', child: Text('Sil'))
-                    else
+                    else ...<PopupMenuEntry<String>>[
                       const PopupMenuItem<String>(
                           value: 'report', child: Text('Şikâyet et')),
+                      if (onBlockAuthor != null)
+                        const PopupMenuItem<String>(
+                            value: 'block', child: Text('Yazarı engelle')),
+                    ],
                   ],
                 ),
               ]),
@@ -481,8 +549,8 @@ class CommentTile extends StatelessWidget {
                 Icon(c.likedByMe ? Icons.favorite : Icons.favorite_border,
                     size: 18,
                     color: c.likedByMe
-                        ? UstanomiTokens.accentCoral
-                        : UstanomiTokens.textMuted),
+                        ? context.colors.accentCoral
+                        : context.colors.textMuted),
                 if (c.likesCount > 0)
                   Text(formatCompactCount(c.likesCount), style: muted),
               ]),

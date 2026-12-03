@@ -1,4 +1,5 @@
 import 'dart:io' show File;
+import 'dart:math' show Random;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +13,7 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import 'stories_models.dart';
 import 'stories_repository.dart';
+import 'close_friends_screen.dart';
 import 'story_sticker.dart';
 
 class PickedStoryMedia {
@@ -58,6 +60,40 @@ class _StoryUploadScreenState extends ConsumerState<StoryUploadScreen> {
 
   /// Text, poll or question sticker shown on the story.
   StorySticker? _sticker;
+
+  /// Everyone or my close-friends list.
+  StoryAudience _audience = StoryAudience.everyone;
+
+  /// Close-friends list is empty (null: not checked yet).
+  bool? _closeFriendsEmpty;
+
+  /// Retry key of this publish: one story however many times it is sent.
+  String _requestId = newStoryRequestId();
+
+  Future<void> _checkCloseFriends() async {
+    try {
+      final bool empty =
+          (await ref.read(storiesRepositoryProvider).closeFriends()).isEmpty;
+      if (mounted) setState(() => _closeFriendsEmpty = empty);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _setAudience(StoryAudience a) async {
+    setState(() {
+      _audience = a;
+      _error = null;
+    });
+    if (a == StoryAudience.closeFriends) await _checkCloseFriends();
+  }
+
+  /// Opens the list over this screen; media and sticker stay as they were.
+  Future<void> _editCloseFriends() async {
+    await Navigator.of(context, rootNavigator: true).push<void>(
+        MaterialPageRoute<void>(builder: (_) => const CloseFriendsScreen()));
+    if (mounted) await _checkCloseFriends();
+  }
 
   @override
   void dispose() {
@@ -122,6 +158,7 @@ class _StoryUploadScreenState extends ConsumerState<StoryUploadScreen> {
       return;
     }
     if (m == null || !mounted) return;
+    _requestId = newStoryRequestId(); // new media, new publish
     _preview?.dispose();
     _preview = null;
     _videoDuration = null;
@@ -144,6 +181,15 @@ class _StoryUploadScreenState extends ConsumerState<StoryUploadScreen> {
   Future<void> _publish() async {
     final PickedStoryMedia? m = _media;
     if (m == null || _progress != null) return;
+    if (_audience == StoryAudience.closeFriends &&
+        _closeFriendsEmpty != false) {
+      if (_closeFriendsEmpty == null) await _checkCloseFriends();
+      if (_closeFriendsEmpty != false) {
+        setState(
+            () => _error = 'Yakın arkadaş listen boş. Önce listeye kişi ekle.');
+        return;
+      }
+    }
     if (m.isVideo && (_videoDuration ?? Duration.zero) > kStoryVideoMax) {
       setState(() => _error =
           'Hikâye videosu en fazla ${kStoryVideoMax.inSeconds} saniye olabilir.');
@@ -160,23 +206,35 @@ class _StoryUploadScreenState extends ConsumerState<StoryUploadScreen> {
             isVideo: m.isVideo,
             caption: _caption.text,
             duration: _videoDuration,
-            sticker: _sticker),
+            sticker: _sticker,
+            audience: _audience,
+            requestId: _requestId),
         onProgress: (double p) {
           if (mounted) setState(() => _progress = p);
         },
       );
       ref.invalidate(storiesFeedProvider);
+      _requestId = newStoryRequestId();
       HapticFeedback.mediumImpact();
       if (mounted) widget.onPublished?.call(s);
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          // The list emptied meanwhile: show the "Kişi ekle" prompt.
+          if (e.errorCode == kCloseFriendsEmpty) _closeFriendsEmpty = true;
+        });
+      }
     } finally {
       if (mounted) setState(() => _progress = null);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      DarkSurface(child: Builder(builder: _dark));
+
+  Widget _dark(BuildContext context) {
     final PickedStoryMedia? m = _media;
     return Scaffold(
       appBar: AppBar(
@@ -284,6 +342,46 @@ class _StoryUploadScreenState extends ConsumerState<StoryUploadScreen> {
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: UstanomiTokens.accentCoral)),
             ),
+          SegmentedButton<StoryAudience>(
+            segments: const <ButtonSegment<StoryAudience>>[
+              ButtonSegment<StoryAudience>(
+                  value: StoryAudience.everyone,
+                  icon: Icon(Icons.public),
+                  label: Text('Herkes')),
+              ButtonSegment<StoryAudience>(
+                  value: StoryAudience.closeFriends,
+                  icon: Icon(Icons.stars_rounded),
+                  label: Text('Yakın Arkadaşlar')),
+            ],
+            selected: <StoryAudience>{_audience},
+            // The selected segment is already filled; the check mark only
+            // costs width (320 px screens overflowed).
+            showSelectedIcon: false,
+            onSelectionChanged:
+                busy ? null : (Set<StoryAudience> s) => _setAudience(s.first),
+          ),
+          if (_audience == StoryAudience.closeFriends &&
+              _closeFriendsEmpty == true)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(children: <Widget>[
+                const Expanded(
+                  child: Text('Yakın arkadaş listen boş.',
+                      style: TextStyle(color: UstanomiTokens.accentAmber)),
+                ),
+                TextButton(
+                    onPressed: busy ? null : _editCloseFriends,
+                    child: const Text('Kişi ekle')),
+              ]),
+            )
+          else if (_audience == StoryAudience.closeFriends)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                  onPressed: busy ? null : _editCloseFriends,
+                  child: const Text('Listeyi düzenle')),
+            ),
+          const SizedBox(height: 10),
           if (busy) ...<Widget>[
             LinearProgressIndicator(
                 value: _progress,
@@ -295,12 +393,15 @@ class _StoryUploadScreenState extends ConsumerState<StoryUploadScreen> {
           ] else
             GradientPill(
               onTap: _publish,
+              // Flexible: the label fits 320 px screens (it overflowed there).
               child: const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
                     Icon(Icons.auto_awesome),
                     SizedBox(width: 8),
-                    Text('Hikâyeni paylaş'),
+                    Flexible(
+                        child: Text('Hikâyeni paylaş',
+                            maxLines: 1, overflow: TextOverflow.ellipsis)),
                   ]),
             ),
           const SizedBox(height: 6),
@@ -495,4 +596,16 @@ class _StickerEditorDialogState extends State<StickerEditorDialog> {
       ],
     );
   }
+}
+
+/// Random retry key for one publish (UUID v4 layout).
+String newStoryRequestId() {
+  final Random r = Random.secure();
+  final List<String> h = <String>[
+    for (int i = 0; i < 16; i++)
+      r.nextInt(256).toRadixString(16).padLeft(2, '0')
+  ];
+  final String s = h.join();
+  return '${s.substring(0, 8)}-${s.substring(8, 12)}-${s.substring(12, 16)}-'
+      '${s.substring(16, 20)}-${s.substring(20)}';
 }

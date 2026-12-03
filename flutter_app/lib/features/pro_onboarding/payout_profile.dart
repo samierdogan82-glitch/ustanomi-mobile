@@ -78,10 +78,11 @@ class PayoutProfileDraft {
   String get normalizedIban =>
       iban.replaceAll(RegExp(r'\s+'), '').toUpperCase();
 
-  /// 'TCKN' (11 digits, checksum) or 'VKN' (10 digits); null when neither.
+  /// 'TCKN' (11 digits, checksum) or 'VKN' (10 digits, GİB check digit, same
+  /// as the server's validate_vkn); null when neither.
   String? get taxIdKind {
     final String d = normalizedTaxId;
-    if (RegExp(r'^\d{10}$').hasMatch(d)) return 'VKN';
+    if (UstanomiDomain.validateTurkishVkn(d)) return 'VKN';
     return isValidTckn(d) ? 'TCKN' : null;
   }
 

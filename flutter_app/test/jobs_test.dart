@@ -46,7 +46,12 @@ void main() {
   test('actions mirror the server ownership rules', () {
     expect(jobActionsFor('FUNDS_HELD_IN_POOL', isPro: true),
         <JobAction>[JobAction.start]);
-    expect(jobActionsFor('WORK_IN_PROGRESS', isPro: true), isEmpty);
+    expect(jobActionsFor('WORK_IN_PROGRESS', isPro: true),
+        <JobAction>[JobAction.markDone]);
+    expect(jobActionsFor('WORK_IN_PROGRESS', isPro: true, workDone: true),
+        isEmpty);
+    expect(jobActionsFor('FUNDS_HELD_IN_POOL', isPro: false),
+        <JobAction>[JobAction.dispute]);
     expect(jobActionsFor('WORK_IN_PROGRESS', isPro: false),
         <JobAction>[JobAction.approve, JobAction.dispute]);
     expect(jobActionsFor('DISPUTED', isPro: false),
@@ -65,6 +70,32 @@ void main() {
         repo.transition(2, 'DISPUTED'), throwsA(isA<ApiException>()));
     expect((await repo.myJobs()).firstWhere((EscrowJob j) => j.id == 2).isFinal,
         isTrue);
+  });
+
+  test('demo: işi bitirdim only on a started job; sets the auto-release date',
+      () async {
+    final DemoJobsRepository repo = DemoJobsRepository();
+    await expectLater(repo.markDone(2), throwsA(isA<ApiException>()),
+        reason: 'not started yet');
+    await repo.transition(2, 'WORK_IN_PROGRESS');
+    await repo.markDone(2);
+    final EscrowJob j =
+        (await repo.myJobs()).firstWhere((EscrowJob j) => j.id == 2);
+    expect(j.workDoneAt, isNotNull);
+    expect(j.autoReleaseAt!.difference(j.workDoneAt!).inDays, 7);
+    expect(jobActionsFor(j.escrowStatus, isPro: true, workDone: true), isEmpty);
+  });
+
+  test('work_done_at is read as UTC', () {
+    final EscrowJob j = EscrowJob.fromJson(<String, dynamic>{
+      'id': 5,
+      'escrow_status': 'WORK_IN_PROGRESS',
+      'agreed_amount_cents': 1000,
+      'work_done_at': '2026-12-01 10:00:00',
+      'auto_release_days': 7,
+    });
+    expect(j.workDoneAt, DateTime.utc(2026, 12, 1, 10).toLocal());
+    expect(j.autoReleaseDays, 7);
   });
 
   testWidgets('customer approves work and the money is released',
@@ -95,7 +126,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
     expect(find.text('Ödeme serbest bırakıldı'), findsOneWidget);
-    expect(find.text('1.452,00 ₺ ustaya aktarıldı.'), findsOneWidget);
+    expect(
+        find.text(
+            'Ödeme onaylandı. 1.452,00 ₺ uzmanın hak edişine eklendi; banka transferiyle ödenecek.'),
+        findsOneWidget);
     expect(find.text('İşi onayla, ödemeyi serbest bırak'), findsNothing);
   });
 

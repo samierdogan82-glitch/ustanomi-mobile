@@ -71,7 +71,12 @@ class _PhotoUploadScreenState extends ConsumerState<PhotoUploadScreen> {
     }
   }
 
+  /// One key per screen visit: retries of the same publish stay one post.
+  late final String _requestId =
+      'p${DateTime.now().microsecondsSinceEpoch}${identityHashCode(this)}';
+
   PhotoUploadDraft get _draft => PhotoUploadDraft(
+        clientRequestId: _requestId,
         photoPaths: List<String>.of(_photos),
         title: _title.text,
         category: _category,
@@ -108,7 +113,10 @@ class _PhotoUploadScreenState extends ConsumerState<PhotoUploadScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      DarkSurface(child: Builder(builder: _dark));
+
+  Widget _dark(BuildContext context) {
     final bool busy = _progress != null;
     return Scaffold(
       appBar: AppBar(

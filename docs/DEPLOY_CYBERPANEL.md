@@ -31,6 +31,8 @@ Yayılma 5 dk – 24 sa. Kontrol: `nslookup ustanomi.com 1.1.1.1`.
    # Üretmek için: php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'  (ya da: openssl rand -base64 32)
    # Anahtarı değiştirmek eski kayıtları okunamaz yapar; yedekleyin.
    USTANOMI_PAYOUT_KEY=base64-32-bayt-anahtar
+   # Uygulama oturumunun sunucuda saklanma süresi, saniye (varsayılan 30 gün; en az 1 saat).
+   # USTANOMI_SESSION_LIFETIME=2592000
    # OTP SMS sağlayıcısı (includes/sms/). Tanımsızsa FakeSender kullanılır
    # (hiçbir SMS gönderilmez) — bu yüzden varsayılan olarak hiçbir ortam
    # yanlışlıkla gerçek SMS göndermez. Hesap/sender ID onayı sonrası:
@@ -126,6 +128,48 @@ okunamaz, bu dosyanın bir kopyasını yedeklerden ayrı (şifre yöneticisi) sa
    ```
    "restore ok" görünce tatbikat veritabanını ve klasörü silin. Canlıya geri dönmek ayrı ve onaylı
    bir adımdır: geri yüklenen veritabanını `DB_NAME` ile gösterin, eskisini kontrol bitene kadar silmeyin.
+
+## Otomatik ödeme serbest bırakma (iş bitti, müşteri yanıt vermedi)
+Usta "İşi bitirdim" dedikten 7 gün sonra (`ESCROW_AUTO_RELEASE_DAYS`) müşteri onaylamamış veya itiraz
+etmemişse ödeme ustaya geçer. İtirazlı işlere ve yönetici onayı bekleyen işlere dokunmaz.
+Migration: `database/migrations/2026_12_17_job_completion.sql`. Önce `--dry-run` ile bakın:
+```
+php /home/ustanomi.com/public_html/scripts/escrow-auto-release.php --dry-run
+```
+Saatlik crontab:
+```
+7 * * * * php /home/ustanomi.com/public_html/scripts/escrow-auto-release.php >> /home/ustanomi.com/logs/auto-release.log 2>&1
+```
+
+**Yarım kalan 3DS ödemeleri** (`2026_12_25_payment_expiry.sql` migration'ından sonra): müşteri
+PayTR sayfasından ödemeden çıkarsa bildirim gelmez; 2 saatten eski bekleyen ödeme kapanır, talep
+yeniden açılır. Bu süreden sonra gelen başarılı ödeme panelde "İade Bekleyen Geç Ödemeler"e düşer.
+```
+php /home/ustanomi.com/public_html/scripts/expire-pending-payments.php --dry-run
+*/15 * * * * php /home/ustanomi.com/public_html/scripts/expire-pending-payments.php >> /home/ustanomi.com/logs/payment-expiry.log 2>&1
+```
+
+## Video işleme (ffmpeg / ffprobe)
+Yüklenen her video sunucuda ölçülür ve her telefonda oynayacak biçime getirilir
+(iPhone HEVC/.mov → H.264/AAC MP4, zaten H.264 olan MP4 yalnız `faststart` ile yeniden paketlenir).
+```
+apt-get install -y ffmpeg          # ffmpeg + ffprobe birlikte gelir; `timeout` coreutils'te zaten var
+```
+`ustanomi.env` (isteğe bağlı, PATH'te değilse): `USTANOMI_FFMPEG=/usr/bin/ffmpeg`, `USTANOMI_FFPROBE=/usr/bin/ffprobe`.
+ffmpeg yoksa: süre için cihazın bildirdiği değer kullanılır, dosya olduğu gibi kalır ve `VIDEO_DELIVERY_FAILED`
+denetim kaydı düşmez (yalnız ffmpeg varken başarısız olursa düşer). Bir dönüştürme en fazla 3 dakika sürebilir
+(`USTANOMI_FFMPEG_TIMEOUT_S`); lsphp82 için `max_execution_time` en az 300 olmalı.
+Eski kayıtlar: `php scripts/make-posters.php` kapak üretir; eski .mov dosyalarını toplu dönüştürme betiği henüz yok.
+
+## SMS yedek bildirimi (isteğe bağlı)
+Push bildirimi gelene kadar: teklif, iş, ödeme ve hakediş bildirimleri 10 dakika içinde okunmazsa kullanıcıya
+tek bir SMS gider (kullanıcı başına günde en fazla 3; sosyal bildirimler asla). Kullanıcı uygulamadan kapatabilir.
+**Varsayılan kapalıdır ve her SMS ücretlidir.** Açmak için `ustanomi.env`'e `USTANOMI_SMS_FALLBACK=1` ekleyin
+(SMS sağlayıcı ayarları giriş SMS'i ile aynıdır) ve root crontab'a:
+```
+* * * * * /usr/local/lsws/lsphp82/bin/php /home/ustanomi.com/public_html/scripts/sms-fallback.php >> /home/ustanomi.com/backups/sms-fallback.log 2>&1
+```
+Önce deneyin (gönderim yapmaz, yalnız ne göndereceğini yazar): `php scripts/sms-fallback.php --dry-run`
 
 ## Notlar
 - Yükleme sınırı: `.user.ini` 100 MB ister; ayrıca CyberPanel → PHP → Edit PHP Configs

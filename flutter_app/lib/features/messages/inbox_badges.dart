@@ -29,6 +29,9 @@ class _InboxBadgesState extends ConsumerState<InboxBadges> {
     if (every != null) {
       _timer = Timer.periodic(every, (_) {
         if (!mounted || !TickerMode.valuesOf(context).enabled) return;
+        // Not in the background: the badge refreshes when the app returns.
+        final AppLifecycleState? s = WidgetsBinding.instance.lifecycleState;
+        if (s != null && s != AppLifecycleState.resumed) return;
         ref.invalidate(inboxProvider);
         ref.invalidate(notificationsProvider);
       });
@@ -84,7 +87,7 @@ class _BadgeIcon extends StatelessWidget {
         icon: Badge(
           isLabelVisible: count > 0,
           label: Text(count > 99 ? '99+' : '$count'),
-          backgroundColor: UstanomiTokens.accentCoral,
+          backgroundColor: context.colors.accentCoral,
           child: Icon(icon,
               color: Colors.white,
               shadows: const <Shadow>[Shadow(blurRadius: 8)]),

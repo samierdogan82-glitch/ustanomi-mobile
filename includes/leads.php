@@ -72,7 +72,8 @@ function lead_cancel_error(array $row, int $userId, ?DateTimeImmutable $nowUtc =
         ];
     }
     $state = lead_effective_state($row, $nowUtc ?? new DateTimeImmutable('now', new DateTimeZone('UTC')));
-    if ($state !== 'OPEN_FOR_OFFERS') {
+    // A draft that was never published can be dropped as well.
+    if ($state !== 'OPEN_FOR_OFFERS' && $state !== 'DRAFT') {
         return [
             'errorCode'    => 'LEAD_NOT_OPEN',
             'status'       => 409,
@@ -121,7 +122,7 @@ function lead_target_payload(array $payload): array
         return ['proUserId' => null, 'postId' => null, 'error' => [
             'errorCode' => 'INVALID_TARGET',
             'status'    => 400,
-            'message'   => 'Hedef usta veya video kimliği geçersiz.',
+            'message'   => 'Hedef uzman veya video kimliği geçersiz.',
         ]];
     }
     // A post without a pro is meaningless; drop it rather than store a dangling id.
@@ -142,22 +143,22 @@ function lead_target_error(array|false|null $proRow, int $customerId, bool $bloc
 {
     if (!$proRow || (int)($proRow['id'] ?? 0) <= 0 || (int)($proRow['is_active'] ?? 1) !== 1
         || ($proRow['deleted_at'] ?? null) !== null) {
-        return ['errorCode' => 'TARGET_PRO_NOT_FOUND', 'status' => 404, 'message' => 'Hedef usta bulunamadı.'];
+        return ['errorCode' => 'TARGET_PRO_NOT_FOUND', 'status' => 404, 'message' => 'Hedef uzman bulunamadı.'];
     }
     if ((int)$proRow['id'] === $customerId) {
         return ['errorCode' => 'TARGET_SELF', 'status' => 400, 'message' => 'Kendinize talep gönderemezsiniz.'];
     }
     if (strtoupper((string)($proRow['role'] ?? '')) !== 'MASTER') {
-        return ['errorCode' => 'TARGET_NOT_PRO', 'status' => 400, 'message' => 'Talep yalnızca bir ustaya yönlendirilebilir.'];
+        return ['errorCode' => 'TARGET_NOT_PRO', 'status' => 400, 'message' => 'Talep yalnızca bir uzmana yönlendirilebilir.'];
     }
     if ((int)($proRow['is_suspended'] ?? 0) === 1) {
-        return ['errorCode' => 'TARGET_PRO_SUSPENDED', 'status' => 409, 'message' => 'Bu usta şu an talep alamıyor.'];
+        return ['errorCode' => 'TARGET_PRO_SUSPENDED', 'status' => 409, 'message' => 'Bu uzman şu an talep alamıyor.'];
     }
     if ((int)($proRow['is_verified_master'] ?? 0) !== 1) {
-        return ['errorCode' => 'TARGET_PRO_NOT_VERIFIED', 'status' => 409, 'message' => 'Bu usta henüz doğrulanmadı; talep yalnızca doğrulanmış ustalara gönderilebilir.'];
+        return ['errorCode' => 'TARGET_PRO_NOT_VERIFIED', 'status' => 409, 'message' => 'Bu uzman henüz doğrulanmadı; talep yalnızca doğrulanmış uzmanlara gönderilebilir.'];
     }
     if ($blockedBetween) {
-        return ['errorCode' => 'TARGET_BLOCKED', 'status' => 403, 'message' => 'Bu ustaya talep gönderemezsiniz.'];
+        return ['errorCode' => 'TARGET_BLOCKED', 'status' => 403, 'message' => 'Bu uzmana talep gönderemezsiniz.'];
     }
     return null;
 }
@@ -253,14 +254,14 @@ function lead_photo_error(int $existingCount, int $sizeBytes, string $mime): ?ar
     return null;
 }
 
-/** Public URL for a stored lead photo; only names we generate pass. */
+/** Access-checked URL (api/media.php) for a stored lead photo; only names we generate pass. */
 function lead_photo_url(?string $storedFilename): ?string
 {
     if ($storedFilename === null
         || preg_match('/^[a-f0-9]{32}\.(jpg|png|webp)$/', $storedFilename) !== 1) {
         return null;
     }
-    return uploads_public_base() . '/uploads/documents/' . $storedFilename;
+    return uploads_public_base() . '/api/media.php?doc=' . $storedFilename;
 }
 
 /**
@@ -282,4 +283,41 @@ function lead_photo_map(array $rows): array
         $out[$leadId][] = $url;
     }
     return $out;
+}
+
+// Shared by api/leads.php and api/pro_offers.php (needs a PDO; the rest of
+// this file stays pure).
+/**
+ * Writes EXPIRED back for open leads whose expires_at has passed (no cron),
+ * closes the offers still pending on them and tells those pros once.
+ */
+function expire_open_leads(PDO $pdo, string $nowSql, ?int $ownerId): void
+{
+    try {
+        $sql = 'UPDATE leads SET state = "EXPIRED", version = version + 1
+                WHERE state = "OPEN_FOR_OFFERS" AND expires_at IS NOT NULL AND expires_at <= :now';
+        $params = [':now' => $nowSql];
+        if ($ownerId !== null) {
+            $sql .= ' AND owner_customer_id = :owner_id';
+            $params[':owner_id'] = $ownerId;
+        }
+        $pdo->prepare($sql)->execute($params);
+        // Offers left PENDING on an expired lead: close them and notify.
+        $stale = $pdo->query('SELECT o.id, o.lead_id, o.pro_user_id, l.service_title
+                              FROM pro_offers o JOIN leads l ON l.id = o.lead_id
+                              WHERE o.state = "PENDING" AND l.state = "EXPIRED" LIMIT 200')->fetchAll();
+        if ($stale !== []) {
+            $ids = array_map(static fn(array $r): int => (int)$r['id'], $stale);
+            $pdo->prepare('UPDATE pro_offers SET state = "EXPIRED" WHERE id IN (' . implode(',', $ids) . ') AND state = "PENDING"')->execute();
+            if (function_exists('notify_marketplace')) {
+                foreach ($stale as $r) {
+                    notify_marketplace($pdo, [(int)$r['pro_user_id']], 0, 'LEAD_EXPIRED', [
+                        'leadId' => (int)$r['lead_id'], 'leadTitle' => (string)$r['service_title'],
+                    ]);
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('expire_open_leads failed: ' . $e->getMessage()); // read-side bookkeeping never blocks the list
+    }
 }

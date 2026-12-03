@@ -46,12 +46,14 @@ function checkout_job_row(array $lead, array $offer, int $totalKurus, string $jo
  */
 function escrow_actions_for(string $status, string $role): array
 {
+    // Money states (FUNDS_HELD_IN_POOL, REFUNDED) never move from the app:
+    // paid only by a verified webhook, refunded only by the admin panel
+    // (four-eyes + provider refund). An app-side ADMIN gets the party moves.
     if ($role === 'ADMIN') {
         return match ($status) {
-            'PENDING_PAYMENT'    => ['FUNDS_HELD_IN_POOL'],
-            'FUNDS_HELD_IN_POOL' => ['WORK_IN_PROGRESS', 'REFUNDED'],
+            'FUNDS_HELD_IN_POOL' => ['WORK_IN_PROGRESS', 'DISPUTED'],
             'WORK_IN_PROGRESS'   => ['CUSTOMER_APPROVED_RELEASED', 'DISPUTED'],
-            'DISPUTED'           => ['CUSTOMER_APPROVED_RELEASED', 'REFUNDED'],
+            'DISPUTED'           => ['CUSTOMER_APPROVED_RELEASED'],
             default              => [],
         };
     }
@@ -60,12 +62,40 @@ function escrow_actions_for(string $status, string $role): array
     }
     if ($role === 'CUSTOMER') {
         return match ($status) {
+            // Paid but the pro never started: the customer can dispute (refund via the dispute center).
+            'FUNDS_HELD_IN_POOL' => ['DISPUTED'],
             'WORK_IN_PROGRESS' => ['CUSTOMER_APPROVED_RELEASED', 'DISPUTED'],
             'DISPUTED'         => ['CUSTOMER_APPROVED_RELEASED'],
             default            => [],
         };
     }
     return [];
+}
+
+/**
+ * Why the app may NOT move job $req to $next for this user, or null when it
+ * may. The only app transitions: the assigned pro starts work; the owning
+ * customer releases or disputes. Payment (FUNDS_HELD_IN_POOL) and refunds
+ * are never accepted here, whatever the role.
+ * @param array{customer_id:int|string, master_id:int|string|null} $req
+ */
+function escrow_transition_denied(array $req, string $role, int $userId, string $current, string $next): ?string
+{
+    if (in_array($next, ['FUNDS_HELD_IN_POOL', 'REFUNDED', 'PENDING_PAYMENT'], true)) {
+        return 'NOT_FROM_APP';
+    }
+    // What the user is ON THIS JOB decides, not the account role: a customer
+    // who later became a pro still releases/disputes the jobs they ordered.
+    $party = match (true) {
+        (int)$req['customer_id'] === $userId          => 'CUSTOMER',
+        (int)($req['master_id'] ?? 0) === $userId     => 'MASTER',
+        $role === 'ADMIN'                             => 'ADMIN',
+        default                                       => null,
+    };
+    if ($party === null) {
+        return 'NOT_PARTY';
+    }
+    return in_array($next, escrow_actions_for($current, $party), true) ? null : 'INVALID_TRANSITION';
 }
 
 // ---------------------------------------------------------------------------
@@ -77,6 +107,9 @@ const DISPUTE_REASON_CODES = ['NOT_STARTED', 'INCOMPLETE', 'POOR_QUALITY', 'DAMA
 const DISPUTE_DESCRIPTION_MIN = 20;
 const DISPUTE_TEXT_MAX = 2000; // dispute_cases.description / pro_reply VARCHAR(2000)
 const DISPUTE_EVIDENCE_MAX = 5;
+
+/** Days after "işi bitirdim" before an unanswered job is released automatically. */
+const ESCROW_AUTO_RELEASE_DAYS = 7;
 
 /** Turkish label of a reason code; unknown codes fall back to "Diğer". */
 function dispute_reason_label(string $code): string
@@ -164,9 +197,9 @@ function dispute_timeline(array $case, ?array $decision): array
     $reply   = trim((string)($case['pro_reply'] ?? ''));
     $decided = $decision !== null && (string)($decision['final_decision'] ?? '') !== '';
     $decisionBody = match ((string)($decision['final_decision'] ?? '')) {
-        'RELEASE_FULL_TO_PRO'     => 'Ödemenin tamamı ustaya aktarıldı.',
+        'RELEASE_FULL_TO_PRO'     => 'Ödemenin tamamı uzmana aktarıldı.',
         'FULL_REFUND_TO_CUSTOMER' => 'Ödemenin tamamı müşteriye iade edildi.',
-        'PARTIAL_SETTLEMENT'      => 'Kısmi uzlaşma: ödeme usta ve müşteri arasında bölündü.',
+        'PARTIAL_SETTLEMENT'      => 'Kısmi uzlaşma: ödeme uzman ve müşteri arasında bölündü.',
         default                   => 'Destek ekibi belgeleri inceliyor.',
     };
     $note = trim((string)($decision['reason'] ?? ''));
@@ -180,7 +213,7 @@ function dispute_timeline(array $case, ?array $decision): array
         ],
         [
             'key'   => 'pro_reply',
-            'title' => $reply === '' ? 'Usta yanıtı bekleniyor' : 'Usta yanıtladı',
+            'title' => $reply === '' ? 'Uzman yanıtı bekleniyor' : 'Uzman yanıtladı',
             'body'  => $reply,
             'at'    => $reply === '' ? null : ((string)($case['replied_at'] ?? '') ?: null),
             'done'  => $reply !== '',

@@ -3,13 +3,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/nav.dart';
 import '../../app/theme.dart';
+import '../../core/areas.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_repository.dart';
+import '../explore/marketplace_repository.dart' show kMarketplaceWorkModes;
 import '../requests/lead_models.dart';
 import 'avatar_repository.dart';
 
-/// Edit name, city and (for pros) handle + profession title (`/profile/edit`).
+/// Edit name, city, handle and (for pros) profession title (`/profile/edit`).
 class ProfileEditScreen extends ConsumerStatefulWidget {
   const ProfileEditScreen({super.key, this.onSaved});
   final VoidCallback? onSaved;
@@ -24,6 +26,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   late final TextEditingController _title;
   late final TextEditingController _bio;
   late String _city;
+  String _district = '';
+  String _workMode = 'ONSITE';
+  int _warrantyMonths = 0;
   Map<String, String> _errors = const <String, String>{};
   bool _saving = false;
   bool _seeded = false;
@@ -50,6 +55,10 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _title.text = u.professionTitle;
     _bio.text = u.bio ?? '';
     _city = u.city;
+    _district = u.district;
+    _workMode =
+        ProfileUpdate.kWorkModes.contains(u.workMode) ? u.workMode : 'ONSITE';
+    _warrantyMonths = u.warrantyMonths;
   }
 
   @override
@@ -64,7 +73,14 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   ProfileUpdate _draft(bool pro) => ProfileUpdate(
         fullName: _name.text,
         city: _city,
-        handle: pro ? _handle.text : null,
+        // Only a district of the chosen city is kept; pros set it so the
+        // "İstanbul · Kadıköy" filter in Explore finds them.
+        district: pro
+            ? (districtsOf(_city).contains(_district) ? _district : '')
+            : null,
+        workMode: pro ? _workMode : null,
+        warrantyMonths: pro ? _warrantyMonths : null,
+        handle: _handle.text,
         professionTitle: pro ? _title.text : null,
         bio: _bio.text,
       );
@@ -84,7 +100,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
       if (widget.onSaved != null) {
         widget.onSaved!();
       } else {
-        backOrHome(context);
+        goBackOrHome(context);
       }
     } on ApiException catch (e) {
       setState(() => _errors = <String, String>{'form': e.message});
@@ -126,11 +142,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _seed(auth.user);
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => backOrHome(context)),
+        leading: backOrHome(context),
         title: const Text('Profili düzenle'),
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
@@ -144,8 +158,8 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
             if ((auth.user?.avatarUrl ?? '').isNotEmpty)
               TextButton(
                 onPressed: _photoBusy ? null : _removePhoto,
-                child: const Text('Fotoğrafı kaldır',
-                    style: TextStyle(color: UstanomiTokens.accentCoral)),
+                child: Text('Fotoğrafı kaldır',
+                    style: TextStyle(color: context.colors.accentCoral)),
               ),
           ]),
           const SizedBox(height: 8),
@@ -160,23 +174,44 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
             initialSelection: _city.isEmpty ? null : _city,
             label: const Text('Şehir'),
             expandedInsets: EdgeInsets.zero,
-            onSelected: (String? v) => setState(() => _city = v ?? ''),
+            onSelected: (String? v) => setState(() {
+              _city = v ?? '';
+              if (!districtsOf(_city).contains(_district)) _district = '';
+            }),
             dropdownMenuEntries: <DropdownMenuEntry<String>>[
               for (final String c in kLeadCities)
                 DropdownMenuEntry<String>(value: c, label: c),
             ],
           ),
-          if (pro) ...<Widget>[
+          if (pro && districtsOf(_city).isNotEmpty) ...<Widget>[
             const SizedBox(height: 12),
-            TextField(
-              controller: _handle,
-              decoration: InputDecoration(
-                  labelText: 'Kullanıcı adı',
-                  prefixText: '@',
-                  helperText:
-                      'Harf, rakam ve alt çizgi; profil adresiniz olur.',
-                  errorText: _errors['handle']),
+            DropdownMenu<String>(
+              key: const Key('profile-district'),
+              initialSelection:
+                  districtsOf(_city).contains(_district) ? _district : '',
+              label: const Text('İlçe'),
+              helperText: 'Müşteriler ilçeye göre arar.',
+              expandedInsets: EdgeInsets.zero,
+              onSelected: (String? v) => setState(() => _district = v ?? ''),
+              dropdownMenuEntries: <DropdownMenuEntry<String>>[
+                const DropdownMenuEntry<String>(
+                    value: '', label: 'Belirtilmedi'),
+                for (final String d in districtsOf(_city))
+                  DropdownMenuEntry<String>(value: d, label: d),
+              ],
             ),
+          ],
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('profile-handle'),
+            controller: _handle,
+            decoration: InputDecoration(
+                labelText: 'Kullanıcı adı',
+                prefixText: '@',
+                helperText: 'Harf, rakam ve alt çizgi; profil adresiniz olur.',
+                errorText: _errors['handle']),
+          ),
+          if (pro) ...<Widget>[
             const SizedBox(height: 12),
             TextField(
               controller: _title,
@@ -184,6 +219,49 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                   labelText: 'Meslek başlığı',
                   hintText: 'Örn. Elektrikçi, Fotoğrafçı',
                   errorText: _errors['professionTitle']),
+            ),
+            const SizedBox(height: 16),
+            Text('Çalışma şekli',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: context.colors.textMuted)),
+            const SizedBox(height: 6),
+            SegmentedButton<String>(
+              key: const Key('profile-work-mode'),
+              showSelectedIcon: false,
+              segments: <ButtonSegment<String>>[
+                for (final (String, String, IconData) m
+                    in kMarketplaceWorkModes)
+                  ButtonSegment<String>(
+                      value: m.$1, label: Text(m.$2), icon: Icon(m.$3)),
+              ],
+              selected: <String>{_workMode},
+              onSelectionChanged: (Set<String> s) =>
+                  setState(() => _workMode = s.first),
+            ),
+            if (_errors['workMode'] != null)
+              Text(_errors['workMode']!,
+                  style: TextStyle(
+                      color: context.colors.accentCoral, fontSize: 12)),
+            const SizedBox(height: 12),
+            DropdownMenu<int>(
+              key: const Key('profile-warranty'),
+              initialSelection: _warrantyMonths,
+              label: const Text('İşçilik garantisi'),
+              helperText:
+                  'Müşteriler "garantili" filtresiyle arar; verdiğin sözü yazdır.',
+              errorText: _errors['warrantyMonths'],
+              expandedInsets: EdgeInsets.zero,
+              onSelected: (int? v) => setState(() => _warrantyMonths = v ?? 0),
+              dropdownMenuEntries: const <DropdownMenuEntry<int>>[
+                DropdownMenuEntry<int>(value: 0, label: 'Garanti yok'),
+                DropdownMenuEntry<int>(value: 1, label: '1 ay'),
+                DropdownMenuEntry<int>(value: 3, label: '3 ay'),
+                DropdownMenuEntry<int>(value: 6, label: '6 ay'),
+                DropdownMenuEntry<int>(value: 12, label: '1 yıl'),
+                DropdownMenuEntry<int>(value: 24, label: '2 yıl'),
+              ],
             ),
           ],
           const SizedBox(height: 12),
@@ -201,7 +279,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
           if (_errors['form'] != null) ...<Widget>[
             const SizedBox(height: 12),
             Text(_errors['form']!,
-                style: const TextStyle(color: UstanomiTokens.accentCoral)),
+                style: TextStyle(color: context.colors.accentCoral)),
           ],
           const SizedBox(height: 20),
           FilledButton(

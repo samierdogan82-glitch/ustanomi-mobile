@@ -54,7 +54,7 @@ $mk = static function (string $email, string $name, string $role) use ($pdo): in
 $pro = $mk('cnt-test-pro@test.local', 'CntTest Usta', 'MASTER');
 $cust = $mk('cnt-test-cust@test.local', 'CntTest Musteri', 'CUSTOMER');
 $pdo->prepare("INSERT INTO pro_social_profiles (user_id, handle, profession_title, followers_count) VALUES (:u, '@cnttestusta', 'Boyacı', 5)")->execute([':u' => $pro]);
-$ins = $pdo->prepare("INSERT INTO talent_posts (pro_user_id, pro_handle, skill_title, description, moderation_state) VALUES (:u, '@cnttestusta', 't', 'd', :m)");
+$ins = $pdo->prepare("INSERT INTO talent_posts (author_user_id, pro_handle, skill_title, description, moderation_state) VALUES (:u, '@cnttestusta', 't', 'd', :m)");
 foreach (['VISIBLE', 'VISIBLE', 'HIDDEN', 'DELETED'] as $state) {
     $ins->execute([':u' => $pro, ':m' => $state]);
 }

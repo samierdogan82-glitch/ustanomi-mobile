@@ -28,17 +28,27 @@ class StoryRing extends StatelessWidget {
         gradient: state == StoryRingState.unseen
             ? UstanomiTokens.brandGradient
             : null,
-        color:
-            state == StoryRingState.seen ? UstanomiTokens.borderSubtle : null,
+        color: switch (state) {
+          StoryRingState.seen => context.colors.borderSubtle,
+          StoryRingState.closeFriends => context.colors.accentSecondary,
+          _ => null,
+        },
       ),
       child: Container(
         padding: EdgeInsets.all(ring > 0 ? 2.5 : 0),
-        decoration: const BoxDecoration(
-            shape: BoxShape.circle, color: UstanomiTokens.bgPrimary),
+        decoration: BoxDecoration(
+            shape: BoxShape.circle, color: context.colors.bgPrimary),
         child: ClipOval(child: child),
       ),
     );
   }
 }
 
-enum StoryRingState { none, seen, unseen }
+/// [closeFriends]: unseen, and shared with me as a close friend (green).
+enum StoryRingState { none, seen, unseen, closeFriends }
+
+/// Ring for a stories group: green beats the gradient (as on other apps).
+StoryRingState storyRingStateOf(bool hasUnseen, bool hasUnseenCloseFriends) =>
+    hasUnseenCloseFriends
+        ? StoryRingState.closeFriends
+        : (hasUnseen ? StoryRingState.unseen : StoryRingState.seen);

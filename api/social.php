@@ -21,12 +21,18 @@ declare(strict_types=1);
  * hidden everywhere (blocked_filter_sql in includes/social.php).
  */
 
+require_once __DIR__ . '/../includes/media-quarantine.php';
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/business_profile.php';
 require_once __DIR__ . '/../includes/video-upload.php';
+require_once __DIR__ . '/../includes/video-hls.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/avatar.php';
 require_once __DIR__ . '/../includes/photo-posts.php';
+require_once __DIR__ . '/../includes/post_gifts.php';
+require_once __DIR__ . '/../includes/pro-details.php';
+require_once __DIR__ . '/../includes/feed-stats.php';
 init_secure_session();
 
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -47,16 +53,19 @@ function social_post_row(array $r): array
 {
     return [
         'id'            => (int)$r['id'],
-        'proUserId'     => (int)$r['pro_user_id'],
+        'proUserId'     => (int)$r['author_user_id'],
         'proHandle'     => '@' . e(ltrim((string)$r['pro_handle'], '@')),
         'clusterCode'   => e((string)$r['cluster_code']),
         'skillTitle'    => e((string)$r['skill_title']),
         'description'   => e((string)$r['description']),
         'startingPriceKurus' => (int)($r['starting_price_kurus'] ?? 0),
         'likesCount'    => (int)$r['likes_count'],
+        'workRequestsCount' => (int)($r['work_requests_count'] ?? 0),
+        'totalGiftCoins' => (int)($r['total_gift_coins'] ?? 0),
         'viewsCount'    => (int)($r['views_count'] ?? 0),
         'commentsCount' => (int)($r['comments_count'] ?? 0),
         'videoUrl'      => showcase_video_url($r['video_filename'] !== null ? (string)$r['video_filename'] : null),
+        'hlsUrl'        => hls_url_for_row($r),
         'posterUrl'     => showcase_poster_url(($r['poster_filename'] ?? null) !== null ? (string)$r['poster_filename'] : null),
         'createdAt'     => (string)$r['created_at'],
     ];
@@ -64,13 +73,14 @@ function social_post_row(array $r): array
 
 /** Comment columns for comment_row(); binds :viewer (0 for guests). */
 const SOCIAL_COMMENT_COLUMNS = 'c.id, c.user_id, c.parent_comment_id, c.body, c.created_at, c.pinned_at,
-    u.full_name, sp.handle,
+    u.full_name, COALESCE(sp.handle, u.handle) AS handle,
     (SELECT COUNT(*) FROM talent_comment_likes cl WHERE cl.comment_id = c.id) AS likes_count,
     (SELECT COUNT(*) FROM talent_comments rc WHERE rc.parent_comment_id = c.id AND rc.moderation_state = "VISIBLE") AS replies_count,
     EXISTS (SELECT 1 FROM talent_comment_likes ml WHERE ml.comment_id = c.id AND ml.user_id = :viewer) AS liked_by_me';
 
-const SOCIAL_POST_COLUMNS = 'p.id, p.pro_user_id, p.pro_handle, p.cluster_code, p.skill_title, p.description,
-    p.starting_price_kurus, p.media_type, p.likes_count, p.views_count, p.comments_count, p.video_filename, p.poster_filename, p.created_at';
+const SOCIAL_POST_COLUMNS = 'p.id, p.author_user_id, p.pro_handle, p.cluster_code, p.skill_title, p.description,
+    p.starting_price_kurus, p.media_type, p.likes_count, p.views_count, p.comments_count, p.work_requests_count, p.total_gift_coins,
+    p.video_filename, p.poster_filename, p.created_at';
 
 if ($method === 'GET') {
     $action = (string)($_GET['action'] ?? '');
@@ -137,16 +147,31 @@ if ($method === 'GET') {
             json_response(['status' => 'error', 'message' => 'Geçersiz kullanıcı adı.'], 400);
         }
         $p = $pdo->prepare(
-            'SELECT sp.user_id, sp.handle, sp.profession_title, sp.cluster_code, sp.city, sp.district,
+            // Every account has a profile; the pro columns are NULL for one
+            // without a pro_social_profiles row and fall back below.
+            'SELECT u.id AS user_id, COALESCE(sp.handle, u.handle) AS handle, sp.user_id AS pro_row,
+                    sp.profession_title, sp.cluster_code, sp.city, sp.district,
                     sp.followers_count, sp.response_time_minutes, sp.rating_avg, sp.rating_count,
-                    u.full_name, u.is_verified_master
-             FROM pro_social_profiles sp JOIN users u ON u.id = sp.user_id AND u.is_suspended = 0
-             WHERE sp.handle = :h LIMIT 1'
+                    sp.availability_mode, sp.open_hour, sp.close_hour, sp.price_menu_json,
+                    u.full_name, u.is_verified_master,
+                    (SELECT COUNT(*) FROM pro_follows cf WHERE cf.target_user_id = u.id) AS follows_count
+             FROM users u LEFT JOIN pro_social_profiles sp ON sp.user_id = u.id
+             WHERE (u.handle = :h OR sp.handle = :h2) AND u.is_suspended = 0 AND u.is_active = 1
+             ORDER BY sp.user_id IS NULL LIMIT 1'
         );
-        $p->execute([':h' => $handle]);
+        $p->execute([':h' => $handle, ':h2' => $handle]);
         $pro = $p->fetch();
         if (!$pro) {
-            json_response(['status' => 'error', 'message' => 'Usta bulunamadı.'], 404);
+            json_response(['status' => 'error', 'message' => 'Uzman bulunamadı.'], 404);
+        }
+        $hasProRow = $pro['pro_row'] !== null;
+        if (!$hasProRow) {
+            // Not a pro: no trade, hours or prices, and the city stays private.
+            $pro = array_merge($pro, [
+                'profession_title' => '', 'cluster_code' => '', 'city' => '', 'district' => '',
+                'followers_count' => (int)$pro['follows_count'], 'response_time_minutes' => 0,
+                'availability_mode' => 'CLOSED', 'open_hour' => 0, 'close_hour' => 0, 'price_menu_json' => null,
+            ]);
         }
         $proId = (int)$pro['user_id'];
         $me    = (int)($_SESSION['user_id'] ?? 0);
@@ -156,21 +181,37 @@ if ($method === 'GET') {
             $bb = $pdo->prepare('SELECT 1 FROM user_blocks WHERE blocker_user_id = :p AND blocked_user_id = :me');
             $bb->execute([':p' => $proId, ':me' => $me]);
             if ($bb->fetchColumn()) {
-                json_response(['status' => 'error', 'message' => 'Usta bulunamadı.'], 404);
+                json_response(['status' => 'error', 'message' => 'Uzman bulunamadı.'], 404);
             }
             $ib = $pdo->prepare('SELECT 1 FROM user_blocks WHERE blocker_user_id = :me AND blocked_user_id = :p');
             $ib->execute([':me' => $me, ':p' => $proId]);
             $isBlocked = (bool)$ib->fetchColumn();
         }
-        $posts = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . ' FROM talent_posts p
-             WHERE p.pro_user_id = :u AND p.moderation_state = "VISIBLE" ORDER BY p.id DESC LIMIT 60');
+        $posts = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . hls_columns_sql('p.') . ' FROM talent_posts p
+             WHERE p.author_user_id = :u AND p.moderation_state = "VISIBLE" ORDER BY p.id DESC LIMIT 60');
         $posts->execute([':u' => $proId]);
         $postRows = social_posts($pdo, $posts->fetchAll());
+        // Gift level per post and the profile's best level / coin total
+        // (includes/post_gifts.php): verified pros only.
+        $verifiedPro  = (int)$pro['is_verified_master'] === 1;
+        $bestLevel    = null;
+        $levelRank    = array_flip(array_keys(POST_GIFT_LEVELS));
+        foreach ($postRows as &$pr) {
+            $pr['giftLevel'] = post_gift_level((int)$pr['likesCount'], (int)$pr['workRequestsCount'], $verifiedPro);
+            if ($pr['giftLevel'] !== null && ($bestLevel === null || $levelRank[$pr['giftLevel']] > $levelRank[$bestLevel])) {
+                $bestLevel = $pr['giftLevel'];
+            }
+        }
+        unset($pr);
         $isFollowing = false;
         if ($me > 0) {
-            $f = $pdo->prepare('SELECT 1 FROM pro_follows WHERE follower_user_id = :me AND pro_user_id = :p');
+            $f = $pdo->prepare('SELECT 1 FROM pro_follows WHERE follower_user_id = :me AND target_user_id = :p');
             $f->execute([':me' => $me, ':p' => $proId]);
             $isFollowing = (bool)$f->fetchColumn();
+        }
+        // Someone else opened this profile: one visit for the admin feed numbers.
+        if ($me !== $proId) {
+            feed_counter_bump(db(), 'profile_views');
         }
         json_response([
             'status'  => 'ok',
@@ -182,6 +223,8 @@ if ($method === 'GET') {
                 'clusterCode'         => e((string)$pro['cluster_code']),
                 'city'                => e((string)$pro['city']),
                 'district'            => e((string)$pro['district']),
+                // False for an account that only shares and follows (no pro profile).
+                'isPro'               => $hasProRow,
                 'isVerifiedPro'       => (int)$pro['is_verified_master'] === 1,
                 'followersCount'      => (int)$pro['followers_count'],
                 'postsCount'          => count($postRows),
@@ -189,9 +232,20 @@ if ($method === 'GET') {
                 'responseTimeMinutes' => (int)$pro['response_time_minutes'],
                 'ratingAvg'           => round((float)($pro['rating_avg'] ?? 0), 2),
                 'ratingCount'         => (int)($pro['rating_count'] ?? 0),
+                // Best gift level among the posts and jeton received so far.
+                'giftLevel'           => $bestLevel,
+                'giftCoinsTotal'      => array_sum(array_column($postRows, 'totalGiftCoins')),
+                'availabilityMode'    => (string)$pro['availability_mode'],
+                'openHour'            => (int)$pro['open_hour'],
+                'closeHour'           => (int)$pro['close_hour'],
+                'openNow'             => pro_open_now((string)$pro['availability_mode'], (int)$pro['open_hour'], (int)$pro['close_hour'], pro_istanbul_hour(time())),
+                // Plain text: pro_price_item() strips angle brackets on the way in and out.
+                'priceMenu'           => pro_price_menu_read($pro['price_menu_json'] !== null ? (string)$pro['price_menu_json'] : null),
                 'isFollowing'         => $isFollowing,
                 'isBlocked'           => $isBlocked,
                 'isMe'                => $me === $proId,
+                // Verified business details, or null (includes/business_profile.php).
+                'business'            => business_profile_for($pdo, $proId),
             ],
             'posts' => $postRows,
         ]);
@@ -211,8 +265,8 @@ if ($method === 'GET') {
         $saved = $pdo->prepare("SELECT talent_post_id FROM talent_saves WHERE user_id = ? AND talent_post_id IN ($in)");
         $saved->execute([$user['id'], ...$ids]);
         // Authors of these posts the viewer follows (drives the feed's + badge).
-        $following = $pdo->prepare("SELECT DISTINCT p.pro_user_id FROM talent_posts p
-             JOIN pro_follows f ON f.pro_user_id = p.pro_user_id AND f.follower_user_id = ?
+        $following = $pdo->prepare("SELECT DISTINCT p.author_user_id FROM talent_posts p
+             JOIN pro_follows f ON f.target_user_id = p.author_user_id AND f.follower_user_id = ?
              WHERE p.id IN ($in)");
         $following->execute([$user['id'], ...$ids]);
         json_response([
@@ -224,10 +278,10 @@ if ($method === 'GET') {
     }
 
     if ($action === 'saved') {
-        $stmt = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . ' FROM talent_saves s
+        $stmt = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . hls_columns_sql('p.') . ' FROM talent_saves s
              JOIN talent_posts p ON p.id = s.talent_post_id
              WHERE s.user_id = :u AND p.moderation_state = "VISIBLE"
-               AND ' . blocked_filter_sql('p.pro_user_id', ':me') . '
+               AND ' . blocked_filter_sql('p.author_user_id', ':me') . '
              ORDER BY s.created_at DESC LIMIT 100');
         $stmt->execute([':u' => $user['id'], ':me' => $user['id']]);
         json_response(['status' => 'ok', 'posts' => social_posts($pdo, $stmt->fetchAll())]);
@@ -235,10 +289,10 @@ if ($method === 'GET') {
 
     if ($action === 'liked') {
         // "Beğenilenler" tab: only the user sees it (requires their session).
-        $stmt = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . ' FROM talent_likes l
+        $stmt = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . hls_columns_sql('p.') . ' FROM talent_likes l
              JOIN talent_posts p ON p.id = l.talent_post_id
              WHERE l.user_id = :u AND p.moderation_state = "VISIBLE"
-               AND ' . blocked_filter_sql('p.pro_user_id', ':me') . '
+               AND ' . blocked_filter_sql('p.author_user_id', ':me') . '
              ORDER BY l.created_at DESC LIMIT 100');
         $stmt->execute([':u' => $user['id'], ':me' => $user['id']]);
         json_response(['status' => 'ok', 'posts' => social_posts($pdo, $stmt->fetchAll())]);
@@ -246,7 +300,7 @@ if ($method === 'GET') {
 
     if ($action === 'blocked') {
         $stmt = $pdo->prepare(
-            'SELECT b.blocked_user_id, u.full_name, sp.handle
+            'SELECT b.blocked_user_id, u.full_name, COALESCE(sp.handle, u.handle) AS handle
              FROM user_blocks b
              JOIN users u ON u.id = b.blocked_user_id
              LEFT JOIN pro_social_profiles sp ON sp.user_id = b.blocked_user_id
@@ -261,15 +315,14 @@ if ($method === 'GET') {
         json_response(['status' => 'ok', 'blocked' => $blocked]);
     }
 
-    // Own lists only: a customer has no handle, so a public list would show
-    // real names. Nobody else's followers / following are ever returned.
+    // Own lists only: nobody else's followers / following are ever returned.
     if ($action === 'followers' || $action === 'following') {
-        $mine  = $action === 'followers' ? 'f.pro_user_id' : 'f.follower_user_id';
-        $other = $action === 'followers' ? 'f.follower_user_id' : 'f.pro_user_id';
+        $mine  = $action === 'followers' ? 'f.target_user_id' : 'f.follower_user_id';
+        $other = $action === 'followers' ? 'f.follower_user_id' : 'f.target_user_id';
         $stmt  = $pdo->prepare(
-            "SELECT $other AS user_id, u.full_name, u.avatar_path, sp.handle,
+            "SELECT $other AS user_id, u.full_name, u.avatar_path, COALESCE(sp.handle, u.handle) AS handle,
                     EXISTS (SELECT 1 FROM pro_follows mf
-                            WHERE mf.follower_user_id = :me2 AND mf.pro_user_id = $other) AS i_follow
+                            WHERE mf.follower_user_id = :me2 AND mf.target_user_id = $other) AS i_follow
              FROM pro_follows f
              JOIN users u ON u.id = $other AND u.is_suspended = 0 AND u.is_active = 1
              LEFT JOIN pro_social_profiles sp ON sp.user_id = $other
@@ -311,16 +364,21 @@ if (isset(USTANOMI_SOCIAL_TOGGLES[$action])) {
         if ($targetId === $uid) {
             json_response(['status' => 'error', 'message' => 'Kendinizi takip edemezsiniz.'], 400);
         }
-        $chk = $pdo->prepare('SELECT 1 FROM pro_social_profiles WHERE user_id = :id');
+        // Any account can be followed; a suspended or closed one cannot gain followers.
+        $chk = $pdo->prepare('SELECT 1 FROM users WHERE id = :id AND is_suspended = 0 AND is_active = 1 AND deleted_at IS NULL');
     } else {
-        $chk = $pdo->prepare('SELECT 1 FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE"');
+        $chk = $pdo->prepare('SELECT author_user_id FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE"');
     }
     $chk->execute([':id' => $targetId]);
-    if (!$chk->fetchColumn()) {
+    $found = $chk->fetchColumn();
+    if (!$found) {
         json_response(['status' => 'error', 'message' => 'İçerik bulunamadı.'], 404);
     }
-    if ($action === 'follow' && $on && is_blocked_between($pdo, $uid, $targetId)) {
-        json_response(['status' => 'error', 'message' => 'Bu kullanıcıyı takip edemezsiniz.'], 403);
+    // Blocks cut every interaction, not only following.
+    $other = $action === 'follow' ? $targetId : (int)$found;
+    if ($on && is_blocked_between($pdo, $uid, $other)) {
+        json_response(['status' => 'error', 'message' => $action === 'follow'
+            ? 'Bu kullanıcıyı takip edemezsiniz.' : 'Bu içerikle etkileşim kuramazsınız.'], 403);
     }
 
     $pdo->beginTransaction();
@@ -348,15 +406,22 @@ if (isset(USTANOMI_SOCIAL_TOGGLES[$action])) {
         throw $ex;
     }
     if ($action === 'follow' && $on && $changed) {
-        notify_user($pdo, $targetId, 'NEW_FOLLOWER', ($user['full_name'] ?? 'Bir kullanıcı') . ' seni takip etmeye başladı');
+        // Follow / unfollow / follow again is one notification a day, not a flood.
+        $title  = ($user['full_name'] ?? 'Bir kullanıcı') . ' seni takip etmeye başladı';
+        $recent = $pdo->prepare("SELECT 1 FROM user_notifications WHERE user_id = :t AND notif_type = 'NEW_FOLLOWER'
+            AND title = :ti AND created_at > NOW() - INTERVAL 1 DAY LIMIT 1");
+        $recent->execute([':t' => $targetId, ':ti' => mb_substr($title, 0, 120)]);
+        if (!$recent->fetchColumn()) {
+            notify_user($pdo, $targetId, 'NEW_FOLLOWER', $title);
+        }
     }
     if ($action === 'like' && $on && $changed) {
-        $p = $pdo->prepare('SELECT pro_user_id, pro_handle, skill_title FROM talent_posts WHERE id = :id');
+        $p = $pdo->prepare('SELECT author_user_id, pro_handle, skill_title FROM talent_posts WHERE id = :id');
         $p->execute([':id' => $targetId]);
         $post = $p->fetch();
         // Not across a block in either direction.
-        if ($post && !is_blocked_between($pdo, $uid, (int)$post['pro_user_id'])) {
-            notify_like($pdo, (int)$post['pro_user_id'], $uid, (string)($user['full_name'] ?? ''),
+        if ($post && !is_blocked_between($pdo, $uid, (int)$post['author_user_id'])) {
+            notify_like($pdo, (int)$post['author_user_id'], $uid, (string)($user['full_name'] ?? ''),
                 (string)($post['skill_title'] ?? ''), '/pro/' . ltrim((string)$post['pro_handle'], '@'));
         }
     }
@@ -374,13 +439,13 @@ if ($action === 'comment') {
     if ($postId === null) {
         json_response(['status' => 'error', 'message' => 'Geçersiz video.'], 400);
     }
-    $chk = $pdo->prepare('SELECT pro_user_id, pro_handle FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE"');
+    $chk = $pdo->prepare('SELECT author_user_id, pro_handle FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE"');
     $chk->execute([':id' => $postId]);
     $post = $chk->fetch();
     if (!$post) {
         json_response(['status' => 'error', 'message' => 'Video bulunamadı.'], 404);
     }
-    if (is_blocked_between($pdo, $uid, (int)$post['pro_user_id'])) {
+    if (is_blocked_between($pdo, $uid, (int)$post['author_user_id'])) {
         json_response(['status' => 'error', 'message' => 'Bu videoya yorum yapamazsınız.'], 403);
     }
     // Reply: attaches to the top-level comment (one level deep).
@@ -423,8 +488,8 @@ if ($action === 'comment') {
         notify_user($pdo, $replyTarget, 'NEW_COMMENT',
             ($user['full_name'] ?? 'Bir kullanıcı') . ' yorumuna yanıt verdi', mb_substr($body, 0, 120), $link);
     }
-    if ((int)$post['pro_user_id'] !== $uid && (int)$post['pro_user_id'] !== $replyTarget) {
-        notify_user($pdo, (int)$post['pro_user_id'], 'NEW_COMMENT',
+    if ((int)$post['author_user_id'] !== $uid && (int)$post['author_user_id'] !== $replyTarget) {
+        notify_user($pdo, (int)$post['author_user_id'], 'NEW_COMMENT',
             ($user['full_name'] ?? 'Bir kullanıcı') . ' videona yorum yaptı',
             mb_substr($body, 0, 120), $link);
     }
@@ -439,12 +504,15 @@ if ($action === 'delete_comment') {
     $commentId = social_id($payload['commentId'] ?? null);
     $row = null;
     if ($commentId !== null) {
-        $q = $pdo->prepare('SELECT talent_post_id, user_id, parent_comment_id, moderation_state FROM talent_comments WHERE id = :id');
+        $q = $pdo->prepare('SELECT c.talent_post_id, c.user_id, c.parent_comment_id, c.moderation_state, p.author_user_id
+            FROM talent_comments c JOIN talent_posts p ON p.id = c.talent_post_id WHERE c.id = :id');
         $q->execute([':id' => $commentId]);
         $row = $q->fetch();
     }
-    // Same answer for "missing" and "not yours": do not reveal other users' comment ids.
-    if (!$row || (int)$row['user_id'] !== $uid || $row['moderation_state'] !== 'VISIBLE') {
+    // The author or the owner of the post it sits under may remove it. Same
+    // answer for "missing" and "not yours": comment ids are not revealed.
+    $mayDelete = $row && ((int)$row['user_id'] === $uid || (int)$row['author_user_id'] === $uid);
+    if (!$mayDelete || $row['moderation_state'] !== 'VISIBLE') {
         json_response(['status' => 'error', 'message' => 'Yorum bulunamadı.'], 404);
     }
     $pdo->beginTransaction();
@@ -497,14 +565,14 @@ if ($action === 'pin_comment') {
     $on        = filter_var($payload['on'] ?? true, FILTER_VALIDATE_BOOLEAN);
     $row       = false;
     if ($commentId !== null) {
-        $q = $pdo->prepare('SELECT c.talent_post_id, c.parent_comment_id, c.moderation_state, p.pro_user_id
+        $q = $pdo->prepare('SELECT c.talent_post_id, c.parent_comment_id, c.moderation_state, p.author_user_id
              FROM talent_comments c JOIN talent_posts p ON p.id = c.talent_post_id
              WHERE c.id = :id');
         $q->execute([':id' => $commentId]);
         $row = $q->fetch();
     }
     // Same 404 for "missing" and "not your post".
-    if (!$row || !can_pin_comment($row, (int)$row['pro_user_id'], $uid)) {
+    if (!$row || !can_pin_comment($row, (int)$row['author_user_id'], $uid)) {
         json_response(['status' => 'error', 'message' => 'Yorum bulunamadı.'], 404);
     }
     $pdo->beginTransaction();
@@ -546,6 +614,10 @@ if ($action === 'block' || $action === 'unblock') {
             $w->execute([':me' => $uid, ':t' => $targetId]);
             // Blocking ends the relationship: no follows in either direction.
             remove_follows_between($pdo, $uid, $targetId);
+            // A block also ends close-friends access both ways.
+            $pdo->prepare('DELETE FROM close_friends WHERE (owner_user_id = :a AND friend_user_id = :b)
+                 OR (owner_user_id = :b2 AND friend_user_id = :a2)')
+                ->execute([':a' => $uid, ':b' => $targetId, ':b2' => $targetId, ':a2' => $uid]);
         } else {
             $w = $pdo->prepare('DELETE FROM user_blocks WHERE blocker_user_id = :me AND blocked_user_id = :t');
             $w->execute([':me' => $uid, ':t' => $targetId]);
@@ -569,7 +641,7 @@ if ($action === 'delete_post' || $action === 'update_post') {
     $postId = social_id($payload['postId'] ?? null);
     $row    = null;
     if ($postId !== null) {
-        $q = $pdo->prepare('SELECT pro_user_id, moderation_state FROM talent_posts WHERE id = :id');
+        $q = $pdo->prepare('SELECT author_user_id, moderation_state FROM talent_posts WHERE id = :id');
         $q->execute([':id' => $postId]);
         $row = $q->fetch();
     }
@@ -581,8 +653,10 @@ if ($action === 'delete_post' || $action === 'update_post') {
         // Soft delete: the row and the file stay for the retention window
         // (deleted_at drives the purge job); every reader filters on VISIBLE.
         $pdo->prepare('UPDATE talent_posts SET moderation_state = "DELETED", deleted_at = UTC_TIMESTAMP()
-             WHERE id = :id AND pro_user_id = :u AND moderation_state = "VISIBLE"')
+             WHERE id = :id AND author_user_id = :u AND moderation_state = "VISIBLE"')
             ->execute([':id' => $postId, ':u' => $uid]);
+        // Its public files stop answering at their old URLs (kept privately).
+        quarantine_uploads(post_media_paths($pdo, (int)$postId));
         log_security_audit('TALENT_POST_DELETED', 'TALENT_POST', (string)$postId);
         json_response(['status' => 'ok', 'postId' => $postId]);
     }
@@ -593,7 +667,7 @@ if ($action === 'delete_post' || $action === 'update_post') {
     }
     $pdo->prepare('UPDATE talent_posts
          SET skill_title = :t, description = :d, starting_price_kurus = :p
-         WHERE id = :id AND pro_user_id = :u AND moderation_state = "VISIBLE"')
+         WHERE id = :id AND author_user_id = :u AND moderation_state = "VISIBLE"')
         ->execute([
             ':t'  => $fields['skill_title'],
             ':d'  => $fields['description'],
@@ -604,7 +678,7 @@ if ($action === 'delete_post' || $action === 'update_post') {
     // Edits re-derive hashtags; mentions notify only when a post is created.
     sync_post_hashtags($pdo, $postId, $fields['skill_title'] . ' ' . $fields['description']);
     log_security_audit('TALENT_POST_UPDATED', 'TALENT_POST', (string)$postId);
-    $sel = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . ' FROM talent_posts p WHERE p.id = :id');
+    $sel = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . hls_columns_sql('p.') . ' FROM talent_posts p WHERE p.id = :id');
     $sel->execute([':id' => $postId]);
     $updated = $sel->fetch();
     json_response(['status' => 'ok', 'post' => $updated ? social_posts($pdo, [$updated])[0] : null]);

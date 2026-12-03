@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import 'job_models.dart';
+import 'receipt.dart';
 
 const String kEscrowJobsPath = String.fromEnvironment('USTANOMI_JOBS_PATH',
     defaultValue: '/api/escrow_jobs.php');
@@ -18,6 +19,9 @@ abstract interface class JobsRepository {
   /// `transition_escrow`; returns the status the server stored.
   Future<String> transition(int jobId, String nextStatus);
 
+  /// The assigned pro says the work is finished (`mark_done`).
+  Future<void> markDone(int jobId);
+
   /// Customer moves the job to DISPUTED with a reason and a description
   /// (>= [kDisputeDescriptionMin] chars); returns the stored status.
   Future<String> openDispute(int jobId,
@@ -28,6 +32,9 @@ abstract interface class JobsRepository {
 
   /// Case + evidence + decision for one job (`action=dispute`).
   Future<DisputeDetail> dispute(int jobId);
+
+  /// Payment receipt + the particulars agreed at checkout (`action=receipt`).
+  Future<JobReceipt> receipt(int jobId);
 
   /// Attaches a DAMAGE_REPORT photo to the job; either party may.
   Future<DisputeEvidence> uploadEvidence(int jobId, String filePath,
@@ -66,6 +73,10 @@ class ApiJobsRepository implements JobsRepository {
       });
 
   @override
+  Future<void> markDone(int jobId) => _api.post(kEscrowJobsPath,
+      <String, Object?>{'action': 'mark_done', 'request_id': jobId});
+
+  @override
   Future<String> openDispute(int jobId,
           {required String reasonCode, required String description}) =>
       _transition(<String, Object?>{
@@ -90,6 +101,14 @@ class ApiJobsRepository implements JobsRepository {
         query: <String, Object?>{'action': 'dispute', 'jobId': jobId});
     if (r is! Map) throw ApiException('İtiraz bilgisi alınamadı.');
     return DisputeDetail.fromJson(r.cast<String, Object?>());
+  }
+
+  @override
+  Future<JobReceipt> receipt(int jobId) async {
+    final Object? r = await _api.get(kEscrowJobsPath,
+        query: <String, Object?>{'action': 'receipt', 'jobId': jobId});
+    if (r is! Map) throw ApiException('Makbuz alınamadı.');
+    return JobReceipt.fromJson(r.cast<String, Object?>());
   }
 
   @override
@@ -127,6 +146,10 @@ class DemoJobsRepository implements JobsRepository {
       description: 'Eski tip sigortalar otomatiğe çevrilecek.',
       amountKurus: 165000,
       escrowStatus: 'WORK_IN_PROGRESS',
+      paymentReference: 'UST-TX-20261201-7A1C9E2B',
+      proName: 'Mehmet Kaya',
+      proHandle: 'mehmet.elektrik',
+      customerName: 'Ayşe K.',
     ),
     const EscrowJob(
       id: 2,
@@ -140,6 +163,10 @@ class DemoJobsRepository implements JobsRepository {
       description: 'Yıllık bakım, petek temizliği dahil.',
       amountKurus: 240000,
       escrowStatus: 'FUNDS_HELD_IN_POOL',
+      paymentReference: 'UST-TX-20261202-4F0D3A91',
+      proName: 'Mehmet Kaya',
+      proHandle: 'mehmet.elektrik',
+      customerName: 'Burak T.',
     ),
   ];
 
@@ -151,7 +178,7 @@ class DemoJobsRepository implements JobsRepository {
   /// Same table as the server (`can_transition_escrow`).
   static const Map<String, List<String>> allowed = <String, List<String>>{
     'PENDING_PAYMENT': <String>['FUNDS_HELD_IN_POOL', 'PAYMENT_FAILED'],
-    'FUNDS_HELD_IN_POOL': <String>['WORK_IN_PROGRESS', 'REFUNDED'],
+    'FUNDS_HELD_IN_POOL': <String>['WORK_IN_PROGRESS', 'REFUNDED', 'DISPUTED'],
     'WORK_IN_PROGRESS': <String>['CUSTOMER_APPROVED_RELEASED', 'DISPUTED'],
     'DISPUTED': <String>['CUSTOMER_APPROVED_RELEASED', 'REFUNDED'],
   };
@@ -162,10 +189,54 @@ class DemoJobsRepository implements JobsRepository {
     return List<EscrowJob>.unmodifiable(_jobs);
   }
 
+  @override
+  Future<JobReceipt> receipt(int jobId) async {
+    final EscrowJob job = _jobs.firstWhere((EscrowJob j) => j.id == jobId,
+        orElse: () =>
+            throw ApiException('Bu iş için tamamlanmış bir ödeme yok.'));
+    final int fee = (job.amountKurus * 1200 / 10000).round();
+    return JobReceipt(
+      jobId: job.id,
+      reference: 'DEMO-${job.requestCode}',
+      amountKurus: job.amountKurus,
+      paymentStatus: 'HELD',
+      paidAt: DateTime.now().subtract(const Duration(days: 1)),
+      agreementHash:
+          '9f2c1e7a4b3d5f60a1c2e3b4d5f6a7b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e',
+      agreement: <String, Object?>{
+        'termsVersion': '2026-11-29',
+        'pro': <String, Object?>{'name': job.proName ?? 'Uzman Demo'},
+        'customer': <String, Object?>{'name': job.customerName ?? 'Siz'},
+        'offer': <String, Object?>{
+          'estimatedDuration': '1 İş Günü',
+          'warranty': '12 Ay Ustanomi İşçilik Garantisi'
+        },
+        'terms':
+            'Ödeme güvenli havuzda tutulur; iş bitip müşteri onaylayana kadar uzmana geçmez.',
+        'service': <String, Object?>{'title': job.title},
+        'price': <String, Object?>{
+          'proShareKurus': job.amountKurus - fee,
+          'platformFeeKurus': fee,
+        },
+      },
+    );
+  }
+
   int _index(int jobId) {
     final int i = _jobs.indexWhere((EscrowJob j) => j.id == jobId);
     if (i < 0) throw ApiException('İş kaydı bulunamadı.', statusCode: 403);
     return i;
+  }
+
+  @override
+  Future<void> markDone(int jobId) async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final int i = _index(jobId);
+    if (_jobs[i].escrowStatus != 'WORK_IN_PROGRESS') {
+      throw ApiException('Yalnız devam eden iş için bildirilebilir.',
+          statusCode: 409);
+    }
+    _jobs[i] = _jobs[i].withWorkDone(DateTime.now());
   }
 
   @override
@@ -285,6 +356,15 @@ class JobsController extends AsyncNotifier<List<EscrowJob>> {
   /// Applies the transition and shows the stored status at once; rethrows so
   /// the screen can report the server's message.
   Future<void> apply(EscrowJob job, JobAction action) async {
+    if (action == JobAction.markDone) {
+      await ref.read(jobsRepositoryProvider).markDone(job.id);
+      final List<EscrowJob> list = state.value ?? const <EscrowJob>[];
+      state = AsyncData<List<EscrowJob>>(<EscrowJob>[
+        for (final EscrowJob j in list)
+          j.id == job.id ? j.withWorkDone(DateTime.now()) : j
+      ]);
+      return;
+    }
     final String stored = await ref
         .read(jobsRepositoryProvider)
         .transition(job.id, action.nextStatus);

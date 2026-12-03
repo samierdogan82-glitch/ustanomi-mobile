@@ -44,12 +44,19 @@ function feed_next_cursor(int $offset, int $fetched, int $pageSize = FEED_PAGE_S
     return $next <= FEED_MAX_OFFSET ? (string)$next : null;
 }
 
-/** ORDER BY for a scope: trending for "Senin için", newest first for "Takip". */
-function feed_order_sql(string $scope): string
+/**
+ * ORDER BY for a scope: best first for "Senin için", newest first for "Takip".
+ * $t qualifies the columns ("p.") when the query joins other tables. With
+ * $ranked the quality score (includes/feed-rank.php) leads; posts not scored
+ * yet (rank_score 0) keep the old trending order among themselves.
+ */
+function feed_order_sql(string $scope, string $t = '', bool $ranked = false): string
 {
-    return $scope === 'following'
-        ? ' ORDER BY created_at DESC, id DESC'
-        : ' ORDER BY trending_score DESC, likes_count DESC, created_at DESC, id DESC';
+    if ($scope === 'following') {
+        return " ORDER BY {$t}created_at DESC, {$t}id DESC";
+    }
+    return ' ORDER BY ' . ($ranked ? "{$t}rank_score DESC, " : '')
+        . "{$t}trending_score DESC, {$t}likes_count DESC, {$t}created_at DESC, {$t}id DESC";
 }
 
 /** Counted views per client per minute; a fast swiper sees ~1 video a second. */
@@ -79,5 +86,5 @@ function feed_following_filter_sql(string $param): string
     }
     return 'EXISTS (SELECT 1 FROM pro_follows pf
                     WHERE pf.follower_user_id = ' . $param . '
-                      AND pf.pro_user_id = talent_posts.pro_user_id)';
+                      AND pf.target_user_id = talent_posts.author_user_id)';
 }

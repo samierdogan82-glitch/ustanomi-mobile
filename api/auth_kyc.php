@@ -117,7 +117,7 @@ if ($action === 'register_kyc') {
             'maskedTckn' => e($tcknMasked),
             'kycStatus'  => $role === 'MASTER' ? 'PENDING_REVIEW' : 'VERIFIED_ALGORITHMIC',
             'message'    => $role === 'MASTER'
-                ? 'Hesabınız açıldı; usta doğrulamanız inceleme bekliyor.'
+                ? 'Hesabınız açıldı; uzman doğrulamanız inceleme bekliyor.'
                 : 'Kimlik doğrulamalı hesabınız başarıyla açıldı.',
         ], 201);
     } catch (Throwable $e) {

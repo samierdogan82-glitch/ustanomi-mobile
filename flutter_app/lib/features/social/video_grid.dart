@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/motion.dart';
 import '../../app/theme.dart';
+import '../../app/ui_kit.dart';
 import '../feed/feed_models.dart';
 import '../feed/feed_screen.dart';
 import '../feed/poster_image.dart';
@@ -24,12 +25,8 @@ class VideoGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (videos.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(32),
-        child: Center(
-            child: Text(emptyText,
-                style: const TextStyle(color: UstanomiTokens.textMuted))),
-      );
+      return EmptyState(
+          icon: Icons.video_library_outlined, title: emptyText, compact: true);
     }
     return GridView.builder(
       shrinkWrap: true,
@@ -90,7 +87,7 @@ class _Tile extends StatelessWidget {
               end: Alignment.bottomRight,
               colors: <Color>[
                 HSLColor.fromAHSL(1, hue.toDouble(), 0.45, 0.28).toColor(),
-                UstanomiTokens.bgSurface,
+                context.colors.bgSurface,
               ],
             ),
           ),

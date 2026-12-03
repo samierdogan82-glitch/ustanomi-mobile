@@ -29,8 +29,8 @@ class StarPicker extends StatelessWidget {
           icon: Icon(
               i <= value ? Icons.star_rounded : Icons.star_outline_rounded,
               color: i <= value
-                  ? UstanomiTokens.accentAmber
-                  : UstanomiTokens.textMuted),
+                  ? context.colors.accentAmber
+                  : context.colors.textMuted),
         ),
     ]);
   }
@@ -49,7 +49,7 @@ class StarRow extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
             for (int i = 1; i <= kReviewStarsMax; i++)
               Icon(i <= stars ? Icons.star_rounded : Icons.star_outline_rounded,
-                  size: size, color: UstanomiTokens.accentAmber),
+                  size: size, color: context.colors.accentAmber),
           ]),
         ),
       );
@@ -67,30 +67,35 @@ const List<String> _starHints = <String>[
 /// Asks the customer to rate the pro after releasing the escrow. Opens on
 /// the root navigator; returns null when skipped.
 Future<ReviewDraft?> showReviewSheet(BuildContext context,
-    {required String jobTitle, String? proName}) {
+    {required String jobTitle, String? proName, ReviewDraft? initial}) {
   return showModalBottomSheet<ReviewDraft>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
-    backgroundColor: UstanomiTokens.bgSurface,
+    backgroundColor: context.colors.bgSurface,
     builder: (BuildContext ctx) =>
-        ReviewSheet(jobTitle: jobTitle, proName: proName),
+        ReviewSheet(jobTitle: jobTitle, proName: proName, initial: initial),
   );
 }
 
 class ReviewSheet extends StatefulWidget {
-  const ReviewSheet({super.key, required this.jobTitle, this.proName});
+  const ReviewSheet(
+      {super.key, required this.jobTitle, this.proName, this.initial});
   final String jobTitle;
   final String? proName;
+
+  /// Editing an existing review: its stars and text to start from.
+  final ReviewDraft? initial;
 
   @override
   State<ReviewSheet> createState() => _ReviewSheetState();
 }
 
 class _ReviewSheetState extends State<ReviewSheet> {
-  int _stars = 0;
-  final TextEditingController _comment = TextEditingController();
+  late int _stars = widget.initial?.stars ?? 0;
+  late final TextEditingController _comment =
+      TextEditingController(text: widget.initial?.comment ?? '');
 
   @override
   void dispose() {
@@ -120,14 +125,18 @@ class _ReviewSheetState extends State<ReviewSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            const Text('Uzmanı değerlendir',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            Text(
+                widget.initial == null
+                    ? 'Uzmanı değerlendir'
+                    : 'Değerlendirmeni düzenle',
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             Text(
                 widget.proName == null || widget.proName!.isEmpty
                     ? '${widget.jobTitle} işi nasıl geçti?'
                     : '${widget.proName} ile ${widget.jobTitle} işi nasıl geçti?',
-                style: const TextStyle(color: UstanomiTokens.textMuted)),
+                style: TextStyle(color: context.colors.textMuted)),
             const SizedBox(height: 8),
             StarPicker(
                 value: _stars,
@@ -136,8 +145,8 @@ class _ReviewSheetState extends State<ReviewSheet> {
               height: 20,
               child: Text(_starHints[_stars],
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      color: UstanomiTokens.accentAmber,
+                  style: TextStyle(
+                      color: context.colors.amberText,
                       fontWeight: FontWeight.w700)),
             ),
             const SizedBox(height: 8),

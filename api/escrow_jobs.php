@@ -32,6 +32,13 @@ function dispute_job_for(PDO $pdo, array $user, int $requestId, bool $lock = fal
     return $req;
 }
 
+/** Payment reference and time of the held/released/refunded transaction. */
+const ESCROW_RECEIPT_COLUMNS = "(SELECT et.provider_reference FROM escrow_transactions et WHERE et.service_request_id = r.id AND et.status <> 'FAILED' ORDER BY et.id DESC LIMIT 1) AS payment_reference,
+                    (SELECT et.created_at FROM escrow_transactions et WHERE et.service_request_id = r.id AND et.status <> 'FAILED' ORDER BY et.id DESC LIMIT 1) AS paid_at,
+                    (SELECT u.full_name FROM users u WHERE u.id = r.master_id) AS pro_name,
+                    (SELECT psp.handle FROM pro_social_profiles psp WHERE psp.user_id = r.master_id LIMIT 1) AS pro_handle,
+                    (SELECT u.full_name FROM users u WHERE u.id = r.customer_id) AS customer_name";
+
 /** @return array<string,mixed>|null dispute_cases row */
 function dispute_case_row(PDO $pdo, int $requestId): ?array
 {
@@ -43,6 +50,50 @@ function dispute_case_row(PDO $pdo, int $requestId): ?array
     $stmt->execute([':id' => $requestId]);
     $row = $stmt->fetch();
     return $row ?: null;
+}
+
+// Receipt + the particulars agreed at checkout, for either party of the job.
+if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'receipt') {
+    $user      = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
+    $requestId = (int)($_GET['jobId'] ?? 0);
+    if ($requestId <= 0) {
+        json_response(['success' => false, 'message' => 'Geçersiz iş kimliği.'], 400);
+    }
+    $pdo = db();
+    try {
+        $req = dispute_job_for($pdo, $user, $requestId);
+    } catch (RuntimeException $ex) {
+        json_response(['success' => false, 'message' => 'Bu işin makbuzunu görme yetkiniz yok.'], 403);
+    }
+    $pay = $pdo->prepare(
+        "SELECT provider_reference, amount_cents, status, created_at FROM escrow_transactions
+         WHERE service_request_id = :id AND status NOT IN ('PENDING', 'FAILED') ORDER BY id DESC LIMIT 1"
+    );
+    $pay->execute([':id' => $requestId]);
+    $payment = $pay->fetch() ?: null;
+    $ag = $pdo->prepare('SELECT snapshot_json, snapshot_sha256, accepted_at FROM checkout_agreements WHERE service_request_id = :id LIMIT 1');
+    $ag->execute([':id' => $requestId]);
+    $agreement = $ag->fetch() ?: null;
+    if ($payment === null) {
+        json_response(['success' => false, 'errorCode' => 'NOT_PAID', 'message' => 'Bu iş için tamamlanmış bir ödeme yok.'], 404);
+    }
+    json_response([
+        'success'      => true,
+        'jobId'        => $requestId,
+        'escrowStatus' => (string)$req['escrow_status'],
+        'payment'      => [
+            'reference'   => (string)$payment['provider_reference'],
+            'amountKurus' => (int)$payment['amount_cents'],
+            'status'      => (string)$payment['status'],
+            'paidAt'      => (string)$payment['created_at'],
+        ],
+        // Jobs paid before 2026_12_26_checkout_agreements have no stored copy.
+        'agreement'    => $agreement === null ? null : [
+            'snapshot'   => json_decode((string)$agreement['snapshot_json'], true),
+            'sha256'     => (string)$agreement['snapshot_sha256'],
+            'acceptedAt' => (string)$agreement['accepted_at'],
+        ],
+    ]);
 }
 
 if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'dispute') {
@@ -73,7 +124,8 @@ if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'dispute') {
         $evidence[] = [
             'id'             => (int)$d['id'],
             'uploaderUserId' => (int)$d['uploader_user_id'],
-            'url'            => e($base . '/uploads/documents/' . (string)$d['stored_filename']),
+            // Access-checked (api/media.php): only the job's two parties.
+            'url'            => $base . '/api/media.php?doc=' . (string)$d['stored_filename'],
             'mime'           => e((string)$d['detected_mime']),
             'createdAt'      => e((string)$d['created_at']),
         ];
@@ -86,10 +138,33 @@ if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'dispute') {
     $dec->execute([':id' => $requestId]);
     $decisionRow = $dec->fetch() ?: null;
 
+    // The job itself, so the screen works for a job beyond the list's first 100.
+    $jr = $pdo->prepare('SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
+                                r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at
+                         FROM service_requests r WHERE r.id = :id');
+    $jr->execute([':id' => $requestId]);
+    $jobRow = $jr->fetch() ?: null;
+
     json_response([
         'success'      => true,
         'jobId'        => $requestId,
         'escrowStatus' => e((string)$req['escrow_status']),
+        'job'          => $jobRow === null ? null : [
+            'id'                  => (int)$jobRow['id'],
+            'request_code'        => e((string)$jobRow['request_code']),
+            'customer_id'         => (int)$jobRow['customer_id'],
+            'master_id'           => $jobRow['master_id'] !== null ? (int)$jobRow['master_id'] : null,
+            'category'            => e((string)$jobRow['category']),
+            'city'                => e((string)$jobRow['city']),
+            'district'            => e((string)$jobRow['district']),
+            'title'               => e((string)$jobRow['title']),
+            'description'         => e((string)$jobRow['description']),
+            'agreed_amount_cents' => (int)$jobRow['agreed_amount_cents'],
+            'escrow_status'       => e((string)$jobRow['escrow_status']),
+            'created_at'          => (string)$jobRow['created_at'],
+            'work_done_at'        => $jobRow['work_done_at'] !== null ? (string)$jobRow['work_done_at'] : null,
+            'auto_release_days'   => ESCROW_AUTO_RELEASE_DAYS,
+        ],
         'case'         => $case === null ? null : [
             'id'             => (int)$case['id'],
             'jobId'          => $requestId,
@@ -123,7 +198,8 @@ if ($method === 'GET') {
     if ($user['role'] === 'ADMIN') {
         $stmt = db()->prepare(
             'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
-                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.created_at
+                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at,
+                    ' . ESCROW_RECEIPT_COLUMNS . '
              FROM service_requests r
              ORDER BY r.created_at DESC
              LIMIT 100'
@@ -132,17 +208,20 @@ if ($method === 'GET') {
     } elseif ($user['role'] === 'MASTER') {
         $stmt = db()->prepare(
             'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
-                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.created_at
+                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at,
+                    ' . ESCROW_RECEIPT_COLUMNS . '
              FROM service_requests r
-             WHERE r.master_id = :master_id
+             WHERE r.master_id = :master_id OR r.customer_id = :customer_id
              ORDER BY r.created_at DESC
              LIMIT 100'
         );
-        $stmt->execute([':master_id' => $user['id']]);
+        // A pro also sees the jobs they ordered as a customer (before becoming a pro).
+        $stmt->execute([':master_id' => $user['id'], ':customer_id' => $user['id']]);
     } else {
         $stmt = db()->prepare(
             'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
-                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.created_at
+                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at,
+                    ' . ESCROW_RECEIPT_COLUMNS . '
              FROM service_requests r
              WHERE r.customer_id = :customer_id
              ORDER BY r.created_at DESC
@@ -166,6 +245,16 @@ if ($method === 'GET') {
             'agreed_amount_cents' => (int)$row['agreed_amount_cents'],
             'escrow_status'       => e((string)$row['escrow_status']),
             'created_at'          => e((string)$row['created_at']),
+            // Pro said "finished" (UTC); auto-release after ESCROW_AUTO_RELEASE_DAYS.
+            'work_done_at'        => $row['work_done_at'] !== null ? (string)$row['work_done_at'] : null,
+            'auto_release_days'   => ESCROW_AUTO_RELEASE_DAYS,
+            // Receipt: the payment's reference and time (escrow_transactions).
+            'payment_reference'   => $row['payment_reference'] !== null ? e((string)$row['payment_reference']) : null,
+            'paid_at'             => $row['paid_at'] !== null ? (string)$row['paid_at'] : null,
+            // Who is on the other side of the job (both are parties of it).
+            'pro_name'            => $row['pro_name'] !== null ? e((string)$row['pro_name']) : null,
+            'pro_handle'          => $row['pro_handle'] !== null && (string)$row['pro_handle'] !== '' ? e((string)$row['pro_handle']) : null,
+            'customer_name'       => $row['customer_name'] !== null ? e((string)$row['customer_name']) : null,
         ];
     }
 
@@ -182,43 +271,39 @@ require_valid_csrf($payload);
 $action = trim((string)($payload['action'] ?? 'create_request'));
 
 if ($action === 'create_request') {
-    $user        = require_authenticated_user(['CUSTOMER', 'ADMIN']);
-    $category    = trim((string)($payload['category'] ?? 'Tesisat & Tadilat'));
-    $city        = trim((string)($payload['city'] ?? 'İstanbul'));
-    $district    = trim((string)($payload['district'] ?? 'Kadıköy'));
-    $title       = trim((string)($payload['title'] ?? ''));
-    $description = trim((string)($payload['description'] ?? ''));
-    $amountCents = max(0, (int)($payload['agreed_amount_cents'] ?? 0));
+    // Retired: jobs are created only by checkout.php from an accepted offer
+    // (server-computed amount, assigned pro). A free-form job with a client
+    // amount and no pro was a way to fake "held" work.
+    require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
+    json_response(['success' => false, 'message' => 'İşler yalnız teklif kabulüyle oluşturulur.'], 410);
+}
 
-    if (mb_strlen($title) < 4 || mb_strlen($description) < 10) {
-        json_response(['success' => false, 'message' => 'Lütfen iş başlığını ve detaylı açıklamayı giriniz.'], 400);
+// The assigned pro says the work is finished. The customer is told and has
+// ESCROW_AUTO_RELEASE_DAYS to approve or dispute; after that
+// scripts/escrow-auto-release.php releases the money.
+if ($action === 'mark_done') {
+    $user      = require_authenticated_user(['MASTER', 'ADMIN']);
+    $requestId = (int)($payload['request_id'] ?? 0);
+    enforce_waf_rate_limit('escrow_mark_done', 20, 3600);
+    $pdo = db();
+    $q = $pdo->prepare('SELECT id, customer_id, master_id, title, escrow_status, work_done_at FROM service_requests WHERE id = :id');
+    $q->execute([':id' => $requestId]);
+    $req = $q->fetch();
+    if (!$req || (int)($req['master_id'] ?? 0) !== (int)$user['id']) {
+        json_response(['success' => false, 'message' => 'İş kaydı bulunamadı.'], 404);
     }
-
-    $requestCode = 'UST-' . date('Y') . '-' . random_int(100000, 999999);
-    $stmt = db()->prepare(
-        'INSERT INTO service_requests (request_code, customer_id, category, city, district, title, description, agreed_amount_cents, escrow_status, created_at)
-         VALUES (:request_code, :customer_id, :category, :city, :district, :title, :description, :amount, :status, NOW())'
-    );
-    $stmt->execute([
-        ':request_code' => $requestCode,
-        ':customer_id'  => $user['id'],
-        ':category'     => mb_substr($category, 0, 80),
-        ':city'         => mb_substr($city, 0, 80),
-        ':district'     => mb_substr($district, 0, 80),
-        ':title'        => mb_substr($title, 0, 180),
-        ':description'  => mb_substr($description, 0, 2500),
-        ':amount'       => $amountCents,
-        ':status'       => 'PENDING_PAYMENT',
-    ]);
-
-    $newId = (int)db()->lastInsertId();
-    log_security_audit('SERVICE_REQUEST_CREATED', 'SERVICE_REQUEST', (string)$newId, ['request_code' => $requestCode]);
-
-    json_response([
-        'success'      => true,
-        'id'           => $newId,
-        'request_code' => e($requestCode),
-    ], 201);
+    if ($req['escrow_status'] !== 'WORK_IN_PROGRESS') {
+        json_response(['success' => false, 'message' => 'Yalnız devam eden iş için bildirilebilir.'], 409);
+    }
+    if ($req['work_done_at'] === null) {
+        $pdo->prepare("UPDATE service_requests SET work_done_at = UTC_TIMESTAMP() WHERE id = :id AND escrow_status = 'WORK_IN_PROGRESS' AND work_done_at IS NULL")
+            ->execute([':id' => $requestId]);
+        notify_marketplace($pdo, [(int)$req['customer_id']], (int)$user['id'], 'JOB_DONE', [
+            'jobTitle' => (string)$req['title'], 'jobCode' => (string)$requestId, 'proName' => (string)($user['full_name'] ?? ''),
+        ]);
+        log_security_audit('ESCROW_WORK_DONE', 'SERVICE_REQUEST', (string)$requestId);
+    }
+    json_response(['success' => true, 'request_id' => $requestId, 'escrow_status' => 'WORK_IN_PROGRESS', 'work_done' => true]);
 }
 
 if ($action === 'transition_escrow') {
@@ -261,27 +346,38 @@ if ($action === 'transition_escrow') {
             throw new RuntimeException('Geçersiz Güvenli Havuz durum geçişi.');
         }
 
-        // Anti-IDOR & RBAC Ownership checks per transition
-        if ($nextState === 'WORK_IN_PROGRESS') {
-            $isOwnerMaster = $user['role'] === 'MASTER' && (int)($req['master_id'] ?? 0) === $user['id'];
-            if (!$isOwnerMaster && $user['role'] !== 'ADMIN') {
-                log_security_audit('IDOR_ESCROW_TRANSITION_BLOCKED', 'SERVICE_REQUEST', (string)$requestId, ['attempted_state' => $nextState]);
-                throw new RuntimeException('Yalnızca işe atanmış doğrulanmış usta işi başlatabilir.');
-            }
-        }
-
-        if (in_array($nextState, ['CUSTOMER_APPROVED_RELEASED', 'DISPUTED'], true)) {
-            $isOwnerCustomer = $user['role'] === 'CUSTOMER' && (int)$req['customer_id'] === $user['id'];
-            if (!$isOwnerCustomer && $user['role'] !== 'ADMIN') {
-                log_security_audit('IDOR_ESCROW_RELEASE_BLOCKED', 'SERVICE_REQUEST', (string)$requestId, ['attempted_state' => $nextState]);
-                throw new RuntimeException('Güvenli Havuz ödemesini yalnızca iş sahibi müşteri onaylayabilir.');
-            }
+        // Anti-IDOR + which moves the app may make at all. Paying
+        // (FUNDS_HELD_IN_POOL) is only the signed webhook's; refunds only the
+        // admin panel's. Every other caller and target is refused here.
+        $denied = escrow_transition_denied($req, (string)$user['role'], (int)$user['id'], $currentStatus, $nextState);
+        if ($denied !== null) {
+            log_security_audit('IDOR_ESCROW_TRANSITION_BLOCKED', 'SERVICE_REQUEST', (string)$requestId,
+                ['attempted_state' => $nextState, 'reason' => $denied]);
+            $pdo->rollBack();
+            // 403 for "not yours / not from the app", 409 for "not now".
+            json_response(['success' => false, 'errorCode' => $denied, 'message' => match ($denied) {
+                'NOT_FROM_APP' => 'Bu durum değişikliği uygulamadan yapılamaz.',
+                'NOT_PARTY'    => 'Bu iş üzerinde bu işlemi yapma yetkiniz yok.',
+                default        => 'Bu işlem işin şu anki durumunda yapılamaz.',
+            }], $denied === 'INVALID_TRANSITION' ? 409 : 403);
         }
 
         $upd = $pdo->prepare(
             'UPDATE service_requests SET escrow_status = :next_status, updated_at = NOW() WHERE id = :id'
         );
         $upd->execute([':next_status' => $nextState, ':id' => $requestId]);
+
+        if ($nextState === 'CUSTOMER_APPROVED_RELEASED') {
+            // The held payment becomes payable to the pro (payout batches).
+            $pdo->prepare("UPDATE escrow_transactions SET status = 'RELEASED_TO_MASTER' WHERE service_request_id = :id AND status = 'HELD'")
+                ->execute([':id' => $requestId]);
+            // Releasing from a dispute ends it: the customer withdrew it.
+            if ($currentStatus === 'DISPUTED') {
+                $pdo->prepare("UPDATE dispute_cases SET status = 'RESOLVED_PRO', resolved_at = NOW(),
+                        decision_note = 'Müşteri itirazı geri çekip ödemeyi onayladı.' WHERE service_request_id = :id AND status IN ('OPEN', 'PRO_REPLIED')")
+                    ->execute([':id' => $requestId]);
+            }
+        }
 
         // The dispute case lives in the same transaction as the status flip.
         if ($nextState === 'DISPUTED') {
@@ -355,7 +451,7 @@ if ($action === 'dispute_reply') {
         $req = dispute_job_for($pdo, $user, $requestId, true);
         if ((int)($req['master_id'] ?? 0) !== (int)$user['id']) {
             log_security_audit('IDOR_DISPUTE_REPLY_BLOCKED', 'SERVICE_REQUEST', (string)$requestId);
-            throw new RuntimeException('Yalnızca işe atanmış usta itiraza yanıt verebilir.');
+            throw new RuntimeException('Yalnızca işe atanmış uzman itiraza yanıt verebilir.');
         }
         $lock = $pdo->prepare('SELECT id, status FROM dispute_cases WHERE service_request_id = :id LIMIT 1 FOR UPDATE');
         $lock->execute([':id' => $requestId]);
@@ -383,8 +479,8 @@ if ($action === 'dispute_reply') {
         $pdo,
         (int)$req['customer_id'],
         'JOB_STATUS',
-        'Usta itiraza yanıt verdi',
-        ((string)($user['full_name'] ?? '') ?: 'Usta') . ' · ' . (string)$req['title'] . ' · Yanıtı itiraz detayında okuyabilirsin.',
+        'Uzman itiraza yanıt verdi',
+        ((string)($user['full_name'] ?? '') ?: 'Uzman') . ' · ' . (string)$req['title'] . ' · Yanıtı itiraz detayında okuyabilirsin.',
         '/jobs/' . $requestId . '/dispute'
     );
 

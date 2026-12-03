@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ustanomi_flutter/app/app.dart';
 import 'package:ustanomi_flutter/app/server_gate.dart';
 import 'package:ustanomi_flutter/core/network/api_client.dart';
+import 'package:ustanomi_flutter/core/session/session_store.dart';
 import 'package:ustanomi_flutter/features/feed/feed_repository.dart';
+import 'package:ustanomi_flutter/features/onboarding/onboarding.dart';
 
 void main() {
   test('gate blocks only a release build without an API base', () {
@@ -47,10 +49,15 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(ProviderScope(
-      overrides: [isReleaseBuildProvider.overrideWithValue(false)],
+      overrides: [
+        isReleaseBuildProvider.overrideWithValue(false),
+        sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+        onboardingEnabledProvider.overrideWithValue(false),
+      ],
       child: const UstanomiApp(),
     ));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500)); // restore splash
     await tester.pump(const Duration(milliseconds: 500));
 
     expect(find.text(ServerNotConfiguredPage.title), findsNothing);

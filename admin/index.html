@@ -21,10 +21,12 @@
 
 			<div class="nav-group-label">Genel</div>
 			<button type="button" class="nav-item active" data-view="dashboard" data-perm="dashboard.view"><span>Gösterge Paneli</span></button>
+			<button type="button" class="nav-item" data-view="feedstats" data-perm="dashboard.view"><span>Akış &amp; Algoritma</span></button>
 
 			<div class="nav-group-label">Kullanıcı &amp; Güven</div>
 			<button type="button" class="nav-item" data-view="users" data-perm="users.view"><span>Kullanıcılar &amp; Ustalar</span></button>
 			<button type="button" class="nav-item" data-view="kyc" data-perm="kyc.view"><span>KYC Onay Kuyruğu</span><span class="nav-badge" id="badge-kyc">0</span></button>
+			<button type="button" class="nav-item" data-view="business" data-perm="business.view"><span>İşletme Profilleri</span><span class="nav-badge" id="badge-business">0</span></button>
 			<button type="button" class="nav-item" data-view="moderation" data-perm="moderation.view"><span>İçerik Moderasyonu</span><span class="nav-badge" id="badge-mod">0</span></button>
 
 			<div class="nav-group-label">Ticaret &amp; Finans</div>
@@ -54,6 +56,13 @@
 			<main class="content">
 				<!-- a. Gösterge Paneli -->
 				<section class="view-pane active" id="view-dashboard">
+					<div class="card">
+						<div class="card-head">
+							<h2>Bekleyen İşler</h2>
+							<span class="pill" id="dashboard-todo-total"></span>
+						</div>
+						<div id="dashboard-todo" class="todo-list"></div>
+					</div>
 					<div class="kpi-grid" id="dashboard-kpi-grid"></div>
 					<div class="two-col">
 						<div class="card">
@@ -65,9 +74,10 @@
 						</div>
 						<div class="card">
 							<div class="card-head">
-								<h2>Canlı Hediye Dağılımı (%85 / %15)</h2>
+								<h2>Canlı Hediye Dağılımı</h2>
+								<span class="pill">Usta %85 · Platform %15</span>
 							</div>
-							<div class="chart-wrap"><canvas id="chart-gifts"></canvas></div>
+							<div id="gift-split-list"></div>
 						</div>
 					</div>
 				</section>
@@ -113,6 +123,30 @@
 					</div>
 				</section>
 
+				<!-- İşletme Profilleri (api/admin/business.php) -->
+				<section class="view-pane" id="view-business">
+					<div class="card">
+						<div class="card-head">
+							<h2>İşletme Profilleri</h2>
+							<span class="pill blue">Yalnız doğrulanmış profil uygulamada görünür</span>
+						</div>
+						<form class="toolbar biz-filters" id="biz-filters">
+							<input class="input" id="biz-q" type="search" maxlength="80" placeholder="İşletme, sahip, @kullanıcı veya ID" aria-label="Ara">
+							<select class="select" id="biz-status" aria-label="Durum">
+								<option value="">Tüm durumlar</option>
+								<option value="PENDING">Beklemede</option>
+								<option value="NEEDS_INFO">Eksik bilgi</option>
+								<option value="VERIFIED">Doğrulandı</option>
+								<option value="REJECTED">Reddedildi</option>
+								<option value="DISABLED">Devre dışı</option>
+							</select>
+							<button type="submit" class="btn btn-sm btn-primary">Ara</button>
+						</form>
+						<div id="biz-list" class="biz-list" aria-live="polite"></div>
+						<div class="toolbar biz-pager" id="biz-pager"></div>
+					</div>
+				</section>
+
 				<!-- d. Güvenli Havuz (Escrow) -->
 				<section class="view-pane" id="view-escrow">
 					<div class="card">
@@ -128,6 +162,14 @@
 						</div>
 						<div id="table-dual-approvals"></div>
 					</div>
+					<div class="card">
+						<div class="card-head">
+							<h3>İade Bekleyen Geç Ödemeler</h3>
+							<span class="pill danger">Kapanmış siparişe çekilen para</span>
+						</div>
+						<p class="muted" style="margin:0 0 8px">Müşteri ödeme sayfasından geç döndü; iş kapanmıştı ama para çekildi. Sağlayıcı panelinden iade edip iade numarasını buraya girin.</p>
+						<div id="table-late-payments"></div>
+					</div>
 				</section>
 
 				<!-- e. Uyuşmazlık Merkezi -->
@@ -138,6 +180,13 @@
 							<span class="pill blue">Kanıt İnceleme &amp; Nihai Karar</span>
 						</div>
 						<div id="table-disputes"></div>
+					</div>
+					<div class="card">
+						<div class="card-head">
+							<h2>Karar Geçmişi</h2>
+							<span class="pill">Uygulanmış kararlar</span>
+						</div>
+						<div id="table-dispute-decisions"></div>
 					</div>
 				</section>
 
@@ -250,6 +299,29 @@
 							</div>
 						</div>
 						<div id="table-audit"></div>
+					</div>
+				</section>
+
+				<section class="view-pane" id="view-feedstats">
+					<div class="card">
+						<div class="card-head">
+							<h2>Akış sıralaması</h2>
+							<span id="feedstats-summary" style="color: var(--muted)"></span>
+						</div>
+						<div id="feedstats-state" style="padding: 0 16px 12px; color: var(--muted)"></div>
+					</div>
+					<div class="card">
+						<div class="card-head">
+							<h2>Günlük sonuçlar (son 14 gün, UTC)</h2>
+							<span style="color: var(--muted)">1.000 izlenme başına profil ziyareti ve teklif isteği</span>
+						</div>
+						<div id="table-feedstats-days"></div>
+					</div>
+					<div class="card">
+						<div class="card-head">
+							<h2>Sıralamanın en üstündeki gönderiler</h2>
+						</div>
+						<div id="table-feedstats-top"></div>
 					</div>
 				</section>
 

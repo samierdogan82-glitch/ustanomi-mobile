@@ -87,6 +87,9 @@ check('unmuted: badge counts the thread', (int)($in['totalUnread'] ?? 0) >= 1 &&
 $m = call($jarB, 'POST', $dm, ['action' => 'mute', 'threadCode' => $thread, 'muted' => true], $hB);
 check('mute ok', $m['code'] === 200 && ($m['body']['muted'] ?? null) === true);
 check('mute is idempotent', call($jarB, 'POST', $dm, ['action' => 'mute', 'threadCode' => $thread, 'muted' => true], $hB)['code'] === 200);
+// An unread NEW_MESSAGE for a thread is not repeated, so read them first:
+// otherwise "no new notification" would hold with or without the mute.
+$pdo->exec("UPDATE user_notifications SET is_read = 1 WHERE user_id = $b");
 call($jarA, 'POST', $dm, ['recipientUserId' => $b, 'messageBody' => 'Orada misiniz'], $hA);
 check('muted: no new notification', $notifs($b) === $before);
 $in = $inbox($jarB);

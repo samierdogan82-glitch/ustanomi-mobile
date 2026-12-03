@@ -23,6 +23,12 @@ abstract interface class ReviewsRepository {
 
   /// The reviewed pro answers once.
   Future<JobReview> reply(int reviewId, String reply);
+
+  /// The reviewer changes stars / text (server: within 30 days).
+  Future<JobReview> update(int reviewId, {required int stars, String? comment});
+
+  /// The reviewer removes their review; the pro's rating is recomputed.
+  Future<void> delete(int reviewId);
 }
 
 JobReview _review(Object? r) {
@@ -75,6 +81,20 @@ class ApiReviewsRepository implements ReviewsRepository {
         'stars': stars,
         if ((comment ?? '').trim().isNotEmpty) 'comment': comment!.trim(),
       }));
+
+  @override
+  Future<JobReview> update(int reviewId,
+          {required int stars, String? comment}) async =>
+      _review(await _api.post(kReviewsPath, <String, Object?>{
+        'action': 'update',
+        'reviewId': reviewId,
+        'stars': stars,
+        'comment': comment,
+      }));
+
+  @override
+  Future<void> delete(int reviewId) => _api.post(kReviewsPath,
+      <String, Object?>{'action': 'delete', 'reviewId': reviewId});
 
   @override
   Future<JobReview> reply(int reviewId, String reply) async =>
@@ -145,6 +165,45 @@ class DemoReviewsRepository implements ReviewsRepository {
   }
 
   @override
+  Future<JobReview> update(int reviewId,
+      {required int stars, String? comment}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final Map<String, String> errors =
+        validateReviewDraft(stars: stars, comment: comment);
+    if (errors.isNotEmpty) {
+      throw ApiException(errors.values.first, statusCode: 400);
+    }
+    final int i =
+        _reviews.indexWhere((JobReview r) => r.id == reviewId && r.mine);
+    if (i < 0) throw ApiException('Değerlendirme bulunamadı.', statusCode: 404);
+    final JobReview old = _reviews[i];
+    final String text = (comment ?? '').trim();
+    return _reviews[i] = JobReview(
+      id: old.id,
+      jobId: old.jobId,
+      reviewerUserId: old.reviewerUserId,
+      proUserId: old.proUserId,
+      reviewerName: old.reviewerName,
+      stars: stars,
+      comment: text.isEmpty ? null : text,
+      reply: old.reply,
+      repliedAt: old.repliedAt,
+      createdAt: old.createdAt,
+      mine: true,
+    );
+  }
+
+  @override
+  Future<void> delete(int reviewId) async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final int before = _reviews.length;
+    _reviews.removeWhere((JobReview r) => r.id == reviewId && r.mine);
+    if (_reviews.length == before) {
+      throw ApiException('Değerlendirme bulunamadı.', statusCode: 404);
+    }
+  }
+
+  @override
   Future<JobReview> reply(int reviewId, String reply) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     final String text = reply.trim();
@@ -203,6 +262,27 @@ class MyReviewsController extends AsyncNotifier<Map<int, JobReview>> {
       jobId: r,
     });
     return r;
+  }
+
+  /// Changes an existing review in place.
+  Future<JobReview> edit(JobReview old, ReviewDraft draft) async {
+    final JobReview r = await ref
+        .read(reviewsRepositoryProvider)
+        .update(old.id, stars: draft.stars, comment: draft.comment);
+    state = AsyncData<Map<int, JobReview>>(<int, JobReview>{
+      ...state.value ?? const <int, JobReview>{},
+      old.jobId: r,
+    });
+    return r;
+  }
+
+  /// Removes a review.
+  Future<void> remove(JobReview old) async {
+    await ref.read(reviewsRepositoryProvider).delete(old.id);
+    final Map<int, JobReview> next =
+        Map<int, JobReview>.of(state.value ?? const <int, JobReview>{})
+          ..remove(old.jobId);
+    state = AsyncData<Map<int, JobReview>>(next);
   }
 }
 
