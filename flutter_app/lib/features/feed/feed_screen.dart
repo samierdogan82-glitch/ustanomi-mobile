@@ -9,7 +9,6 @@ import '../../app/theme.dart';
 import '../moderation/report_sheet.dart';
 import '../auth/auth_controller.dart';
 import '../gifts/post_gifts.dart';
-import '../messages/inbox_badges.dart';
 import '../social/comments_sheet.dart';
 import '../social/linked_text.dart';
 import '../social/own_posts.dart';
@@ -77,10 +76,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               ),
             ),
           ),
-          const Positioned(
+          // Unread counts live in the "Gelen kutusu" tab; here search wins.
+          Positioned(
             top: 0,
             right: 4,
-            child: SafeArea(child: InboxBadges()),
+            child: SafeArea(
+              child: IconButton(
+                tooltip: 'Ara',
+                onPressed: () => context.go('/explore'),
+                icon: const Icon(Icons.search,
+                    color: Colors.white,
+                    shadows: <Shadow>[Shadow(blurRadius: 8)]),
+              ),
+            ),
           ),
         ]),
       ),
@@ -661,6 +669,7 @@ class _VideoInfo extends ConsumerWidget {
             icon: const Icon(Icons.handshake_outlined, size: 18),
             label: const Text('Teklif al'),
             style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
               backgroundColor: UstanomiTokens.accentAmber,
               foregroundColor: UstanomiTokens.bgPrimary,
               textStyle: const TextStyle(fontWeight: FontWeight.w800),
