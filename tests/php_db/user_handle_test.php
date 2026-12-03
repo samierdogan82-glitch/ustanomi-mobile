@@ -68,7 +68,7 @@ $pro   = $mk('pro', 'MASTER');
 // A pro row from before the two columns were kept equal: users.handle is NULL.
 $pdo->prepare("INSERT INTO pro_social_profiles (user_id, handle, profession_title, city, district) VALUES (:u, 'uhandletestpro', 'Elektrikçi', 'Ankara', 'Çankaya')")->execute([':u' => $pro]);
 // A post the customer made before handles existed for customers.
-$pdo->prepare("INSERT INTO talent_posts (pro_user_id, pro_handle, skill_title, description) VALUES (:u, :h, 't', 'd')")->execute([':u' => $cust, ':h' => 'uzman_' . $cust]);
+$pdo->prepare("INSERT INTO talent_posts (author_user_id, pro_handle, skill_title, description) VALUES (:u, :h, 't', 'd')")->execute([':u' => $cust, ':h' => 'uzman_' . $cust]);
 // Someone already holds the handle cust3 would be given.
 $pdo->prepare('UPDATE users SET handle = :h WHERE id = :u')->execute([':h' => 'kullanici_' . $cust3, ':u' => $squat]);
 
@@ -82,7 +82,7 @@ $me = "$base/api/me.php";
 $u = call($jarC, 'GET', $me)['body']['user'] ?? [];
 check('customer is given a handle', ($u['handle'] ?? null) === '@kullanici_' . $cust);
 check('the handle is stored on the account', $col('SELECT handle FROM users WHERE id = :u', [':u' => $cust]) === 'kullanici_' . $cust);
-check('older posts carry the new handle', $col('SELECT pro_handle FROM talent_posts WHERE pro_user_id = :u', [':u' => $cust]) === 'kullanici_' . $cust);
+check('older posts carry the new handle', $col('SELECT pro_handle FROM talent_posts WHERE author_user_id = :u', [':u' => $cust]) === 'kullanici_' . $cust);
 check('reading again keeps the same handle', (call($jarC, 'GET', $me)['body']['user']['handle'] ?? null) === '@kullanici_' . $cust);
 
 $u3 = (string)(call($jarC3, 'GET', $me)['body']['user']['handle'] ?? '');
@@ -91,7 +91,7 @@ check('a taken default gets a suffix', preg_match('/^@kullanici_' . $cust3 . '_[
 // --- A customer picks a handle and a city ---
 $r = call($jarC, 'POST', $me, ['action' => 'update_profile', 'fullName' => 'Handle Test', 'handle' => '@Uhandle_Musteri', 'city' => 'İzmir'], $hC);
 check('customer changes handle and city', $r['code'] === 200 && ($r['body']['user']['handle'] ?? null) === '@uhandle_musteri' && ($r['body']['user']['city'] ?? null) === 'İzmir');
-check('posts follow the rename', $col('SELECT pro_handle FROM talent_posts WHERE pro_user_id = :u', [':u' => $cust]) === 'uhandle_musteri');
+check('posts follow the rename', $col('SELECT pro_handle FROM talent_posts WHERE author_user_id = :u', [':u' => $cust]) === 'uhandle_musteri');
 $r = call($jarC, 'POST', $me, ['action' => 'update_profile', 'fullName' => 'Handle Test'], $hC);
 check('an update without a handle leaves it', $r['code'] === 200 && ($r['body']['user']['handle'] ?? null) === '@uhandle_musteri' && ($r['body']['user']['city'] ?? null) === 'İzmir');
 $r = call($jarC, 'POST', $me, ['action' => 'update_profile', 'fullName' => 'Handle Test', 'handle' => 'a.b'], $hC);

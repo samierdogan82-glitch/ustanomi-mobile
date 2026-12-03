@@ -29,12 +29,12 @@ function me_load_user(PDO $pdo, array $user): array
     $q = $pdo->prepare(
         'SELECT u.phone, u.terms_version, u.role, u.is_verified_master, u.bio, u.avatar_path,
                 COALESCE(sp.handle, u.handle) AS handle, sp.profession_title, COALESCE(sp.city, u.city) AS city, sp.district, sp.work_mode, sp.warranty_months, k.kyc_status, k.rejection_reason,
-                (SELECT COUNT(*) FROM pro_follows f WHERE f.pro_user_id = u.id) AS followers_count,
+                (SELECT COUNT(*) FROM pro_follows f WHERE f.target_user_id = u.id) AS followers_count,
                 (SELECT COUNT(*) FROM pro_follows f WHERE f.follower_user_id = u.id) AS following_count,
                 (SELECT COALESCE(SUM(t.likes_count), 0) FROM talent_posts t
-                  WHERE t.pro_user_id = u.id AND t.moderation_state = "VISIBLE") AS likes_count,
+                  WHERE t.author_user_id = u.id AND t.moderation_state = "VISIBLE") AS likes_count,
                 (SELECT COUNT(*) FROM talent_posts t
-                  WHERE t.pro_user_id = u.id AND t.moderation_state = "VISIBLE") AS posts_count
+                  WHERE t.author_user_id = u.id AND t.moderation_state = "VISIBLE") AS posts_count
          FROM users u
          LEFT JOIN pro_social_profiles sp ON sp.user_id = u.id
          LEFT JOIN user_kyc_identities k ON k.user_id = u.id

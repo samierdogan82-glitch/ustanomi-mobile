@@ -20,7 +20,7 @@ if (extension_loaded('pdo_sqlite')) {
     $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $pdo->exec('CREATE TABLE pro_social_profiles (user_id INTEGER PRIMARY KEY, handle TEXT UNIQUE)');
     $pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, handle TEXT UNIQUE, city TEXT)');
-    $pdo->exec('CREATE TABLE talent_posts (id INTEGER PRIMARY KEY, pro_user_id INT, pro_handle TEXT)');
+    $pdo->exec('CREATE TABLE talent_posts (id INTEGER PRIMARY KEY, author_user_id INT, pro_handle TEXT)');
     $pdo->exec("INSERT INTO pro_social_profiles VALUES (5, 'mesalegold')");
     $pdo->exec("INSERT INTO users VALUES (5, NULL, NULL), (9, NULL, NULL), (10, 'kullanici_11', NULL), (11, NULL, NULL)");
     $pdo->exec("INSERT INTO talent_posts VALUES (1, 9, 'uzman_9')");

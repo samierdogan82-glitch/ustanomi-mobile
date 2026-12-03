@@ -77,7 +77,7 @@ $cleanup = static function () use ($pdo, $me): void {
     $pdo->exec("DELETE FROM talent_likes WHERE talent_post_id IN (SELECT id FROM talent_posts WHERE skill_title LIKE 'PROFSTATS%')");
     $pdo->exec("DELETE FROM talent_posts WHERE skill_title LIKE 'PROFSTATS%'");
     if ($x > 0) {
-        $pdo->exec("DELETE FROM pro_follows WHERE follower_user_id = $x OR pro_user_id = $x");
+        $pdo->exec("DELETE FROM pro_follows WHERE follower_user_id = $x OR target_user_id = $x");
         $pdo->exec("DELETE FROM users WHERE id = $x");
     }
     if ($me > 0) {
@@ -89,12 +89,12 @@ try {
     $cleanup();
     $pdo->exec("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES ('profstats-x@test.local', '', 'x', 'PROFSTATS X', 'MASTER')");
     $x = (int)$pdo->lastInsertId();
-    $post = $pdo->prepare('INSERT INTO talent_posts (pro_user_id, pro_handle, skill_title, description, likes_count) VALUES (:u, "h", :t, "", :l)');
+    $post = $pdo->prepare('INSERT INTO talent_posts (author_user_id, pro_handle, skill_title, description, likes_count) VALUES (:u, "h", :t, "", :l)');
     $post->execute([':u' => $me, ':t' => 'PROFSTATS mine 1', ':l' => 7]);
     $post->execute([':u' => $me, ':t' => 'PROFSTATS mine 2', ':l' => 5]);
     $post->execute([':u' => $x, ':t' => 'PROFSTATS theirs', ':l' => 0]);
     $theirs = (int)$pdo->lastInsertId();
-    $pdo->exec("INSERT INTO pro_follows (follower_user_id, pro_user_id) VALUES ($x, $me), ($me, $x)");
+    $pdo->exec("INSERT INTO pro_follows (follower_user_id, target_user_id) VALUES ($x, $me), ($me, $x)");
     $pdo->exec("INSERT INTO talent_likes (user_id, talent_post_id) VALUES ($me, $theirs)");
 
     $u = httpJson($jar, 'GET', "$base/api/me.php")['body']['user'] ?? [];

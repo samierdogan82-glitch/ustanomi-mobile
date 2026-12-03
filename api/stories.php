@@ -39,13 +39,13 @@ $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $pdo    = db();
 $viewer = (int)($_SESSION['user_id'] ?? 0);
 
-const STORY_FEED_SQL = 'SELECT s.id, s.pro_user_id, s.media_type, s.media_filename, s.duration_ms, s.caption, s.sticker_json, s.audience,
+const STORY_FEED_SQL = 'SELECT s.id, s.author_user_id, s.media_type, s.media_filename, s.duration_ms, s.caption, s.sticker_json, s.audience,
             s.created_at, s.expires_at, u.full_name, u.is_verified_master, COALESCE(sp.handle, u.handle) AS handle,
             CASE WHEN v.story_id IS NULL THEN 0 ELSE 1 END AS seen,
             (SELECT COUNT(*) FROM story_views vc WHERE vc.story_id = s.id) AS view_count
      FROM pro_stories s
-     JOIN users u ON u.id = s.pro_user_id AND u.is_suspended = 0
-     LEFT JOIN pro_social_profiles sp ON sp.user_id = s.pro_user_id
+     JOIN users u ON u.id = s.author_user_id AND u.is_suspended = 0
+     LEFT JOIN pro_social_profiles sp ON sp.user_id = s.author_user_id
      LEFT JOIN story_views v ON v.story_id = s.id AND v.viewer_user_id = :viewer
      WHERE s.moderation_state = "VISIBLE" AND s.expires_at > UTC_TIMESTAMP()';
 
@@ -53,7 +53,7 @@ const STORY_FEED_SQL = 'SELECT s.id, s.pro_user_id, s.media_type, s.media_filena
 function story_return_existing(PDO $pdo, int $uid, string $requestId): void
 {
     $dupe = $pdo->prepare('SELECT id, media_type, media_filename, duration_ms, caption, sticker_json, audience, created_at, expires_at
-         FROM pro_stories WHERE pro_user_id = :u AND client_request_id = :r');
+         FROM pro_stories WHERE author_user_id = :u AND client_request_id = :r');
     $dupe->execute([':u' => $uid, ':r' => $requestId]);
     $d = $dupe->fetch();
     if (!$d) {
@@ -81,8 +81,8 @@ function story_return_existing(PDO $pdo, int $uid, string $requestId): void
  */
 function story_strip_scope(): string
 {
-    return " AND (u.role IN ('MASTER', 'ADMIN') OR s.pro_user_id = :strip_me
-        OR EXISTS (SELECT 1 FROM pro_follows sf WHERE sf.follower_user_id = :strip_follower AND sf.pro_user_id = s.pro_user_id))";
+    return " AND (u.role IN ('MASTER', 'ADMIN') OR s.author_user_id = :strip_me
+        OR EXISTS (SELECT 1 FROM pro_follows sf WHERE sf.follower_user_id = :strip_follower AND sf.target_user_id = s.author_user_id))";
 }
 
 /** Access clause for the feed queries (binds :acc_owner / :acc_member). */
@@ -141,7 +141,7 @@ function story_with_interactions(PDO $pdo, array $groups, int $viewer): array
 /** A visible, unexpired story $viewer may see, with a sticker of $type. */
 function story_with_sticker(PDO $pdo, int $storyId, string $type, int $viewer): ?array
 {
-    $q = $pdo->prepare('SELECT s.id, s.pro_user_id, s.sticker_json FROM pro_stories s
+    $q = $pdo->prepare('SELECT s.id, s.author_user_id, s.sticker_json FROM pro_stories s
          WHERE s.id = :id AND s.moderation_state = "VISIBLE" AND s.expires_at > UTC_TIMESTAMP()
            AND ' . story_access_sql('s', ':acc_owner', ':acc_member'));
     $q->execute([':id' => $storyId, ':acc_owner' => $viewer, ':acc_member' => $viewer]);
@@ -164,7 +164,7 @@ function story_rows_with_urls(array $rows): array
 if ($method === 'GET') {
     $action = (string)($_GET['action'] ?? 'feed');
     // Signed-in viewers never see stories of pros they blocked or who blocked them.
-    $blockSql    = $viewer > 0 ? ' AND ' . blocked_filter_sql('s.pro_user_id', ':me') : '';
+    $blockSql    = $viewer > 0 ? ' AND ' . blocked_filter_sql('s.author_user_id', ':me') : '';
     $blockParams = $viewer > 0 ? [':me' => $viewer] : [];
 
     if ($action === 'feed') {
@@ -182,7 +182,7 @@ if ($method === 'GET') {
         if ($proId === false || $proId === null) {
             json_response(['status' => 'error', 'message' => 'Geçersiz uzman.'], 400);
         }
-        $stmt = $pdo->prepare(STORY_FEED_SQL . story_feed_access() . $blockSql . ' AND s.pro_user_id = :pro ORDER BY s.created_at ASC LIMIT 50');
+        $stmt = $pdo->prepare(STORY_FEED_SQL . story_feed_access() . $blockSql . ' AND s.author_user_id = :pro ORDER BY s.created_at ASC LIMIT 50');
         $stmt->execute([':viewer' => $viewer, ':pro' => (int)$proId, ':acc_owner' => $viewer, ':acc_member' => $viewer] + $blockParams);
         $groups = story_with_interactions($pdo, story_groups(story_rows_with_urls($stmt->fetchAll()), $viewer), $viewer);
         json_response(['status' => 'ok', 'group' => $groups[0] ?? null]);
@@ -248,7 +248,7 @@ if ($method === 'GET') {
         // My own stories, expired ones too: the source for highlights.
         $q = $pdo->prepare('SELECT id, media_type, media_filename, audience, created_at, expires_at,
                    CASE WHEN expires_at > UTC_TIMESTAMP() THEN 0 ELSE 1 END AS expired
-             FROM pro_stories WHERE pro_user_id = :u AND moderation_state = "VISIBLE"
+             FROM pro_stories WHERE author_user_id = :u AND moderation_state = "VISIBLE"
              ORDER BY id DESC LIMIT 200');
         $q->execute([':u' => $viewer]);
         json_response(['status' => 'ok', 'stories' => array_map(static fn(array $r): array => [
@@ -265,7 +265,7 @@ if ($method === 'GET') {
         // Owner only; same 404 for "missing" and "not your story". Expired
         // stories still list their viewers (archive).
         $storyId = (int)($_GET['storyId'] ?? 0);
-        $q = $pdo->prepare('SELECT 1 FROM pro_stories WHERE id = :id AND pro_user_id = :u AND moderation_state = "VISIBLE"');
+        $q = $pdo->prepare('SELECT 1 FROM pro_stories WHERE id = :id AND author_user_id = :u AND moderation_state = "VISIBLE"');
         $q->execute([':id' => $storyId, ':u' => $viewer]);
         if ($viewer <= 0 || !$q->fetchColumn()) {
             json_response(['status' => 'error', 'message' => 'Hikâye bulunamadı.'], 404);
@@ -289,7 +289,7 @@ if ($method === 'GET') {
     if ($action === 'answers') {
         // Owner only; same 404 for "missing" and "not your story".
         $storyId = (int)($_GET['storyId'] ?? 0);
-        $q = $pdo->prepare('SELECT 1 FROM pro_stories WHERE id = :id AND pro_user_id = :u AND moderation_state = "VISIBLE"');
+        $q = $pdo->prepare('SELECT 1 FROM pro_stories WHERE id = :id AND author_user_id = :u AND moderation_state = "VISIBLE"');
         $q->execute([':id' => $storyId, ':u' => $viewer]);
         if ($viewer <= 0 || !$q->fetchColumn()) {
             json_response(['status' => 'error', 'message' => 'Hikâye bulunamadı.'], 404);
@@ -495,10 +495,10 @@ if ($action === 'vote') {
     $storyId = (int)($payload['storyId'] ?? 0);
     $option  = filter_var($payload['option'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 1]]);
     $story   = story_with_sticker($pdo, $storyId, 'POLL', $uid);
-    if ($story === null || is_blocked_between($pdo, $uid, (int)$story['pro_user_id'])) {
+    if ($story === null || is_blocked_between($pdo, $uid, (int)$story['author_user_id'])) {
         json_response(['status' => 'error', 'message' => 'Anket bulunamadı.'], 404);
     }
-    if ($option === false || $option === null || (int)$story['pro_user_id'] === $uid) {
+    if ($option === false || $option === null || (int)$story['author_user_id'] === $uid) {
         json_response(['status' => 'error', 'message' => 'Geçersiz oy.'], 400);
     }
     // One vote per person; a second one is ignored, not changed.
@@ -513,10 +513,10 @@ if ($action === 'answer') {
     enforce_waf_rate_limit('story_answer', 20, 600);
     $storyId = (int)($payload['storyId'] ?? 0);
     $story   = story_with_sticker($pdo, $storyId, 'QUESTION', $uid);
-    if ($story === null || is_blocked_between($pdo, $uid, (int)$story['pro_user_id'])) {
+    if ($story === null || is_blocked_between($pdo, $uid, (int)$story['author_user_id'])) {
         json_response(['status' => 'error', 'message' => 'Soru bulunamadı.'], 404);
     }
-    if ((int)$story['pro_user_id'] === $uid) {
+    if ((int)$story['author_user_id'] === $uid) {
         json_response(['status' => 'error', 'message' => 'Kendi sorunu yanıtlayamazsın.'], 400);
     }
     try {
@@ -526,7 +526,7 @@ if ($action === 'answer') {
     }
     $pdo->prepare('INSERT INTO story_question_answers (story_id, user_id, body) VALUES (:s, :u, :b)')
         ->execute([':s' => $storyId, ':u' => $uid, ':b' => $body]);
-    notify_user($pdo, (int)$story['pro_user_id'], 'NEW_COMMENT',
+    notify_user($pdo, (int)$story['author_user_id'], 'NEW_COMMENT',
         ($user['full_name'] ?? 'Bir kullanıcı') . ' hikâyendeki soruyu yanıtladı', mb_substr($body, 0, 120));
     json_response(['status' => 'ok'], 201);
 }
@@ -536,7 +536,7 @@ if ($action === 'delete') {
     $storyId = filter_var($payload['storyId'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     $upd = $pdo->prepare(
         'UPDATE pro_stories SET moderation_state = "DELETED"
-         WHERE id = :id AND pro_user_id = :u AND moderation_state = "VISIBLE"'
+         WHERE id = :id AND author_user_id = :u AND moderation_state = "VISIBLE"'
     );
     $upd->execute([':id' => (int)$storyId, ':u' => $uid]);
     // Same answer for missing and not-yours: ids of other users' stories stay private.
@@ -646,7 +646,7 @@ try {
     // story must never exist without the list that may see it.
     $pdo->beginTransaction();
     $pdo->prepare(
-        'INSERT INTO pro_stories (pro_user_id, media_type, media_filename, media_mime, media_size_bytes,
+        'INSERT INTO pro_stories (author_user_id, media_type, media_filename, media_mime, media_size_bytes,
                                   duration_ms, caption, audience, client_request_id, sticker_json, created_at, expires_at)
          VALUES (:u, :type, :file, :mime, :size, :dur, :cap, :aud, :req, :sticker, :created, :expires)'
     )->execute([

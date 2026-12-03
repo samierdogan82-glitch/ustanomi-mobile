@@ -319,7 +319,7 @@ if ($targetProId !== null) {
     $targetProHandle = ($proRow['handle'] ?? null) !== null && (string)$proRow['handle'] !== '' ? (string)$proRow['handle'] : null;
     if ($targetPostId !== null) {
         // The video must belong to the target; otherwise forget the source, keep the target.
-        $postStmt = db()->prepare('SELECT 1 FROM talent_posts WHERE id = :id AND pro_user_id = :pro AND deleted_at IS NULL LIMIT 1');
+        $postStmt = db()->prepare('SELECT 1 FROM talent_posts WHERE id = :id AND author_user_id = :pro AND deleted_at IS NULL LIMIT 1');
         $postStmt->execute([':id' => $targetPostId, ':pro' => $targetProId]);
         if (!$postStmt->fetchColumn()) {
             $targetPostId = null;

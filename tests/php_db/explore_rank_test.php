@@ -44,7 +44,7 @@ $mk = static function (string $tag, array $post) use ($pdo): void {
         ->execute([':e' => "exr-test-$tag@test.local"]);
     $id = (int)$pdo->lastInsertId();
     $pdo->prepare('INSERT INTO pro_social_profiles (user_id, handle, profession_title, city) VALUES (:u, :h, "Usta", "İstanbul")')->execute([':u' => $id, ':h' => "exrtest_$tag"]);
-    $pdo->prepare('INSERT INTO talent_posts (pro_user_id, pro_handle, cluster_code, skill_title, description, starting_price_kurus, likes_count,
+    $pdo->prepare('INSERT INTO talent_posts (author_user_id, pro_handle, cluster_code, skill_title, description, starting_price_kurus, likes_count,
                                              trending_score, rank_score, rank_updated_at)
                    VALUES (:u, :h, "HOME_TECH", :t, "", :p, :l, :tr, :rs, NOW())')
         ->execute([':u' => $id, ':h' => "exrtest_$tag", ':t' => "EXRTEST $tag", ':p' => $post['price'], ':l' => $post['likes'],

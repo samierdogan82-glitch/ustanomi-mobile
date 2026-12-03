@@ -45,24 +45,24 @@ $fxRates = [
 ];
 $fxRate = $fxRates[$currency] ?? 1.0;
 
-$sql = 'SELECT t.id, t.pro_user_id, t.pro_handle, t.cluster_code, t.media_type, t.poster_filename, t.skill_title, t.description,
+$sql = 'SELECT t.id, t.author_user_id, t.pro_handle, t.cluster_code, t.media_type, t.poster_filename, t.skill_title, t.description,
                t.starting_price_kurus, t.likes_count, t.work_requests_count, t.trending_score, t.created_at,
                p.city, p.district, p.profession_title, p.work_mode, p.warranty_months,
                p.availability_mode, p.open_hour, p.close_hour, p.response_time_minutes,
                p.rating_avg, p.rating_count,
                k.kyc_status, uf.efatura_badge, uf.created_at AS joined_at
         FROM talent_posts t
-        LEFT JOIN pro_social_profiles p ON p.user_id = t.pro_user_id
-        LEFT JOIN user_kyc_identities k ON k.user_id = t.pro_user_id
-        LEFT JOIN users uf ON uf.id = t.pro_user_id
-        WHERE t.moderation_state = "VISIBLE" AND ' . suspended_author_filter_sql('t.pro_user_id');
+        LEFT JOIN pro_social_profiles p ON p.user_id = t.author_user_id
+        LEFT JOIN user_kyc_identities k ON k.user_id = t.author_user_id
+        LEFT JOIN users uf ON uf.id = t.author_user_id
+        WHERE t.moderation_state = "VISIBLE" AND ' . suspended_author_filter_sql('t.author_user_id');
 
 $params = [];
 
 // Signed-in viewers never see pros they blocked or who blocked them.
 $viewer = (int)($_SESSION['user_id'] ?? 0);
 if ($viewer > 0) {
-    $sql .= ' AND ' . blocked_filter_sql('t.pro_user_id', ':me');
+    $sql .= ' AND ' . blocked_filter_sql('t.author_user_id', ':me');
     $params[':me'] = $viewer;
 }
 
@@ -159,7 +159,7 @@ foreach ($stmt->fetchAll() as $row) {
     $convertedPrice = round($priceTl * $fxRate, 2);
     $results[] = [
         'id'                  => (int)$row['id'],
-        'proUserId'           => (int)$row['pro_user_id'],
+        'proUserId'           => (int)$row['author_user_id'],
         'proHandle'           => '@' . e(ltrim((string)$row['pro_handle'], '@')),
         'clusterCode'         => e((string)$row['cluster_code']),
         'skillTitle'          => e((string)$row['skill_title']),

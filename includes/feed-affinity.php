@@ -123,28 +123,28 @@ function feed_affinity_compute(PDO $pdo, int $userId): array
          SELECT p.cluster_code, ' . FEED_AFFINITY_W_FINISHED . ', ' . $age('w.created_at') . "
            FROM talent_post_watches w JOIN talent_posts p ON p.id = w.talent_post_id
           WHERE w.viewer_user_id = :u8 AND w.completed = 1
-            AND w.created_at >= DATE_SUB(NOW(), INTERVAL $days DAY) AND p.pro_user_id <> :s8"
+            AND w.created_at >= DATE_SUB(NOW(), INTERVAL $days DAY) AND p.author_user_id <> :s8"
         : '';
     $stmt = $pdo->prepare(
         'SELECT p.cluster_code AS cluster, ' . FEED_AFFINITY_W_VIEW . ' AS weight, ' . $age('v.created_at') . " AS age_days
            FROM talent_post_views v JOIN talent_posts p ON p.id = v.talent_post_id
-          WHERE v.viewer_user_id = :u1 AND v.created_at >= DATE_SUB(NOW(), INTERVAL $days DAY) AND p.pro_user_id <> :s1
+          WHERE v.viewer_user_id = :u1 AND v.created_at >= DATE_SUB(NOW(), INTERVAL $days DAY) AND p.author_user_id <> :s1
          UNION ALL
          SELECT p.cluster_code, " . FEED_AFFINITY_W_LIKE . ', ' . $age('l.created_at') . "
            FROM talent_likes l JOIN talent_posts p ON p.id = l.talent_post_id
-          WHERE l.user_id = :u2 AND l.created_at >= DATE_SUB(NOW(), INTERVAL $days DAY) AND p.pro_user_id <> :s2
+          WHERE l.user_id = :u2 AND l.created_at >= DATE_SUB(NOW(), INTERVAL $days DAY) AND p.author_user_id <> :s2
          UNION ALL
          SELECT p.cluster_code, " . FEED_AFFINITY_W_SAVE . ', ' . $age('s.created_at') . "
            FROM talent_saves s JOIN talent_posts p ON p.id = s.talent_post_id
-          WHERE s.user_id = :u3 AND s.created_at >= DATE_SUB(NOW(), INTERVAL $days DAY) AND p.pro_user_id <> :s3
+          WHERE s.user_id = :u3 AND s.created_at >= DATE_SUB(NOW(), INTERVAL $days DAY) AND p.author_user_id <> :s3
          UNION ALL
          SELECT p.cluster_code, " . FEED_AFFINITY_W_COMMENT . ', ' . $age('c.created_at') . "
            FROM talent_comments c JOIN talent_posts p ON p.id = c.talent_post_id
           WHERE c.user_id = :u4 AND c.moderation_state = 'VISIBLE'
-            AND c.created_at >= DATE_SUB(NOW(), INTERVAL $days DAY) AND p.pro_user_id <> :s4
+            AND c.created_at >= DATE_SUB(NOW(), INTERVAL $days DAY) AND p.author_user_id <> :s4
          UNION ALL
          SELECT sp.cluster_code, " . FEED_AFFINITY_W_FOLLOW . ', ' . $age('f.created_at') . "
-           FROM pro_follows f JOIN pro_social_profiles sp ON sp.user_id = f.pro_user_id
+           FROM pro_follows f JOIN pro_social_profiles sp ON sp.user_id = f.target_user_id
           WHERE f.follower_user_id = :u5 AND f.created_at >= DATE_SUB(NOW(), INTERVAL $days DAY)
          UNION ALL
          SELECT COALESCE(p.cluster_code, sp.cluster_code), " . FEED_AFFINITY_W_REQUEST . ', ' . $age('ld.created_at') . "

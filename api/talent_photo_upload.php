@@ -46,7 +46,7 @@ if ($clientRequestId !== '' && preg_match('/^[A-Za-z0-9_-]{8,64}$/', $clientRequ
     json_response(['status' => 'error', 'message' => 'Geçersiz istek kimliği.'], 400);
 }
 if ($clientRequestId !== '') {
-    $same = db()->prepare('SELECT id FROM talent_posts WHERE pro_user_id = :u AND client_request_id = :r LIMIT 1');
+    $same = db()->prepare('SELECT id FROM talent_posts WHERE author_user_id = :u AND client_request_id = :r LIMIT 1');
     $same->execute([':u' => $user['id'], ':r' => $clientRequestId]);
     $sameId = (int)($same->fetchColumn() ?: 0);
     if ($sameId > 0) {
@@ -112,7 +112,7 @@ try {
     $pdo->beginTransaction();
     $pdo->prepare(
         'INSERT INTO talent_posts (
-            pro_user_id, pro_handle, cluster_code, media_type, skill_title, description, starting_price_kurus,
+            author_user_id, pro_handle, cluster_code, media_type, skill_title, description, starting_price_kurus,
             poster_filename, client_request_id, likes_count, work_requests_count, trending_score, created_at
          ) VALUES (
             :uid, :handle, :cluster, "PHOTO", :title, :desc, :price,

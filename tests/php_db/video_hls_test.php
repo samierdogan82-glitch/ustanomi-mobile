@@ -43,7 +43,7 @@ $post = static function (string $state, bool $withFile = true, string $media = '
     if ($file !== null && $withFile) {
         file_put_contents("$videoDir/$file", 'not a real video');
     }
-    $pdo->prepare("INSERT INTO talent_posts (pro_user_id, pro_handle, skill_title, description, video_filename, media_type, hls_state) VALUES (:u, '@hls', 'Başlık', 'd', :f, :m, :s)")
+    $pdo->prepare("INSERT INTO talent_posts (author_user_id, pro_handle, skill_title, description, video_filename, media_type, hls_state) VALUES (:u, '@hls', 'Başlık', 'd', :f, :m, :s)")
         ->execute([':u' => $pro, ':f' => $file, ':m' => $media, ':s' => $state]);
     return ['id' => (int)$pdo->lastInsertId(), 'video_filename' => $file];
 };

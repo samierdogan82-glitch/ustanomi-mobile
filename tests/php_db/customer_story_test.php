@@ -52,7 +52,7 @@ function sign_in(PDO $pdo, string $base, int $userId, string $name): array
 }
 
 $cleanup = static function () use ($pdo): void {
-    $files = $pdo->query("SELECT s.media_filename FROM pro_stories s JOIN users u ON u.id = s.pro_user_id
+    $files = $pdo->query("SELECT s.media_filename FROM pro_stories s JOIN users u ON u.id = s.author_user_id
         WHERE u.email LIKE 'cstory-test-%@test.local'")->fetchAll(PDO::FETCH_COLUMN);
     foreach ($files as $f) {
         if (preg_match('/^[A-Za-z0-9._-]+$/', (string)$f) === 1) {
@@ -72,9 +72,9 @@ $cust     = $mk('cust', 'CUSTOMER');
 $follower = $mk('follower', 'CUSTOMER');
 $stranger = $mk('stranger', 'CUSTOMER');
 $pro      = $mk('pro', 'MASTER');
-$pdo->prepare('INSERT INTO pro_follows (follower_user_id, pro_user_id) VALUES (:f, :p)')->execute([':f' => $follower, ':p' => $cust]);
+$pdo->prepare('INSERT INTO pro_follows (follower_user_id, target_user_id) VALUES (:f, :p)')->execute([':f' => $follower, ':p' => $cust]);
 // A pro's story, written straight to the table (the strip only needs the row).
-$pdo->prepare("INSERT INTO pro_stories (pro_user_id, media_type, media_filename, media_mime, media_size_bytes, duration_ms, caption, audience, created_at, expires_at)
+$pdo->prepare("INSERT INTO pro_stories (author_user_id, media_type, media_filename, media_mime, media_size_bytes, duration_ms, caption, audience, created_at, expires_at)
     VALUES (:u, 'IMAGE', 'cstory-test-pro.png', 'image/png', 68, 5000, 'pro', 'PUBLIC', UTC_TIMESTAMP(), UTC_TIMESTAMP() + INTERVAL 1 DAY)")->execute([':u' => $pro]);
 
 // A 16x16 grey PNG built by hand, so the test needs no GD.
@@ -102,7 +102,7 @@ sort($both);
 // --- A customer publishes a story ---
 $r = call($jarC, 'POST', $url, ['action' => 'create', 'caption' => 'ilk hikayem', 'audience' => 'PUBLIC', 'media' => new CURLFile($png, 'image/png', 's.png')], $hC);
 check('a customer publishes a story', $r['code'] === 201 && ($r['body']['status'] ?? '') === 'ok');
-check('the row belongs to the customer', (int)$pdo->query("SELECT COUNT(*) FROM pro_stories WHERE pro_user_id = $cust AND moderation_state = 'VISIBLE'")->fetchColumn() === 1);
+check('the row belongs to the customer', (int)$pdo->query("SELECT COUNT(*) FROM pro_stories WHERE author_user_id = $cust AND moderation_state = 'VISIBLE'")->fetchColumn() === 1);
 
 // --- Who gets it in the home strip ---
 check('the owner sees their own story', $strip($jarC) === $both);
@@ -115,7 +115,7 @@ $g = call($jarS, 'GET', "$url?action=pro&proUserId=$cust")['body']['group'] ?? n
 check('the profile shows the story to a visitor', is_array($g) && count($g['stories'] ?? []) === 1 && ($g['handle'] ?? '') === '@cstorytestcust');
 
 // --- Following brings it into the strip ---
-$pdo->prepare('INSERT INTO pro_follows (follower_user_id, pro_user_id) VALUES (:f, :p)')->execute([':f' => $stranger, ':p' => $cust]);
+$pdo->prepare('INSERT INTO pro_follows (follower_user_id, target_user_id) VALUES (:f, :p)')->execute([':f' => $stranger, ':p' => $cust]);
 check('after following, the stranger sees it', $strip($jarS) === $both);
 
 $cleanup();

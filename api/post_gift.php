@@ -18,10 +18,10 @@ $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 function post_gift_load(PDO $pdo, int $postId): ?array
 {
     $q = $pdo->prepare(
-        'SELECT t.id, t.pro_user_id, t.cluster_code, t.likes_count, t.work_requests_count,
+        'SELECT t.id, t.author_user_id, t.cluster_code, t.likes_count, t.work_requests_count,
                 t.total_gift_coins, u.is_verified_master, u.is_suspended
          FROM talent_posts t
-         JOIN users u ON u.id = t.pro_user_id
+         JOIN users u ON u.id = t.author_user_id
          WHERE t.id = :id AND t.moderation_state = "VISIBLE"
          LIMIT 1'
     );
@@ -79,7 +79,7 @@ $post = $postId > 0 ? post_gift_load($pdo, $postId) : null;
 if ($post === null) {
     json_response(['status' => 'error', 'message' => 'Paylaşım bulunamadı.'], 404);
 }
-if ((int)$post['pro_user_id'] === (int)$user['id']) {
+if ((int)$post['author_user_id'] === (int)$user['id']) {
     json_response(['status' => 'error', 'message' => 'Kendi paylaşımına hediye gönderemezsin.'], 403);
 }
 $level = post_gift_level((int)$post['likes_count'], (int)$post['work_requests_count'], (int)$post['is_verified_master'] === 1);
@@ -109,7 +109,7 @@ try {
         ':rcode'   => $receiptCode,
         ':pid'     => $postId,
         ':uid'     => $user['id'],
-        ':proid'   => $post['pro_user_id'],
+        ':proid'   => $post['author_user_id'],
         ':cluster' => $gift['cluster'] === 'ALL' ? (string)$post['cluster_code'] : $gift['cluster'],
         ':gcode'   => $giftCode,
         ':gtier'   => $gift['tier'],

@@ -108,7 +108,7 @@ check('comments marked DELETED', str_contains($sqlFor('talent_comments'), 'moder
 check('comment counter only counts VISIBLE', str_contains($sqlFor('talent_posts', 1), 'moderation_state = "VISIBLE"')
     && str_contains($sqlFor('talent_posts', 1), 'comments_count'));
 check('followers_count never negative', str_contains($sqlFor('pro_social_profiles'), 'GREATEST(sp.followers_count, 1) - 1'));
-check('follows removed both ways', str_contains($sqlFor('pro_follows'), 'follower_user_id = :uid OR pro_user_id = :uid2'));
+check('follows removed both ways', str_contains($sqlFor('pro_follows'), 'follower_user_id = :uid OR target_user_id = :uid2'));
 check('likes_count fixed before likes deleted', str_contains($sqlFor('talent_posts', 2), 'likes_count')
     && array_search('talent_likes', $tables, true) > 6);
 check('dm bodies blanked, rows kept', str_starts_with($sqlFor('dm_messages'), 'UPDATE dm_messages SET message_body = ""')
@@ -131,6 +131,7 @@ check('users: deleted_at stamped', str_contains($usersFlat, 'deleted_at = UTC_TI
 check('users: password cleared', str_contains($usersFlat, 'password_hash = ""'));
 check('users: bio cleared', str_contains($usersFlat, 'bio = NULL'));
 check('users: avatar cleared', str_contains($usersFlat, 'avatar_path = NULL'));
+check('users: handle freed, city cleared', str_contains($usersFlat, 'handle = NULL, city = NULL'));
 check('users: scoped to the id', str_contains($usersFlat, 'WHERE id = :uid') && $usersParams[':uid'] === $uid);
 check('users: no DELETE', !str_contains($usersFlat, 'DELETE'));
 

@@ -55,8 +55,8 @@ function account_deletion_statements(int $userId, string $anonEmail, string $ano
         // Own content: hidden from every reader (they filter on VISIBLE), files
         // kept for the purge job via deleted_at.
         ['UPDATE talent_posts SET moderation_state = "DELETED", deleted_at = COALESCE(deleted_at, UTC_TIMESTAMP())
-          WHERE pro_user_id = :uid', $u],
-        ['UPDATE pro_stories SET moderation_state = "DELETED" WHERE pro_user_id = :uid', $u],
+          WHERE author_user_id = :uid', $u],
+        ['UPDATE pro_stories SET moderation_state = "DELETED" WHERE author_user_id = :uid', $u],
         // Comments on other people's posts: counter first, then the rows.
         ['UPDATE talent_posts p
           JOIN (SELECT talent_post_id, COUNT(*) AS c FROM talent_comments
@@ -65,10 +65,10 @@ function account_deletion_statements(int $userId, string $anonEmail, string $ano
           SET p.comments_count = GREATEST(p.comments_count, x.c) - x.c', $u],
         ['UPDATE talent_comments SET moderation_state = "DELETED" WHERE user_id = :uid', $u],
         // Follows in both directions; the pros this user followed lose one follower.
-        ['UPDATE pro_social_profiles sp JOIN pro_follows f ON f.pro_user_id = sp.user_id
+        ['UPDATE pro_social_profiles sp JOIN pro_follows f ON f.target_user_id = sp.user_id
           SET sp.followers_count = GREATEST(sp.followers_count, 1) - 1
           WHERE f.follower_user_id = :uid', $u],
-        ['DELETE FROM pro_follows WHERE follower_user_id = :uid OR pro_user_id = :uid2', [':uid' => $userId, ':uid2' => $userId]],
+        ['DELETE FROM pro_follows WHERE follower_user_id = :uid OR target_user_id = :uid2', [':uid' => $userId, ':uid2' => $userId]],
         // Likes and saves.
         ['UPDATE talent_posts p JOIN talent_likes l ON l.talent_post_id = p.id
           SET p.likes_count = GREATEST(p.likes_count, 1) - 1
@@ -112,6 +112,7 @@ function account_deletion_statements(int $userId, string $anonEmail, string $ano
         // ledger rows keep pointing at this id.
         ['UPDATE users
           SET email = :email, phone = :phone, full_name = :name, password_hash = "", bio = NULL, avatar_path = NULL, notif_muted = NULL,
+              handle = NULL, city = NULL,
               is_active = 0, deleted_at = UTC_TIMESTAMP(),
               deletion_requested_at = COALESCE(deletion_requested_at, UTC_TIMESTAMP())
           WHERE id = :uid',
@@ -158,12 +159,12 @@ function account_deletion_files(PDO $pdo, int $userId): array
         $delete[] = 'dm/' . $f;
     }
     $quarantine = [];
-    $q = $pdo->prepare('SELECT id FROM talent_posts WHERE pro_user_id = :u AND moderation_state = "VISIBLE"');
+    $q = $pdo->prepare('SELECT id FROM talent_posts WHERE author_user_id = :u AND moderation_state = "VISIBLE"');
     $q->execute([':u' => $userId]);
     foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $postId) {
         $quarantine = array_merge($quarantine, post_media_paths($pdo, (int)$postId));
     }
-    $q = $pdo->prepare('SELECT id FROM pro_stories WHERE pro_user_id = :u AND moderation_state = "VISIBLE"');
+    $q = $pdo->prepare('SELECT id FROM pro_stories WHERE author_user_id = :u AND moderation_state = "VISIBLE"');
     $q->execute([':u' => $userId]);
     foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $storyId) {
         $p = story_media_path($pdo, (int)$storyId);

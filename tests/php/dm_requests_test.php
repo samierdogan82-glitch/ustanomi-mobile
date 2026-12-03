@@ -38,7 +38,7 @@ if (extension_loaded('pdo_sqlite')) {
     $pdo = new PDO('sqlite::memory:');
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->exec('CREATE TABLE dm_messages (id INTEGER, thread_code TEXT, sender_user_id INT, recipient_user_id INT)');
-    $pdo->exec('CREATE TABLE pro_follows (follower_user_id INT, pro_user_id INT)');
+    $pdo->exec('CREATE TABLE pro_follows (follower_user_id INT, target_user_id INT)');
     $pdo->exec('CREATE TABLE dm_thread_states (user_id INT, thread_code TEXT, state TEXT, message_id INT)');
     $pdo->exec('CREATE TABLE service_requests (customer_id INT, master_id INT)');
     $pdo->exec('CREATE TABLE leads (id INT, owner_customer_id INT, assigned_pro_user_id INT, target_pro_user_id INT)');

@@ -59,13 +59,13 @@ $mk = static function (string $tag, string $role = 'CUSTOMER') use ($pdo): int {
 };
 $viewer = $mk('viewer');
 $pro    = $mk('pro', 'MASTER');
-$pdo->prepare("INSERT INTO talent_posts (pro_user_id, pro_handle, cluster_code, skill_title, description, video_filename, video_duration_ms)
+$pdo->prepare("INSERT INTO talent_posts (author_user_id, pro_handle, cluster_code, skill_title, description, video_filename, video_duration_ms)
                VALUES (:u, '@w', 'HOME_TECH', 'Video', 'd', 'v.mp4', 10000)")->execute([':u' => $pro]);
 $video = (int)$pdo->lastInsertId();
-$pdo->prepare("INSERT INTO talent_posts (pro_user_id, pro_handle, cluster_code, skill_title, description, media_type)
+$pdo->prepare("INSERT INTO talent_posts (author_user_id, pro_handle, cluster_code, skill_title, description, media_type)
                VALUES (:u, '@w', 'AUTO_LOGISTICS', 'Foto', 'd', 'PHOTO')")->execute([':u' => $pro]);
 $photo = (int)$pdo->lastInsertId();
-$pdo->prepare("INSERT INTO talent_posts (pro_user_id, pro_handle, skill_title, description, video_filename, moderation_state)
+$pdo->prepare("INSERT INTO talent_posts (author_user_id, pro_handle, skill_title, description, video_filename, moderation_state)
                VALUES (:u, '@w', 'Gizli', 'd', 'h.mp4', 'HIDDEN')")->execute([':u' => $pro]);
 $hidden = (int)$pdo->lastInsertId();
 

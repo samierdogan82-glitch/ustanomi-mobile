@@ -27,7 +27,7 @@ $social = (string)file_get_contents(__DIR__ . '/../../api/social.php');
 check('like/save refuse a blocked pair', str_contains($social, "'Bu içerikle etkileşim kuramazsınız.'"));
 check('follow checks the account is not suspended or closed', str_contains($social, 'FROM users WHERE id = :id AND is_suspended = 0 AND is_active = 1 AND deleted_at IS NULL'));
 check('follow notification at most once a day per follower', str_contains($social, "notif_type = 'NEW_FOLLOWER'") && str_contains($social, 'INTERVAL 1 DAY'));
-check('post owner may delete comments under their post', str_contains($social, "(int)\$row['pro_user_id'] === \$uid"));
+check('post owner may delete comments under their post', str_contains($social, "(int)\$row['author_user_id'] === \$uid"));
 
 $verify = (string)file_get_contents(__DIR__ . '/../../api/verify_otp.php');
 check('a verified phone signs in its owner even over another session', str_contains($verify, "'OTP_ACCOUNT_SWITCHED'") && str_contains($verify, '$sameUser = (bool)$own->fetchColumn();'));

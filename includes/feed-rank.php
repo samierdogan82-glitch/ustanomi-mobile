@@ -153,8 +153,8 @@ function feed_rank_recompute(PDO $pdo, int $limit = 2000, bool $write = true): i
                   WHERE r.target_type = "TALENT_POST" AND r.target_id = p.id AND r.status = "OPEN") AS open_reports,
                 u.is_verified_master, COALESCE(sp.rating_avg, 0) AS rating_avg, COALESCE(sp.rating_count, 0) AS rating_count
          FROM talent_posts p
-         JOIN users u ON u.id = p.pro_user_id
-         LEFT JOIN pro_social_profiles sp ON sp.user_id = p.pro_user_id
+         JOIN users u ON u.id = p.author_user_id
+         LEFT JOIN pro_social_profiles sp ON sp.user_id = p.author_user_id
          WHERE p.moderation_state = "VISIBLE"
          ORDER BY p.rank_updated_at IS NOT NULL, p.rank_updated_at ASC, p.id ASC
          LIMIT ' . $limit

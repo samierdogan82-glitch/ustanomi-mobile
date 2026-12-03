@@ -48,7 +48,7 @@ check('both orders end with a unique tiebreak', str_ends_with(feed_order_sql('fo
 $f = preg_replace('/\s+/', ' ', feed_following_filter_sql(':fol'));
 check('following filter is EXISTS on pro_follows', str_starts_with($f, 'EXISTS (SELECT 1 FROM pro_follows pf'));
 check('following filter binds the viewer once', substr_count($f, ':fol') === 1);
-check('following filter matches the post author', str_contains($f, 'pf.pro_user_id = talent_posts.pro_user_id'));
+check('following filter matches the post author', str_contains($f, 'pf.target_user_id = talent_posts.author_user_id'));
 $threw = false;
 try {
     feed_following_filter_sql(':me OR 1=1');
@@ -74,7 +74,7 @@ $view = substr($src, (int)strpos($src, "'record_view'"), 1800);
 check('record_view action exists', str_contains($src, "\$action === 'record_view'"));
 check('record_view is rate limited', str_contains($view, "enforce_waf_rate_limit('talent_view'"));
 check('record_view dedupes with INSERT IGNORE', str_contains($view, 'INSERT IGNORE INTO talent_post_views'));
-check('own videos never count', str_contains($view, 'pro_user_id <> :self'));
+check('own videos never count', str_contains($view, 'author_user_id <> :self'));
 check('only visible videos count', str_contains($view, 'moderation_state = "VISIBLE"'));
 check('counter moves only on a new row', str_contains($view, 'rowCount() === 1') && str_contains($view, 'views_count = views_count + 1'));
 check('POST body is CSRF-checked before actions', strpos($src, 'require_valid_csrf') < strpos($src, "'record_view'"));

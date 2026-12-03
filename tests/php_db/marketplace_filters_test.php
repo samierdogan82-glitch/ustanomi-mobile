@@ -52,7 +52,7 @@ $cleanup = static function () use ($pdo): void {
     $ids = $pdo->query("SELECT id FROM users WHERE email LIKE 'mkttest-%@test.local'")->fetchAll(PDO::FETCH_COLUMN);
     if ($ids !== []) {
         $in = implode(',', array_map('intval', $ids));
-        $pdo->exec("DELETE FROM talent_posts WHERE pro_user_id IN ($in)");
+        $pdo->exec("DELETE FROM talent_posts WHERE author_user_id IN ($in)");
         $pdo->exec("DELETE FROM user_kyc_identities WHERE user_id IN ($in)");
         $pdo->exec("DELETE FROM pro_social_profiles WHERE user_id IN ($in)");
         $pdo->exec("DELETE FROM users WHERE id IN ($in)");
@@ -62,7 +62,7 @@ $cleanup();
 
 try {
     $user = $pdo->prepare('INSERT INTO users (email, phone, password_hash, full_name, role, is_verified_master, efatura_badge) VALUES (:e, "", "x", :n, "MASTER", 1, :f)');
-    $post = $pdo->prepare('INSERT INTO talent_posts (pro_user_id, pro_handle, cluster_code, skill_title, description) VALUES (:u, :h, "DIGITAL_AI", :t, "")');
+    $post = $pdo->prepare('INSERT INTO talent_posts (author_user_id, pro_handle, cluster_code, skill_title, description) VALUES (:u, :h, "DIGITAL_AI", :t, "")');
     $profile = $pdo->prepare('INSERT INTO pro_social_profiles (user_id, handle, profession_title, city) VALUES (:u, :h, "Yazılım & Web", "İstanbul")');
     $kyc = $pdo->prepare('INSERT INTO user_kyc_identities (user_id, tckn_sha256, tckn_masked, kvkk_consent_at, escrow_contract_consent_at, kyc_status) VALUES (:u, :t, "*******0000", NOW(), NOW(), :s)');
 

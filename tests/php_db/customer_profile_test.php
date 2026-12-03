@@ -62,7 +62,7 @@ $fan  = $mk('fan', 'CUSTOMER', 'cprofiletestfan');
 $pro  = $mk('pro', 'MASTER', 'cprofiletestpro', 'Ankara');
 $pdo->prepare('UPDATE users SET is_suspended = 1 WHERE id = :u')->execute([':u' => $gone]);
 $pdo->prepare("INSERT INTO pro_social_profiles (user_id, handle, profession_title, city, district) VALUES (:u, 'cprofiletestpro', 'Elektrikçi', 'Ankara', 'Çankaya')")->execute([':u' => $pro]);
-$pdo->prepare("INSERT INTO talent_posts (pro_user_id, pro_handle, skill_title, description) VALUES (:u, 'cprofiletestcust', 'Balkon bahçem', 'd')")->execute([':u' => $cust]);
+$pdo->prepare("INSERT INTO talent_posts (author_user_id, pro_handle, skill_title, description) VALUES (:u, 'cprofiletestcust', 'Balkon bahçem', 'd')")->execute([':u' => $cust]);
 
 $guest = sys_get_temp_dir() . '/cprofile-test-guest.jar';
 @unlink($guest);

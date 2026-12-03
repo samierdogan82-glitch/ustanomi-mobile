@@ -71,7 +71,7 @@ $homePros = [$mkPro('h1', 'HOME_TECH', 'Ankara'), $mkPro('h2', 'HOME_TECH', 'Ank
 $autoPros = [$mkPro('a1', 'AUTO_LOGISTICS', 'İzmir'), $mkPro('a2', 'AUTO_LOGISTICS', 'İzmir')];
 $newPro   = $mkPro('n1', 'EDUCATION', 'Bursa');
 $post = static function (int $pro, string $cluster, float $score) use ($pdo): int {
-    $pdo->prepare("INSERT INTO talent_posts (pro_user_id, pro_handle, cluster_code, skill_title, description, video_filename, rank_score, rank_updated_at)
+    $pdo->prepare("INSERT INTO talent_posts (author_user_id, pro_handle, cluster_code, skill_title, description, video_filename, rank_score, rank_updated_at)
                    VALUES (:u, '@asm', :c, 'Başlık', 'd', :f, :s, NOW())")
         ->execute([':u' => $pro, ':c' => $cluster, ':f' => bin2hex(random_bytes(8)) . '.mp4', ':s' => $score]);
     return (int)$pdo->lastInsertId();
@@ -94,7 +94,7 @@ $g = page($guestJar, $base);
 check('a guest gets the quality order', array_slice($g['ids'], 0, 5) === array_slice($home, 0, 5) && $g['next'] === '20');
 
 // --- Viewer interested in AUTO, based in İzmir. ---
-$pdo->prepare('INSERT INTO pro_follows (follower_user_id, pro_user_id) VALUES (:f, :p)')->execute([':f' => $viewer, ':p' => $autoPros[0]]);
+$pdo->prepare('INSERT INTO pro_follows (follower_user_id, target_user_id) VALUES (:f, :p)')->execute([':f' => $viewer, ':p' => $autoPros[0]]);
 $pdo->prepare("INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details, target_pro_user_id) VALUES (:u, '5550008888', 'Araç', 'Oto', 'İzmir', 'd', :p)")
     ->execute([':u' => $viewer, ':p' => $autoPros[0]]);
 $jar = sys_get_temp_dir() . '/asm-test-viewer.jar';

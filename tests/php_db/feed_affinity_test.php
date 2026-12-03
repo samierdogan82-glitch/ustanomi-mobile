@@ -43,7 +43,7 @@ $home  = $mkPro('home', 'HOME_TECH', 'Ankara');
 $auto  = $mkPro('auto', 'AUTO_LOGISTICS', 'İzmir');
 $media = $mkPro('media', 'EVENTS_MEDIA', 'Bursa');
 $post = static function (int $pro, string $cluster) use ($pdo): int {
-    $pdo->prepare("INSERT INTO talent_posts (pro_user_id, pro_handle, cluster_code, skill_title, description) VALUES (:u, '@x', :c, 'Başlık', 'd')")
+    $pdo->prepare("INSERT INTO talent_posts (author_user_id, pro_handle, cluster_code, skill_title, description) VALUES (:u, '@x', :c, 'Başlık', 'd')")
         ->execute([':u' => $pro, ':c' => $cluster]);
     return (int)$pdo->lastInsertId();
 };
@@ -77,7 +77,7 @@ $c = feed_affinity_compute($pdo, $viewer);
 check('an open request with no pro or post adds no cluster but updates the city', $c['clusters'] === $b['clusters'] && $c['city'] === 'Ankara');
 
 // --- Following counts; a pro's own posts and views of them do not. ---
-$pdo->prepare('INSERT INTO pro_follows (follower_user_id, pro_user_id) VALUES (:f, :p)')->execute([':f' => $idle, ':p' => $media]);
+$pdo->prepare('INSERT INTO pro_follows (follower_user_id, target_user_id) VALUES (:f, :p)')->execute([':f' => $idle, ':p' => $media]);
 check('following a pro is an interest in their cluster', feed_affinity_compute($pdo, $idle)['clusters'] === ['EVENTS_MEDIA' => 1.0]);
 $pdo->prepare('INSERT INTO talent_likes (user_id, talent_post_id) VALUES (:u, :p)')->execute([':u' => $home, ':p' => $pHome]);
 $own = feed_affinity_compute($pdo, $home);
@@ -88,7 +88,7 @@ $first = feed_affinity_for_viewer($pdo, $viewer);
 check('first call computes and stores', $first === $c
     && (int)$pdo->query("SELECT COUNT(*) FROM user_cluster_affinity WHERE user_id = $viewer")->fetchColumn() === count($c['clusters'])
     && $pdo->query("SELECT home_city FROM user_feed_profiles WHERE user_id = $viewer")->fetchColumn() === 'Ankara');
-$pdo->prepare('INSERT INTO pro_follows (follower_user_id, pro_user_id) VALUES (:f, :p)')->execute([':f' => $viewer, ':p' => $media]);
+$pdo->prepare('INSERT INTO pro_follows (follower_user_id, target_user_id) VALUES (:f, :p)')->execute([':f' => $viewer, ':p' => $media]);
 check('a fresh cache is served as is', feed_affinity_for_viewer($pdo, $viewer) === $first);
 $pdo->exec("UPDATE user_feed_profiles SET computed_at = DATE_SUB(NOW(), INTERVAL 40 MINUTE) WHERE user_id = $viewer");
 $rebuilt = feed_affinity_for_viewer($pdo, $viewer);
