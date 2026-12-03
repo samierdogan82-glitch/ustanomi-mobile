@@ -120,7 +120,8 @@ class SettingsScreen extends ConsumerWidget {
       await ref.read(authControllerProvider.notifier).logout();
       messenger.showSnackBar(SnackBar(content: Text(msg)));
       // The account is gone: its settings page has nothing left to show.
-      router?.go('/');
+      // Home is '/feed'; the app has no '/' route.
+      router?.go('/feed');
     } on ApiException catch (e) {
       messenger.showSnackBar(
           SnackBar(content: Text(e.message), backgroundColor: errorColor));
