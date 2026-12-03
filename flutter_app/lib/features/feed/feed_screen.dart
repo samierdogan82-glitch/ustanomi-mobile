@@ -290,7 +290,10 @@ class _FeedPagerState extends ConsumerState<FeedPager>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      DarkSurface(child: Builder(builder: _dark));
+
+  Widget _dark(BuildContext context) {
     return ListenableBuilder(
       listenable: _pool,
       builder: (BuildContext context, _) => PageView.builder(

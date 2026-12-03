@@ -178,10 +178,10 @@ class _ShimmerBoxState extends State<ShimmerBox>
             gradient: LinearGradient(
               begin: Alignment(x - 1, 0),
               end: Alignment(x, 0),
-              colors: const <Color>[
-                UstanomiTokens.bgSurface,
-                UstanomiTokens.bgElevated,
-                UstanomiTokens.bgSurface,
+              colors: <Color>[
+                context.colors.bgSurface,
+                context.colors.bgElevated,
+                context.colors.bgSurface,
               ],
             ),
           ),
@@ -266,7 +266,7 @@ class GradientPill extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
           boxShadow: <BoxShadow>[
             BoxShadow(
-              color: UstanomiTokens.accentCoral.withValues(alpha: 0.35),
+              color: context.colors.accentCoral.withValues(alpha: 0.35),
               blurRadius: 18,
               offset: const Offset(0, 8),
             ),

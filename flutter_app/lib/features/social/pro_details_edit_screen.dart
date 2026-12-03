@@ -99,7 +99,7 @@ class _ProDetailsEditScreenState extends ConsumerState<ProDetailsEditScreen> {
         useRootNavigator: true,
         isScrollControlled: true,
         showDragHandle: true,
-        backgroundColor: UstanomiTokens.bgSurface,
+        backgroundColor: context.colors.bgSurface,
         builder: (_) =>
             _PriceRowSheet(initial: index == null ? null : d.priceMenu[index]));
     if (item == null || !mounted) return;
@@ -117,7 +117,7 @@ class _ProDetailsEditScreenState extends ConsumerState<ProDetailsEditScreen> {
     final ProDetails? d = _d;
     return Scaffold(
         appBar: AppBar(
-            backgroundColor: UstanomiTokens.bgPrimary,
+            backgroundColor: context.colors.bgPrimary,
             title: const Text('Saatler ve fiyatlar'),
             leading: backOrHome(context)),
         body: d == null
@@ -129,8 +129,8 @@ class _ProDetailsEditScreenState extends ConsumerState<ProDetailsEditScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 24),
                             child: Text(_loadError!,
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                    color: UstanomiTokens.textMuted))),
+                                style: TextStyle(
+                                    color: context.colors.textMuted))),
                         if (_handle.isNotEmpty)
                           TextButton(
                               onPressed: _load,
@@ -163,8 +163,8 @@ class _ProDetailsEditScreenState extends ConsumerState<ProDetailsEditScreen> {
                           'ON_DUTY_24_7' => 'Günün her saati açık görünürsün.',
                           _ => 'Aşağıdaki saatler arasında açık görünürsün.'
                         },
-                        style: const TextStyle(
-                            color: UstanomiTokens.textMuted, fontSize: 13)),
+                        style: TextStyle(
+                            color: context.colors.textMuted, fontSize: 13)),
                     const SizedBox(height: 16),
                     Row(children: <Widget>[
                       Expanded(
@@ -192,14 +192,13 @@ class _ProDetailsEditScreenState extends ConsumerState<ProDetailsEditScreen> {
                               style: TextStyle(
                                   fontSize: 16, fontWeight: FontWeight.w800))),
                       Text('${d.priceMenu.length}/$kPriceMenuMax',
-                          style:
-                              const TextStyle(color: UstanomiTokens.textMuted))
+                          style: TextStyle(color: context.colors.textMuted))
                     ]),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                         'Müşteriler bunu profilinde görür. Kesin tutarı yine teklifinde sen belirlersin.',
                         style: TextStyle(
-                            color: UstanomiTokens.textMuted, fontSize: 13)),
+                            color: context.colors.textMuted, fontSize: 13)),
                     for (int i = 0; i < d.priceMenu.length; i++)
                       ListTile(
                           key: Key('price-row-$i'),
@@ -234,8 +233,7 @@ class _ProDetailsEditScreenState extends ConsumerState<ProDetailsEditScreen> {
                       const SizedBox(height: 16),
                       Text(_error!,
                           key: const Key('pro-details-error'),
-                          style: const TextStyle(
-                              color: UstanomiTokens.accentCoral))
+                          style: TextStyle(color: context.colors.accentCoral))
                     ],
                     const SizedBox(height: 24),
                     FilledButton(

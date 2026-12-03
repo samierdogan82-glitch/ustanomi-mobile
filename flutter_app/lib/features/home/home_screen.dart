@@ -82,7 +82,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       value: SystemUiOverlayStyle.light,
       // Material: ink on the cards also when this screen is shown alone.
       child: Material(
-        color: dark ? Colors.black : UstanomiTokens.bgPrimary,
+        color: dark ? Colors.black : context.colors.bgPrimary,
         child: Stack(children: <Widget>[
           Positioned.fill(
             // The scrolling home leaves room for the fixed header; the video
@@ -124,8 +124,8 @@ class _HomeHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const Color on = Colors.white;
-    final Color off = overVideo ? Colors.white60 : UstanomiTokens.textMuted;
+    final Color on = overVideo ? Colors.white : context.colors.textPrimary;
+    final Color off = overVideo ? Colors.white60 : context.colors.textMuted;
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: overVideo
@@ -134,7 +134,7 @@ class _HomeHeader extends StatelessWidget {
                 end: Alignment.bottomCenter,
                 colors: <Color>[Color(0x99000000), Colors.transparent])
             : null,
-        color: overVideo ? null : UstanomiTokens.bgPrimary,
+        color: overVideo ? null : context.colors.bgPrimary,
       ),
       child: SafeArea(
         bottom: false,
@@ -192,7 +192,7 @@ class _HomeHeader extends StatelessWidget {
                                     decoration: BoxDecoration(
                                       color: overVideo
                                           ? Colors.white
-                                          : UstanomiTokens.accentAmber,
+                                          : context.colors.accentAmber,
                                       borderRadius: BorderRadius.circular(2),
                                     ),
                                   ),
@@ -251,23 +251,23 @@ class _HomeFeedState extends ConsumerState<_HomeFeed> {
     if (videos != null && videos.isNotEmpty) _hydrateOnce(videos);
     return RefreshIndicator(
       onRefresh: _refresh,
-      color: UstanomiTokens.accentAmber,
-      backgroundColor: UstanomiTokens.bgElevated,
+      color: context.colors.accentAmber,
+      backgroundColor: context.colors.bgElevated,
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: <Widget>[
           const SliverToBoxAdapter(child: StoriesBar()),
           const SliverToBoxAdapter(child: QuickActions()),
-          const SliverToBoxAdapter(
+          SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(UstanomiTokens.space4,
+              padding: const EdgeInsets.fromLTRB(UstanomiTokens.space4,
                   UstanomiTokens.space4, UstanomiTokens.space4, 4),
               child: Text('Uzmanlardan',
                   style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.3,
-                      color: UstanomiTokens.textPrimary)),
+                      color: context.colors.textPrimary)),
             ),
           ),
           ...switch (feed) {
@@ -298,12 +298,12 @@ class _HomeFeedState extends ConsumerState<_HomeFeed> {
                 ),
               ],
             AsyncValue<List<FeedVideo>>(hasValue: true) => <Widget>[
-                const SliverToBoxAdapter(
+                SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsets.all(32),
+                    padding: const EdgeInsets.all(32),
                     child: Text('Henüz paylaşım yok.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: UstanomiTokens.textMuted)),
+                        style: TextStyle(color: context.colors.textMuted)),
                   ),
                 ),
               ],
@@ -315,8 +315,7 @@ class _HomeFeedState extends ConsumerState<_HomeFeed> {
                     child: Column(children: <Widget>[
                       Text(userMessage(error),
                           textAlign: TextAlign.center,
-                          style:
-                              const TextStyle(color: UstanomiTokens.textMuted)),
+                          style: TextStyle(color: context.colors.textMuted)),
                       TextButton(
                           onPressed: _refresh,
                           child: const Text('Tekrar dene')),
@@ -395,10 +394,10 @@ class _QuickActionCard extends StatelessWidget {
       label: '${a.label}, ${a.hint}',
       child: Pressable(
         child: Material(
-          color: UstanomiTokens.bgSurface,
+          color: context.colors.bgSurface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
-            side: const BorderSide(color: UstanomiTokens.borderSubtle),
+            side: BorderSide(color: context.colors.borderSubtle),
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
@@ -418,24 +417,24 @@ class _QuickActionCard extends StatelessWidget {
                     height: 36,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: UstanomiTokens.accentAmber.withValues(alpha: 0.16),
+                      color: context.colors.accentAmber.withValues(alpha: 0.16),
                     ),
-                    child: Icon(a.icon,
-                        size: 20, color: UstanomiTokens.accentAmber),
+                    child:
+                        Icon(a.icon, size: 20, color: context.colors.amberText),
                   ),
                   const SizedBox(height: 10),
                   Text(a.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
-                          color: UstanomiTokens.textPrimary)),
+                          color: context.colors.textPrimary)),
                   Text(a.hint,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 11.5, color: UstanomiTokens.textMuted)),
+                      style: TextStyle(
+                          fontSize: 11.5, color: context.colors.textMuted)),
                 ],
               ),
             ),

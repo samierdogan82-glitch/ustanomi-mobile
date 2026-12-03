@@ -33,7 +33,7 @@ Future<void> showCommentsSheet(BuildContext context, String postId,
     useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
-    backgroundColor: UstanomiTokens.bgSurface,
+    backgroundColor: context.colors.bgSurface,
     builder: (BuildContext context) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SizedBox(
@@ -280,13 +280,13 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
         child: _error != null
             ? Center(
                 child: Text(_error!,
-                    style: const TextStyle(color: UstanomiTokens.textMuted)))
+                    style: TextStyle(color: context.colors.textMuted)))
             : list == null
                 ? const Center(child: CircularProgressIndicator())
                 : list.isEmpty
-                    ? const Center(
+                    ? Center(
                         child: Text('İlk yorumu sen yaz.',
-                            style: TextStyle(color: UstanomiTokens.textMuted)))
+                            style: TextStyle(color: context.colors.textMuted)))
                     : ListView.builder(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         itemCount: list.length,
@@ -309,7 +309,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                                   child: TextButton(
                                     onPressed: () => _toggleReplies(c),
                                     style: TextButton.styleFrom(
-                                      foregroundColor: UstanomiTokens.textMuted,
+                                      foregroundColor: context.colors.textMuted,
                                       visualDensity: VisualDensity.compact,
                                     ),
                                     child: _loadingReplies.contains(c.id)
@@ -331,7 +331,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
       const Divider(height: 1),
       if (to != null)
         Container(
-          color: UstanomiTokens.bgElevated,
+          color: context.colors.bgElevated,
           padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
           child: Row(children: <Widget>[
             Expanded(
@@ -339,8 +339,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                 '${to.authorHandle ?? to.authorName} kişisine yanıt veriliyor',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    color: UstanomiTokens.textMuted, fontSize: 12),
+                style: TextStyle(color: context.colors.textMuted, fontSize: 12),
               ),
             ),
             IconButton(
@@ -413,8 +412,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                       width: 20,
                       height: 20,
                       child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.send_rounded,
-                      color: UstanomiTokens.accentAmber),
+                  : Icon(Icons.send_rounded, color: context.colors.amberText),
             ),
           ]),
         ),
@@ -449,15 +447,15 @@ class CommentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final VideoComment c = comment;
-    const TextStyle muted =
-        TextStyle(color: UstanomiTokens.textMuted, fontSize: 12);
+    final TextStyle muted =
+        TextStyle(color: context.colors.textMuted, fontSize: 12);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 4, 2),
       child:
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
         CircleAvatar(
           radius: c.isReply ? 12 : 16,
-          backgroundColor: UstanomiTokens.bgElevated,
+          backgroundColor: context.colors.bgElevated,
           child: Text(
             c.authorName.isEmpty ? '?' : c.authorName.characters.first,
             style: const TextStyle(fontSize: 12),
@@ -469,15 +467,15 @@ class CommentTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               if (c.pinned)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 2),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
                   child: Row(children: <Widget>[
                     Icon(Icons.push_pin,
-                        size: 12, color: UstanomiTokens.accentAmber),
-                    SizedBox(width: 3),
+                        size: 12, color: context.colors.amberText),
+                    const SizedBox(width: 3),
                     Text('Sabitlendi',
                         style: TextStyle(
-                            color: UstanomiTokens.accentAmber, fontSize: 11)),
+                            color: context.colors.amberText, fontSize: 11)),
                   ]),
                 ),
               Row(children: <Widget>[
@@ -492,12 +490,12 @@ class CommentTile extends StatelessWidget {
               ]),
               const SizedBox(height: 2),
               LinkedText(c.body,
-                  style: const TextStyle(color: UstanomiTokens.textPrimary)),
+                  style: TextStyle(color: context.colors.textPrimary)),
               Row(children: <Widget>[
                 TextButton(
                   onPressed: onReply,
                   style: TextButton.styleFrom(
-                    foregroundColor: UstanomiTokens.textMuted,
+                    foregroundColor: context.colors.textMuted,
                     padding: EdgeInsets.zero,
                     minimumSize: const Size(48, 32),
                     visualDensity: VisualDensity.compact,
@@ -551,8 +549,8 @@ class CommentTile extends StatelessWidget {
                 Icon(c.likedByMe ? Icons.favorite : Icons.favorite_border,
                     size: 18,
                     color: c.likedByMe
-                        ? UstanomiTokens.accentCoral
-                        : UstanomiTokens.textMuted),
+                        ? context.colors.accentCoral
+                        : context.colors.textMuted),
                 if (c.likesCount > 0)
                   Text(formatCompactCount(c.likesCount), style: muted),
               ]),

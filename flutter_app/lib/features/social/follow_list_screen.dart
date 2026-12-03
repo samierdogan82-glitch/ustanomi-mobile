@@ -34,14 +34,14 @@ class FollowListScreen extends StatelessWidget {
       initialIndex: initial.index,
       child: Scaffold(
         appBar: AppBar(
-          backgroundColor: UstanomiTokens.bgPrimary,
+          backgroundColor: context.colors.bgPrimary,
           leading: backOrHome(context),
           title: const Text('Takip listeleri'),
-          bottom: const TabBar(
-            indicatorColor: UstanomiTokens.accentAmber,
-            labelColor: Colors.white,
-            unselectedLabelColor: UstanomiTokens.textMuted,
-            tabs: <Widget>[Tab(text: 'Takip'), Tab(text: 'Takipçiler')],
+          bottom: TabBar(
+            indicatorColor: context.colors.accentAmber,
+            labelColor: context.colors.textPrimary,
+            unselectedLabelColor: context.colors.textMuted,
+            tabs: const <Widget>[Tab(text: 'Takip'), Tab(text: 'Takipçiler')],
           ),
         ),
         body: const TabBarView(children: <Widget>[
@@ -81,7 +81,7 @@ class _FollowList extends ConsumerWidget {
       error: (Object e, _) => Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
           Text(e is ApiException ? e.message : 'Liste yüklenemedi.',
-              style: const TextStyle(color: UstanomiTokens.textMuted)),
+              style: TextStyle(color: context.colors.textMuted)),
           TextButton(
             onPressed: () => ref.invalidate(followListProvider(kind)),
             child: const Text('Tekrar dene'),
@@ -97,7 +97,7 @@ class _FollowList extends ConsumerWidget {
                       ? 'Henüz takipçin yok.'
                       : 'Henüz kimseyi takip etmiyorsun.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: UstanomiTokens.textMuted),
+                  style: TextStyle(color: context.colors.textMuted),
                 ),
               ),
             )
@@ -131,13 +131,13 @@ class FollowUserTile extends ConsumerWidget {
     final String? handle = user.handle;
     return ListTile(
       leading: CircleAvatar(
-        backgroundColor: UstanomiTokens.accentAmber,
+        backgroundColor: context.colors.accentAmber,
         foregroundImage:
             user.avatarUrl == null ? null : NetworkImage(user.avatarUrl!),
         child: Text(
           user.displayName.isEmpty ? '?' : user.displayName.characters.first,
-          style: const TextStyle(
-              color: UstanomiTokens.bgPrimary, fontWeight: FontWeight.w800),
+          style: TextStyle(
+              color: context.colors.onAccent, fontWeight: FontWeight.w800),
         ),
       ),
       title:
@@ -156,7 +156,7 @@ class FollowUserTile extends ConsumerWidget {
               : FilledButton(
                   onPressed: () => _set(context, ref, on: true),
                   style: FilledButton.styleFrom(
-                      backgroundColor: UstanomiTokens.accentCoral,
+                      backgroundColor: context.colors.accentCoral,
                       foregroundColor: Colors.white),
                   child: Text(followsMe ? 'Geri takip et' : 'Takip et'),
                 ),

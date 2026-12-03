@@ -264,23 +264,23 @@ class ProDetailsSection extends StatelessWidget {
                     Icon(Icons.schedule,
                         size: 18,
                         color: open
-                            ? UstanomiTokens.accentSecondary
-                            : UstanomiTokens.textMuted),
+                            ? context.colors.accentSecondary
+                            : context.colors.textMuted),
                     const SizedBox(width: 6),
                     Text(status,
                         key: const Key('pro-open-status'),
                         style: TextStyle(
                             fontWeight: FontWeight.w700,
                             color: open
-                                ? UstanomiTokens.accentSecondary
-                                : UstanomiTokens.textMuted)),
+                                ? context.colors.accentSecondary
+                                : context.colors.textMuted)),
                     if (hours.isNotEmpty) ...<Widget>[
                       const SizedBox(width: 8),
                       Flexible(
                           child: Text(hours,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  color: UstanomiTokens.textMuted)))
+                              style:
+                                  TextStyle(color: context.colors.textMuted)))
                     ]
                   ]))),
               if (d.priceMenu.isNotEmpty) ...<Widget>[
@@ -303,8 +303,8 @@ class ProDetailsSection extends StatelessWidget {
                                   Text(i.title),
                                   if (i.durationLabel.isNotEmpty)
                                     Text(i.durationLabel,
-                                        style: const TextStyle(
-                                            color: UstanomiTokens.textMuted,
+                                        style: TextStyle(
+                                            color: context.colors.textMuted,
                                             fontSize: 12))
                                 ])),
                             const SizedBox(width: 12),
@@ -313,10 +313,10 @@ class ProDetailsSection extends StatelessWidget {
                                     fontSize: 14, fontWeight: FontWeight.w700))
                           ])),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                     'Fiyatlar uzmanın beyanıdır; kesin tutar teklifte belirlenir.',
                     style: TextStyle(
-                        color: UstanomiTokens.textMuted, fontSize: 12))
+                        color: context.colors.textMuted, fontSize: 12))
               ]
             ]));
   }

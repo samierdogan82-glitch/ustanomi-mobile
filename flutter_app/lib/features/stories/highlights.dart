@@ -61,9 +61,9 @@ class _Cover extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final Widget fallback = ColoredBox(
-      color: UstanomiTokens.bgElevated,
+      color: context.colors.bgElevated,
       child: Icon(isVideo ? Icons.videocam_outlined : Icons.auto_stories,
-          color: UstanomiTokens.textMuted, size: size * 0.4),
+          color: context.colors.textMuted, size: size * 0.4),
     );
     final String? u = url;
     final bool remote = u != null && u.startsWith('http');
@@ -112,9 +112,9 @@ class HighlightsRow extends ConsumerWidget {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
         child: Row(children: <Widget>[
-          const Expanded(
+          Expanded(
             child: Text('Öne çıkanlar yüklenemedi.',
-                style: TextStyle(color: UstanomiTokens.textMuted)),
+                style: TextStyle(color: context.colors.textMuted)),
           ),
           TextButton(
               onPressed: () => ref.invalidate(highlightsProvider(userId)),
@@ -148,7 +148,7 @@ class HighlightsRow extends ConsumerWidget {
                 height: 64,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: UstanomiTokens.textMuted),
+                  border: Border.all(color: context.colors.textMuted),
                 ),
                 child: const Icon(Icons.add),
               ),
@@ -277,7 +277,7 @@ Future<void> showAddToHighlightSheet(
     useRootNavigator: true,
     showDragHandle: true,
     isScrollControlled: true,
-    backgroundColor: UstanomiTokens.bgSurface,
+    backgroundColor: context.colors.bgSurface,
     builder: (BuildContext sheet) => SafeArea(
       child: FutureBuilder<List<StoryHighlight>>(
         future: load,
@@ -517,7 +517,7 @@ class _HighlightEditorScreenState extends ConsumerState<HighlightEditorScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
         leading: backOrHome(context),
         title: Text(_isNew ? 'Yeni öne çıkan' : 'Öne çıkanı düzenle'),
         actions: <Widget>[
@@ -613,7 +613,7 @@ class _HighlightEditorScreenState extends ConsumerState<HighlightEditorScreen> {
                           border: Border.all(
                               width: 2,
                               color: id == _cover
-                                  ? UstanomiTokens.accentAmber
+                                  ? context.colors.accentAmber
                                   : Colors.transparent),
                         ),
                         child: _Cover(
@@ -647,13 +647,13 @@ class _HighlightEditorScreenState extends ConsumerState<HighlightEditorScreen> {
         ],
         data: (List<ArchivedStory> list) => <Widget>[
           if (list.isEmpty)
-            const SliverToBoxAdapter(
+            SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.fromLTRB(16, 8, 16, 24),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 child: Text(
                     'Arşivinde hikâye yok. Önce bir hikâye paylaş; süresi '
                     'dolsa da burada kalır.',
-                    style: TextStyle(color: UstanomiTokens.textMuted)),
+                    style: TextStyle(color: context.colors.textMuted)),
               ),
             )
           else
@@ -702,7 +702,7 @@ class _Retry extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
           Text(message,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: UstanomiTokens.textMuted)),
+              style: TextStyle(color: context.colors.textMuted)),
           TextButton(onPressed: onRetry, child: const Text('Tekrar dene')),
         ]),
       );
@@ -722,9 +722,9 @@ class _ArchiveTile extends ConsumerWidget {
     final bool on = order >= 0;
     final bool remote = story.mediaUrl.startsWith('http');
     final Widget fallback = ColoredBox(
-      color: UstanomiTokens.bgElevated,
+      color: context.colors.bgElevated,
       child: Icon(story.isVideo ? Icons.videocam_outlined : Icons.image,
-          color: UstanomiTokens.textMuted),
+          color: context.colors.textMuted),
     );
     final DateTime t = story.createdAt.toLocal();
     String two(int n) => n.toString().padLeft(2, '0');
@@ -759,7 +759,7 @@ class _ArchiveTile extends ConsumerWidget {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: on ? UstanomiTokens.accentAmber : Colors.black38,
+                  color: on ? context.colors.accentAmber : Colors.black38,
                   border: Border.all(color: Colors.white, width: 1.5),
                 ),
                 child: on
@@ -777,7 +777,7 @@ class _ArchiveTile extends ConsumerWidget {
               bottom: 4,
               child: Wrap(spacing: 4, runSpacing: 2, children: <Widget>[
                 if (story.closeFriends)
-                  const _Tag('Yakın', UstanomiTokens.accentSecondary),
+                  _Tag('Yakın', context.colors.accentSecondary),
                 if (story.expired) const _Tag('Arşiv', Colors.black54),
                 _Tag(d, Colors.black54),
               ]),

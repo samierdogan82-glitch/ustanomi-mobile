@@ -120,9 +120,38 @@ void main() {
   });
 
   testWidgets('tile: hidden while switched off', (WidgetTester tester) async {
-    await tester.pumpWidget(const ProviderScope(
-        child: MaterialApp(home: Scaffold(body: ThemeModeTile()))));
+    await tester.pumpWidget(ProviderScope(
+        overrides: [lightThemeAvailableProvider.overrideWithValue(false)],
+        child: const MaterialApp(home: Scaffold(body: ThemeModeTile()))));
     expect(find.text('Görünüm'), findsNothing);
+  });
+
+  testWidgets('tile: offered by default', (WidgetTester tester) async {
+    await tester.pumpWidget(ProviderScope(overrides: [
+      sessionStoreProvider.overrideWithValue(MemorySessionStore())
+    ], child: const MaterialApp(home: Scaffold(body: ThemeModeTile()))));
+    expect(find.text('Görünüm'), findsOneWidget);
+    expect(find.text('Koyu'), findsOneWidget); // nothing chosen yet
+  });
+
+  testWidgets('DarkSurface keeps media screens dark inside a light app',
+      (WidgetTester tester) async {
+    late UstanomiColors outside;
+    late UstanomiColors inside;
+    await tester.pumpWidget(MaterialApp(
+      theme: buildUstanomiTheme(brightness: Brightness.light),
+      home: Builder(builder: (BuildContext context) {
+        outside = context.colors;
+        return DarkSurface(
+          child: Builder(builder: (BuildContext context) {
+            inside = context.colors;
+            return const SizedBox();
+          }),
+        );
+      }),
+    ));
+    expect(outside, same(UstanomiColors.light));
+    expect(inside, same(UstanomiColors.dark));
   });
 
   testWidgets('tile: picking "Açık" changes and saves the mode',

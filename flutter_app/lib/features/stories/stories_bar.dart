@@ -93,7 +93,7 @@ class _GroupTile extends StatelessWidget {
                   state: storyRingStateOf(
                       group.hasUnseen, group.hasUnseenCloseFriends),
                   child: ColoredBox(
-                    color: UstanomiTokens.bgElevated,
+                    color: context.colors.bgElevated,
                     child: Center(
                       child: Text(
                         group.displayName.isEmpty
@@ -119,8 +119,8 @@ class _GroupTile extends StatelessWidget {
                   style: TextStyle(
                       fontSize: 11,
                       color: group.hasUnseen
-                          ? UstanomiTokens.textPrimary
-                          : UstanomiTokens.textMuted)),
+                          ? context.colors.textPrimary
+                          : context.colors.textMuted)),
             ]),
           ),
         ),
@@ -145,13 +145,13 @@ class _AddTile extends StatelessWidget {
             width: 68,
             child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
               Stack(children: <Widget>[
-                const StoryRing(
+                StoryRing(
                   size: 60,
                   state: StoryRingState.none,
                   child: ColoredBox(
-                    color: UstanomiTokens.bgElevated,
+                    color: context.colors.bgElevated,
                     child: Icon(Icons.person_outline,
-                        color: UstanomiTokens.textMuted, size: 30),
+                        color: context.colors.textMuted, size: 30),
                   ),
                 ),
                 Positioned(
@@ -161,11 +161,11 @@ class _AddTile extends StatelessWidget {
                         _PlusBadge(onTap: () => context.push('/stories/new'))),
               ]),
               const SizedBox(height: 6),
-              const Text('Hikâye ekle',
+              Text('Hikâye ekle',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style:
-                      TextStyle(fontSize: 11, color: UstanomiTokens.textMuted)),
+                      TextStyle(fontSize: 11, color: context.colors.textMuted)),
             ]),
           ),
         ),
@@ -213,15 +213,15 @@ class _ErrorBar extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(children: <Widget>[
-          const Icon(Icons.cloud_off_rounded,
-              size: 18, color: UstanomiTokens.textMuted),
+          Icon(Icons.cloud_off_rounded,
+              size: 18, color: context.colors.textMuted),
           const SizedBox(width: 8),
-          const Expanded(
+          Expanded(
             child: Text('Hikâyeler yüklenemedi',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style:
-                    TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
+                    TextStyle(color: context.colors.textMuted, fontSize: 12)),
           ),
           TextButton(onPressed: onRetry, child: const Text('Tekrar dene')),
         ]),
@@ -242,11 +242,10 @@ class _PlusBadge extends StatelessWidget {
           height: 22,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: UstanomiTokens.accentAmber,
-            border: Border.all(color: UstanomiTokens.bgPrimary, width: 2),
+            color: context.colors.accentAmber,
+            border: Border.all(color: context.colors.bgPrimary, width: 2),
           ),
-          child:
-              const Icon(Icons.add, size: 14, color: UstanomiTokens.bgPrimary),
+          child: Icon(Icons.add, size: 14, color: context.colors.onAccent),
         ),
       );
 }

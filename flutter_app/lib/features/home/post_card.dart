@@ -98,18 +98,17 @@ class PostCard extends ConsumerWidget {
                 title: const Text('İlgilenmiyorum'),
                 onTap: () => Navigator.of(sheet).pop('hide')),
           ListTile(
-              leading: const Icon(Icons.flag_outlined,
-                  color: UstanomiTokens.accentCoral),
-              title: const Text('Şikâyet et',
-                  style: TextStyle(color: UstanomiTokens.accentCoral)),
+              leading:
+                  Icon(Icons.flag_outlined, color: context.colors.accentCoral),
+              title: Text('Şikâyet et',
+                  style: TextStyle(color: context.colors.accentCoral)),
               onTap: () => Navigator.of(sheet).pop('report')),
           if (canBlock)
             ListTile(
                 key: const Key('post-block'),
-                leading:
-                    const Icon(Icons.block, color: UstanomiTokens.accentCoral),
+                leading: Icon(Icons.block, color: context.colors.accentCoral),
                 title: Text('@${video.handle} hesabını engelle',
-                    style: const TextStyle(color: UstanomiTokens.accentCoral)),
+                    style: TextStyle(color: context.colors.accentCoral)),
                 onTap: () => Navigator.of(sheet).pop('block')),
           const SizedBox(height: 8),
         ]),
@@ -177,10 +176,10 @@ class PostCard extends ConsumerWidget {
     void openProfile() => context.push('/pro/${v.handle}');
 
     return Material(
-      color: UstanomiTokens.bgSurface,
+      color: context.colors.bgSurface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
-        side: const BorderSide(color: UstanomiTokens.borderSubtle),
+        side: BorderSide(color: context.colors.borderSubtle),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -196,11 +195,11 @@ class PostCard extends ConsumerWidget {
                     customBorder: const CircleBorder(),
                     child: CircleAvatar(
                       radius: 20,
-                      backgroundColor: UstanomiTokens.accentAmber,
+                      backgroundColor: context.colors.accentAmber,
                       child: Text(
                         v.proName.isEmpty ? '?' : v.proName.characters.first,
-                        style: const TextStyle(
-                            color: UstanomiTokens.bgPrimary,
+                        style: TextStyle(
+                            color: context.colors.onAccent,
                             fontWeight: FontWeight.w900),
                       ),
                     ),
@@ -224,10 +223,10 @@ class PostCard extends ConsumerWidget {
                             Flexible(
                               child: Text('@${v.handle}',
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w800,
-                                      color: UstanomiTokens.textPrimary)),
+                                      color: context.colors.textPrimary)),
                             ),
                             if (v.verifiedKyc) ...<Widget>[
                               const SizedBox(width: 4),
@@ -243,19 +242,19 @@ class PostCard extends ConsumerWidget {
                             Flexible(
                               child: Text('${v.category} · ${v.city}',
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 12.5,
-                                      color: UstanomiTokens.textMuted)),
+                                      color: context.colors.textMuted)),
                             ),
                             if (v.rating > 0) ...<Widget>[
                               const SizedBox(width: 6),
-                              const Icon(Icons.star_rounded,
-                                  size: 14, color: UstanomiTokens.accentAmber),
+                              Icon(Icons.star_rounded,
+                                  size: 14, color: context.colors.accentAmber),
                               Text(v.rating.toStringAsFixed(1),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w700,
-                                      color: UstanomiTokens.textPrimary)),
+                                      color: context.colors.textPrimary)),
                             ],
                             if (giftLevel != null) ...<Widget>[
                               const SizedBox(width: 6),
@@ -269,7 +268,7 @@ class PostCard extends ConsumerWidget {
                 IconButton(
                   tooltip: own ? 'Paylaşım seçenekleri' : 'Diğer seçenekler',
                   icon: const Icon(Icons.more_horiz),
-                  color: UstanomiTokens.textMuted,
+                  color: context.colors.textMuted,
                   onPressed: isLocal ? null : () => _more(context, ref, own),
                 ),
               ]),
@@ -293,7 +292,7 @@ class PostCard extends ConsumerWidget {
               child: Row(children: <Widget>[
                 _ActionButton(
                   icon: liked ? Icons.favorite : Icons.favorite_border,
-                  color: liked ? UstanomiTokens.accentCoral : null,
+                  color: liked ? context.colors.accentCoral : null,
                   count: likes,
                   semantic: liked ? 'Beğeniyi kaldır' : 'Beğen',
                   onTap: () {
@@ -335,7 +334,7 @@ class PostCard extends ConsumerWidget {
                 const Spacer(),
                 _ActionButton(
                   icon: saved ? Icons.bookmark : Icons.bookmark_border,
-                  color: saved ? UstanomiTokens.accentAmber : null,
+                  color: saved ? context.colors.accentAmber : null,
                   semantic: saved ? 'Kaydedilenlerden çıkar' : 'Kaydet',
                   onTap: isLocal
                       ? null
@@ -360,10 +359,10 @@ class PostCard extends ConsumerWidget {
                       LinkedText(v.caption,
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 14.5,
                               height: 1.35,
-                              color: UstanomiTokens.textPrimary)),
+                              color: context.colors.textPrimary)),
                     const SizedBox(height: 10),
                     // Not on your own post: you cannot hire yourself.
                     if (!own)
@@ -393,10 +392,10 @@ class PostCard extends ConsumerWidget {
                             child: Text(
                                 '${UstanomiDomain.formatMoneyFromKurus(v.startingPriceKurus)} itibarıyla',
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w700,
-                                    color: UstanomiTokens.textMuted)),
+                                    color: context.colors.textMuted)),
                           ),
                         ],
                       ]),
@@ -503,8 +502,8 @@ class _ActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color c = onTap == null
-        ? UstanomiTokens.textMuted.withValues(alpha: 0.5)
-        : (color ?? UstanomiTokens.textPrimary);
+        ? context.colors.textMuted.withValues(alpha: 0.5)
+        : (color ?? context.colors.textPrimary);
     return Semantics(
       button: true,
       label: semantic,
@@ -522,10 +521,10 @@ class _ActionButton extends StatelessWidget {
               AnimatedCount(
                   value: count!,
                   format: formatCompactCount,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
-                      color: UstanomiTokens.textPrimary)),
+                      color: context.colors.textPrimary)),
             ],
           ]),
         ),
@@ -550,8 +549,8 @@ class _CoverFallback extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: <Color>[
             HSLColor.fromAHSL(1, hue.toDouble(), 0.45, 0.30).toColor(),
-            UstanomiTokens.bgElevated,
-            UstanomiTokens.bgPrimary,
+            context.colors.bgElevated,
+            context.colors.bgPrimary,
           ],
         ),
       ),

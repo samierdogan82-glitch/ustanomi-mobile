@@ -71,7 +71,7 @@ class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
             FilledButton(
               onPressed: () => Navigator.of(context).pop(true),
               style: FilledButton.styleFrom(
-                  backgroundColor: UstanomiTokens.accentCoral),
+                  backgroundColor: context.colors.accentCoral),
               child: const Text('Engelle'),
             ),
           ],
@@ -140,7 +140,7 @@ class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
         ref.watch(proProfileProvider(widget.handle));
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
         title: Text('@${widget.handle}'),
         leading: backOrHome(context),
         actions: <Widget>[
@@ -172,7 +172,7 @@ class _ProProfileScreenState extends ConsumerState<ProProfileScreen> {
         error: (Object e, _) => Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
             Text(e is ApiException ? e.message : 'Profil yüklenemedi.',
-                style: const TextStyle(color: UstanomiTokens.textMuted)),
+                style: TextStyle(color: context.colors.textMuted)),
             TextButton(
               onPressed: () =>
                   ref.invalidate(proProfileProvider(widget.handle)),
@@ -228,13 +228,13 @@ class _ProfileBody extends ConsumerWidget {
               tag: heroTag,
               child: CircleAvatar(
                 radius: 42,
-                backgroundColor: UstanomiTokens.accentAmber,
+                backgroundColor: context.colors.accentAmber,
                 child: Text(
                   p.displayName.isEmpty ? '?' : p.displayName.characters.first,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 32,
                       fontWeight: FontWeight.w900,
-                      color: UstanomiTokens.bgPrimary),
+                      color: context.colors.onAccent),
                 ),
               )),
         ),
@@ -258,7 +258,7 @@ class _ProfileBody extends ConsumerWidget {
             .where((String s) => s.isNotEmpty)
             .join(' · '),
         textAlign: TextAlign.center,
-        style: const TextStyle(color: UstanomiTokens.accentAmber),
+        style: TextStyle(color: context.colors.amberText),
       ),
       if (p.ratingCount > 0) ...<Widget>[
         const SizedBox(height: 4),
@@ -269,15 +269,15 @@ class _ProfileBody extends ConsumerWidget {
             child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  const Icon(Icons.star_rounded,
-                      size: 18, color: UstanomiTokens.accentAmber),
+                  Icon(Icons.star_rounded,
+                      size: 18, color: context.colors.accentAmber),
                   const SizedBox(width: 2),
                   Text(formatRating(p.ratingAvg),
                       style: UstanomiTokens.tabularMono
                           .copyWith(fontSize: 14, fontWeight: FontWeight.w800)),
                   Text(' (${p.ratingCount})',
-                      style: const TextStyle(
-                          color: UstanomiTokens.textMuted, fontSize: 13)),
+                      style: TextStyle(
+                          color: context.colors.textMuted, fontSize: 13)),
                 ]),
           ),
         ),
@@ -297,14 +297,12 @@ class _ProfileBody extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(children: <Widget>[
-            const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Icon(Icons.block, size: 18, color: UstanomiTokens.textMuted),
-                  SizedBox(width: 6),
-                  Text('Bu hesabı engellediniz',
-                      style: TextStyle(color: UstanomiTokens.textMuted)),
-                ]),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: <Widget>[
+              Icon(Icons.block, size: 18, color: context.colors.textMuted),
+              const SizedBox(width: 6),
+              Text('Bu hesabı engellediniz',
+                  style: TextStyle(color: context.colors.textMuted)),
+            ]),
             const SizedBox(height: 8),
             OutlinedButton(
               onPressed: busy ? null : onUnblock,
@@ -360,13 +358,13 @@ class _ProfileBody extends ConsumerWidget {
         ),
       // A blocked account's content stays hidden until the block is lifted.
       if (!p.isMe && blocked)
-        const Padding(
-          key: Key('profile-blocked-hidden'),
-          padding: EdgeInsets.fromLTRB(24, 24, 24, 32),
+        Padding(
+          key: const Key('profile-blocked-hidden'),
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
           child: Text(
               'Engellediğin hesabın paylaşımları, öne çıkanları ve yorumları gizli.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: UstanomiTokens.textMuted)),
+              style: TextStyle(color: context.colors.textMuted)),
         )
       else ...<Widget>[
         if (p.business != null)
@@ -391,9 +389,9 @@ class _ProfileBody extends ConsumerWidget {
         const SizedBox(height: 16),
         if (p.details case final ProDetails d) ProDetailsSection(details: d),
         const Divider(height: 1),
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 10),
-          child: Icon(Icons.grid_on, color: UstanomiTokens.textMuted),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Icon(Icons.grid_on, color: context.colors.textMuted),
         ),
         VideoGrid(videos: p.posts),
         ReviewsSection(proUserId: p.userId),
@@ -429,16 +427,16 @@ class _GiftSummary extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: UstanomiTokens.bgSurface,
+              color: context.colors.bgSurface,
               borderRadius: BorderRadius.circular(UstanomiTokens.radiusSm),
-              border: Border.all(color: UstanomiTokens.borderSubtle),
+              border: Border.all(color: context.colors.borderSubtle),
             ),
             child: Row(children: <Widget>[
               if (level != null)
                 PostGiftLevelBadge(level: level!)
               else
-                const Icon(Icons.card_giftcard_outlined,
-                    size: 18, color: UstanomiTokens.textMuted),
+                Icon(Icons.card_giftcard_outlined,
+                    size: 18, color: context.colors.textMuted),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -449,13 +447,13 @@ class _GiftSummary extends StatelessWidget {
                             : 'Hediye alabilir',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: UstanomiTokens.textPrimary)),
+                        color: context.colors.textPrimary)),
               ),
-              const Icon(Icons.chevron_right_rounded,
-                  size: 18, color: UstanomiTokens.textMuted),
+              Icon(Icons.chevron_right_rounded,
+                  size: 18, color: context.colors.textMuted),
             ]),
           ),
         ),
@@ -476,8 +474,7 @@ class _Stat extends StatelessWidget {
             format: formatCompactCount,
             style: UstanomiTokens.tabularMono.copyWith(fontSize: 18)),
         Text(label,
-            style:
-                const TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
+            style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
       ]);
 }
 

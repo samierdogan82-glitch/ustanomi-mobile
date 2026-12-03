@@ -24,7 +24,7 @@ class HashtagScreen extends ConsumerWidget {
     final AsyncValue<FeedPage> page = ref.watch(hashtagFeedProvider(tag));
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
         leading: backOrHome(context),
         title: Text('#$tag'),
       ),
@@ -33,7 +33,7 @@ class HashtagScreen extends ConsumerWidget {
         error: (Object e, _) => Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
             Text(e is ApiException ? e.message : 'Videolar yüklenemedi.',
-                style: const TextStyle(color: UstanomiTokens.textMuted)),
+                style: TextStyle(color: context.colors.textMuted)),
             TextButton(
               onPressed: () => ref.invalidate(hashtagFeedProvider(tag)),
               child: const Text('Tekrar dene'),
@@ -44,14 +44,14 @@ class HashtagScreen extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: Row(children: <Widget>[
-              const CircleAvatar(
+              CircleAvatar(
                 radius: 28,
-                backgroundColor: UstanomiTokens.bgElevated,
+                backgroundColor: context.colors.bgElevated,
                 child: Text('#',
                     style: TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.w800,
-                        color: UstanomiTokens.accentAmber)),
+                        color: context.colors.accentAmber)),
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -65,7 +65,7 @@ class HashtagScreen extends ConsumerWidget {
                       p.hasMore
                           ? '${p.items.length}+ video'
                           : '${p.items.length} video',
-                      style: const TextStyle(color: UstanomiTokens.textMuted),
+                      style: TextStyle(color: context.colors.textMuted),
                     ),
                   ],
                 ),

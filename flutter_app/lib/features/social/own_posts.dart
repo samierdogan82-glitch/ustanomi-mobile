@@ -118,7 +118,7 @@ Future<void> showOwnPostSheet(
     context: context,
     useRootNavigator: true,
     showDragHandle: true,
-    backgroundColor: UstanomiTokens.bgSurface,
+    backgroundColor: context.colors.bgSurface,
     builder: (BuildContext context) => SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
         ListTile(
@@ -128,10 +128,10 @@ Future<void> showOwnPostSheet(
           onTap: () => Navigator.of(context).pop('edit'),
         ),
         ListTile(
-          leading: const Icon(Icons.delete_outline,
-              color: UstanomiTokens.accentCoral),
-          title: const Text('Sil',
-              style: TextStyle(color: UstanomiTokens.accentCoral)),
+          leading:
+              Icon(Icons.delete_outline, color: context.colors.accentCoral),
+          title:
+              Text('Sil', style: TextStyle(color: context.colors.accentCoral)),
           onTap: () => Navigator.of(context).pop('delete'),
         ),
         const SizedBox(height: 8),
@@ -163,7 +163,7 @@ Future<bool> confirmDeletePost(
         FilledButton(
           onPressed: () => Navigator.of(context).pop(true),
           style: FilledButton.styleFrom(
-              backgroundColor: UstanomiTokens.accentCoral),
+              backgroundColor: context.colors.accentCoral),
           child: const Text('Sil'),
         ),
       ],
@@ -171,13 +171,14 @@ Future<bool> confirmDeletePost(
   );
   if (ok != true || !context.mounted) return false;
   final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(context);
+  final Color errorColor = context.colors.accentCoral;
   try {
     await ref.read(ownPostActionsProvider).delete(video);
     messenger?.showSnackBar(const SnackBar(content: Text('Paylaşım silindi.')));
     return true;
   } on ApiException catch (e) {
-    messenger?.showSnackBar(SnackBar(
-        content: Text(e.message), backgroundColor: UstanomiTokens.accentCoral));
+    messenger?.showSnackBar(
+        SnackBar(content: Text(e.message), backgroundColor: errorColor));
     return false;
   }
 }
@@ -190,7 +191,7 @@ Future<FeedVideo?> showEditPostSheet(
       useRootNavigator: true,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: UstanomiTokens.bgSurface,
+      backgroundColor: context.colors.bgSurface,
       builder: (BuildContext context) => Padding(
         padding:
             EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -307,7 +308,7 @@ class _EditPostFormState extends ConsumerState<EditPostForm> {
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(_errors['form']!,
-                  style: const TextStyle(color: UstanomiTokens.accentCoral)),
+                  style: TextStyle(color: context.colors.accentCoral)),
             ),
           const SizedBox(height: 16),
           FilledButton(

@@ -78,8 +78,8 @@ String formatJeton(int coins) {
   return '$b jeton';
 }
 
-Color _tierColor(LiveGiftTier t) => switch (t) {
-      LiveGiftTier.standard => UstanomiTokens.textMuted,
+Color _tierColor(BuildContext context, LiveGiftTier t) => switch (t) {
+      LiveGiftTier.standard => context.colors.textMuted,
       LiveGiftTier.pro => const Color(0xFF5BC0EB),
       LiveGiftTier.legend => const Color(0xFFF5B700),
     };
@@ -100,10 +100,10 @@ class _GiftTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color c = _tierColor(gift.tier);
+    final Color c = _tierColor(context, gift.tier);
     return Container(
       decoration: BoxDecoration(
-        color: UstanomiTokens.bgElevated,
+        color: context.colors.bgElevated,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
             color: c.withValues(
@@ -143,17 +143,17 @@ class _LiveGiftCatalogScreenState extends State<LiveGiftCatalogScreen> {
       appBar: AppBar(
         leading: backOrHome(context),
         title: const Text(kLiveGiftsTitle),
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
       ),
       body: Column(children: <Widget>[
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: Text(
               'Canlı yayında her zaman; paylaşımlarda ise iş kanıtlandıkça: '
               'Bronz (100 beğeni ya da 5 iş) standart, Gümüş (1.000 / 25) pro, '
               'Altın (10.000 / 100) efsane hediyeleri açar. Hediye verilen '
               'uzman %85 alır.',
-              style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
+              style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
         ),
         SizedBox(
           height: 52,
@@ -184,13 +184,13 @@ class _LiveGiftCatalogScreenState extends State<LiveGiftCatalogScreen> {
             children: <Widget>[for (final LiveGift g in gifts) _GiftTile(g)],
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 4, 16, 20),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
           child: Text(
               'Jeton satışı (mağaza içi satın alma) açıldığında gönderim '
               'başlar; demo sürümde oyun bakiyesiyle denenir.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
+              style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
         ),
       ]),
     );

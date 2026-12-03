@@ -32,7 +32,7 @@ class BusinessCard extends StatelessWidget {
       context: context,
       useRootNavigator: true,
       showDragHandle: true,
-      backgroundColor: UstanomiTokens.bgSurface,
+      backgroundColor: context.colors.bgSurface,
       builder: (BuildContext sheet) => SafeArea(
         child: ListView(shrinkWrap: true, children: <Widget>[
           const Padding(
@@ -58,9 +58,9 @@ class BusinessCard extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: UstanomiTokens.bgElevated,
+        color: context.colors.bgElevated,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: UstanomiTokens.accentAmber.withAlpha(90)),
+        border: Border.all(color: context.colors.accentAmber.withAlpha(90)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -71,35 +71,35 @@ class BusinessCard extends StatelessWidget {
               style:
                   const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
           // Own line: next to a long brand mark it overflowed at 320 px.
-          const Row(children: <Widget>[
-            Icon(Icons.verified, size: 16, color: UstanomiTokens.accentAmber),
-            SizedBox(width: 4),
-            Text('Doğrulanmış işletme',
+          Row(children: <Widget>[
+            Icon(Icons.verified, size: 16, color: context.colors.amberText),
+            const SizedBox(width: 4),
+            const Text('Doğrulanmış işletme',
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
           ]),
           const SizedBox(height: 4),
           if (business.brandMark != null)
             Text(business.legalName,
-                style: const TextStyle(
-                    fontSize: 12, color: UstanomiTokens.textMuted)),
+                style:
+                    TextStyle(fontSize: 12, color: context.colors.textMuted)),
           const SizedBox(height: 10),
           Wrap(spacing: 6, runSpacing: 6, children: <Widget>[
             for (final BusinessCategory c in business.categories)
               Chip(
                 label: Text(c.label),
                 // Default chip text was too dim on the elevated card.
-                labelStyle: const TextStyle(
-                    color: UstanomiTokens.textPrimary,
+                labelStyle: TextStyle(
+                    color: context.colors.textPrimary,
                     fontWeight: FontWeight.w600),
-                backgroundColor: UstanomiTokens.bgSurface,
-                side: const BorderSide(color: UstanomiTokens.borderSubtle),
+                backgroundColor: context.colors.bgSurface,
+                side: BorderSide(color: context.colors.borderSubtle),
                 visualDensity: VisualDensity.compact,
               ),
           ]),
           const SizedBox(height: 8),
           Row(children: <Widget>[
-            const Icon(Icons.place_outlined,
-                size: 16, color: UstanomiTokens.textMuted),
+            Icon(Icons.place_outlined,
+                size: 16, color: context.colors.textMuted),
             const SizedBox(width: 4),
             Expanded(
               child: Text('Hizmet bölgesi: ${business.serviceArea}',
@@ -109,8 +109,8 @@ class BusinessCard extends StatelessWidget {
           if (web != null) ...<Widget>[
             const SizedBox(height: 6),
             Row(children: <Widget>[
-              const Icon(Icons.storefront_outlined,
-                  size: 16, color: UstanomiTokens.textMuted),
+              Icon(Icons.storefront_outlined,
+                  size: 16, color: context.colors.textMuted),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(Uri.parse(web).host,
@@ -126,11 +126,11 @@ class BusinessCard extends StatelessWidget {
                 child: const Text('Adresi kopyala'),
               ),
             ]),
-            const Text(
+            Text(
                 'Ürün, fiyat ve stok bilgisi yalnız işletmenin kendi '
                 'sitesindedir; Ustanomi bunları göstermez.',
                 style:
-                    TextStyle(fontSize: 11, color: UstanomiTokens.textMuted)),
+                    TextStyle(fontSize: 11, color: context.colors.textMuted)),
           ],
           if (canRequest && business.categories.isNotEmpty) ...<Widget>[
             const SizedBox(height: 10),
@@ -149,8 +149,8 @@ class BusinessCard extends StatelessWidget {
                     : 'Talep Ustanomi içinde oluşturulur ve bu işletmeye '
                         'özel gider. İşletmenin kendi servis sistemine '
                         'otomatik aktarılmaz.',
-                style: const TextStyle(
-                    fontSize: 11, color: UstanomiTokens.textMuted)),
+                style:
+                    TextStyle(fontSize: 11, color: context.colors.textMuted)),
           ],
         ],
       ),

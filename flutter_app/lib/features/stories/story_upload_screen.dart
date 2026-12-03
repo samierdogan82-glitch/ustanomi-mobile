@@ -231,7 +231,10 @@ class _StoryUploadScreenState extends ConsumerState<StoryUploadScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      DarkSurface(child: Builder(builder: _dark));
+
+  Widget _dark(BuildContext context) {
     final PickedStoryMedia? m = _media;
     return Scaffold(
       appBar: AppBar(
