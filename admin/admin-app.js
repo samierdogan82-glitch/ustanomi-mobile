@@ -24,6 +24,7 @@ import {
 	maskTckn,
 	milestonesKurus,
 	resolveModerationDecision,
+	sendWithIdempotentRetry,
 	splitKurus,
 	suggestDisputeDecision,
 	validateKycDecision,
@@ -1576,25 +1577,36 @@ function renderLive() {
 }
 
 /**
- * Calls an admin API module. Sends the admin CSRF header on POST, plus a
- * fresh Idempotency-Key (money-moving endpoints require one:
- * require_idempotency_key), and throws with the server message so callers
- * can toast it.
+ * Calls an admin API module. Sends the admin CSRF header on POST, plus an
+ * Idempotency-Key (money-moving endpoints require one:
+ * require_idempotency_key): the caller's `idemKey` when it re-sends the same
+ * action, else a fresh one. Throws with the server message so callers can
+ * toast it; a request that got no answer at all is marked `err.network`.
  */
-async function adminApi(module, { method = "GET", query = {}, body } = {}) {
+async function adminApi(
+	module,
+	{ method = "GET", query = {}, body, idemKey } = {},
+) {
 	const qs = new URLSearchParams(query).toString();
-	const res = await fetch(`../api/admin/${module}.php${qs ? `?${qs}` : ""}`, {
-		method,
-		headers:
-			method === "GET"
-				? {}
-				: {
-						"Content-Type": "application/json",
-						"X-Admin-CSRF": state.csrf,
-						"Idempotency-Key": crypto.randomUUID(),
-					},
-		body: body ? JSON.stringify(body) : undefined,
-	});
+	let res;
+	try {
+		res = await fetch(`../api/admin/${module}.php${qs ? `?${qs}` : ""}`, {
+			method,
+			headers:
+				method === "GET"
+					? {}
+					: {
+							"Content-Type": "application/json",
+							"X-Admin-CSRF": state.csrf,
+							"Idempotency-Key": idemKey ?? crypto.randomUUID(),
+						},
+			body: body ? JSON.stringify(body) : undefined,
+		});
+	} catch (err) {
+		// No answer: the request may or may not have reached the server.
+		err.network = true;
+		throw err;
+	}
 	const data = await res.json().catch(() => ({}));
 	// Idle/absolute timeout or revoked session: say so and go back to login.
 	if (res.status === 401 && !isPreview) {
@@ -1673,6 +1685,8 @@ function askReason(title, minLength = 10) {
 /**
  * Runs an admin action: asks for a reason when needed, POSTs it to the API
  * (or applies `preview` locally in preview mode), reloads and re-renders.
+ * One Idempotency-Key per action: the three requests the server replays by
+ * key are re-sent once with it when the answer is lost.
  */
 async function performAdminAction({
 	module,
@@ -1691,9 +1705,16 @@ async function performAdminAction({
 		if (isPreview) {
 			preview?.(reason);
 		} else {
-			await adminApi(module, {
-				method: "POST",
-				body: reason ? { ...body, reason } : body,
+			await sendWithIdempotentRetry({
+				module,
+				action: body?.action,
+				newKey: () => crypto.randomUUID(),
+				send: (idemKey) =>
+					adminApi(module, {
+						method: "POST",
+						body: reason ? { ...body, reason } : body,
+						idemKey,
+					}),
 			});
 			await loadAll();
 		}
