@@ -23,7 +23,7 @@ Satır yoksa: aşağıdaki durum tablosundan sıradaki açık aşamayı öner, o
 - Her alt iş: kodda doğrula → başarısız test → en küçük düzeltme → yerel denetimler → rapor → onay.
 - **Onaylar ayrı ayrıdır:** commit, push, PR, birleştirme. Kısa bir "evet" yalnız son sorulan adımı kapsar.
 - **Master'a doğrudan push yok.** Tek satırlık değişiklik de PR ile girer.
-- **Birleştirme yalnız merge commit** (`gh pr merge --merge --match-head-commit <sha>`); squash, rebase, force-push yok. Beklenen iş akışları o commit'te geçmeden birleştirilmez: Node tests her zaman; `flutter_app/` değiştiyse Flutter App; `api/`, `includes/`, `scripts/`, `tests/php` değiştiyse PHP API.
+- **Birleştirme yalnız merge commit** (`gh pr merge --merge --match-head-commit <sha>`); squash, rebase, force-push yok. Beklenen iş akışları o commit'te geçmeden birleştirilmez: `docs/**` ve `*.md` dışında bir dosya değiştiyse Node tests; `flutter_app/` değiştiyse Flutter App; `api/`, `includes/`, `scripts/`, `tests/php` değiştiyse PHP API. Yalnız belge değiştiren PR'da hiçbir iş akışı çalışmaz; bu beklenen durumdur (tetikleyiciler: `.github/workflows/*.yml`).
 - Push öncesi yalnız `analyze` yetmez: `flutter pub get` → `dart format --output=none --set-exit-if-changed lib test` → `flutter analyze` → `flutter test`.
 - **Aynı anda depoya tek oturum yazar.** Başka oturumun çalışma kopyasında dal değiştirme, stash, checkout, commit yok; açık PR'ına dokunma. Stash listesi tüm çalışma kopyalarında ortaktır.
 - Liste maddesi "açık" görünse de önce kodda ara; `docs/EKSIKLER.md` eskidir (bkz. Aşama 1).
