@@ -258,6 +258,67 @@ void main() {
     expect(find.text('Karar bekleniyor'), findsOneWidget);
   });
 
+  testWidgets(
+      'paid but never started: the customer gets the form and can dispute',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final DemoJobsRepository repo = DemoJobsRepository();
+    final ProviderContainer customer =
+        (await tester.runAsync(() => _signedIn('5321234567', repo: repo)))!;
+    addTearDown(customer.dispose);
+    // Demo job 2 is paid (money in the pool) and the pro has not started.
+    expect(
+        (await tester.runAsync(repo.myJobs))!
+            .firstWhere((EscrowJob j) => j.id == 2)
+            .escrowStatus,
+        'FUNDS_HELD_IN_POOL');
+
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: customer,
+        child: const MaterialApp(home: DisputeScreen(jobId: 2))));
+    await _settle(tester, 300);
+    expect(find.text('Bu iş için açık bir itiraz yok.'), findsNothing);
+    expect(find.text('İtiraz aç'), findsOneWidget);
+
+    await tester.tap(find.text('İşe başlanmadı'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).first,
+        'Ödeme yaptım, usta bir haftadır işe başlamadı.');
+    await tester.pump();
+    await tester.ensureVisible(find.text('İtiraz aç'));
+    await tester.tap(find.text('İtiraz aç'));
+    // The demo repository answers on (fake) timers: the request, then the
+    // reload of the job list and of the dispute.
+    await _settle(tester);
+    await _settle(tester);
+    await _settle(tester);
+    expect(find.text('İtiraz aç'), findsNothing, reason: 'the case is open');
+
+    expect(
+        (await tester.runAsync(repo.myJobs))!
+            .firstWhere((EscrowJob j) => j.id == 2)
+            .escrowStatus,
+        'DISPUTED');
+  });
+
+  testWidgets('the pro of a paid, not started job gets no dispute form',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final ProviderContainer pro =
+        (await tester.runAsync(() => _signedIn('5551234567')))!;
+    addTearDown(pro.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: pro,
+        child: const MaterialApp(home: DisputeScreen(jobId: 2))));
+    await _settle(tester, 300);
+    expect(find.text('Bu iş için açık bir itiraz yok.'), findsOneWidget);
+    expect(find.text('İtiraz aç'), findsNothing);
+  });
+
   testWidgets('pro cannot open a dispute; no case shows a notice',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(800, 1600);

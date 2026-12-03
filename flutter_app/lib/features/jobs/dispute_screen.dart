@@ -90,7 +90,11 @@ class DisputeScreen extends ConsumerWidget {
       final DisputeCase? c = d.disputeCase;
       if (c != null) {
         body = _DisputeDetailView(job: job, detail: d, isPro: isPro);
-      } else if (!isPro && job.escrowStatus == 'WORK_IN_PROGRESS') {
+      } else if (jobActionsFor(job.escrowStatus,
+              isPro: isPro, workDone: job.workDoneAt != null)
+          .contains(JobAction.dispute)) {
+        // Same rule as the "İtiraz et" button on the job card (and the
+        // server): also a paid job the pro never started.
         body = _DisputeForm(job: job);
       } else {
         body = const _Message('Bu iş için açık bir itiraz yok.');
