@@ -15,8 +15,10 @@ class FloatingNavItem {
   final String label;
 }
 
-/// Rounded bar that floats above the bottom edge. A pill slides behind the
-/// selected tab; the centre slot is a gradient action button (not a tab).
+/// The bottom bar: flat, edge to edge, on the bottom edge (the name is from
+/// when it floated as a rounded pill). The selected tab is shown by colour;
+/// the centre slot is a gradient action button (not a tab). Colours come
+/// from the theme, so the bar follows light and dark.
 class FloatingNavBar extends StatelessWidget {
   const FloatingNavBar({
     super.key,
@@ -38,60 +40,32 @@ class FloatingNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Duration slide = Motion.of(context, Motion.base);
-    return SafeArea(
-      top: false,
-      minimum: const EdgeInsets.only(bottom: UstanomiTokens.space2),
-      child: Container(
-        height: height,
-        margin: const EdgeInsets.fromLTRB(UstanomiTokens.space4,
-            UstanomiTokens.space2, UstanomiTokens.space4, 0),
-        decoration: BoxDecoration(
-          color: UstanomiTokens.bgSurface,
-          borderRadius: BorderRadius.circular(height / 2),
-          border: Border.all(color: UstanomiTokens.borderSubtle),
-          boxShadow: const <BoxShadow>[
-            BoxShadow(
-                color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 8)),
-          ],
-        ),
-        child: LayoutBuilder(builder: (BuildContext context, BoxConstraints c) {
-          final double slot = c.maxWidth / 5;
-          // Visual slot of the selected tab (action button sits in slot 2).
-          final int visual =
-              selectedIndex < 2 ? selectedIndex : selectedIndex + 1;
-          return Stack(children: <Widget>[
-            AnimatedPositioned(
-              duration: slide,
-              curve: Motion.enter,
-              left: visual * slot + 8,
-              top: 7,
-              width: slot - 16,
-              height: height - 14,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: UstanomiTokens.accentAmber.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(999),
-                ),
+    // The surface runs under the system gesture area; the tabs stay above it.
+    return Material(
+      key: const Key('nav-bar'),
+      color: context.colors.bgSurface,
+      shape: Border(top: BorderSide(color: context.colors.borderSubtle)),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: height,
+          child: Row(children: <Widget>[
+            // Slot 2 is the action button; tabs 2 and 3 sit right of it.
+            for (int i = 0; i < 5; i++)
+              Expanded(
+                child: i == 2
+                    ? _ActionButton(onTap: onAction, tooltip: actionTooltip)
+                    : _Tab(
+                        item: items[i < 2 ? i : i - 1],
+                        selected: (i < 2 ? i : i - 1) == selectedIndex,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          onSelect(i < 2 ? i : i - 1);
+                        },
+                      ),
               ),
-            ),
-            Row(children: <Widget>[
-              for (int i = 0; i < 5; i++)
-                Expanded(
-                  child: i == 2
-                      ? _ActionButton(onTap: onAction, tooltip: actionTooltip)
-                      : _Tab(
-                          item: items[i < 2 ? i : i - 1],
-                          selected: (i < 2 ? i : i - 1) == selectedIndex,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            onSelect(i < 2 ? i : i - 1);
-                          },
-                        ),
-                ),
-            ]),
-          ]);
-        }),
+          ]),
+        ),
       ),
     );
   }
@@ -128,8 +102,8 @@ class _Tab extends StatelessWidget {
                     key: ValueKey<bool>(selected),
                     size: 22,
                     color: selected
-                        ? UstanomiTokens.accentAmber
-                        : UstanomiTokens.textMuted,
+                        ? context.colors.amberText
+                        : context.colors.textMuted,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -143,8 +117,8 @@ class _Tab extends StatelessWidget {
                         fontWeight:
                             selected ? FontWeight.w800 : FontWeight.w600,
                         color: selected
-                            ? UstanomiTokens.textPrimary
-                            : UstanomiTokens.textMuted)),
+                            ? context.colors.amberText
+                            : context.colors.textMuted)),
               ]),
         ),
       ),
