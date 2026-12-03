@@ -25,6 +25,14 @@ require_once __DIR__ . '/../../includes/consent.php';
 
 load_env_file();
 $host = getenv('DB_HOST') ?: '';
+// The customer signs in through the app-review bypass with this phone and
+// code, and pays through the fake gateway (refused unless allowed).
+if (in_array($host, ['127.0.0.1', 'localhost', '::1'], true)
+    && (!in_array('+905559999999', array_map('trim', explode(',', (string)getenv('USTANOMI_REVIEW_PHONES'))), true)
+        || (string)getenv('USTANOMI_REVIEW_OTP') !== '246810' || getenv('ALLOW_FAKE_GATEWAY') !== '1')) {
+    echo "SKIPPED: needs USTANOMI_REVIEW_PHONES=+905559999999, USTANOMI_REVIEW_OTP=246810 and ALLOW_FAKE_GATEWAY=1 on the test and the server.\n";
+    exit(0);
+}
 if (!in_array($host, ['127.0.0.1', 'localhost', '::1'], true)) {
     echo "SKIPPED: no local DB_HOST configured (this is expected in CI).\n";
     exit(0);
@@ -128,9 +136,13 @@ $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
 // Seed: a MASTER (pro) and two FINANCE admins (TOTP enabled) — four-eyes
 // needs two different admin ids.
 // ---------------------------------------------------------------------
-$pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES ('t1-pro@test.local', '+905559990001', :h, 'Test Pro', 'MASTER')")
+$pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role, is_verified_master) VALUES ('t1-pro@test.local', '+905559990001', :h, 'Test Pro', 'MASTER', 1)")
     ->execute([':h' => password_hash('x', PASSWORD_DEFAULT)]);
 $proId = (int)$pdo->lastInsertId();
+// checkout.php only accepts an offer from a verified pro with a ready payout profile.
+$pdo->prepare("INSERT INTO pro_payout_profiles (user_id, legal_name, tax_id_hash, iban_encrypted, iban_masked, iban_last4, status)
+               VALUES (:u, 'Test Pro', :t, 'x', 'TR** **** 1326', '1326', 'READY')")
+    ->execute([':u' => $proId, ':t' => hash('sha256', 't1-pro')]);
 
 function seedAdmin(PDO $pdo, string $email, string $password): array
 {
@@ -140,7 +152,10 @@ function seedAdmin(PDO $pdo, string $email, string $password): array
         "INSERT INTO admin_users (email, password_hash, full_name, role, totp_secret_enc, totp_enabled, is_active)
          VALUES (:e, :h, 'Test Admin', 'FINANCE', :s, 1, 1)"
     )->execute([':e' => $email, ':h' => password_hash($password, PASSWORD_DEFAULT), ':s' => $enc]);
-    return ['id' => (int)$pdo->lastInsertId(), 'email' => $email, 'password' => $password, 'secret' => $secret];
+    $id = (int)$pdo->lastInsertId();
+    // Past the 24 h money cooling-off for new admins (tested in dispute_four_eyes_test.php).
+    $pdo->prepare('UPDATE admin_users SET created_at = NOW() - INTERVAL 2 DAY, role_changed_at = NULL WHERE id = :id')->execute([':id' => $id]);
+    return ['id' => $id, 'email' => $email, 'password' => $password, 'secret' => $secret];
 }
 // Random, not hardcoded: these accounts only ever exist in the local test
 // DB this script just wiped and reseeded, but a literal-looking password
@@ -183,6 +198,8 @@ check('customer: verify_otp logs in and creates a lead', ($verify['body']['verif
 $leadId = (int)($verify['body']['leadId'] ?? 0);
 $custUserId = (int)($verify['body']['userId'] ?? 0);
 check('customer: got a lead id', $leadId > 0);
+// Signing in starts a new session, so the token fetched before it is no longer valid.
+$custHeaders = ['X-CSRF-Token: ' . (string)(httpJson($custJar, 'GET', "$baseUrl/api/csrf.php")['body']['csrf_token'] ?? '')];
 
 // Pro offer on that lead (inserted directly — submitting it is pro_offers.php's
 // job, not G2's; this is just the fixture checkout.php needs).
@@ -202,6 +219,9 @@ $checkoutBody = [
     'consents' => ['preInfoAccepted' => true, 'distanceContractAccepted' => true, 'termsVersion' => USTANOMI_TERMS_VERSION],
 ];
 $checkout1 = httpJson($custJar, 'POST', "$baseUrl/api/checkout.php", $checkoutBody, $custHeaders);
+if (($checkout1['body']['status'] ?? '') !== 'ok') {
+    fwrite(STDERR, 'checkout answered: ' . json_encode($checkout1['body'], JSON_UNESCAPED_UNICODE) . PHP_EOL); // why, when it fails
+}
 check('T1: checkout succeeds', ($checkout1['body']['status'] ?? '') === 'ok');
 $jobId = (int)($checkout1['body']['jobId'] ?? 0);
 check('T1: checkout returns a jobId', $jobId > 0);

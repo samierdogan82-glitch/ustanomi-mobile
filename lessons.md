@@ -13,4 +13,6 @@
 - MySQL `UPDATE ... SET a = a + 1, b = IF(a ...)` soldan sağa işler: ikinci ifadede `a` zaten artmıştır; `a + 1` yazma.
 - Windows'ta PHP `escapeshellarg()` `%` karakterini boşluğa çevirir; komut metnini test ederken `%03d` gibi kalıpları birebir arama.
 - Kaynak dosyanın metnini okuyan testte satır sonlarını LF'ye çevirerek karşılaştır; Windows checkout'unda CRLF yüzünden yalnız yerelde kalır.
-- Bash heredoc içinde ters eğik çizgi yazma (kabuk kancası `\`'yi tek çizgiye, kaçışları gerçek karaktere çevirebiliyor); betiği Write aracıyla dosyaya yaz ya da `chr()` kullan.
+- Bash heredoc içinde ters eğik çizgi yazma: kabuk kancası çift ters eğik çizgiyi teke indirebiliyor ve kaçışları gerçek karaktere çevirebiliyor. Betiği Write aracıyla dosyaya yaz ya da `chr()` kullan.
+- Girişten sonra oturum yenilenir; testte giriş öncesi alınan CSRF belirteciyle POST atma, girişten sonra yeniden al.
+- Yeni bir sunucu koruması eklerken (yönetici bekleme süresi, ödeme profili şartı, sahte ödeme kapısı izni) `tests/php_db` altındaki ilgili testleri de çalıştır; CI onları çalıştırmadığı için sessizce eskirler.

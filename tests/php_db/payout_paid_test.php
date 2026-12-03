@@ -71,7 +71,10 @@ $mkAdmin = static function (string $email) use ($pdo): array {
     $password = bin2hex(random_bytes(16));
     $pdo->prepare("INSERT INTO admin_users (email, password_hash, full_name, role, totp_secret_enc, totp_enabled, is_active) VALUES (:e, :h, 'PP Test', 'FINANCE', :s, 1, 1)")
         ->execute([':e' => $email, ':h' => password_hash($password, PASSWORD_DEFAULT), ':s' => admin_encrypt_totp_secret($secret)]);
-    return ['id' => (int)$pdo->lastInsertId(), 'email' => $email, 'password' => $password, 'secret' => $secret];
+    $id = (int)$pdo->lastInsertId();
+    // Past the 24 h money cooling-off for new admins (tested in dispute_four_eyes_test.php).
+    $pdo->prepare('UPDATE admin_users SET created_at = NOW() - INTERVAL 2 DAY, role_changed_at = NULL WHERE id = :id')->execute([':id' => $id]);
+    return ['id' => $id, 'email' => $email, 'password' => $password, 'secret' => $secret];
 };
 $adminA = $mkAdmin('pp-test-a@test.local');
 $adminB = $mkAdmin('pp-test-b@test.local');
