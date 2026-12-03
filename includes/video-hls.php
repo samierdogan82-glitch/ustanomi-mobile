@@ -198,9 +198,13 @@ function hls_transcode_post(PDO $pdo, array $post, string $videoDir, string $hls
         return (string)$st->fetchColumn() === 'FAILED' ? 'FAILED' : 'PENDING';
     };
 
-    if (preg_match('/^[a-f0-9]{32}\.(mp4|mov|3gp)$/', $file) !== 1 || !is_file($src)) {
-        // Nothing to convert (photo post, missing file): stop asking.
-        $pdo->prepare('UPDATE talent_posts SET hls_state = "NONE", hls_updated_at = NOW() WHERE id = :id')->execute([':id' => $id]);
+    $isVideoName = preg_match('/^[a-f0-9]{32}\.(mp4|mov|3gp)$/', $file) === 1;
+    if (!$isVideoName || !is_file($src)) {
+        // Nothing to convert: stop asking. A photo post goes back to NONE; a
+        // video whose file is gone becomes FAILED, so a backfill does not
+        // queue it again on every run.
+        $pdo->prepare('UPDATE talent_posts SET hls_state = :s, hls_updated_at = NOW() WHERE id = :id')
+            ->execute([':s' => $isVideoName ? 'FAILED' : 'NONE', ':id' => $id]);
         return 'SKIPPED';
     }
     $info = $probe($src);
@@ -256,4 +260,55 @@ function hls_pending_posts(PDO $pdo, int $limit = 3): array
          WHERE hls_state = "PENDING" AND moderation_state = "VISIBLE"
          ORDER BY hls_updated_at IS NOT NULL, hls_updated_at ASC, id ASC LIMIT ' . $limit
     )->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/**
+ * Queues videos uploaded before HLS was switched on, newest first. Only
+ * visible video posts that were never queued (NONE). Returns how many.
+ */
+function hls_queue_backfill(PDO $pdo, int $limit = 100): int
+{
+    $limit = max(1, min(5000, $limit));
+    return (int)$pdo->exec(
+        'UPDATE talent_posts SET hls_state = "PENDING", hls_attempts = 0, hls_updated_at = NULL
+         WHERE hls_state = "NONE" AND moderation_state = "VISIBLE"
+           AND media_type = "VIDEO" AND video_filename IS NOT NULL
+         ORDER BY id DESC LIMIT ' . $limit
+    );
+}
+
+/** Gives posts that failed three times another three attempts (after fixing ffmpeg, disk space, ...). */
+function hls_requeue_failed(PDO $pdo, int $limit = 100): int
+{
+    $limit = max(1, min(5000, $limit));
+    return (int)$pdo->exec(
+        'UPDATE talent_posts SET hls_state = "PENDING", hls_attempts = 0, hls_updated_at = NULL
+         WHERE hls_state = "FAILED" AND moderation_state = "VISIBLE"
+           AND media_type = "VIDEO" AND video_filename IS NOT NULL
+         ORDER BY id DESC LIMIT ' . $limit
+    );
+}
+
+/**
+ * How many video posts are in each state, for the admin page.
+ *
+ * @return array{enabled: bool, ready: ?int, pending: ?int, failed: ?int, notQueued: ?int}
+ */
+function hls_state_counts(PDO $pdo): array
+{
+    $out = ['enabled' => hls_enabled(), 'ready' => null, 'pending' => null, 'failed' => null, 'notQueued' => null];
+    try {
+        $rows = $pdo->query(
+            'SELECT hls_state, COUNT(*) AS n FROM talent_posts
+             WHERE moderation_state = "VISIBLE" AND media_type = "VIDEO" AND video_filename IS NOT NULL
+             GROUP BY hls_state'
+        )->fetchAll(PDO::FETCH_KEY_PAIR);
+    } catch (Throwable $e) {
+        return $out; // columns arrive with the migration
+    }
+    $out['ready']     = (int)($rows['READY'] ?? 0);
+    $out['pending']   = (int)($rows['PENDING'] ?? 0);
+    $out['failed']    = (int)($rows['FAILED'] ?? 0);
+    $out['notQueued'] = (int)($rows['NONE'] ?? 0);
+    return $out;
 }

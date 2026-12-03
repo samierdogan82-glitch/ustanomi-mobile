@@ -17,7 +17,16 @@ Yüklenen video MP4 olarak hemen oynar. Arka planda 720p ve 480p HLS sürümleri
 4. Cron (dakikada bir): `scripts/transcode-hls.php`. Her çalışmada en çok 3 video dönüştürür (`--limit=N`), aynı anda tek kopya çalışır. `--dry-run` kuyruğu listeler.
 5. `.htaccess` `.m3u8` ve `.ts` için MIME türlerini tanımlar; CDN kullanılıyorsa aynı türler orada da tanımlı olmalı.
 
-Bayrak açılmadan önce yüklenen videolar kuyruğa girmez (ayrı bir doldurma betiği gelecek).
+## Eski videolar ve yeniden deneme
+
+Bayrak açılmadan önce yüklenen videolar kendiliğinden kuyruğa girmez:
+
+- `php scripts/transcode-hls.php --backfill=200`: en yeni 200 eski videoyu kuyruğa alır (yalnız işaretler; dönüştürmeyi cron yapar). Hepsi bitene kadar tekrar çalıştırılabilir; hazır olanlara dokunmaz.
+- `php scripts/transcode-hls.php --retry-failed=50`: üç denemede başarısız olanlara üç deneme daha verir (ffmpeg veya disk sorunu giderildikten sonra).
+
+Dosyası sunucuda bulunmayan video `FAILED` olur ve yeniden kuyruğa alınmaz.
+
+Durum: admin paneli > Akış & Algoritma, üst satırda "HLS açık: N hazır, N kuyrukta, N başarısız, N kuyruğa alınmamış".
 
 ## Disk ve işlemci
 

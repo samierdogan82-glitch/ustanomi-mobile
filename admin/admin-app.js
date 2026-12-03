@@ -430,6 +430,7 @@ function createPreviewData() {
 				lastScoredAt: "2026-12-03 09:40",
 				viewersProfiled: 0,
 				personalOff: 3,
+				hls: { enabled: true, ready: 96, pending: 4, failed: 1, notQueued: 27 },
 			},
 			days: [
 				{
@@ -2166,6 +2167,11 @@ function renderFeedStats() {
 		parts.push(`İlgi kaydı olan izleyici: ${s.viewersProfiled}`);
 	if (s.personalOff !== null && s.personalOff !== undefined)
 		parts.push(`Kişiselleştirmeyi kapatan: ${s.personalOff}`);
+	const hls = s.hls;
+	if (hls && hls.ready !== null && hls.ready !== undefined)
+		parts.push(
+			`HLS ${hls.enabled ? "açık" : "kapalı"}: ${hls.ready} hazır, ${hls.pending} kuyrukta, ${hls.failed} başarısız, ${hls.notQueued} kuyruğa alınmamış`,
+		);
 	document.getElementById("feedstats-state").textContent = parts.join(" · ");
 	makeTable(
 		"table-feedstats-days",

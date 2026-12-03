@@ -90,9 +90,9 @@ check('a source that cannot be measured is a failure', hls_transcode_post($pdo, 
 
 // --- Nothing to convert ---
 $gone = $post('PENDING', false);
-check('a post whose file is missing leaves the queue', hls_transcode_post($pdo, $gone, $videoDir, $hlsRoot, $probe1080, $fakeEncode) === 'SKIPPED' && $state($gone['id'])['hls_state'] === 'NONE');
+check('a post whose file is missing leaves the queue for good', hls_transcode_post($pdo, $gone, $videoDir, $hlsRoot, $probe1080, $fakeEncode) === 'SKIPPED' && $state($gone['id'])['hls_state'] === 'FAILED');
 $photo = $post('PENDING', false, 'PHOTO');
-check('a photo post leaves the queue', hls_transcode_post($pdo, $photo, $videoDir, $hlsRoot, $probe1080, $fakeEncode) === 'SKIPPED');
+check('a photo post leaves the queue', hls_transcode_post($pdo, $photo, $videoDir, $hlsRoot, $probe1080, $fakeEncode) === 'SKIPPED' && $state($photo['id'])['hls_state'] === 'NONE');
 
 // --- Deleted while converting: the result is thrown away ---
 $d = $post('PENDING');
@@ -123,6 +123,32 @@ check('a ready post carries hlsUrl next to videoUrl', str_ends_with((string)($by
     && str_contains((string)($byId[$a['id']]['videoUrl'] ?? ''), '/uploads/videos/'));
 check('failed, pending and unqueued posts have no hlsUrl but still play', array_key_exists('hlsUrl', $byId[$b['id']]) && $byId[$b['id']]['hlsUrl'] === null
     && $byId[$none['id']]['hlsUrl'] === null && $byId[$c['id']]['hlsUrl'] === null && (string)$byId[$b['id']]['videoUrl'] !== '');
+
+// --- Older videos: backfill and retry ---
+$pdo->exec('DELETE FROM talent_posts');
+$old1 = $post('NONE');
+$old2 = $post('NONE');
+$old3 = $post('NONE');
+$oldPhoto = $post('NONE', false, 'PHOTO');
+$oldHidden = $post('NONE');
+$pdo->exec("UPDATE talent_posts SET moderation_state = 'HIDDEN' WHERE id = {$oldHidden['id']}");
+check('backfill queues the newest first, up to the limit', hls_queue_backfill($pdo, 2) === 2
+    && $state($old3['id'])['hls_state'] === 'PENDING' && $state($old2['id'])['hls_state'] === 'PENDING' && $state($old1['id'])['hls_state'] === 'NONE');
+check('the next run takes the rest and nothing else', hls_queue_backfill($pdo, 50) === 1 && hls_queue_backfill($pdo, 50) === 0);
+check('photo and hidden posts are never queued', $state($oldPhoto['id'])['hls_state'] === 'NONE' && $state($oldHidden['id'])['hls_state'] === 'NONE');
+hls_transcode_post($pdo, $old1, $videoDir, $hlsRoot, $probe1080, $fakeEncode);
+foreach ([1, 2, 3] as $_) {
+    hls_transcode_post($pdo, $old2, $videoDir, $hlsRoot, $probe1080, $broken);
+}
+$counts = hls_state_counts($pdo);
+check('state counts for the admin page', $counts['ready'] === 1 && $counts['pending'] === 1 && $counts['failed'] === 1 && $counts['notQueued'] === 0 && $counts['enabled'] === true);
+check('a finished post is not queued again by backfill', hls_queue_backfill($pdo, 50) === 0 && $state($old1['id'])['hls_state'] === 'READY');
+check('retry gives failed posts three fresh attempts', hls_requeue_failed($pdo, 50) === 1
+    && $state($old2['id'])['hls_state'] === 'PENDING' && (int)$state($old2['id'])['hls_attempts'] === 0);
+check('retry touches nothing else', hls_requeue_failed($pdo, 50) === 0 && $state($old1['id'])['hls_state'] === 'READY');
+@unlink("$videoDir/" . $old3['video_filename']);
+hls_transcode_post($pdo, $old3, $videoDir, $hlsRoot, $probe1080, $fakeEncode);
+check('a video whose file is gone is not offered to backfill again', $state($old3['id'])['hls_state'] === 'FAILED' && hls_queue_backfill($pdo, 50) === 0);
 
 // cleanup
 $pdo->exec('DELETE FROM talent_posts');
