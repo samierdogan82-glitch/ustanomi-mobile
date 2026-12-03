@@ -34,7 +34,8 @@ $api = (string)file_get_contents(__DIR__ . '/../../api/admin/business.php');
 check('list/detail need business.view', substr_count($api, "require_admin_permission('business.view')") === 2);
 check('writes need business.decide and the admin CSRF header', str_contains($api, "require_admin_permission('business.decide');\nrequire_admin_csrf(\$admin);") || str_contains($api, "require_admin_permission('business.decide');\r\nrequire_admin_csrf(\$admin);"));
 check('status never comes from the client', !str_contains($api, "\$payload['status']") && !str_contains($api, "\$payload['verified']"));
-$rev = (string)file_get_contents(__DIR__ . '/../../includes/business_review.php');
+// Line endings differ between a Windows checkout and CI; compare on LF.
+$rev = str_replace("\r\n", "\n", (string)file_get_contents(__DIR__ . '/../../includes/business_review.php'));
 check('row is locked, version checked, audit in the same transaction', str_contains($rev, 'FOR UPDATE') && str_contains($rev, "'STALE'")
     && strpos($rev, 'admin_audit($admin') < strpos($rev, '$pdo->commit();' . "\n" . '        return [\'status\' => $to'));
 check('admins cannot decide their own business', substr_count($rev, 'admin_assert_not_party($admin, [$userId])') === 2);
