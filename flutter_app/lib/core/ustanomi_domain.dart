@@ -128,6 +128,10 @@ class MarketplaceItem {
   /// Cover photo of the listing (server poster), null when none.
   final String? coverUrl;
 
+  /// The pro behind the listing (server user id), null in demo data. Lets a
+  /// request started from this listing go to that pro alone.
+  final int? proUserId;
+
   double get ratingAvg => rating;
 
   const MarketplaceItem({
@@ -152,6 +156,7 @@ class MarketplaceItem {
     required this.hiresCount,
     this.ratingCount = 0,
     this.coverUrl,
+    this.proUserId,
   });
 }
 

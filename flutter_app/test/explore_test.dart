@@ -4,9 +4,13 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ustanomi_flutter/core/network/api_client.dart';
+import 'package:ustanomi_flutter/core/session/session_store.dart';
 import 'package:ustanomi_flutter/core/ustanomi_domain.dart';
+import 'package:ustanomi_flutter/features/auth/auth_controller.dart';
+import 'package:ustanomi_flutter/features/auth/auth_repository.dart';
 import 'package:ustanomi_flutter/features/explore/explore_screen.dart';
 import 'package:ustanomi_flutter/features/explore/marketplace_repository.dart';
 import 'package:ustanomi_flutter/features/stories/stories_repository.dart';
@@ -343,6 +347,113 @@ void main() {
     expect(rows, findsWidgets);
     expect(tester.getSize(rows.first).width, 390);
     expect(tester.takeException(), isNull, reason: 'no overflow at 390 px');
+
+    // The smallest phones: the row narrows, nothing overflows.
+    tester.view.physicalSize = const Size(320, 640);
+    await tester.pump();
+    expect(tester.getSize(rows.first).width, 320);
+    expect(find.text('Teklif al'), findsWidgets);
+    expect(tester.takeException(), isNull, reason: 'no overflow at 320 px');
+  });
+
+  test('server row keeps the pro id; a missing or zero id is no target', () {
+    expect(
+        marketplaceItemFromJson(<String, Object?>{'id': 7, 'proUserId': 42})
+            .proUserId,
+        42);
+    expect(
+        marketplaceItemFromJson(<String, Object?>{'id': 8}).proUserId, isNull);
+    expect(
+        marketplaceItemFromJson(<String, Object?>{'id': 9, 'proUserId': 0})
+            .proUserId,
+        isNull);
+  });
+
+  test('a listing is "own" by pro id, else by handle', () {
+    final MarketplaceItem byId = marketplaceItemFromJson(
+        <String, Object?>{'id': 7, 'proUserId': 42, 'proHandle': '@ali'});
+    final MarketplaceItem byHandle = marketplaceItemFromJson(
+        <String, Object?>{'id': 8, 'proHandle': '@ali'});
+    const AuthUser ali =
+        AuthUser(id: 42, displayName: 'Ali', role: 'MASTER', handle: '@ali');
+    const AuthUser other =
+        AuthUser(id: 5, displayName: 'Veli', role: 'CUSTOMER', handle: '@ali');
+    expect(isOwnListing(byId, null), isFalse);
+    expect(isOwnListing(byId, ali), isTrue);
+    expect(isOwnListing(byId, other), isFalse,
+        reason: 'the id decides when the server sent one');
+    expect(isOwnListing(byHandle, ali), isTrue);
+  });
+
+  testWidgets('"Teklif al" on a row: guests sign in, members ask that pro',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final MarketplaceItem item = marketplaceItemFromJson(<String, Object?>{
+      'id': 7,
+      'proUserId': 42,
+      'proHandle': '@ali.tesisat',
+      'skillTitle': 'Su kaçağı tespiti',
+      'professionTitle': 'Tesisat',
+      'city': 'İzmir',
+      'priceTl': '1500',
+    });
+    final GoRouter router = GoRouter(routes: <RouteBase>[
+      GoRoute(
+          path: '/', builder: (_, __) => const Scaffold(body: ExploreScreen())),
+      GoRoute(
+          path: '/login',
+          builder: (_, GoRouterState s) => Text('LOGIN ${s.extra}')),
+      GoRoute(
+          path: '/requests/new',
+          builder: (_, GoRouterState s) =>
+              Text('FORM ${Uri.decodeFull(s.uri.query)}')),
+    ]);
+    final ProviderContainer c = ProviderContainer(overrides: [
+      sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+      authRepositoryProvider.overrideWithValue(DemoAuthRepository()),
+      storiesRepositoryProvider.overrideWithValue(DemoStoriesRepository()),
+      marketplaceRepositoryProvider.overrideWithValue(
+          DemoMarketplaceRepository(<MarketplaceItem>[item])),
+    ]);
+    addTearDown(c.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: c, child: MaterialApp.router(routerConfig: router)));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+
+    final Finder quote = find.byKey(const Key('explore-quote-7'));
+    expect(quote, findsOneWidget);
+    expect(tester.getSize(quote).height, greaterThanOrEqualTo(48),
+        reason: 'touch target');
+    expect(tester.takeException(), isNull, reason: 'no overflow at 390 px');
+
+    // Guest: sign in first, the request title travels along.
+    await tester.tap(quote);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('LOGIN'), findsOneWidget);
+    expect(find.textContaining('Su kaçağı tespiti'), findsOneWidget);
+    router.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // Signed-in customer: the form opens addressed to that pro and post.
+    final AuthController auth = c.read(authControllerProvider.notifier);
+    await tester.runAsync(() async {
+      await auth.requestCode(rawPhone: '5321234567');
+      await auth.verify(kDemoOtp, ageConfirmed: true);
+    });
+    await tester.pump();
+    await tester.tap(quote);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final String form =
+        tester.widget<Text>(find.textContaining('FORM')).data ?? '';
+    expect(form, contains('proUserId=42'));
+    expect(form, contains('postId=7'));
+    expect(form, contains('handle=ali.tesisat'));
   });
 
   testWidgets('typing in the search box jumps to the pros tab',
