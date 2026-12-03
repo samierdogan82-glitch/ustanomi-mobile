@@ -167,7 +167,7 @@ if ($method === 'GET') {
     if ($action === 'pro') {
         $proId = filter_var($_GET['proUserId'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         if ($proId === false || $proId === null) {
-            json_response(['status' => 'error', 'message' => 'Geçersiz usta.'], 400);
+            json_response(['status' => 'error', 'message' => 'Geçersiz uzman.'], 400);
         }
         $stmt = $pdo->prepare(STORY_FEED_SQL . story_feed_access() . $blockSql . ' AND s.pro_user_id = :pro ORDER BY s.created_at ASC LIMIT 50');
         $stmt->execute([':viewer' => $viewer, ':pro' => (int)$proId, ':acc_owner' => $viewer, ':acc_member' => $viewer] + $blockParams);
@@ -541,7 +541,7 @@ if ($action !== 'create') {
 
 // Only pros publish stories (customers watch).
 if (!in_array($user['role'], ['MASTER', 'ADMIN'], true)) {
-    json_response(['status' => 'error', 'message' => 'Hikâyeyi yalnızca profesyoneller paylaşabilir.'], 403);
+    json_response(['status' => 'error', 'message' => 'Hikâyeyi yalnızca uzmanlar paylaşabilir.'], 403);
 }
 // Retry / double tap: the same request id returns the story already made,
 // before the daily limit counts it as a new attempt.

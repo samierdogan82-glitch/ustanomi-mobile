@@ -121,7 +121,7 @@ if ($method === 'POST') {
                     )->execute([
                         ':id' => $user['id'],
                         ':h'  => $handle,
-                        ':t'  => $values['professionTitle'] ?? 'Usta',
+                        ':t'  => $values['professionTitle'] ?? 'Uzman',
                         ':c'  => $values['city'] ?? 'İstanbul',
                         ':d'  => $values['district'] ?? '',
                     ]);
@@ -163,7 +163,7 @@ if ($method === 'POST') {
         $kyc->execute([':id' => $user['id']]);
         $existingKyc = $kyc->fetch() ?: null;
         if (!can_apply_for_pro($user, $existingKyc['kyc_status'] ?? null)) {
-            json_response(['status' => 'error', 'errorCode' => 'KYC_ALREADY_SUBMITTED', 'message' => 'Usta başvurunuz zaten kayıtlı.'], 409);
+            json_response(['status' => 'error', 'errorCode' => 'KYC_ALREADY_SUBMITTED', 'message' => 'Uzman başvurunuz zaten kayıtlı.'], 409);
         }
         $v = validate_become_pro($payload);
         if ($v['errors'] !== []) {
@@ -189,7 +189,7 @@ if ($method === 'POST') {
             if ($dup->fetchColumn()) {
                 $pdo->rollBack();
                 log_security_audit('KYC_DUPLICATE_TCKN_REJECTED', 'USER', (string)$user['id']);
-                json_response(['status' => 'error', 'errorCode' => 'TCKN_TAKEN', 'message' => 'Bu T.C. Kimlik Numarası ile kayıtlı bir usta hesabı var.', 'errors' => ['tckn' => 'Bu T.C. Kimlik Numarası kullanımda.']], 409);
+                json_response(['status' => 'error', 'errorCode' => 'TCKN_TAKEN', 'message' => 'Bu T.C. Kimlik Numarası ile kayıtlı bir uzman hesabı var.', 'errors' => ['tckn' => 'Bu T.C. Kimlik Numarası kullanımda.']], 409);
             }
             $taken = $pdo->prepare('SELECT user_id FROM pro_social_profiles WHERE handle = :h AND user_id <> :id LIMIT 1');
             $taken->execute([':h' => $values['handle'], ':id' => $user['id']]);

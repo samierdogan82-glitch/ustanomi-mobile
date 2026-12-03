@@ -184,5 +184,5 @@ json_response([
         'verified'     => true,
         'status'       => 'OPEN_FOR_OFFERS',
     ],
-    'message'  => 'Telefon doğrulandı ve hizmet talebiniz ustalara açıldı.',
+    'message'  => 'Telefon doğrulandı ve hizmet talebiniz uzmanlara açıldı.',
 ]);

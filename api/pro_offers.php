@@ -41,7 +41,7 @@ $user   = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
 // belongs to — the "Tekliflerim" tab.
 if ($method === 'GET' && ($_GET['mine'] ?? '') === '1') {
     if ($user['role'] !== 'MASTER') {
-        json_response(['errorCode' => 'ROLE_FORBIDDEN', 'message' => 'Yalnızca ustalar tekliflerini listeleyebilir.'], 403);
+        json_response(['errorCode' => 'ROLE_FORBIDDEN', 'message' => 'Yalnızca uzmanlar tekliflerini listeleyebilir.'], 403);
     }
     expire_open_leads(db(), $nowUtc->format('Y-m-d H:i:s'), null);
     $stmt = db()->prepare(
@@ -160,7 +160,7 @@ if ($claimedRole !== '' && strtoupper($claimedRole) !== strtoupper((string)$user
 if ($user['role'] !== 'MASTER' || (int)$user['is_verified_master'] !== 1) {
     json_response([
         'errorCode' => 'PRO_VERIFICATION_REQUIRED',
-        'message'   => 'Yalnızca MEB/MYK belgeli doğrulanmış ustalar teklif verebilir.',
+        'message'   => 'Yalnızca MEB/MYK belgeli doğrulanmış uzmanlar teklif verebilir.',
     ], 403);
 }
 
@@ -233,7 +233,7 @@ if ((int)$lead['owner_customer_id'] === (int)$user['id']) {
 // Direct hire: a lead addressed to one pro takes offers from that pro only.
 if (($lead['target_pro_user_id'] ?? null) !== null && (int)$lead['target_pro_user_id'] !== (int)$user['id']) {
     log_security_audit('IDOR_TARGETED_LEAD_BID_BLOCKED', 'LEAD', (string)$leadId);
-    json_response(['errorCode' => 'LEAD_TARGETED_TO_OTHER_PRO', 'message' => 'Bu talep başka bir ustaya özel; teklif veremezsiniz.'], 403);
+    json_response(['errorCode' => 'LEAD_TARGETED_TO_OTHER_PRO', 'message' => 'Bu talep başka bir uzmana özel; teklif veremezsiniz.'], 403);
 }
 if (lead_is_expired($lead, $nowUtc)) {
     // No cron: the first pro to bid after the deadline writes EXPIRED back.

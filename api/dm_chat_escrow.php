@@ -361,7 +361,7 @@ if (is_blocked_between($pdo, $uid, $recipientId)) {
 }
 // Price cards are offers: only pros send them.
 if ($messageType === 'PROFORMA_ESCROW_CARD' && $user['role'] !== 'MASTER') {
-    json_response(['status' => 'error', 'message' => 'Teklif kartını yalnızca ustalar gönderebilir.'], 403);
+    json_response(['status' => 'error', 'message' => 'Teklif kartını yalnızca uzmanlar gönderebilir.'], 403);
 }
 
 // The client's isEscrowLocked is ignored: it used to let anyone skip masking.

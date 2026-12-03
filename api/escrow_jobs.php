@@ -451,7 +451,7 @@ if ($action === 'dispute_reply') {
         $req = dispute_job_for($pdo, $user, $requestId, true);
         if ((int)($req['master_id'] ?? 0) !== (int)$user['id']) {
             log_security_audit('IDOR_DISPUTE_REPLY_BLOCKED', 'SERVICE_REQUEST', (string)$requestId);
-            throw new RuntimeException('Yalnızca işe atanmış usta itiraza yanıt verebilir.');
+            throw new RuntimeException('Yalnızca işe atanmış uzman itiraza yanıt verebilir.');
         }
         $lock = $pdo->prepare('SELECT id, status FROM dispute_cases WHERE service_request_id = :id LIMIT 1 FOR UPDATE');
         $lock->execute([':id' => $requestId]);
@@ -479,8 +479,8 @@ if ($action === 'dispute_reply') {
         $pdo,
         (int)$req['customer_id'],
         'JOB_STATUS',
-        'Usta itiraza yanıt verdi',
-        ((string)($user['full_name'] ?? '') ?: 'Usta') . ' · ' . (string)$req['title'] . ' · Yanıtı itiraz detayında okuyabilirsin.',
+        'Uzman itiraza yanıt verdi',
+        ((string)($user['full_name'] ?? '') ?: 'Uzman') . ' · ' . (string)$req['title'] . ' · Yanıtı itiraz detayında okuyabilirsin.',
         '/jobs/' . $requestId . '/dispute'
     );
 

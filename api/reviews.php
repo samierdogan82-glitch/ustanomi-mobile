@@ -45,14 +45,14 @@ if ($method === 'GET') {
             $h->execute([':h' => $handle]);
             $proId = (int)($h->fetchColumn() ?: 0);
             if ($proId <= 0) {
-                json_response(['status' => 'error', 'message' => 'Usta bulunamadı.'], 404);
+                json_response(['status' => 'error', 'message' => 'Uzman bulunamadı.'], 404);
             }
         }
         $stats = $pdo->prepare('SELECT rating_avg, rating_count FROM pro_social_profiles WHERE user_id = :p LIMIT 1');
         $stats->execute([':p' => $proId]);
         $profile = $stats->fetch();
         if (!$profile) {
-            json_response(['status' => 'error', 'message' => 'Usta bulunamadı.'], 404);
+            json_response(['status' => 'error', 'message' => 'Uzman bulunamadı.'], 404);
         }
         $params = [':p' => $proId];
         $filter = '';
@@ -255,7 +255,7 @@ if ($action === 'reply') {
     }
     log_security_audit('REVIEW_REPLIED', 'JOB_REVIEW', (string)$reviewId);
     notify_user($pdo, (int)$review['reviewer_user_id'], 'JOB_STATUS',
-        ($user['full_name'] ?? 'Usta') . ' değerlendirmene yanıt verdi', mb_substr($v['reply'], 0, 120), '/jobs');
+        ($user['full_name'] ?? 'Uzman') . ' değerlendirmene yanıt verdi', mb_substr($v['reply'], 0, 120), '/jobs');
 
     $sel = $pdo->prepare(REVIEW_SELECT . ' WHERE r.id = :id');
     $sel->execute([':id' => $reviewId]);

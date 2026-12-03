@@ -122,7 +122,7 @@ function lead_target_payload(array $payload): array
         return ['proUserId' => null, 'postId' => null, 'error' => [
             'errorCode' => 'INVALID_TARGET',
             'status'    => 400,
-            'message'   => 'Hedef usta veya video kimliği geçersiz.',
+            'message'   => 'Hedef uzman veya video kimliği geçersiz.',
         ]];
     }
     // A post without a pro is meaningless; drop it rather than store a dangling id.
@@ -143,22 +143,22 @@ function lead_target_error(array|false|null $proRow, int $customerId, bool $bloc
 {
     if (!$proRow || (int)($proRow['id'] ?? 0) <= 0 || (int)($proRow['is_active'] ?? 1) !== 1
         || ($proRow['deleted_at'] ?? null) !== null) {
-        return ['errorCode' => 'TARGET_PRO_NOT_FOUND', 'status' => 404, 'message' => 'Hedef usta bulunamadı.'];
+        return ['errorCode' => 'TARGET_PRO_NOT_FOUND', 'status' => 404, 'message' => 'Hedef uzman bulunamadı.'];
     }
     if ((int)$proRow['id'] === $customerId) {
         return ['errorCode' => 'TARGET_SELF', 'status' => 400, 'message' => 'Kendinize talep gönderemezsiniz.'];
     }
     if (strtoupper((string)($proRow['role'] ?? '')) !== 'MASTER') {
-        return ['errorCode' => 'TARGET_NOT_PRO', 'status' => 400, 'message' => 'Talep yalnızca bir ustaya yönlendirilebilir.'];
+        return ['errorCode' => 'TARGET_NOT_PRO', 'status' => 400, 'message' => 'Talep yalnızca bir uzmana yönlendirilebilir.'];
     }
     if ((int)($proRow['is_suspended'] ?? 0) === 1) {
-        return ['errorCode' => 'TARGET_PRO_SUSPENDED', 'status' => 409, 'message' => 'Bu usta şu an talep alamıyor.'];
+        return ['errorCode' => 'TARGET_PRO_SUSPENDED', 'status' => 409, 'message' => 'Bu uzman şu an talep alamıyor.'];
     }
     if ((int)($proRow['is_verified_master'] ?? 0) !== 1) {
-        return ['errorCode' => 'TARGET_PRO_NOT_VERIFIED', 'status' => 409, 'message' => 'Bu usta henüz doğrulanmadı; talep yalnızca doğrulanmış ustalara gönderilebilir.'];
+        return ['errorCode' => 'TARGET_PRO_NOT_VERIFIED', 'status' => 409, 'message' => 'Bu uzman henüz doğrulanmadı; talep yalnızca doğrulanmış uzmanlara gönderilebilir.'];
     }
     if ($blockedBetween) {
-        return ['errorCode' => 'TARGET_BLOCKED', 'status' => 403, 'message' => 'Bu ustaya talep gönderemezsiniz.'];
+        return ['errorCode' => 'TARGET_BLOCKED', 'status' => 403, 'message' => 'Bu uzmana talep gönderemezsiniz.'];
     }
     return null;
 }

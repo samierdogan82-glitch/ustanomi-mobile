@@ -155,7 +155,7 @@ if ($method === 'GET') {
         $p->execute([':h' => $handle]);
         $pro = $p->fetch();
         if (!$pro) {
-            json_response(['status' => 'error', 'message' => 'Usta bulunamadı.'], 404);
+            json_response(['status' => 'error', 'message' => 'Uzman bulunamadı.'], 404);
         }
         $proId = (int)$pro['user_id'];
         $me    = (int)($_SESSION['user_id'] ?? 0);
@@ -165,7 +165,7 @@ if ($method === 'GET') {
             $bb = $pdo->prepare('SELECT 1 FROM user_blocks WHERE blocker_user_id = :p AND blocked_user_id = :me');
             $bb->execute([':p' => $proId, ':me' => $me]);
             if ($bb->fetchColumn()) {
-                json_response(['status' => 'error', 'message' => 'Usta bulunamadı.'], 404);
+                json_response(['status' => 'error', 'message' => 'Uzman bulunamadı.'], 404);
             }
             $ib = $pdo->prepare('SELECT 1 FROM user_blocks WHERE blocker_user_id = :me AND blocked_user_id = :p');
             $ib->execute([':me' => $me, ':p' => $proId]);
