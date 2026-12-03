@@ -12,3 +12,5 @@
 - Push öncesi CI'ın aynısını çalıştır: `dart format --output=none --set-exit-if-changed lib test`. Master'a biçimsiz dosya girmişse PR'ın CI'ı da kalır; master'ı dala alıp dosyayı biçimle.
 - MySQL `UPDATE ... SET a = a + 1, b = IF(a ...)` soldan sağa işler: ikinci ifadede `a` zaten artmıştır; `a + 1` yazma.
 - Windows'ta PHP `escapeshellarg()` `%` karakterini boşluğa çevirir; komut metnini test ederken `%03d` gibi kalıpları birebir arama.
+- Kaynak dosyanın metnini okuyan testte satır sonlarını LF'ye çevirerek karşılaştır; Windows checkout'unda CRLF yüzünden yalnız yerelde kalır.
+- Bash heredoc içinde ters eğik çizgi yazma (kabuk kancası `\`'yi tek çizgiye, kaçışları gerçek karaktere çevirebiliyor); betiği Write aracıyla dosyaya yaz ya da `chr()` kullan.
