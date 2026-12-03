@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/video-upload.php';
+require_once __DIR__ . '/../includes/video-hls.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/notifications.php';
 init_secure_session();
@@ -215,6 +216,14 @@ try {
 }
 
 $newId = (int)$pdo->lastInsertId();
+// Queue the HLS conversion (scripts/transcode-hls.php). The MP4 plays meanwhile.
+if (hls_enabled()) {
+    try {
+        $pdo->prepare('UPDATE talent_posts SET hls_state = "PENDING" WHERE id = :id')->execute([':id' => $newId]);
+    } catch (Throwable $ex) {
+        error_log('hls queue: ' . $ex->getMessage());
+    }
+}
 after_post_created($pdo, $newId, (int)$user['id'], (string)($user['full_name'] ?? ''), $handle, $skillTitle . ' ' . $description);
 log_security_audit('TALENT_VIDEO_SHARED', 'TALENT_POST', (string)$newId, ['size' => $video['size'], 'mime' => $video['mime']]);
 $url = showcase_video_url($video['stored_filename']);

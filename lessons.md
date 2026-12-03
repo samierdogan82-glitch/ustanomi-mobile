@@ -10,3 +10,5 @@
 - PHP docblock içine cron satırı yazarken `*/10` kullanma (`*/` yorumu kapatır); dakikaları tek tek yaz.
 - `schema.sql`'e ekleme yapınca boş bir veritabanına yükleyip dene; eksik `) ENGINE=...;` sonraki tüm tabloları düşürür.
 - Push öncesi CI'ın aynısını çalıştır: `dart format --output=none --set-exit-if-changed lib test`. Master'a biçimsiz dosya girmişse PR'ın CI'ı da kalır; master'ı dala alıp dosyayı biçimle.
+- MySQL `UPDATE ... SET a = a + 1, b = IF(a ...)` soldan sağa işler: ikinci ifadede `a` zaten artmıştır; `a + 1` yazma.
+- Windows'ta PHP `escapeshellarg()` `%` karakterini boşluğa çevirir; komut metnini test ederken `%03d` gibi kalıpları birebir arama.

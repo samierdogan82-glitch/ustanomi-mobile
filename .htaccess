@@ -52,3 +52,8 @@ ServerSignature Off
     RewriteRule ^ /www/index.html [L]
 </IfModule>
 
+# HLS playlists and segments (uploads/hls, includes/video-hls.php).
+<IfModule mod_mime.c>
+    AddType application/vnd.apple.mpegurl .m3u8
+    AddType video/mp2t .ts
+</IfModule>

@@ -25,6 +25,7 @@ require_once __DIR__ . '/../includes/media-quarantine.php';
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/business_profile.php';
 require_once __DIR__ . '/../includes/video-upload.php';
+require_once __DIR__ . '/../includes/video-hls.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/avatar.php';
@@ -64,6 +65,7 @@ function social_post_row(array $r): array
         'viewsCount'    => (int)($r['views_count'] ?? 0),
         'commentsCount' => (int)($r['comments_count'] ?? 0),
         'videoUrl'      => showcase_video_url($r['video_filename'] !== null ? (string)$r['video_filename'] : null),
+        'hlsUrl'        => hls_url_for_row($r),
         'posterUrl'     => showcase_poster_url(($r['poster_filename'] ?? null) !== null ? (string)$r['poster_filename'] : null),
         'createdAt'     => (string)$r['created_at'],
     ];
@@ -171,7 +173,7 @@ if ($method === 'GET') {
             $ib->execute([':me' => $me, ':p' => $proId]);
             $isBlocked = (bool)$ib->fetchColumn();
         }
-        $posts = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . ' FROM talent_posts p
+        $posts = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . hls_columns_sql('p.') . ' FROM talent_posts p
              WHERE p.pro_user_id = :u AND p.moderation_state = "VISIBLE" ORDER BY p.id DESC LIMIT 60');
         $posts->execute([':u' => $proId]);
         $postRows = social_posts($pdo, $posts->fetchAll());
@@ -260,7 +262,7 @@ if ($method === 'GET') {
     }
 
     if ($action === 'saved') {
-        $stmt = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . ' FROM talent_saves s
+        $stmt = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . hls_columns_sql('p.') . ' FROM talent_saves s
              JOIN talent_posts p ON p.id = s.talent_post_id
              WHERE s.user_id = :u AND p.moderation_state = "VISIBLE"
                AND ' . blocked_filter_sql('p.pro_user_id', ':me') . '
@@ -271,7 +273,7 @@ if ($method === 'GET') {
 
     if ($action === 'liked') {
         // "Beğenilenler" tab: only the user sees it (requires their session).
-        $stmt = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . ' FROM talent_likes l
+        $stmt = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . hls_columns_sql('p.') . ' FROM talent_likes l
              JOIN talent_posts p ON p.id = l.talent_post_id
              WHERE l.user_id = :u AND p.moderation_state = "VISIBLE"
                AND ' . blocked_filter_sql('p.pro_user_id', ':me') . '
@@ -662,7 +664,7 @@ if ($action === 'delete_post' || $action === 'update_post') {
     // Edits re-derive hashtags; mentions notify only when a post is created.
     sync_post_hashtags($pdo, $postId, $fields['skill_title'] . ' ' . $fields['description']);
     log_security_audit('TALENT_POST_UPDATED', 'TALENT_POST', (string)$postId);
-    $sel = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . ' FROM talent_posts p WHERE p.id = :id');
+    $sel = $pdo->prepare('SELECT ' . SOCIAL_POST_COLUMNS . hls_columns_sql('p.') . ' FROM talent_posts p WHERE p.id = :id');
     $sel->execute([':id' => $postId]);
     $updated = $sel->fetch();
     json_response(['status' => 'ok', 'post' => $updated ? social_posts($pdo, [$updated])[0] : null]);
