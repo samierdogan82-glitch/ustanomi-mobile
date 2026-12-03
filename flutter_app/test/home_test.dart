@@ -43,7 +43,7 @@ void main() {
     expect(find.text('Talep oluştur'), findsOneWidget);
     expect(find.text('Uzman bul'), findsOneWidget);
     expect(find.text('İşlerim'), findsOneWidget);
-    expect(find.text('Ustalardan'), findsOneWidget);
+    expect(find.text('Uzmanlardan'), findsOneWidget);
   });
 
   testWidgets('"Videolar" shows the vertical player, "Akış" comes back',

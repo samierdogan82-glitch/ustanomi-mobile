@@ -176,7 +176,7 @@ class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
             onPressed: () => Navigator.of(context).canPop()
                 ? context.pop()
                 : context.go('/profile')),
-        title: const Text('Profesyonel hesaba geç'),
+        title: const Text('Uzman hesabına geç'),
         backgroundColor: context.colors.bgPrimary,
       ),
       body: !auth.isLoggedIn

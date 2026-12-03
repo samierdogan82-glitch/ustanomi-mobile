@@ -314,7 +314,7 @@ class ProDetailsSection extends StatelessWidget {
                           ])),
                 const SizedBox(height: 4),
                 const Text(
-                    'Fiyatlar ustanın beyanıdır; kesin tutar teklifte belirlenir.',
+                    'Fiyatlar uzmanın beyanıdır; kesin tutar teklifte belirlenir.',
                     style: TextStyle(
                         color: UstanomiTokens.textMuted, fontSize: 12))
               ]

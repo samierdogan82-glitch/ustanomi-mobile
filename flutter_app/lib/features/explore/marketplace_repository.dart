@@ -480,7 +480,7 @@ final List<ExploreCollection> kExploreCollections = <ExploreCollection>[
   ),
   ExploreCollection(
     code: 'EXPERIENCED',
-    title: 'Deneyimli profesyoneller',
+    title: 'Deneyimli uzmanlar',
     subtitle: 'En az 50 iş, en az 10 değerlendirme',
     icon: Icons.workspace_premium_rounded,
     hue: 20,

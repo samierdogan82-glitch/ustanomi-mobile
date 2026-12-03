@@ -150,7 +150,8 @@ class _AreaPickerSheetState extends State<AreaPickerSheet> {
                         key: const Key('area-all'),
                         icon: Icons.public_rounded,
                         title: kAllTurkeyLabel,
-                        subtitle: 'Her yerden ustalar; uzaktan hizmetler dahil',
+                        subtitle:
+                            'Her yerden uzmanlar; uzaktan hizmetler dahil',
                         selected: (_city ?? '').isEmpty,
                         onTap: () => _pickCity(null),
                       ),

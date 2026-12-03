@@ -135,7 +135,7 @@ class _JobCardState extends ConsumerState<_JobCard> {
           'Müşteriye bildirildi. ${job.autoReleaseDays} gün içinde yanıt gelmezse ödeme otomatik geçer.',
         // Released, not paid: the transfer goes out with the next payout batch.
         JobAction.approve =>
-          'Ödeme onaylandı. ${_tl(UstanomiDomain.calculateEscrowSplitKurus(job.amountKurus).proPayoutKurus)} ustanın hak edişine eklendi; banka transferiyle ödenecek.',
+          'Ödeme onaylandı. ${_tl(UstanomiDomain.calculateEscrowSplitKurus(job.amountKurus).proPayoutKurus)} uzmanın hak edişine eklendi; banka transferiyle ödenecek.',
         JobAction.dispute => 'İtiraz açıldı.',
       })));
     } on ApiException catch (e) {
@@ -288,8 +288,8 @@ class _JobCardState extends ConsumerState<_JobCard> {
                       isPro
                           ? 'İşi bitirdiğini bildirdin. Müşteri onaylamazsa ödeme '
                               '${_date(job.autoReleaseAt!)} tarihinde otomatik geçer.'
-                          : 'Usta işi bitirdiğini bildirdi. ${_date(job.autoReleaseAt!)} '
-                              'tarihine kadar onaylamaz veya itiraz etmezsen ödeme otomatik ustaya geçer.',
+                          : 'Uzman işi bitirdiğini bildirdi. ${_date(job.autoReleaseAt!)} '
+                              'tarihine kadar onaylamaz veya itiraz etmezsen ödeme otomatik uzmana geçer.',
                       style: TextStyle(
                           fontSize: 12, color: context.colors.textMuted)),
                 ),

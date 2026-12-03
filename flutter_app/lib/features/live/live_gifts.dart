@@ -152,7 +152,7 @@ class _LiveGiftCatalogScreenState extends State<LiveGiftCatalogScreen> {
               'Canlı yayında her zaman; paylaşımlarda ise iş kanıtlandıkça: '
               'Bronz (100 beğeni ya da 5 iş) standart, Gümüş (1.000 / 25) pro, '
               'Altın (10.000 / 100) efsane hediyeleri açar. Hediye verilen '
-              'profesyonel %85 alır.',
+              'uzman %85 alır.',
               style: TextStyle(color: UstanomiTokens.textMuted, fontSize: 12)),
         ),
         SizedBox(

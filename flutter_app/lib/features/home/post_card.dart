@@ -232,7 +232,7 @@ class PostCard extends ConsumerWidget {
                             if (v.verifiedKyc) ...<Widget>[
                               const SizedBox(width: 4),
                               const Tooltip(
-                                message: 'Kimliği doğrulanmış profesyonel',
+                                message: 'Kimliği doğrulanmış uzman',
                                 child: Icon(Icons.verified,
                                     size: 16, color: UstanomiTokens.verified),
                               ),
@@ -560,7 +560,7 @@ class _CoverFallback extends StatelessWidget {
           left: 16,
           top: 16,
           child: Text(
-            category.isEmpty ? 'Usta videosu' : category,
+            category.isEmpty ? 'Uzman videosu' : category,
             style: TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.w900,

@@ -44,7 +44,7 @@ class SettingsScreen extends ConsumerWidget {
               _Item(Icons.account_balance_outlined, 'Ödeme bilgileri',
                   onTap: () => context.push(kPayoutProfilePathRoute))
             else if (auth.user!.canApplyForPro)
-              _Item(Icons.workspace_premium_outlined, 'Profesyonel hesaba geç',
+              _Item(Icons.workspace_premium_outlined, 'Uzman hesabına geç',
                   onTap: () => context.push('/become-pro')),
             const _Header('Gizlilik'),
             _Item(Icons.stars_rounded, 'Yakın Arkadaşlar',
