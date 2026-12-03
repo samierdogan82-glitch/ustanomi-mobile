@@ -16,3 +16,5 @@
 - Bash heredoc içinde ters eğik çizgi yazma: kabuk kancası çift ters eğik çizgiyi teke indirebiliyor ve kaçışları gerçek karaktere çevirebiliyor. Betiği Write aracıyla dosyaya yaz ya da `chr()` kullan.
 - Girişten sonra oturum yenilenir; testte giriş öncesi alınan CSRF belirteciyle POST atma, girişten sonra yeniden al.
 - Yeni bir sunucu koruması eklerken (yönetici bekleme süresi, ödeme profili şartı, sahte ödeme kapısı izni) `tests/php_db` altındaki ilgili testleri de çalıştır; CI onları çalıştırmadığı için sessizce eskirler.
+- `users` tablosuna benzersiz ya da kişisel bir sütun eklerken (kullanıcı adı, şehir) `includes/account-deletion.php` içindeki anonimleştirme sorgusuna da ekle; yoksa silinen hesap o değeri tutmaya devam eder.
+- Yerel PHP'de `pdo_sqlite`, `fileinfo` ve `gd` kapalı: testleri `-d extension_dir=C:/Projeler/php-8.2/ext -d extension=pdo_sqlite -d extension=fileinfo` ile çalıştır; yoksa SQLite kullanan birim testleri sessizce atlanır.

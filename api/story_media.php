@@ -31,16 +31,16 @@ if ($viewer <= 0 || $id === false || $id === null) {
     story_media_not_found();
 }
 $pdo = db();
-$q = $pdo->prepare('SELECT s.pro_user_id, s.media_filename, s.media_mime FROM pro_stories s
+$q = $pdo->prepare('SELECT s.author_user_id, s.media_filename, s.media_mime FROM pro_stories s
      WHERE s.id = :id AND s.audience = "CLOSE_FRIENDS" AND s.moderation_state = "VISIBLE"
-       AND (s.expires_at > UTC_TIMESTAMP() OR s.pro_user_id = :own OR EXISTS (
+       AND (s.expires_at > UTC_TIMESTAMP() OR s.author_user_id = :own OR EXISTS (
             SELECT 1 FROM story_highlight_items hi
-            JOIN story_highlights h ON h.id = hi.highlight_id AND h.owner_user_id = s.pro_user_id
+            JOIN story_highlights h ON h.id = hi.highlight_id AND h.owner_user_id = s.author_user_id
             WHERE hi.story_id = s.id))
        AND ' . story_access_sql('s', ':acc_owner', ':acc_member'));
 $q->execute([':id' => $id, ':own' => $viewer, ':acc_owner' => $viewer, ':acc_member' => $viewer]);
 $row = $q->fetch();
-if (!$row || is_blocked_between($pdo, $viewer, (int)$row['pro_user_id'])) {
+if (!$row || is_blocked_between($pdo, $viewer, (int)$row['author_user_id'])) {
     story_media_not_found();
 }
 $file = (string)$row['media_filename'];

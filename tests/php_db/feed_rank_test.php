@@ -51,7 +51,7 @@ $pro = $mk('pro');
 $viewer = $mk('viewer');
 $post = static function (string $title, array $c, int $ageHours, string $state = 'VISIBLE') use ($pdo, $pro): int {
     $pdo->prepare(
-        "INSERT INTO talent_posts (pro_user_id, pro_handle, skill_title, description, video_filename, likes_count, comments_count,
+        "INSERT INTO talent_posts (author_user_id, pro_handle, skill_title, description, video_filename, likes_count, comments_count,
                                    views_count, work_requests_count, trending_score, moderation_state, created_at)
          VALUES (:u, '@ranktestusta', :t, 'd', :f, :l, :c, :v, :r, :tr, :m, DATE_SUB(NOW(), INTERVAL :h HOUR))"
     )->execute([':u' => $pro, ':t' => $title, ':f' => md5($title) . '.mp4', ':l' => $c['likes'] ?? 0, ':c' => $c['comments'] ?? 0,

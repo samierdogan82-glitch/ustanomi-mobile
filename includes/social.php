@@ -12,7 +12,7 @@ const USTANOMI_COMMENT_MAX_CHARS = 500;
 const USTANOMI_SOCIAL_TOGGLES = [
     'like'   => ['table' => 'talent_likes', 'owner' => 'user_id', 'target' => 'talent_post_id', 'counter' => 'likes_count'],
     'save'   => ['table' => 'talent_saves', 'owner' => 'user_id', 'target' => 'talent_post_id', 'counter' => null],
-    'follow' => ['table' => 'pro_follows', 'owner' => 'follower_user_id', 'target' => 'pro_user_id', 'counter' => 'followers_count'],
+    'follow' => ['table' => 'pro_follows', 'owner' => 'follower_user_id', 'target' => 'target_user_id', 'counter' => 'followers_count'],
 ];
 
 /**
@@ -75,13 +75,13 @@ function validate_post_update(array $payload): array
 /**
  * Only the author of a still-visible post may edit or delete it. Hidden or
  * deleted posts are treated as missing so moderation cannot be undone by the owner.
- * @param array{pro_user_id: int|string, moderation_state: string}|false|null $row
+ * @param array{author_user_id: int|string, moderation_state: string}|false|null $row
  */
 function post_owner_can_modify(array|false|null $row, int $uid): bool
 {
     return is_array($row)
         && $uid > 0
-        && (int)$row['pro_user_id'] === $uid
+        && (int)$row['author_user_id'] === $uid
         && (string)$row['moderation_state'] === 'VISIBLE';
 }
 
@@ -133,7 +133,7 @@ function user_handle_sync(PDO $pdo, int $userId, string $handle, ?string $city =
         $pdo->prepare('UPDATE users SET handle = :h, city = :c WHERE id = :u')
             ->execute([':h' => $handle, ':c' => $city, ':u' => $userId]);
     }
-    $pdo->prepare('UPDATE talent_posts SET pro_handle = :h WHERE pro_user_id = :u AND pro_handle <> :h2')
+    $pdo->prepare('UPDATE talent_posts SET pro_handle = :h WHERE author_user_id = :u AND pro_handle <> :h2')
         ->execute([':h' => $handle, ':u' => $userId, ':h2' => $handle]);
 }
 
@@ -205,7 +205,7 @@ function parse_id_list(string $csv, int $max = 50): array
 
 /**
  * SQL condition that hides rows whose author blocked the viewer or is blocked
- * by the viewer. $authorExpr is a column such as 'p.pro_user_id'; $viewerParam
+ * by the viewer. $authorExpr is a column such as 'p.author_user_id'; $viewerParam
  * a named placeholder the caller binds to the viewer id. The placeholder is
  * used exactly once (native prepares forbid repeats). Self blocks cannot exist,
  * so a viewer's own rows are never hidden.
@@ -243,7 +243,7 @@ function is_blocked_between(PDO $pdo, int $a, int $b): bool
  */
 function remove_follows_between(PDO $pdo, int $a, int $b): void
 {
-    $del = $pdo->prepare('DELETE FROM pro_follows WHERE follower_user_id = :f AND pro_user_id = :p');
+    $del = $pdo->prepare('DELETE FROM pro_follows WHERE follower_user_id = :f AND target_user_id = :p');
     $dec = $pdo->prepare('UPDATE pro_social_profiles SET ' . counter_delta_sql('followers_count', false) . ' WHERE user_id = :p');
     foreach ([[$a, $b], [$b, $a]] as [$follower, $pro]) {
         $del->execute([':f' => $follower, ':p' => $pro]);

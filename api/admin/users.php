@@ -72,7 +72,7 @@ if ($method === 'GET') {
         $sql = 'SELECT id, email, phone, full_name, role, is_verified_master, is_active, is_suspended, suspended_reason,
                        efatura_badge, deletion_requested_at, created_at,
                        COALESCE((SELECT sp.followers_count FROM pro_social_profiles sp WHERE sp.user_id = users.id), 0) AS followers_count,
-                       (SELECT COUNT(*) FROM talent_posts tp WHERE tp.pro_user_id = users.id AND tp.moderation_state = "VISIBLE") AS posts_count
+                       (SELECT COUNT(*) FROM talent_posts tp WHERE tp.author_user_id = users.id AND tp.moderation_state = "VISIBLE") AS posts_count
                 FROM users WHERE ' . implode(' AND ', $where) . '
                 ORDER BY id DESC LIMIT :lim OFFSET :off';
         $stmt = $pdo->prepare($sql);

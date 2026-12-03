@@ -73,7 +73,7 @@ $other  = $mk('other');
 $homePro = $mkPro('h', 'HOME_TECH');
 $autoPro = $mkPro('a', 'AUTO_LOGISTICS');
 $post = static function (int $pro, string $cluster, float $score) use ($pdo): int {
-    $pdo->prepare("INSERT INTO talent_posts (pro_user_id, pro_handle, cluster_code, skill_title, description, video_filename, rank_score, rank_updated_at)
+    $pdo->prepare("INSERT INTO talent_posts (author_user_id, pro_handle, cluster_code, skill_title, description, video_filename, rank_score, rank_updated_at)
                    VALUES (:u, '@ctl', :c, 'Başlık', 'd', :f, :s, NOW())")
         ->execute([':u' => $pro, ':c' => $cluster, ':f' => bin2hex(random_bytes(8)) . '.mp4', ':s' => $score]);
     return (int)$pdo->lastInsertId();

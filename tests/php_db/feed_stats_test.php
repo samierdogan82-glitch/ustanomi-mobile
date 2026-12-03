@@ -64,12 +64,12 @@ $mk = static function (string $tag, string $role = 'CUSTOMER') use ($pdo): int {
 $viewer = $mk('viewer');
 $pro = $mk('pro', 'MASTER');
 $pdo->prepare('INSERT INTO pro_social_profiles (user_id, handle, cluster_code, profession_title, city) VALUES (:u, "stattestusta", "HOME_TECH", "Usta", "Ankara")')->execute([':u' => $pro]);
-$pdo->prepare("INSERT INTO talent_posts (pro_user_id, pro_handle, cluster_code, skill_title, description, video_filename, views_count, likes_count, work_requests_count,
+$pdo->prepare("INSERT INTO talent_posts (author_user_id, pro_handle, cluster_code, skill_title, description, video_filename, views_count, likes_count, work_requests_count,
                                          watch_count, completions_count, rank_score, rank_updated_at)
                VALUES (:u, '@stattestusta', 'HOME_TECH', 'En iyi video', 'd', 'a.mp4', 300, 20, 2, 40, 10, 180.5, NOW())")->execute([':u' => $pro]);
 $best = (int)$pdo->lastInsertId();
-$pdo->prepare("INSERT INTO talent_posts (pro_user_id, pro_handle, skill_title, description, video_filename, rank_score, rank_updated_at) VALUES (:u, '@stattestusta', 'Zayıf', 'd', 'b.mp4', 12, NOW())")->execute([':u' => $pro]);
-$pdo->prepare("INSERT INTO talent_posts (pro_user_id, pro_handle, skill_title, description, video_filename, rank_score, moderation_state) VALUES (:u, '@stattestusta', 'Gizli', 'd', 'c.mp4', 999, 'HIDDEN')")->execute([':u' => $pro]);
+$pdo->prepare("INSERT INTO talent_posts (author_user_id, pro_handle, skill_title, description, video_filename, rank_score, rank_updated_at) VALUES (:u, '@stattestusta', 'Zayıf', 'd', 'b.mp4', 12, NOW())")->execute([':u' => $pro]);
+$pdo->prepare("INSERT INTO talent_posts (author_user_id, pro_handle, skill_title, description, video_filename, rank_score, moderation_state) VALUES (:u, '@stattestusta', 'Gizli', 'd', 'c.mp4', 999, 'HIDDEN')")->execute([':u' => $pro]);
 
 // Today's activity: 4 views, 2 watches (1 finished), 1 like, 1 save, 1 follow, 1 direct request.
 for ($i = 0; $i < 4; $i++) {
@@ -79,7 +79,7 @@ $pdo->prepare('INSERT INTO talent_post_watches (talent_post_id, viewer_key, watc
     ->execute([':p' => $best, ':k' => hash('sha256', 'w1'), ':p2' => $best, ':k2' => hash('sha256', 'w2')]);
 $pdo->prepare('INSERT INTO talent_likes (user_id, talent_post_id) VALUES (:u, :p)')->execute([':u' => $viewer, ':p' => $best]);
 $pdo->prepare('INSERT INTO talent_saves (user_id, talent_post_id) VALUES (:u, :p)')->execute([':u' => $viewer, ':p' => $best]);
-$pdo->prepare('INSERT INTO pro_follows (follower_user_id, pro_user_id) VALUES (:f, :p)')->execute([':f' => $viewer, ':p' => $pro]);
+$pdo->prepare('INSERT INTO pro_follows (follower_user_id, target_user_id) VALUES (:f, :p)')->execute([':f' => $viewer, ':p' => $pro]);
 $pdo->prepare("INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details, target_pro_user_id) VALUES (:u, '5550002020', 'İş', 'Ev', 'Ankara', 'd', :p)")->execute([':u' => $viewer, ':p' => $pro]);
 $pdo->prepare("INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details) VALUES (:u, '5550002020', 'Açık talep', 'Ev', 'Ankara', 'd')")->execute([':u' => $viewer]);
 

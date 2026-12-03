@@ -57,7 +57,7 @@ $mk = static function (string $email, string $name, string $role) use ($pdo): in
 $owner = $mk('like-test-o@test.local', 'Usta Sahip', 'MASTER');
 $fan = $mk('like-test-f@test.local', 'Ayşe Beğenen', 'CUSTOMER');
 $blocked = $mk('like-test-b@test.local', 'Engelli Kişi', 'CUSTOMER');
-$pdo->prepare("INSERT INTO talent_posts (pro_user_id, pro_handle, skill_title, description) VALUES (:u, '@liketestusta', 'Mutfak dolabı montajı', 'd')")->execute([':u' => $owner]);
+$pdo->prepare("INSERT INTO talent_posts (author_user_id, pro_handle, skill_title, description) VALUES (:u, '@liketestusta', 'Mutfak dolabı montajı', 'd')")->execute([':u' => $owner]);
 $post = (int)$pdo->lastInsertId();
 $pdo->prepare('INSERT INTO user_blocks (blocker_user_id, blocked_user_id) VALUES (:a, :b)')->execute([':a' => $owner, ':b' => $blocked]);
 

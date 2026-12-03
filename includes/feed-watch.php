@@ -67,7 +67,7 @@ function feed_watch_record(PDO $pdo, int $postId, string $viewerKey, int $viewer
     $none = ['stored' => false, 'completed' => false];
     $post = $pdo->prepare(
         'SELECT video_duration_ms, media_type FROM talent_posts
-         WHERE id = :id AND moderation_state = "VISIBLE" AND pro_user_id <> :self'
+         WHERE id = :id AND moderation_state = "VISIBLE" AND author_user_id <> :self'
     );
     $post->execute([':id' => $postId, ':self' => $viewerId]);
     $p = $post->fetch(PDO::FETCH_ASSOC);

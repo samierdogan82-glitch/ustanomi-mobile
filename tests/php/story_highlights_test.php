@@ -51,7 +51,7 @@ if (extension_loaded('pdo_sqlite')) {
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
     $pdo->exec('CREATE TABLE users (id INT, full_name TEXT, is_verified_master INT, is_suspended INT, handle TEXT)');
     $pdo->exec('CREATE TABLE pro_social_profiles (user_id INT, handle TEXT)');
-    $pdo->exec('CREATE TABLE pro_stories (id INTEGER PRIMARY KEY, pro_user_id INT, media_type TEXT, media_filename TEXT,
+    $pdo->exec('CREATE TABLE pro_stories (id INTEGER PRIMARY KEY, author_user_id INT, media_type TEXT, media_filename TEXT,
         duration_ms INT, caption TEXT, sticker_json TEXT, audience TEXT, moderation_state TEXT, created_at TEXT, expires_at TEXT)');
     $pdo->exec('CREATE TABLE story_audience (story_id INT, user_id INT)');
     $pdo->exec('CREATE TABLE close_friends (owner_user_id INT, friend_user_id INT)');
@@ -124,9 +124,9 @@ $r = substr($api, (int)strpos($api, "\$action === 'highlights'"), 2600);
 check('a block hides all highlights', str_contains($r, 'is_blocked_between($pdo, $viewer, $owner)'));
 check('list goes through highlight_view', str_contains($r, 'highlight_view('));
 check('one highlight: 404 when nothing is visible', str_contains($api, "\$items === [] ||"));
-check('archive is the owner\'s own only', str_contains($api, 'FROM pro_stories WHERE pro_user_id = :u AND moderation_state = "VISIBLE"'));
+check('archive is the owner\'s own only', str_contains($api, 'FROM pro_stories WHERE author_user_id = :u AND moderation_state = "VISIBLE"'));
 $media = (string)file_get_contents(__DIR__ . '/../../api/story_media.php');
-check('expired private media: owner or highlight only, access rule still applies', str_contains($media, 'OR s.pro_user_id = :own OR EXISTS') && str_contains($media, 'story_highlight_items hi') && str_contains($media, 'story_access_sql('));
+check('expired private media: owner or highlight only, access rule still applies', str_contains($media, 'OR s.author_user_id = :own OR EXISTS') && str_contains($media, 'story_highlight_items hi') && str_contains($media, 'story_access_sql('));
 
 check('a retried create returns the first highlight (clientRequestId)', str_contains($w, "story_client_request_id(\$payload['clientRequestId'] ?? null)") && str_contains($w, "getCode() === '23000'"));
 check('duplicate item links are ignored', substr_count($w, 'INSERT IGNORE INTO story_highlight_items') === 2);

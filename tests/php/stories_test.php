@@ -31,7 +31,7 @@ check('expires after 24 h', story_expires_at($t) === '2026-01-11 12:00:00');
 
 // Grouping and ordering for the stories bar.
 $row = static fn(int $pro, int $id, string $at, int $seen, string $name = 'Usta'): array => [
-    'pro_user_id' => $pro, 'handle' => 'usta' . $pro, 'full_name' => $name, 'is_verified_master' => 1,
+    'author_user_id' => $pro, 'handle' => 'usta' . $pro, 'full_name' => $name, 'is_verified_master' => 1,
     'id' => $id, 'media_type' => 'IMAGE', 'media_url' => 'u', 'duration_ms' => 5000, 'caption' => '',
     'created_at' => $at, 'expires_at' => '2099-01-01 00:00:00', 'seen' => $seen,
 ];
@@ -68,9 +68,9 @@ check('viewers action is owner-only and newest first', str_contains($api, "\$act
 check('feed carries the owner-only view count', str_contains($api, 'AS view_count'));
 $inc = (string)file_get_contents(__DIR__ . '/../../includes/stories.php');
 check('feed caption is escaped like the create reply', str_contains($inc, "htmlspecialchars((string)\$r['caption']"));
-$g2 = story_groups([['pro_user_id' => 3, 'handle' => 'me', 'full_name' => 'Ben', 'is_verified_master' => 1, 'id' => 1, 'media_type' => 'IMAGE', 'media_url' => 'u', 'duration_ms' => 5000, 'caption' => 'a <b> & c', 'created_at' => '2026-01-10 10:00:00', 'expires_at' => '2026-01-11 10:00:00', 'seen' => 0, 'view_count' => 4]], 3);
+$g2 = story_groups([['author_user_id' => 3, 'handle' => 'me', 'full_name' => 'Ben', 'is_verified_master' => 1, 'id' => 1, 'media_type' => 'IMAGE', 'media_url' => 'u', 'duration_ms' => 5000, 'caption' => 'a <b> & c', 'created_at' => '2026-01-10 10:00:00', 'expires_at' => '2026-01-11 10:00:00', 'seen' => 0, 'view_count' => 4]], 3);
 check('owner sees viewCount', $g2[0]['stories'][0]['viewCount'] === 4 && $g2[0]['stories'][0]['caption'] === 'a &lt;b&gt; &amp; c');
-$g3 = story_groups([['pro_user_id' => 3, 'handle' => 'me', 'full_name' => 'Ben', 'is_verified_master' => 1, 'id' => 1, 'media_type' => 'IMAGE', 'media_url' => 'u', 'duration_ms' => 5000, 'caption' => 'x', 'created_at' => '2026-01-10 10:00:00', 'expires_at' => '2026-01-11 10:00:00', 'seen' => 0, 'view_count' => 4]], 9);
+$g3 = story_groups([['author_user_id' => 3, 'handle' => 'me', 'full_name' => 'Ben', 'is_verified_master' => 1, 'id' => 1, 'media_type' => 'IMAGE', 'media_url' => 'u', 'duration_ms' => 5000, 'caption' => 'x', 'created_at' => '2026-01-10 10:00:00', 'expires_at' => '2026-01-11 10:00:00', 'seen' => 0, 'view_count' => 4]], 9);
 check('others never see viewCount', $g3[0]['stories'][0]['viewCount'] === null);
 
 check('STORY reportable', parse_content_report(['targetType' => 'story', 'targetId' => 4, 'reasonCode' => 'SPAM'])['target_type'] === 'STORY');

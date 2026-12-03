@@ -86,5 +86,5 @@ function feed_following_filter_sql(string $param): string
     }
     return 'EXISTS (SELECT 1 FROM pro_follows pf
                     WHERE pf.follower_user_id = ' . $param . '
-                      AND pf.pro_user_id = talent_posts.pro_user_id)';
+                      AND pf.target_user_id = talent_posts.author_user_id)';
 }

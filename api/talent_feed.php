@@ -31,7 +31,7 @@ if ($method === 'GET') {
 
     // The author's name, city, rating and badge ride along so a card never
     // shows "0.0" and no badge; comments are counted here, not on the client.
-    $select = 'SELECT talent_posts.id, talent_posts.pro_user_id, talent_posts.pro_handle, talent_posts.cluster_code,
+    $select = 'SELECT talent_posts.id, talent_posts.author_user_id, talent_posts.pro_handle, talent_posts.cluster_code,
                       talent_posts.skill_title, talent_posts.description, talent_posts.starting_price_kurus,
                       talent_posts.media_type, talent_posts.video_filename, talent_posts.poster_filename,
                       talent_posts.likes_count, talent_posts.views_count, talent_posts.work_requests_count,
@@ -41,9 +41,9 @@ if ($method === 'GET') {
         . hls_columns_sql('talent_posts.');
     $sql    = '
                FROM talent_posts
-               JOIN users u ON u.id = talent_posts.pro_user_id
-               LEFT JOIN pro_social_profiles sp ON sp.user_id = talent_posts.pro_user_id
-               WHERE talent_posts.moderation_state = "VISIBLE" AND ' . suspended_author_filter_sql('talent_posts.pro_user_id')
+               JOIN users u ON u.id = talent_posts.author_user_id
+               LEFT JOIN pro_social_profiles sp ON sp.user_id = talent_posts.author_user_id
+               WHERE talent_posts.moderation_state = "VISIBLE" AND ' . suspended_author_filter_sql('talent_posts.author_user_id')
             // A post needs something to show; text-only rows would be dropped
             // by the app and leave holes (and empty pages) in the feed.
             . ' AND (talent_posts.video_filename IS NOT NULL OR talent_posts.media_type = "PHOTO")';
@@ -55,7 +55,7 @@ if ($method === 'GET') {
     }
     // Signed-in viewers never see pros they blocked or who blocked them.
     if ($viewer > 0) {
-        $sql .= ' AND ' . blocked_filter_sql('talent_posts.pro_user_id', ':me');
+        $sql .= ' AND ' . blocked_filter_sql('talent_posts.author_user_id', ':me');
         $params[':me'] = $viewer;
     }
     // "İlgilenmiyorum": never shown to that viewer again, also when they
@@ -89,13 +89,13 @@ if ($method === 'GET') {
         $snapKey = feed_snapshot_key($viewer, $cluster, $tag);
         $ids = $offset === 0 ? null : feed_snapshot_ids($_SESSION['feed_snapshot'] ?? null, $snapKey, time());
         if ($ids === null) {
-            $cand = db()->prepare('SELECT talent_posts.id, talent_posts.pro_user_id AS author, talent_posts.cluster_code AS cluster,
+            $cand = db()->prepare('SELECT talent_posts.id, talent_posts.author_user_id AS author, talent_posts.cluster_code AS cluster,
                                           sp.city, talent_posts.rank_score AS score' . $sql
                 . feed_order_sql('foryou', 'talent_posts.', true) . ' LIMIT ' . FEED_CANDIDATES);
             $cand->execute($params);
             $candidates = $cand->fetchAll(PDO::FETCH_ASSOC);
             $followed = [];
-            $fol = db()->prepare('SELECT pro_user_id FROM pro_follows WHERE follower_user_id = :u');
+            $fol = db()->prepare('SELECT target_user_id FROM pro_follows WHERE follower_user_id = :u');
             $fol->execute([':u' => $viewer]);
             foreach ($fol->fetchAll(PDO::FETCH_COLUMN) as $authorId) {
                 $followed[(int)$authorId] = true;
@@ -144,7 +144,7 @@ if ($method === 'GET') {
     foreach ($rows as $row) {
         $talents[] = [
             'id'                => (int)$row['id'],
-            'proUserId'         => (int)$row['pro_user_id'],
+            'proUserId'         => (int)$row['author_user_id'],
             'proHandle'         => '@' . e(ltrim((string)$row['pro_handle'], '@')),
             'clusterCode'       => e((string)$row['cluster_code']),
             'skillTitle'        => e((string)$row['skill_title']),
@@ -206,7 +206,7 @@ if ($action === 'share_talent') {
 
     $stmt = db()->prepare(
         'INSERT INTO talent_posts (
-            pro_user_id, pro_handle, cluster_code, skill_title, description,
+            author_user_id, pro_handle, cluster_code, skill_title, description,
             starting_price_kurus, likes_count, work_requests_count, trending_score, created_at
          ) VALUES (
             :uid, :handle, :cluster, :title, :desc,
@@ -250,7 +250,7 @@ if ($action === 'not_interested') {
     if ($on) {
         $pdo->prepare(
             'INSERT IGNORE INTO post_not_interested (user_id, talent_post_id)
-             SELECT :u, id FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE" AND pro_user_id <> :self'
+             SELECT :u, id FROM talent_posts WHERE id = :id AND moderation_state = "VISIBLE" AND author_user_id <> :self'
         )->execute([':u' => $user['id'], ':id' => $postId, ':self' => $user['id']]);
     } else {
         $pdo->prepare('DELETE FROM post_not_interested WHERE user_id = :u AND talent_post_id = :id')
@@ -300,7 +300,7 @@ if ($action === 'record_view') {
     $ins = $pdo->prepare(
         'INSERT IGNORE INTO talent_post_views (talent_post_id, viewer_key, view_date, viewer_user_id)
          SELECT id, :k, UTC_DATE(), :u FROM talent_posts
-         WHERE id = :id AND moderation_state = "VISIBLE" AND pro_user_id <> :self'
+         WHERE id = :id AND moderation_state = "VISIBLE" AND author_user_id <> :self'
     );
     $ins->execute([':k' => $key, ':u' => $viewer > 0 ? $viewer : null, ':id' => $postId, ':self' => $viewer]);
     $counted = $ins->rowCount() === 1;

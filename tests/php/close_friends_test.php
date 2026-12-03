@@ -48,7 +48,7 @@ check('garbage header: whole file', story_byte_range('bytes=a-b', 100) === null 
 if (extension_loaded('pdo_sqlite')) {
     $pdo = new PDO('sqlite::memory:');
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-    $pdo->exec('CREATE TABLE pro_stories (id INTEGER PRIMARY KEY, pro_user_id INT, audience TEXT)');
+    $pdo->exec('CREATE TABLE pro_stories (id INTEGER PRIMARY KEY, author_user_id INT, audience TEXT)');
     $pdo->exec('CREATE TABLE story_audience (story_id INT, user_id INT)');
     $pdo->exec('CREATE TABLE close_friends (owner_user_id INT, friend_user_id INT)');
     [$A, $B, $C] = [1, 2, 3];

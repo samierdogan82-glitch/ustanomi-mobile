@@ -44,7 +44,7 @@ function story_expires_at(DateTimeImmutable $createdAt): string
  * the viewer's own stories first, then pros with unseen stories (newest
  * first), then fully seen ones.
  *
- * @param list<array{pro_user_id:int|string, handle:?string, full_name:string, is_verified_master:int|string,
+ * @param list<array{author_user_id:int|string, handle:?string, full_name:string, is_verified_master:int|string,
  *                   id:int|string, media_type:string, media_url:?string, duration_ms:int|string,
  *                   caption:string, created_at:string, expires_at:string, seen:int|string}> $rows
  *         ordered by created_at ASC
@@ -54,7 +54,7 @@ function story_groups(array $rows, int $viewerId): array
 {
     $groups = [];
     foreach ($rows as $r) {
-        $pro = (int)$r['pro_user_id'];
+        $pro = (int)$r['author_user_id'];
         if (!isset($groups[$pro])) {
             $groups[$pro] = [
                 'proUserId'   => $pro,
@@ -244,9 +244,9 @@ function story_access_sql(string $s, string $ownerParam, string $memberParam): s
     if (preg_match('/^[a-z_]+$/', $s) !== 1) {
         throw new InvalidArgumentException('Invalid alias.');
     }
-    return "($s.audience = 'PUBLIC' OR $s.pro_user_id = $ownerParam OR EXISTS (
+    return "($s.audience = 'PUBLIC' OR $s.author_user_id = $ownerParam OR EXISTS (
         SELECT 1 FROM story_audience sa
-        JOIN close_friends cf ON cf.owner_user_id = $s.pro_user_id AND cf.friend_user_id = sa.user_id
+        JOIN close_friends cf ON cf.owner_user_id = $s.author_user_id AND cf.friend_user_id = sa.user_id
         WHERE sa.story_id = $s.id AND sa.user_id = $memberParam))";
 }
 
@@ -371,14 +371,14 @@ function highlight_visible_items(PDO $pdo, array $highlightIds, int $viewer): ar
         $names[] = ":h$i";
         $params[":h$i"] = $hid;
     }
-    $q = $pdo->prepare('SELECT hi.highlight_id, s.id, s.pro_user_id, s.media_type, s.media_filename, s.duration_ms,
+    $q = $pdo->prepare('SELECT hi.highlight_id, s.id, s.author_user_id, s.media_type, s.media_filename, s.duration_ms,
                s.caption, s.sticker_json, s.audience, s.created_at, s.expires_at,
                u.full_name, u.is_verified_master, COALESCE(sp.handle, u.handle) AS handle, 1 AS seen
         FROM story_highlight_items hi
         JOIN story_highlights h ON h.id = hi.highlight_id
-        JOIN pro_stories s ON s.id = hi.story_id AND s.pro_user_id = h.owner_user_id AND s.moderation_state = "VISIBLE"
-        JOIN users u ON u.id = s.pro_user_id AND u.is_suspended = 0
-        LEFT JOIN pro_social_profiles sp ON sp.user_id = s.pro_user_id
+        JOIN pro_stories s ON s.id = hi.story_id AND s.author_user_id = h.owner_user_id AND s.moderation_state = "VISIBLE"
+        JOIN users u ON u.id = s.author_user_id AND u.is_suspended = 0
+        LEFT JOIN pro_social_profiles sp ON sp.user_id = s.author_user_id
         WHERE hi.highlight_id IN (' . implode(',', $names) . ') AND ' . story_access_sql('s', ':acc_owner', ':acc_member') . '
         ORDER BY s.created_at ASC, s.id ASC');
     $q->execute($params);
@@ -411,7 +411,7 @@ function own_story_ids(PDO $pdo, array $ids, int $uid): array
         $names[] = ":s$i";
         $params[":s$i"] = (int)$id;
     }
-    $q = $pdo->prepare('SELECT id FROM pro_stories WHERE pro_user_id = :u AND moderation_state = "VISIBLE" AND id IN (' . implode(',', $names) . ')');
+    $q = $pdo->prepare('SELECT id FROM pro_stories WHERE author_user_id = :u AND moderation_state = "VISIBLE" AND id IN (' . implode(',', $names) . ')');
     $q->execute($params);
     return array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
 }

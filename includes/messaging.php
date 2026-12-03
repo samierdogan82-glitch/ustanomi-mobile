@@ -233,7 +233,7 @@ function dm_request_facts(PDO $pdo, int $me, array $threadOf): array
     foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $o) {
         $out[(int)$o]['iWrote'] = true;
     }
-    $q = $pdo->prepare("SELECT pro_user_id FROM pro_follows WHERE follower_user_id = ? AND pro_user_id IN ($inO)");
+    $q = $pdo->prepare("SELECT target_user_id FROM pro_follows WHERE follower_user_id = ? AND target_user_id IN ($inO)");
     $q->execute([$me, ...$others]);
     foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $o) {
         $out[(int)$o]['iFollow'] = true;
