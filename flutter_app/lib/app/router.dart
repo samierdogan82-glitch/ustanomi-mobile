@@ -7,7 +7,7 @@ import '../features/auth/auth_controller.dart';
 import '../features/auth/otp_login_screen.dart';
 import '../features/auth/suspended_screen.dart';
 import '../features/explore/explore_screen.dart';
-import '../features/home/home_screen.dart';
+import '../features/feed/feed_screen.dart';
 import '../features/jobs/dispute_screen.dart';
 import '../features/jobs/jobs_screen.dart';
 import '../features/legal/legal_screen.dart';
@@ -304,10 +304,10 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
             UstanomiShell(shell: shell),
         branches: <StatefulShellBranch>[
           StatefulShellBranch(routes: <RouteBase>[
-            // Home: posts first; the vertical video feed is its second tab.
+            // Home: the full-screen video feed ("Takip | Senin için").
             // The path stays `/feed` so every "go home" in the app and in
             // notifications keeps working.
-            GoRoute(path: '/feed', builder: (_, __) => const HomeScreen()),
+            GoRoute(path: '/feed', builder: (_, __) => const FeedScreen()),
           ]),
           StatefulShellBranch(routes: <RouteBase>[
             GoRoute(
