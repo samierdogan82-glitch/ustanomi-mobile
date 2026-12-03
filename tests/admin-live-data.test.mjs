@@ -281,8 +281,8 @@ describe("loadLiveData", () => {
 		assert.deepEqual(data.kyc, []);
 	});
 
-	it("covers all 12 data modules of the console", () => {
-		assert.equal(LIVE_SOURCES.length, 12); // escrow and live each fill two keys; + crashes
-		assert.equal(Object.keys(EMPTY_LIVE_DATA).length, 20); // + finance batches, crashes
+	it("covers all 13 data modules of the console", () => {
+		assert.equal(LIVE_SOURCES.length, 13); // escrow and live each fill two keys; + crashes, feed stats
+		assert.equal(Object.keys(EMPTY_LIVE_DATA).length, 21); // + finance batches, crashes, feedStats
 	});
 });

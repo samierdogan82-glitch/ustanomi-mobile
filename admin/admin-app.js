@@ -421,6 +421,66 @@ function createPreviewData() {
 				lastSeenAt: "2026-12-01 07:58",
 			},
 		],
+		feedStats: {
+			summary: {
+				rankEnabled: true,
+				personalEnabled: false,
+				visiblePosts: 128,
+				scoredPosts: 128,
+				lastScoredAt: "2026-12-03 09:40",
+				viewersProfiled: 0,
+				personalOff: 3,
+			},
+			days: [
+				{
+					date: "2026-12-03",
+					views: 4210,
+					watches: 2950,
+					completions: 910,
+					likes: 388,
+					saves: 96,
+					comments: 54,
+					follows: 41,
+					profileViews: 512,
+					requests: 19,
+					notInterested: 7,
+					profileViewsPer1000: 121.6,
+					requestsPer1000: 4.5,
+					completionPct: 30.8,
+				},
+				{
+					date: "2026-12-02",
+					views: 3980,
+					watches: 2710,
+					completions: 760,
+					likes: 351,
+					saves: 80,
+					comments: 47,
+					follows: 33,
+					profileViews: 430,
+					requests: 14,
+					notInterested: 5,
+					profileViewsPer1000: 108.0,
+					requestsPer1000: 3.5,
+					completionPct: 28.0,
+				},
+			],
+			top: [
+				{
+					id: 812,
+					title: "Sigorta panosu yenileme",
+					handle: "@mehmet.elektrik",
+					cluster: "HOME_TECH",
+					score: 214.6,
+					views: 1840,
+					likes: 210,
+					comments: 31,
+					requests: 9,
+					completionPct: 41.2,
+					createdAt: "2026-12-02 18:05",
+				},
+			],
+		},
 		batches: [
 			{
 				id: 3,
@@ -1572,6 +1632,7 @@ function renderAll() {
 	renderSettings();
 	renderAudit();
 	renderCrashes();
+	renderFeedStats();
 	renderAdmins();
 }
 
@@ -2073,6 +2134,88 @@ const CRASH_KIND_LABEL = {
 	platform: "Platform",
 	zone: "Yakalanmamış",
 };
+
+const FEED_CLUSTER_LABEL = {
+	HOME_TECH: "Ev",
+	AUTO_LOGISTICS: "Oto & Lojistik",
+	EVENTS_MEDIA: "Etkinlik",
+	DIGITAL_AI: "Dijital",
+	PERSONAL_WELLNESS: "Kişisel",
+	EDUCATION: "Eğitim",
+	ARTS_CREATIVE: "Sanat & Yaratıcılık",
+};
+
+/** "—" for a rate that could not be computed (no views / no watches that day). */
+const dashIfNull = (v, suffix = "") => (v === null ? "—" : `${v}${suffix}`);
+
+function renderFeedStats() {
+	const fs = state.data.feedStats ?? { summary: {}, days: [], top: [] };
+	const s = fs.summary ?? {};
+	document.getElementById("feedstats-summary").textContent = s.rankEnabled
+		? s.personalEnabled
+			? "Kalite puanı + kişisel sıralama açık"
+			: "Kalite puanı açık, kişisel sıralama kapalı"
+		: "Kapalı: akış eski sırada (trending_score)";
+	const parts = [];
+	if (s.visiblePosts !== null && s.visiblePosts !== undefined)
+		parts.push(
+			`Görünür gönderi: ${s.visiblePosts} · puanlanan: ${s.scoredPosts ?? "—"}`,
+		);
+	parts.push(`Son puanlama: ${s.lastScoredAt ?? "hiç"}`);
+	if (s.viewersProfiled !== null && s.viewersProfiled !== undefined)
+		parts.push(`İlgi kaydı olan izleyici: ${s.viewersProfiled}`);
+	if (s.personalOff !== null && s.personalOff !== undefined)
+		parts.push(`Kişiselleştirmeyi kapatan: ${s.personalOff}`);
+	document.getElementById("feedstats-state").textContent = parts.join(" · ");
+	makeTable(
+		"table-feedstats-days",
+		(fs.days ?? []).map((d) => ({
+			...d,
+			profileRate: dashIfNull(d.profileViewsPer1000),
+			requestRate: dashIfNull(d.requestsPer1000),
+			completion: dashIfNull(d.completionPct, "%"),
+		})),
+		[
+			{ title: "Gün", field: "date", width: 110 },
+			{ title: "İzlenme", field: "views", width: 95 },
+			{ title: "Bitirme", field: "completion", width: 90 },
+			{ title: "Profil ziyareti", field: "profileViews", width: 125 },
+			{ title: "/1.000", field: "profileRate", width: 80 },
+			{ title: "Teklif isteği", field: "requests", width: 115 },
+			{ title: "/1.000", field: "requestRate", width: 80 },
+			{ title: "Beğeni", field: "likes", width: 85 },
+			{ title: "Kaydetme", field: "saves", width: 95 },
+			{ title: "Yorum", field: "comments", width: 80 },
+			{ title: "Takip", field: "follows", width: 75 },
+			{ title: "İlgilenmiyorum", field: "notInterested", width: 130 },
+		],
+	);
+	makeTable(
+		"table-feedstats-top",
+		(fs.top ?? []).map((t) => ({
+			...t,
+			clusterLabel: FEED_CLUSTER_LABEL[t.cluster] ?? t.cluster,
+			completion: dashIfNull(t.completionPct, "%"),
+		})),
+		[
+			{ title: "Puan", field: "score", width: 85 },
+			{
+				title: "Gönderi",
+				field: "title",
+				minWidth: 220,
+				formatter: "plaintext",
+			},
+			{ title: "Usta", field: "handle", width: 150, formatter: "plaintext" },
+			{ title: "Kategori", field: "clusterLabel", width: 130 },
+			{ title: "İzlenme", field: "views", width: 95 },
+			{ title: "Bitirme", field: "completion", width: 90 },
+			{ title: "Beğeni", field: "likes", width: 85 },
+			{ title: "Yorum", field: "comments", width: 80 },
+			{ title: "Teklif isteği", field: "requests", width: 115 },
+			{ title: "Yüklenme", field: "createdAt", width: 145 },
+		],
+	);
+}
 
 function renderCrashes() {
 	const rows = state.data.crashes ?? [];
@@ -2736,6 +2879,7 @@ if (await bootstrapAuth()) {
 	renderSettings();
 	renderAudit();
 	renderCrashes();
+	renderFeedStats();
 	renderAdmins();
 	const view = params.get("view");
 	if (view) switchView(view);

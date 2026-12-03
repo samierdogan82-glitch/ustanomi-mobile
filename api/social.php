@@ -31,6 +31,7 @@ require_once __DIR__ . '/../includes/avatar.php';
 require_once __DIR__ . '/../includes/photo-posts.php';
 require_once __DIR__ . '/../includes/post_gifts.php';
 require_once __DIR__ . '/../includes/pro-details.php';
+require_once __DIR__ . '/../includes/feed-stats.php';
 init_secure_session();
 
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -191,6 +192,10 @@ if ($method === 'GET') {
             $f = $pdo->prepare('SELECT 1 FROM pro_follows WHERE follower_user_id = :me AND pro_user_id = :p');
             $f->execute([':me' => $me, ':p' => $proId]);
             $isFollowing = (bool)$f->fetchColumn();
+        }
+        // Someone else opened this profile: one visit for the admin feed numbers.
+        if ($me !== $proId) {
+            feed_counter_bump(db(), 'profile_views');
         }
         json_response([
             'status'  => 'ok',

@@ -91,6 +91,14 @@ Etkisi:
 
 Migration: `2026_12_30_feed_watch.sql`. Uygulanmadan önce gelen bildirimler kabul edilir ama saklanmaz; puan ve ilgi hesabı bu veriyi yok sayar.
 
-## Sıradaki adımlar
+## 6. Ölçüm (`includes/feed-stats.php`, admin "Akış & Algoritma")
 
-Admin ölçüm sayfası (1.000 gösterim başına profil ziyareti ve teklif isteği).
+Admin panelinde **Genel > Akış & Algoritma** (yetki: `dashboard.view`). API: `api/admin/feed_stats.php?action=overview`. Yalnız toplamlar döner; izleyici tanımlanamaz.
+
+- **Durum:** bayraklar açık mı, kaç gönderi puanlandı, son puanlama zamanı, ilgi kaydı olan izleyici sayısı, kişiselleştirmeyi kapatanların sayısı.
+- **Günlük sonuçlar (son 14 gün, UTC):** izlenme, bitirme oranı, profil ziyareti, teklif isteği (bir videodan veya ustaya doğrudan açılanlar), beğeni, kaydetme, yorum, takip, "İlgilenmiyorum"; ayrıca 1.000 izlenme başına profil ziyareti ve teklif isteği. O gün izlenme yoksa oran boş gösterilir, sıfır değil.
+- **En üstteki gönderiler:** puan sırasıyla ilk 10 ve arkasındaki sayılar.
+
+Profil ziyareti: bir usta profilini başkası açtığında günlük sayaç bir artar (`feed_daily_counters`, migration `2026_12_31_feed_daily_counters.sql`). Usta kendi profilini açınca sayılmaz. Misafirler ve botlar da sayılır; tekilleştirme yoktur.
+
+Bir sıralama değişikliğini değerlendirirken bakılacak sayı: **1.000 izlenme başına teklif isteği**. Bayrağı açmadan önceki ve sonraki günleri karşılaştırın; az veride günlük dalgalanma büyüktür, tek güne bakarak karar vermeyin.
