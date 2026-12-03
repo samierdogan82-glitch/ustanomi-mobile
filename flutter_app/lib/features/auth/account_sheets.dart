@@ -57,8 +57,17 @@ Future<void> showAccountSwitcher(BuildContext context, WidgetRef ref) async {
   if (choice is int) {
     await auth.switchAccount(choice);
   } else if (choice == _kAddAccount) {
+    final int? previous = ref.read(authControllerProvider).user?.id;
     await auth.addAccount();
-    if (context.mounted) await context.push('/login');
+    if (!context.mounted) return;
+    await context.push('/login');
+    // Backed out of the sign-in page without signing in: put the account
+    // they left back, so "Hesap ekle" never ends as an accidental sign-out.
+    if (previous != null &&
+        context.mounted &&
+        !ref.read(authControllerProvider).isLoggedIn) {
+      await auth.switchAccount(previous);
+    }
   }
 }
 

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ustanomi_flutter/core/network/api_client.dart';
 import 'package:ustanomi_flutter/core/session/session_store.dart';
@@ -149,6 +150,81 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Hesap ekle'), findsOneWidget);
       expect(find.byKey(const Key('current-account')), findsOneWidget);
+    });
+  });
+
+  group('settings: "Hesap ekle"', () {
+    /// Settings under a router with a stand-in sign-in page, signed in as the
+    /// demo customer. Returns the container and the router.
+    Future<(ProviderContainer, GoRouter)> addAccountOpened(
+        WidgetTester tester) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final ProviderContainer c = ProviderContainer(overrides: [
+        authRepositoryProvider.overrideWithValue(DemoAuthRepository()),
+        sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+      ]);
+      addTearDown(c.dispose);
+      await tester.runAsync(() =>
+          _signIn(c.read(authControllerProvider.notifier), '0532 123 45 67'));
+      final GoRouter router = GoRouter(routes: <RouteBase>[
+        GoRoute(path: '/', builder: (_, __) => const SettingsScreen()),
+        GoRoute(
+            path: '/login',
+            builder: (_, __) => const Scaffold(body: Text('SIGN-IN PAGE'))),
+      ]);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(UncontrolledProviderScope(
+          container: c, child: MaterialApp.router(routerConfig: router)));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Hesap değiştir'), 200);
+      await tester.tap(find.text('Hesap değiştir').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hesap ekle'));
+      await tester.pumpAndSettle();
+      expect(find.text('SIGN-IN PAGE'), findsOneWidget);
+      expect(c.read(authControllerProvider).isLoggedIn, isFalse,
+          reason: 'the sign-in page starts signed out');
+      return (c, router);
+    }
+
+    testWidgets('backing out returns to the account you left',
+        (WidgetTester tester) async {
+      final (ProviderContainer c, GoRouter router) =
+          await addAccountOpened(tester);
+      final int before = (await tester.runAsync(
+              () => SavedAccountsStore(c.read(sessionStoreProvider)).read()))!
+          .single
+          .user
+          .id;
+
+      router.pop();
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+
+      expect(c.read(authControllerProvider).isLoggedIn, isTrue);
+      expect(c.read(authControllerProvider).user?.id, before);
+    });
+
+    testWidgets('signing in as someone else keeps the new account',
+        (WidgetTester tester) async {
+      final (ProviderContainer c, GoRouter router) =
+          await addAccountOpened(tester);
+      // 555…: the demo pro, a different user from the customer above.
+      await tester.runAsync(() =>
+          _signIn(c.read(authControllerProvider.notifier), '0555 123 45 67'));
+      final int? added = c.read(authControllerProvider).user?.id;
+      expect(added, isNotNull);
+
+      router.pop();
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+
+      expect(c.read(authControllerProvider).user?.id, added,
+          reason: 'not switched back');
     });
   });
 }
