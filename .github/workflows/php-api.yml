@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
-    paths: ['api/**', 'includes/**', 'scripts/**', 'tests/php/**', '.github/workflows/php-api.yml']
+    paths: ['api/**', 'includes/**', 'scripts/**', 'database/**', 'tests/php/**', 'tests/php_db/**', '.github/workflows/php-api.yml']
   pull_request:
-    paths: ['api/**', 'includes/**', 'scripts/**', 'tests/php/**', '.github/workflows/php-api.yml']
+    paths: ['api/**', 'includes/**', 'scripts/**', 'database/**', 'tests/php/**', 'tests/php_db/**', '.github/workflows/php-api.yml']
 
 jobs:
   check:
@@ -28,6 +28,61 @@ jobs:
           fi
       - name: Unit tests
         run: for t in tests/php/*_test.php; do echo "== $t"; php "$t" || exit 1; done
+
+  db-tests:
+    name: DB + HTTP tests
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root
+          MYSQL_DATABASE: ustanomi_ci
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-root"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_NAME: ustanomi_ci
+      DB_USER: root
+      DB_PASS: ci-root
+      T1_BASE_URL: http://127.0.0.1:8099
+      # Feature flags on, so the flagged code paths are exercised too.
+      USTANOMI_FEED_RANK: '1'
+      USTANOMI_FEED_PERSONAL: '1'
+      USTANOMI_HLS: '1'
+      # Test-only sign-in and payment: this database exists for one job.
+      USTANOMI_REVIEW_PHONES: '+905559999999'
+      USTANOMI_REVIEW_OTP: '246810'
+      ALLOW_FAKE_GATEWAY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2' # matches production (PHP 8.2)
+          extensions: fileinfo, pdo_mysql, gd, curl, mbstring
+          coverage: none
+      - name: Throwaway keys for this run
+        run: |
+          echo "ADMIN_TOTP_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          echo "USTANOMI_PAYOUT_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+      - name: Load the schema into an empty database
+        run: mysql -h 127.0.0.1 -uroot -pci-root ustanomi_ci < database/schema.sql
+      - name: Start the API
+        run: |
+          php -S 127.0.0.1:8099 -t . > /tmp/php-server.log 2>&1 &
+          for i in $(seq 1 20); do
+            curl -fsS http://127.0.0.1:8099/api/csrf.php > /dev/null && exit 0
+            sleep 1
+          done
+          echo "the API did not start"; cat /tmp/php-server.log; exit 1
+      - name: DB + HTTP tests
+        run: bash tests/php_db/run-all.sh
+      - name: Server log (on failure)
+        if: failure()
+        run: tail -n 80 /tmp/php-server.log
 
   phpstan:
     name: PHPStan
