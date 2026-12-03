@@ -286,6 +286,8 @@ if ($action === 'approve') {
     } catch (AdminMoneyError $e) {
         json_response(['success' => false, 'error' => $e->errorCode], $e->status);
     }
+    // The panel executes dispute decisions from this queue too.
+    admin_notify_dispute_resolved($pdo, $approvalId);
     json_response(['success' => true, 'status' => 'EXECUTED']);
 }
 

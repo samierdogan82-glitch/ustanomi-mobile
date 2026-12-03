@@ -19,6 +19,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/admin-security.php';
 require_once __DIR__ . '/escrow-jobs.php';
 require_once __DIR__ . '/payments/gateway_factory.php';
+require_once __DIR__ . '/notifications.php';
 
 final class AdminMoneyError extends RuntimeException
 {
@@ -197,4 +198,34 @@ function admin_execute_approval(PDO $pdo, array $admin, int $approvalId, string 
         throw $e;
     }
     return $target;
+}
+
+/**
+ * Tells the customer and the pro how their dispute ended (JOB_RESOLVED).
+ * Every endpoint that can execute a DISPUTE_DECISION approval calls this
+ * after admin_execute_approval(); for any other approval, or one that is not
+ * EXECUTED, it sends nothing and returns false.
+ */
+function admin_notify_dispute_resolved(PDO $pdo, int $approvalId): bool
+{
+    $d = $pdo->prepare(
+        "SELECT r.customer_id, r.master_id, r.title, d.final_decision, d.customer_refund_kurus, d.pro_payout_kurus, d.service_request_id
+         FROM admin_dual_approvals a
+         JOIN escrow_dispute_decisions d ON d.service_request_id = a.service_request_id
+         JOIN service_requests r ON r.id = a.service_request_id
+         WHERE a.id = :ap AND a.action_type = 'DISPUTE_DECISION' AND a.status = 'EXECUTED'"
+    );
+    $d->execute([':ap' => $approvalId]);
+    $row = $d->fetch();
+    if (!$row) {
+        return false;
+    }
+    notify_marketplace($pdo, [(int)$row['customer_id'], $row['master_id'] !== null ? (int)$row['master_id'] : null], 0, 'JOB_RESOLVED', [
+        'jobTitle'    => (string)$row['title'],
+        'jobCode'     => (string)$row['service_request_id'],
+        'decision'    => (string)$row['final_decision'],
+        'refundKurus' => (int)$row['customer_refund_kurus'],
+        'payoutKurus' => (int)$row['pro_payout_kurus'],
+    ]);
+    return true;
 }

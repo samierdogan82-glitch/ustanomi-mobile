@@ -154,20 +154,7 @@ if ($action === 'approve_decision' || $action === 'reject_decision') {
     } catch (AdminMoneyError $e) {
         json_response(['success' => false, 'error' => $e->errorCode], $e->status);
     }
-    $d = $pdo->prepare('SELECT r.customer_id, r.master_id, r.title, d.final_decision, d.customer_refund_kurus, d.pro_payout_kurus, d.service_request_id
-        FROM escrow_dispute_decisions d JOIN service_requests r ON r.id = d.service_request_id
-        JOIN admin_dual_approvals a ON a.service_request_id = d.service_request_id AND a.id = :ap');
-    $d->execute([':ap' => $approvalId]);
-    $row = $d->fetch();
-    if ($row) {
-        notify_marketplace($pdo, [(int)$row['customer_id'], $row['master_id'] !== null ? (int)$row['master_id'] : null], 0, 'JOB_RESOLVED', [
-            'jobTitle'    => (string)$row['title'],
-            'jobCode'     => (string)$row['service_request_id'],
-            'decision'    => (string)$row['final_decision'],
-            'refundKurus' => (int)$row['customer_refund_kurus'],
-            'payoutKurus' => (int)$row['pro_payout_kurus'],
-        ]);
-    }
+    admin_notify_dispute_resolved($pdo, $approvalId);
     json_response(['success' => true, 'status' => 'EXECUTED']);
 }
 
