@@ -16,11 +16,10 @@ describe("admin-app.js imports", () => {
 	it("parses as a module (no duplicate declarations)", () => {
 		// Regression: two branches each added ADMIN_ROLE_LABELS (one imported,
 		// one local); git merged them cleanly and the panel stopped loading.
-		const r = spawnSync(
-			process.execPath,
-			["--input-type=module", "--check"],
-			{ input: app, encoding: "utf8" },
-		);
+		const r = spawnSync(process.execPath, ["--input-type=module", "--check"], {
+			input: app,
+			encoding: "utf8",
+		});
 		assert.equal(r.status, 0, r.stderr);
 	});
 
