@@ -567,6 +567,8 @@ MarketplaceItem marketplaceItemFromJson(Map<String, Object?> j) {
     coverUrl: s('posterUrl').isEmpty ? null : s('posterUrl'),
     likesCount: i('likesCount'),
     hiresCount: i('workRequestsCount'),
+    // 0 or missing: no known owner, so a request cannot be addressed.
+    proUserId: i('proUserId') > 0 ? i('proUserId') : null,
   );
 }
 

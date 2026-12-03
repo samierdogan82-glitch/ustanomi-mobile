@@ -5,11 +5,14 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/motion.dart';
+import '../../app/router.dart' show startQuoteFlow;
 import '../../app/theme.dart';
 import '../../core/areas.dart';
 import '../../core/network/api_client.dart';
 import '../../core/professions.dart';
 import '../../core/ustanomi_domain.dart';
+import '../auth/auth_controller.dart';
+import '../auth/auth_repository.dart' show AuthUser;
 import '../feed/poster_image.dart';
 import '../reviews/review_models.dart' show formatRating;
 import '../stories/stories_bar.dart';
@@ -1888,27 +1891,59 @@ Future<void> _openFilterSheet(
 // Results list
 // ---------------------------------------------------------------------------
 
-class _ResultsList extends StatelessWidget {
+/// The listing is the signed-in user's own: by the pro's id when the server
+/// sent one, else by handle. Nobody asks themselves for a quote.
+bool isOwnListing(MarketplaceItem item, AuthUser? me) {
+  if (me == null) return false;
+  if (item.proUserId != null && me.id > 0) return item.proUserId == me.id;
+  final String handle = (me.handle ?? '').replaceFirst('@', '');
+  return handle.isNotEmpty && handle == item.handle;
+}
+
+class _ResultsList extends ConsumerWidget {
   const _ResultsList({required this.items});
   final List<MarketplaceItem> items;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AuthUser? me =
+        ref.watch(authControllerProvider.select((AuthState a) => a.user));
     return SliverList.separated(
       itemCount: items.length,
       separatorBuilder: (BuildContext context, int _) =>
           Divider(height: 1, indent: 92, color: context.colors.borderSubtle),
-      itemBuilder: (BuildContext context, int i) => EntranceAnimation(
-        index: i,
-        child: GestureDetector(
-          key: Key('explore-row-${items[i].id}'),
-          behavior: HitTestBehavior.opaque,
-          onTap: items[i].handle.isEmpty
-              ? null
-              : () => context.push('/pro/${items[i].handle}'),
-          child: Pressable(child: _ResultRow(item: items[i])),
-        ),
-      ),
+      itemBuilder: (BuildContext context, int i) {
+        final MarketplaceItem item = items[i];
+        return EntranceAnimation(
+          index: i,
+          child: GestureDetector(
+            key: Key('explore-row-${item.id}'),
+            behavior: HitTestBehavior.opaque,
+            onTap: item.handle.isEmpty
+                ? null
+                : () => context.push('/pro/${item.handle}'),
+            child: Pressable(
+              child: _ResultRow(
+                item: item,
+                onQuote: isOwnListing(item, me)
+                    ? null
+                    : () => startQuoteFlow(
+                          context,
+                          loggedIn: ref.read(authControllerProvider).isLoggedIn,
+                          serviceTitle: item.title,
+                          category: item.category,
+                          city: item.city,
+                          // Direct hire: server rows carry the owner's id,
+                          // demo ones do not (an open request then).
+                          proUserId: item.proUserId,
+                          handle: item.handle.isEmpty ? null : item.handle,
+                          postId: int.tryParse(item.id),
+                        ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -1932,11 +1967,14 @@ class _SkeletonList extends StatelessWidget {
 }
 
 /// One result on a full-width row: cover, what is offered, who and where,
-/// then rating, jobs done and the price. Colours come from the theme, so the
-/// row reads in light and dark.
+/// rating and jobs done; on the right the price and "Teklif al". Colours come
+/// from the theme, so the row reads in light and dark.
 class _ResultRow extends StatelessWidget {
-  const _ResultRow({required this.item});
+  const _ResultRow({required this.item, this.onQuote});
   final MarketplaceItem item;
+
+  /// Starts a request for this listing; null hides the button (own listing).
+  final VoidCallback? onQuote;
 
   @override
   Widget build(BuildContext context) {
@@ -1950,92 +1988,126 @@ class _ResultRow extends StatelessWidget {
     ].join(' · ');
     final TextStyle muted =
         TextStyle(fontSize: 13, color: context.colors.textMuted);
-    return Semantics(
-      label:
-          '${item.title}, ${item.category}, $place, ${UstanomiDomain.formatMoneyFromKurus(item.priceKurus)}'
-          '${item.ratingCount > 0 ? ', puan ${formatRating(item.ratingAvg)}' : ''}'
-          '${item.verifiedKyc ? ', onaylı' : ''}',
-      excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(children: <Widget>[
-          ClipRRect(
-            borderRadius: BorderRadius.circular(UstanomiTokens.radiusSm),
-            child: SizedBox(
-              width: 64,
-              height: 64,
-              child: item.coverUrl != null
-                  ? PosterImage(url: item.coverUrl)
-                  : ColoredBox(
-                      color: context.colors.bgElevated,
-                      child: Icon(cluster?.icon ?? Icons.handyman_outlined,
-                          color: context.colors.textMuted),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(children: <Widget>[
+        // The button stays outside this node so a screen reader reaches it.
+        Expanded(
+          child: Semantics(
+            label:
+                '${item.title}, ${item.category}, $place, ${UstanomiDomain.formatMoneyFromKurus(item.priceKurus)}'
+                '${item.ratingCount > 0 ? ', puan ${formatRating(item.ratingAvg)}' : ''}'
+                '${item.verifiedKyc ? ', onaylı' : ''}',
+            excludeSemantics: true,
+            child: Row(children: <Widget>[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(UstanomiTokens.radiusSm),
+                child: SizedBox(
+                  width: 64,
+                  height: 64,
+                  child: item.coverUrl != null
+                      ? PosterImage(url: item.coverUrl)
+                      : ColoredBox(
+                          color: context.colors.bgElevated,
+                          child: Icon(cluster?.icon ?? Icons.handyman_outlined,
+                              color: context.colors.textMuted),
+                        ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(children: <Widget>[
+                      Flexible(
+                        child: Text(item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: context.colors.textPrimary)),
+                      ),
+                      if (item.verifiedKyc) ...<Widget>[
+                        const SizedBox(width: 6),
+                        Icon(Icons.verified,
+                            size: 16, color: context.colors.accentPrimary),
+                      ],
+                    ]),
+                    const SizedBox(height: 2),
+                    Text(who,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: muted),
+                    const SizedBox(height: 4),
+                    // Wraps on narrow phones instead of overflowing.
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        if (item.ratingCount > 0)
+                          Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Icon(Icons.star_rounded,
+                                    size: 15,
+                                    color: context.colors.accentAmber),
+                                const SizedBox(width: 2),
+                                Text(formatRating(item.ratingAvg),
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: context.colors.textPrimary)),
+                                Text(' (${item.ratingCount})', style: muted),
+                              ]),
+                        if (item.hiresCount > 0)
+                          Text('${item.hiresCount} iş', style: muted),
+                        if (item.scheduleState == 'DUTY_24_7')
+                          Text('7/24',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: context.colors.accentCoral)),
+                      ],
                     ),
-            ),
+                  ],
+                ),
+              ),
+            ]),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(children: <Widget>[
-                  Flexible(
-                    child: Text(item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: context.colors.textPrimary)),
-                  ),
-                  if (item.verifiedKyc) ...<Widget>[
-                    const SizedBox(width: 6),
-                    Icon(Icons.verified,
-                        size: 16, color: context.colors.accentPrimary),
-                  ],
-                ]),
-                const SizedBox(height: 2),
-                Text(who,
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: muted),
-                const SizedBox(height: 4),
-                Row(children: <Widget>[
-                  if (item.ratingCount > 0) ...<Widget>[
-                    Icon(Icons.star_rounded,
-                        size: 15, color: context.colors.accentAmber),
-                    const SizedBox(width: 2),
-                    Text(formatRating(item.ratingAvg),
-                        style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: context.colors.textPrimary)),
-                    Text(' (${item.ratingCount})', style: muted),
-                    const SizedBox(width: 8),
-                  ],
-                  if (item.hiresCount > 0)
-                    Text('${item.hiresCount} iş', style: muted),
-                  if (item.scheduleState == 'DUTY_24_7') ...<Widget>[
-                    const SizedBox(width: 8),
-                    Text('7/24',
-                        style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: context.colors.accentCoral)),
-                  ],
-                  Expanded(
-                    child: Text(
-                        UstanomiDomain.formatMoneyFromKurus(item.priceKurus),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.end,
-                        style: UstanomiTokens.tabularMono.copyWith(
-                            fontSize: 13, color: context.colors.textPrimary)),
-                  ),
-                ]),
-              ],
+        ),
+        const SizedBox(width: 8),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[
+            // Already part of the row's spoken label.
+            ExcludeSemantics(
+              child: Text(UstanomiDomain.formatMoneyFromKurus(item.priceKurus),
+                  style: UstanomiTokens.tabularMono.copyWith(
+                      fontSize: 13, color: context.colors.textPrimary)),
             ),
-          ),
-        ]),
-      ),
+            if (onQuote != null)
+              FilledButton(
+                key: Key('explore-quote-${item.id}'),
+                onPressed: onQuote,
+                style: FilledButton.styleFrom(
+                  backgroundColor: context.colors.bgElevated,
+                  foregroundColor: context.colors.textPrimary,
+                  minimumSize: const Size(0, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  shape: RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.circular(UstanomiTokens.radiusSm)),
+                  textStyle: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w800),
+                ),
+                child: const Text('Teklif al'),
+              ),
+          ],
+        ),
+      ]),
     );
   }
 }
