@@ -94,16 +94,88 @@ function social_id(mixed $value): ?int
 
 /** Handles are stored without '@', lowercase a-z0-9_. */
 /**
- * The handle a user's posts carry: their own pro_social_profiles.handle, or
- * the neutral "uzman_<id>" when they have no profile. Never taken from the
- * request (a client-sent handle let anyone post as another pro).
+ * The handle a user's posts carry: their own (users.handle), given to them
+ * here when they have none yet. Never taken from the request (a client-sent
+ * handle let anyone post as another pro).
  */
 function author_handle(PDO $pdo, int $userId): string
 {
-    $q = $pdo->prepare('SELECT handle FROM pro_social_profiles WHERE user_id = :u LIMIT 1');
+    return user_handle_ensure($pdo, $userId);
+}
+
+/**
+ * True when another account already uses this handle. users.handle holds
+ * every account's handle; pro_social_profiles is checked too for a pro row
+ * written before the two were kept equal.
+ */
+function user_handle_taken(PDO $pdo, string $handle, int $exceptUserId): bool
+{
+    $q = $pdo->prepare(
+        'SELECT 1 FROM users WHERE handle = :h1 AND id <> :u1
+         UNION ALL
+         SELECT 1 FROM pro_social_profiles WHERE handle = :h2 AND user_id <> :u2
+         LIMIT 1'
+    );
+    $q->execute([':h1' => $handle, ':u1' => $exceptUserId, ':h2' => $handle, ':u2' => $exceptUserId]);
+    return (bool)$q->fetchColumn();
+}
+
+/**
+ * Makes $handle (and $city, when given) the account's own, and renames the
+ * handle its posts carry. Call it after every pro_social_profiles write so
+ * the two stay equal; for a customer it is the only place the handle lives.
+ */
+function user_handle_sync(PDO $pdo, int $userId, string $handle, ?string $city = null): void
+{
+    if ($city === null) {
+        $pdo->prepare('UPDATE users SET handle = :h WHERE id = :u')->execute([':h' => $handle, ':u' => $userId]);
+    } else {
+        $pdo->prepare('UPDATE users SET handle = :h, city = :c WHERE id = :u')
+            ->execute([':h' => $handle, ':c' => $city, ':u' => $userId]);
+    }
+    $pdo->prepare('UPDATE talent_posts SET pro_handle = :h WHERE pro_user_id = :u AND pro_handle <> :h2')
+        ->execute([':h' => $handle, ':u' => $userId, ':h2' => $handle]);
+}
+
+/**
+ * The account's handle; an account without one gets "kullanici_<id>" (with a
+ * random suffix if someone picked that), which the owner can change later.
+ */
+function user_handle_ensure(PDO $pdo, int $userId): string
+{
+    $q = $pdo->prepare(
+        'SELECT u.handle AS own, sp.handle AS pro FROM users u
+         LEFT JOIN pro_social_profiles sp ON sp.user_id = u.id WHERE u.id = :u LIMIT 1'
+    );
     $q->execute([':u' => $userId]);
-    $h = $q->fetchColumn();
-    return is_string($h) && $h !== '' ? $h : 'uzman_' . $userId;
+    $row = $q->fetch() ?: [];
+    $own = (string)($row['own'] ?? '');
+    $pro = (string)($row['pro'] ?? '');
+    if ($pro !== '') {
+        if ($own !== $pro) {
+            // A pro row the migration's copy did not cover: the pro handle wins.
+            user_handle_sync($pdo, $userId, $pro);
+        }
+        return $pro;
+    }
+    if ($own !== '') {
+        return $own;
+    }
+    $candidate = 'kullanici_' . $userId;
+    for ($try = 0; $try < 5; $try++) {
+        if (!user_handle_taken($pdo, $candidate, $userId)) {
+            try {
+                user_handle_sync($pdo, $userId, $candidate);
+                return $candidate;
+            } catch (PDOException $dup) {
+                if ($dup->getCode() !== '23000') {
+                    throw $dup;
+                }
+            }
+        }
+        $candidate = 'kullanici_' . $userId . '_' . bin2hex(random_bytes(2));
+    }
+    throw new RuntimeException('no free handle for user ' . $userId);
 }
 
 function normalize_handle(string $raw): ?string

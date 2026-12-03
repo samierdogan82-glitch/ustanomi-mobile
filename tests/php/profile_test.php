@@ -18,7 +18,8 @@ function check(string $name, bool $ok): void
 $ok = validate_profile_update(['fullName' => '  Ayşe   Yılmaz ', 'city' => 'İzmir'], 'CUSTOMER');
 check('name whitespace collapsed', $ok['errors'] === [] && $ok['values']['fullName'] === 'Ayşe Yılmaz');
 check('city kept', $ok['values']['city'] === 'İzmir');
-check('customer ignores pro fields', !isset(validate_profile_update(['fullName' => 'Ali', 'handle' => '@x_y'], 'CUSTOMER')['values']['handle']));
+$cu = validate_profile_update(['fullName' => 'Ali', 'handle' => '@X_y', 'professionTitle' => 'Tesisat'], 'CUSTOMER')['values'];
+check('customer may pick a handle, pro fields ignored', ($cu['handle'] ?? null) === 'x_y' && !isset($cu['professionTitle']));
 
 $short = validate_profile_update(['fullName' => 'A'], 'CUSTOMER');
 check('name too short', isset($short['errors']['fullName']));
@@ -62,7 +63,7 @@ check('schema: pro_social_profiles.district has no placeholder default', preg_ma
 check('migration drops the Kadıköy placeholder', str_contains((string)file_get_contents(__DIR__ . '/../../database/migrations/2026_12_21_profile_district.sql'), "ALTER COLUMN district SET DEFAULT ''"));
 $me = (string)file_get_contents(__DIR__ . '/../../api/me.php');
 check('me.php stores district on update and become_pro', substr_count($me, "'district' => 'district'") === 1 && substr_count($me, 'district = :d') === 1 && substr_count($me, 'city, district) VALUES') === 1);
-check('me.php loads district', str_contains($me, 'sp.city, sp.district,'));
+check('me.php loads district', str_contains($me, 'AS city, sp.district,'));
 check('me.php stores and loads work mode + warranty', str_contains($me, "'workMode' => 'work_mode', 'warrantyMonths' => 'warranty_months'") && str_contains($me, 'sp.work_mode, sp.warranty_months'));
 check('schema has work_mode + warranty_months', str_contains($schema, "work_mode ENUM('ONSITE', 'REMOTE', 'WORKSHOP', 'HYBRID') NOT NULL DEFAULT 'ONSITE'") && str_contains($schema, 'warranty_months TINYINT UNSIGNED NOT NULL DEFAULT 0'));
 

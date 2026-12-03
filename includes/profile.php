@@ -72,16 +72,18 @@ function validate_profile_update(array $payload, string $role): array
         }
     }
 
-    if ($role === 'MASTER') {
-        $rawHandle = trim((string)($payload['handle'] ?? ''));
-        if ($rawHandle !== '') {
-            $handle = normalize_handle($rawHandle);
-            if ($handle === null) {
-                $errors['handle'] = 'Kullanıcı adı 2-64 karakter; harf, rakam ve alt çizgi.';
-            } else {
-                $values['handle'] = $handle;
-            }
+    // Every account has a handle; absent or empty = unchanged.
+    $rawHandle = trim((string)($payload['handle'] ?? ''));
+    if ($rawHandle !== '') {
+        $handle = normalize_handle($rawHandle);
+        if ($handle === null) {
+            $errors['handle'] = 'Kullanıcı adı 2-64 karakter; harf, rakam ve alt çizgi.';
+        } else {
+            $values['handle'] = $handle;
         }
+    }
+
+    if ($role === 'MASTER') {
         $title = preg_replace('/\s+/u', ' ', trim((string)($payload['professionTitle'] ?? '')));
         if ($title !== '') {
             if (mb_strlen((string)$title) > 140) {
