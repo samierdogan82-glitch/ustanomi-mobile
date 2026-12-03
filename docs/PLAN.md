@@ -38,7 +38,7 @@ Satır yoksa: aşağıdaki durum tablosundan sıradaki açık aşamayı öner, o
 | 1 | Gerçek durum dökümü | başlamadı | |
 | 2 | Tasarım araştırması ve karar | kısmi | yalnız Ana sayfa ve Keşfet için maket yapıldı, ikisinde de A yönü seçildi; tam araştırma yapılmadı |
 | 3 | Tasarım sistemi | başlamadı | 2'ye bağlı |
-| 4 | Ekranlar | sürüyor | Ana sayfa açılışı (#71) ve Keşfet açılışı (#75) master'da; kalanlar aşağıda |
+| 4 | Ekranlar | sürüyor | Ana sayfa açılışı (#71), Keşfet açılışı (#75), düz alt menü (#79) ve Keşfet'te "Teklif al" (#82) master'da; kalanlar aşağıda |
 | 5 | Ödeme ve havuz güvenliği | başlamadı | inceleme yapıldı (yalnız okuma), düzeltme yok |
 | 6 | Panel güvenliği | başlamadı | |
 | 7 | Panel modülleri | başlamadı | |
@@ -61,7 +61,7 @@ Aşağıdaki maddelerin çoğu `docs/EKSIKLER.md`'den gelir ve **kodda doğrulan
 - ✅ #60: PR'sız ve testsiz master'a giren `abf3db5`, `d059542`, `aa474b2` geri alındı.
 - ✅ K9 (#66): planlanan "escrow `approve` uyuşmazlık kararını reddetsin" düzeltmesi yanlıştı; panel uyuşmazlık kararını bilerek o uçtan yürütüyor. Gerçek kusur, o yoldan yürütülen kararda taraflara `JOB_RESOLVED` bildiriminin gitmemesiydi; bildirim `admin_notify_dispute_resolved()` içine alındı ve iki uç da onu çağırıyor.
 - K12: `admin/admin-app.js` `adminApi` her çağrıda yeni `Idempotency-Key` üretiyor; para diyalogları anahtarı bir kez üretip tekrar denemede aynısını göndersin.
-- Mailto: Ayarlar'da "Destek ekibine yaz" e-postayı kopyalamak yerine e-posta uygulamasını açsın (`url_launcher` bağımlılığı doğrulanacak).
+- Mailto: Ayarlar'da "Destek ekibine yaz" e-postayı kopyalamak yerine e-posta uygulamasını açsın. `url_launcher` `pubspec.yaml`'da yok (3 Aralık'ta doğrulandı); yeni bağımlılık sahibinin kararını bekliyor.
 - **Bitti sayılır:** master CI yeşil; yerelde bekleyen push edilmemiş iş yok; açık PR'ların sahibi belli.
 
 ### 1. Gerçek durum dökümü (yalnız okuma)
@@ -86,11 +86,11 @@ Aşağıdaki maddelerin çoğu `docs/EKSIKLER.md`'den gelir ve **kodda doğrulan
 - Sahibi sıranın dışında önce Ana sayfa ve Keşfet'i istedi (ikisinde de A yönü):
   - ✅ #71: `/feed` tam ekran video akışıyla açılıyor (`FeedScreen`, "Takip | Senin için").
   - ✅ #75: Keşfet "Uzmanlar" sekmesiyle açılıyor; sonuçlar tam genişlikte satır, renkler temadan.
-  - Ekran görüntüsüyle doğrulanmadı (önizleme paneli kapalıydı).
+  - ✅ #79: alt menü düz çubuk (kenardan kenara, alt kenarda), renkleri temadan; ortadaki "+" düğmesi olduğu gibi.
+  - ✅ #82: Keşfet satırında "Teklif al"; talep o uzmana ve ilana adresli açılıyor (`MarketplaceItem.proUserId`, sunucu zaten gönderiyordu). Demo verisinde kimlik olmadığı için demo modunda genel talep açar.
+  - Dördü de ekran görüntüsüyle doğrulanmadı (önizleme paneli kapalıydı); testler ve CI ile doğrulandı.
 - Bu iki ekranda kalanlar:
   - Video üstü düzen. Karar gerekir: sağ üstte arama mı, bildirim/mesaj rozetleri mi.
-  - Alt menü: yüzen hap yerine düz çubuk (`floating_nav.dart`); her ekranı etkiler.
-  - Keşfet satırında "Teklif al": önce arama sonuçlarından uzmanın kullanıcı kimliği okunmalı; yoksa düğme o uzmana değil genel talep açar.
   - Keşfet sekmelerinin tek filtre sırasına inmesi; sonuçların ilan değil uzman bazında tekilleşmesi (sunucu tarafı).
   - Artık erişilmeyen `HomeScreen`, `PostCard`, `QuickActions` kodunun silinmesi; sahibi yeni açılışı gördükten sonra.
 
