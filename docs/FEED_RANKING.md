@@ -76,6 +76,21 @@ Migration: `2026_12_29_feed_controls.sql`. `USTANOMI_FEED_PERSONAL=1` açılmada
 
 Metin `legal_texts.dart` ve sunucudaki politika dosyasına eklenince sürüm numarası artar ve kullanıcılardan yeniden onay istenir; bu yüzden hukuki onaydan sonra ayrı bir değişiklik olarak yapılmalı.
 
+## 5. İzleme süresi (`includes/feed-watch.php`)
+
+Uygulama, tam ekran oynatıcıda bir gönderinin ekranda gerçekten göründüğü süreyi toplar (uygulama arka plandayken saymaz) ve gönderiden çıkılınca, uygulama gizlenince ve oynatıcı kapanınca bildirir: `talent_feed.php` `action=record_watch` `{talentPostId, watchedMs}`.
+
+- 1 saniyeden kısa süre izleme sayılmaz; 10 dakikadan fazlası 10 dakika kabul edilir.
+- İzleyici başına gönderi başına günde tek satır; en uzun süre geçerli (`talent_post_watches`). Tekrar bildirim iki kez sayılmaz.
+- "Sonuna kadar izlendi" kararını sunucu verir: videonun kayıtlı süresinin %90'ı. Fotoğraf gönderisi ve süresi bilinmeyen videoda 5 saniye.
+- Ustanın kendi gönderisi ve gizli gönderi sayılmaz. Misafir oturum başına sayılır.
+
+Etkisi:
+- **Kalite puanı:** bitirme oranı (10 izlemelik %30 ön kabule çekilir) puanı en çok yaklaşık ±%20 oynatır. Teklif isteği hâlâ daha ağır basar.
+- **Kişisel ilgi:** sonuna kadar izlenen gönderi, kategorisine 0,6 ağırlık ekler (izlemenin 0,2'sine ek).
+
+Migration: `2026_12_30_feed_watch.sql`. Uygulanmadan önce gelen bildirimler kabul edilir ama saklanmaz; puan ve ilgi hesabı bu veriyi yok sayar.
+
 ## Sıradaki adımlar
 
-İzleme süresi sinyali ve admin ölçüm sayfası.
+Admin ölçüm sayfası (1.000 gösterim başına profil ziyareti ve teklif isteği).

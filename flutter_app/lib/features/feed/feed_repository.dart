@@ -88,6 +88,18 @@ class FeedRepository {
       'talentPostId': postId,
     });
   }
+
+  /// Reports how long server post [postId] stayed on screen. The server
+  /// keeps the longest watch per viewer per day and decides on its own
+  /// whether the video was finished.
+  Future<void> recordWatch(int postId, int watchedMs) async {
+    if (!_api.isConfigured) return;
+    await _api.post(kFeedPath, <String, Object?>{
+      'action': 'record_watch',
+      'talentPostId': postId,
+      'watchedMs': watchedMs,
+    });
+  }
 }
 
 final Provider<FeedRepository> feedRepositoryProvider =
@@ -96,6 +108,9 @@ final Provider<FeedRepository> feedRepositoryProvider =
 
 /// How long a video must stay on screen before it counts as a view.
 const Duration kViewThreshold = Duration(seconds: 2);
+
+/// Shorter than this on screen is a swipe past, not a watch.
+const Duration kWatchMinimum = Duration(seconds: 1);
 
 /// Sends each server video's view at most once per app session, so swiping
 /// back and forth does not spam the endpoint. Failures are dropped: a view
@@ -116,27 +131,60 @@ class ViewRecorder {
     }
     return true;
   }
+
+  /// Whether the watch of [videoId] is sent: server ids only, and at least
+  /// [kWatchMinimum] on screen. May be sent again with a longer time; the
+  /// server keeps the longest. Failures are dropped like views.
+  Future<bool> recordWatch(String videoId, Duration watched) async {
+    final int? id = int.tryParse(videoId);
+    if (id == null || id <= 0 || watched < kWatchMinimum) return false;
+    try {
+      await _repo.recordWatch(id, watched.inMilliseconds);
+    } on ApiException {
+      // Not worth a retry.
+    }
+    return true;
+  }
 }
 
 /// Fires [onView] once a video has stayed on screen for [threshold]. Moving
 /// to another video, or hiding the app / tab, cancels the pending view;
 /// showing it again restarts the wait.
+///
+/// It also adds up how long each video was actually visible and reports it
+/// through [onWatched] when the video is left, when the app is hidden (it
+/// may never come back) and on dispose. A report is the total so far, so a
+/// later one for the same video is never shorter.
 class ViewWatch {
-  ViewWatch(this.onView, {this.threshold = kViewThreshold});
+  ViewWatch(this.onView,
+      {this.threshold = kViewThreshold,
+      this.onWatched,
+      DateTime Function()? now})
+      : _now = now ?? DateTime.now;
   final void Function(String id) onView;
+  final void Function(String id, Duration watched)? onWatched;
   final Duration threshold;
+  final DateTime Function() _now;
   Timer? _timer;
   String? _id;
   bool _visible = true;
 
+  /// Visible time of [_id] so far, and when the current stretch began.
+  Duration _watched = Duration.zero;
+  DateTime? _since;
+
   /// The video now on screen; null when there is none.
   void show(String? id) {
+    if (id == _id) return;
+    _report();
     _id = id;
+    _watched = Duration.zero;
     _arm();
   }
 
   void setVisible(bool visible) {
     if (visible == _visible) return;
+    if (!visible) _report();
     _visible = visible;
     _arm();
   }
@@ -144,12 +192,28 @@ class ViewWatch {
   void _arm() {
     _timer?.cancel();
     _timer = null;
+    _since = null;
     final String? id = _id;
     if (!_visible || id == null) return;
+    _since = _now();
     _timer = Timer(threshold, () => onView(id));
   }
 
-  void dispose() => _timer?.cancel();
+  /// Closes the running stretch and reports the total for the current video.
+  void _report() {
+    final DateTime? since = _since;
+    if (since != null) {
+      _watched += _now().difference(since);
+      _since = null;
+    }
+    final String? id = _id;
+    if (id != null && _watched > Duration.zero) onWatched?.call(id, _watched);
+  }
+
+  void dispose() {
+    _timer?.cancel();
+    _report();
+  }
 }
 
 final Provider<ViewRecorder> viewRecorderProvider = Provider<ViewRecorder>(
