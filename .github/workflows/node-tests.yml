@@ -28,3 +28,8 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm test
+      # Format, lint and import order for the admin panel, the web shell,
+      # the node tests and scripts (file set: biome.json). Pinned to the
+      # version in biome.json's $schema; bump both together.
+      - name: Biome check
+        run: npx --yes @biomejs/biome@2.6.8 check
