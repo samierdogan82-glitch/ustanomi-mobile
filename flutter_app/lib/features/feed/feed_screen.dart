@@ -60,7 +60,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           Positioned.fill(
             child: needsLogin
                 ? FeedMessage(
-                    text: 'Takip ettiğin ustaların videolarını görmek için '
+                    text: 'Takip ettiğin uzmanların videolarını görmek için '
                         'giriş yap.',
                     actionLabel: 'Giriş yap',
                     onAction: () => context.push('/login'),
@@ -101,8 +101,8 @@ class ScopeFeed extends ConsumerWidget {
           ? (scope == FeedScope.following
               ? FeedMessage(
                   text: 'Henüz kimseyi takip etmiyorsun.\n'
-                      'Beğendiğin ustaları takip et, videoları burada çıksın.',
-                  actionLabel: 'Keşfet\'te usta bul',
+                      'Beğendiğin uzmanları takip et, videoları burada çıksın.',
+                  actionLabel: 'Keşfet\'te uzman bul',
                   onAction: () => context.go('/explore'),
                 )
               : const FeedMessage(text: 'Henüz video yok.'))

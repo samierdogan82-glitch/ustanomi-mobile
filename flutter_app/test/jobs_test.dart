@@ -128,7 +128,7 @@ void main() {
     expect(find.text('Ödeme serbest bırakıldı'), findsOneWidget);
     expect(
         find.text(
-            'Ödeme onaylandı. 1.452,00 ₺ ustanın hak edişine eklendi; banka transferiyle ödenecek.'),
+            'Ödeme onaylandı. 1.452,00 ₺ uzmanın hak edişine eklendi; banka transferiyle ödenecek.'),
         findsOneWidget);
     expect(find.text('İşi onayla, ödemeyi serbest bırak'), findsNothing);
   });

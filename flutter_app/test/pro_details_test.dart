@@ -206,7 +206,7 @@ void main() {
     expect(find.text('Priz montajı'), findsOneWidget);
     expect(find.text('Başlangıç 4.500,50 ₺'), findsOneWidget);
     expect(find.text('1 gün'), findsOneWidget);
-    expect(find.textContaining('ustanın beyanıdır'), findsOneWidget);
+    expect(find.textContaining('uzmanın beyanıdır'), findsOneWidget);
   });
 
   testWidgets('profile section: closed, 24/7 and no price list',
@@ -262,7 +262,7 @@ void main() {
   testWidgets('edit: delete a row; a server error is shown and kept editable',
       (WidgetTester tester) async {
     final _Repo repo = _Repo(ProDetails.fromJson(_profileJson)!)
-      ..saveError = 'Önce usta profilinizi oluşturun.';
+      ..saveError = 'Önce uzman profilinizi oluşturun.';
     await _pumpEdit(
         tester, (await tester.runAsync(() => _proContainer(repo)))!);
     await tester.tap(find.descendant(
@@ -273,7 +273,7 @@ void main() {
     expect(find.text('1/$kPriceMenuMax'), findsOneWidget);
     await tester.tap(find.byKey(const Key('pro-details-save')));
     await tester.pumpAndSettle();
-    expect(find.text('Önce usta profilinizi oluşturun.'), findsOneWidget);
+    expect(find.text('Önce uzman profilinizi oluşturun.'), findsOneWidget);
     expect(find.text('Kaydedildi.'), findsNothing);
     expect(
         tester

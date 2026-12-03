@@ -82,7 +82,7 @@ void main() {
     final MemorySessionStore store = MemorySessionStore();
     await _pumpApp(tester, store);
 
-    expect(find.text('Ustanın işini önce izle'), findsOneWidget);
+    expect(find.text('Uzmanın işini önce izle'), findsOneWidget);
     expect(find.text('@${demoFeed.first.handle}'), findsNothing);
     expect(find.text('Devam'), findsOneWidget);
 

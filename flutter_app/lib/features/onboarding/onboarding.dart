@@ -56,12 +56,12 @@ class _Page {
 }
 
 const List<_Page> _pages = <_Page>[
-  _Page(null, 'Ustanın işini önce izle',
-      'Ustaların yaptığı işleri videoda gör, beğendiğini takip et.'),
+  _Page(null, 'Uzmanın işini önce izle',
+      'Uzmanların yaptığı işleri videoda gör, beğendiğini takip et.'),
   _Page(Icons.handshake_outlined, 'Talebini yaz, teklif al',
-      'İhtiyacını anlat; ustalar sana fiyat teklifi göndersin, uygun olanı sen seç.'),
+      'İhtiyacını anlat; uzmanlar sana fiyat teklifi göndersin, uygun olanı sen seç.'),
   _Page(Icons.verified_user_outlined, 'Ödemen güvende',
-      'Ödemen, iş tamamlanana kadar güvenli havuzda bekler. Usta mısın? Profilinden başvur, işini göster.'),
+      'Ödemen, iş tamamlanana kadar güvenli havuzda bekler. Uzman mısın? Profilinden başvur, işini göster.'),
 ];
 
 class OnboardingScreen extends ConsumerStatefulWidget {

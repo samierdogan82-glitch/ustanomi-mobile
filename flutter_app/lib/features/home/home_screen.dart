@@ -72,7 +72,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               key: ValueKey<FeedScope>(FeedScope.following),
               scope: FeedScope.following)
           : FeedMessage(
-              text: 'Takip ettiğin ustaların paylaşımlarını görmek için '
+              text: 'Takip ettiğin uzmanların paylaşımlarını görmek için '
                   'giriş yap.',
               actionLabel: 'Giriş yap',
               onAction: () => context.push('/login'),
@@ -262,7 +262,7 @@ class _HomeFeedState extends ConsumerState<_HomeFeed> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(UstanomiTokens.space4,
                   UstanomiTokens.space4, UstanomiTokens.space4, 4),
-              child: Text('Ustalardan',
+              child: Text('Uzmanlardan',
                   style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,

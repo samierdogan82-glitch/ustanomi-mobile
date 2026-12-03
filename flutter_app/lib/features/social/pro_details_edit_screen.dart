@@ -50,7 +50,7 @@ class _ProDetailsEditScreenState extends ConsumerState<ProDetailsEditScreen> {
 
   Future<void> _load() async {
     if (_handle.isEmpty) {
-      setState(() => _loadError = 'Önce usta profilinizi oluşturun.');
+      setState(() => _loadError = 'Önce uzman profilinizi oluşturun.');
       return;
     }
     setState(() => _loadError = null);
