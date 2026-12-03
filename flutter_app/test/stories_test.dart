@@ -190,7 +190,7 @@ void main() {
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
     final _OfflineStories repo = _OfflineStories();
-    // A guest never gets the add tile: only pros publish stories.
+    // A guest never gets the add tile: publishing needs an account.
     await tester.pumpWidget(ProviderScope(
       overrides: [storiesRepositoryProvider.overrideWithValue(repo)],
       child: const MaterialApp(home: Scaffold(body: StoriesBar())),
@@ -199,7 +199,8 @@ void main() {
     expect(find.text('Hikâye ekle'), findsNothing);
     expect(find.text('pro2'), findsOneWidget);
 
-    // Signed in as a demo pro (555…): the add tile comes first.
+    // Signed in as a demo customer (532…): the add tile comes first, for
+    // every account and not only pros.
     final ProviderContainer c = ProviderContainer(overrides: [
       storiesRepositoryProvider.overrideWithValue(repo),
       sessionStoreProvider.overrideWithValue(MemorySessionStore()),
@@ -208,9 +209,10 @@ void main() {
     addTearDown(c.dispose);
     await tester.runAsync(() async {
       final AuthController a = c.read(authControllerProvider.notifier);
-      await a.requestCode(rawPhone: '5551234567');
+      await a.requestCode(rawPhone: '5321234567');
       await a.verify(kDemoOtp, ageConfirmed: true);
     });
+    expect(c.read(authControllerProvider).isPro, isFalse);
     await tester.pumpWidget(UncontrolledProviderScope(
       container: c,
       child: const MaterialApp(home: Scaffold(body: StoriesBar())),
