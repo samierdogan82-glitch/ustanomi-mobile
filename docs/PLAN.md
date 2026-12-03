@@ -34,11 +34,11 @@ Satır yoksa: aşağıdaki durum tablosundan sıradaki açık aşamayı öner, o
 
 | # | Aşama | Durum | Not |
 |---|---|---|---|
-| 0 | İstikrar | sürüyor | #60 CI bekliyor; K9, K12, mailto başlamadı |
+| 0 | İstikrar | sürüyor | #60 ve K9 (#66) master'da; K12 ve mailto başlamadı |
 | 1 | Gerçek durum dökümü | başlamadı | |
-| 2 | Tasarım araştırması ve karar | başlamadı | |
+| 2 | Tasarım araştırması ve karar | kısmi | yalnız Ana sayfa ve Keşfet için maket yapıldı, ikisinde de A yönü seçildi; tam araştırma yapılmadı |
 | 3 | Tasarım sistemi | başlamadı | 2'ye bağlı |
-| 4 | Ekranlar | başlamadı | 3'e bağlı |
+| 4 | Ekranlar | sürüyor | Ana sayfa açılışı (#71) ve Keşfet açılışı (#75) master'da; kalanlar aşağıda |
 | 5 | Ödeme ve havuz güvenliği | başlamadı | inceleme yapıldı (yalnız okuma), düzeltme yok |
 | 6 | Panel güvenliği | başlamadı | |
 | 7 | Panel modülleri | başlamadı | |
@@ -49,6 +49,7 @@ Satır yoksa: aşağıdaki durum tablosundan sıradaki açık aşamayı öner, o
 | 12 | Canlıya hazırlık | başlamadı | sahibi söylemeden başlanmaz |
 | 13 | Mağaza yayını | başlamadı | |
 | 14 | Yayın sonrası | başlamadı | |
+| 15 | Canlı yayın | başlamadı | sahibinin üç kararını bekliyor |
 
 Sıra: 0 → 1 zorunlu. 2 → 3 → 4 tasarım hattı. 5 ve 6, 1'den sonra tasarımdan bağımsız yürür (tek yazar kuralı geçerli). 12; 5, 6, 10, 11 bitmeden başlamaz. 13, 12'den sonra.
 
@@ -57,8 +58,8 @@ Sıra: 0 → 1 zorunlu. 2 → 3 → 4 tasarım hattı. 5 ve 6, 1'den sonra tasar
 Aşağıdaki maddelerin çoğu `docs/EKSIKLER.md`'den gelir ve **kodda doğrulanmamıştır**; her biri düzeltilmeden önce doğrulanır.
 
 ### 0. İstikrar
-- #60: PR'sız ve testsiz master'a giren `abf3db5`, `d059542`, `aa474b2` geri alınır.
-- K9: `api/admin/escrow.php` `approve` aksiyonu `DISPUTE_DECISION` onayını reddetsin. Önce `api/admin/disputes.php`'de kararın kendi yürütme yolu olduğu doğrulanır; PHP testi eklenir.
+- ✅ #60: PR'sız ve testsiz master'a giren `abf3db5`, `d059542`, `aa474b2` geri alındı.
+- ✅ K9 (#66): planlanan "escrow `approve` uyuşmazlık kararını reddetsin" düzeltmesi yanlıştı; panel uyuşmazlık kararını bilerek o uçtan yürütüyor. Gerçek kusur, o yoldan yürütülen kararda taraflara `JOB_RESOLVED` bildiriminin gitmemesiydi; bildirim `admin_notify_dispute_resolved()` içine alındı ve iki uç da onu çağırıyor.
 - K12: `admin/admin-app.js` `adminApi` her çağrıda yeni `Idempotency-Key` üretiyor; para diyalogları anahtarı bir kez üretip tekrar denemede aynısını göndersin.
 - Mailto: Ayarlar'da "Destek ekibine yaz" e-postayı kopyalamak yerine e-posta uygulamasını açsın (`url_launcher` bağımlılığı doğrulanacak).
 - **Bitti sayılır:** master CI yeşil; yerelde bekleyen push edilmemiş iş yok; açık PR'ların sahibi belli.
@@ -72,6 +73,7 @@ Aşağıdaki maddelerin çoğu `docs/EKSIKLER.md`'den gelir ve **kodda doğrulan
 - Mevcut renk/yazı/boşluk dökümü ve kontrast ölçümü (WCAG AA), benzer uygulamalarla karşılaştırma, üç görsel yönün aynı dört ekranda maketi.
 - **Bitti sayılır:** yön seçildi, kontrast tablosu AA, ekran sırası belli.
 - **Sahibinin kararı:** yön; süren tema işleriyle birleştirme.
+- 3 Aralık: yalnız Ana sayfa ve Keşfet için üçer yön maketlendi; sahibi ikisinde de A'yı seçti (Ana sayfa: tam ekran video; Keşfet: önce uzman). Üç yönde ortak öneriler: tek eylem rengi (amber), düz alt menü. Kontrast ölçümü, benzer uygulama karşılaştırması ve diğer ekranlar yapılmadı.
 
 ### 3. Tasarım sistemi
 - `theme.dart` değerleri (ekran dosyasına dokunmadan) → `ui_kit.dart` bileşenleri → sabit renk temizliği (`UstanomiTokens.*` doğrudan kullanım yerine `context.colors`; bilinen örnek: profil hesap panelleri ve "Kazancım" kartı açık temada koyu kalıyor).
@@ -81,6 +83,16 @@ Aşağıdaki maddelerin çoğu `docs/EKSIKLER.md`'den gelir ve **kodda doğrulan
 - Sıra: giriş/OTP → talep oluştur + talepler → teklifler + teklif ver → ödeme onayı + işlerim/itiraz → profil + ayarlar → mesajlar + bildirimler → akış + keşfet → yükleme/kamera/taslak.
 - Her çiftte o ekranların açık eksikleri de kapatılır; başka ekrana taşılmaz.
 - **Bitti sayılır:** 320/375/430 px ve büyük yazı tipinde taşma yok; dokunma hedefi ≥ 48 px; widget testleri.
+- Sahibi sıranın dışında önce Ana sayfa ve Keşfet'i istedi (ikisinde de A yönü):
+  - ✅ #71: `/feed` tam ekran video akışıyla açılıyor (`FeedScreen`, "Takip | Senin için").
+  - ✅ #75: Keşfet "Uzmanlar" sekmesiyle açılıyor; sonuçlar tam genişlikte satır, renkler temadan.
+  - Ekran görüntüsüyle doğrulanmadı (önizleme paneli kapalıydı).
+- Bu iki ekranda kalanlar:
+  - Video üstü düzen. Karar gerekir: sağ üstte arama mı, bildirim/mesaj rozetleri mi.
+  - Alt menü: yüzen hap yerine düz çubuk (`floating_nav.dart`); her ekranı etkiler.
+  - Keşfet satırında "Teklif al": önce arama sonuçlarından uzmanın kullanıcı kimliği okunmalı; yoksa düğme o uzmana değil genel talep açar.
+  - Keşfet sekmelerinin tek filtre sırasına inmesi; sonuçların ilan değil uzman bazında tekilleşmesi (sunucu tarafı).
+  - Artık erişilmeyen `HomeScreen`, `PostCard`, `QuickActions` kodunun silinmesi; sahibi yeni açılışı gördükten sonra.
 
 ### 5. Ödeme ve havuz güvenliği
 - İade çağrısı zaman aşımı "başarısız" sayılıp onay `PENDING`'e dönüyor (`includes/admin-money.php`); belirsiz sonuç olarak ele alınmalı, elle mutabakat aksiyonu gerekir.
@@ -121,7 +133,13 @@ Aşağıdaki maddelerin çoğu `docs/EKSIKLER.md`'den gelir ve **kodda doğrulan
 ### 14. Yayın sonrası
 - Çökme ve hata panosu, temel dönüşüm metrikleri, destek akışı.
 
+### 15. Canlı yayın
+- Bugün: yayın başlatma, izleme ve yayın içi sohbet yok. Var olanlar: hediye kataloğu sayfası (`features/live/live_gifts.dart`), sunucu uçları (`api/live.php`, `api/live_stream_gift.php`), tablolar (`live_work_streams`, `live_gift_transactions`), panelde yayın durdurma (kısmen). Ayrıntı ve öneriler: `docs/ROADMAP.md` "Hikâyeler ve canlı yayın".
+- Bir medya sunucusu gerektirir; `CLAUDE.md` §4'teki kurallar geçerlidir (jeton yalnız mağaza içi satın almayla, 18 yaş altına kapalı).
+- **Sahibinin kararı (üçü de verilmeden başlanmaz):** medya sunucusu (ücretli barındırılan hizmet ya da kendi sunucuda açık kaynak); kim yayın açabilir (yalnız onaylı uzmanlar ya da herkes); hediye/jeton ilk sürümde olacak mı.
+- Sıra: 12'den (canlıya hazırlık) bağımsız planlanabilir, ama 5 ve 6 bitmeden hediye/jeton kısmına girilmez.
+
 ## Yalnız sahibinin verebileceği kararlar
 
-Tasarım yönü · yönetici alt alan adı · Firebase ve mağaza hesapları · ödeme sağlayıcısında canlıya geçiş · her migration · canlıya çıkış zamanı · hukuki metinler · başka oturumun işinin durdurulması · yeni bağımlılık · kapsam dışı bırakılacak maddeler.
+Tasarım yönü · canlı yayın medya sunucusu · yönetici alt alan adı · Firebase ve mağaza hesapları · ödeme sağlayıcısında canlıya geçiş · her migration · canlıya çıkış zamanı · hukuki metinler · başka oturumun işinin durdurulması · yeni bağımlılık · kapsam dışı bırakılacak maddeler.
 Biri gerekince tahmin yürütülmez: seçenekler ve öneri beş satırda yazılır, sorulur.
