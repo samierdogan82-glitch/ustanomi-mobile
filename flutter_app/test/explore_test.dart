@@ -279,14 +279,19 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
-    // Explore opens on the category browser; the grid lives under "Uzmanlar".
+    // Explore opens on the results; the category browser is the second tab.
+    expect(find.text('Ne lazım?'), findsNothing);
+    expect(find.text('Sigorta panosu yenileme'), findsOneWidget);
+    expect(find.text('Salon boya badana'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('explore-tab-categories')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
     expect(find.text('Ne lazım?'), findsOneWidget);
     expect(find.text('Sigorta panosu yenileme'), findsNothing);
     await tester.tap(find.byKey(const Key('explore-tab-pros')));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
     expect(find.text('Sigorta panosu yenileme'), findsOneWidget);
-    expect(find.text('Salon boya badana'), findsOneWidget);
 
     await tester.enterText(find.byType(SearchBar), 'boya');
     await tester.pump(const Duration(milliseconds: 100));
@@ -304,6 +309,40 @@ void main() {
     expect(find.text('Sonuç bulunamadı'), findsOneWidget);
     expect(find.byKey(const Key('explore-empty-request')), findsOneWidget,
         reason: 'the empty state offers to open a request');
+  });
+
+  testWidgets('opens on the results: "Uzmanlar" first, one full-width row each',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        storiesRepositoryProvider.overrideWithValue(DemoStoriesRepository()),
+      ],
+      child: const MaterialApp(home: Scaffold(body: ExploreScreen())),
+    ));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    final ProviderContainer container =
+        ProviderScope.containerOf(tester.element(find.byType(ExploreScreen)));
+    expect(container.read(exploreTabProvider), ExploreTab.pros);
+    expect(find.byKey(const Key('explore-result-header')), findsOneWidget);
+    expect(
+        tester.getTopLeft(find.byKey(const Key('explore-tab-pros'))).dx,
+        lessThan(tester
+            .getTopLeft(find.byKey(const Key('explore-tab-categories')))
+            .dx),
+        reason: '"Uzmanlar" is the first tab');
+
+    // A phone screen shows whole rows, not a three-column grid of tiles.
+    final Finder rows = find.byWidgetPredicate((Widget w) {
+      final Key? k = w.key;
+      return k is ValueKey<String> && k.value.startsWith('explore-row-');
+    });
+    expect(rows, findsWidgets);
+    expect(tester.getSize(rows.first).width, 390);
+    expect(tester.takeException(), isNull, reason: 'no overflow at 390 px');
   });
 
   testWidgets('typing in the search box jumps to the pros tab',
