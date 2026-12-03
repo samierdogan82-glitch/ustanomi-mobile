@@ -148,6 +148,20 @@ class UstanomiColors extends ThemeExtension<UstanomiColors> {
   }
 }
 
+final ThemeData _darkSurfaceTheme = buildUstanomiTheme();
+
+/// Keeps what is below it dark in both themes: the full-screen video player,
+/// stories, the camera and the upload flow sit on black media, where light
+/// surfaces would glare. `context.colors` below it is the dark palette.
+class DarkSurface extends StatelessWidget {
+  const DarkSurface({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Theme(data: _darkSurfaceTheme, child: child);
+}
+
 extension UstanomiColorsContext on BuildContext {
   /// The current theme's colours (dark when a test pumps no app theme).
   UstanomiColors get colors =>

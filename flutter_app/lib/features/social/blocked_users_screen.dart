@@ -45,7 +45,7 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
     final AsyncValue<List<BlockedUser>> list = ref.watch(blockedUsersProvider);
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
         title: const Text('Engellenen hesaplar'),
         leading: backOrHome(context),
       ),
@@ -54,7 +54,7 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
         error: (Object e, _) => Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
             Text(e is ApiException ? e.message : 'Liste yüklenemedi.',
-                style: const TextStyle(color: UstanomiTokens.textMuted)),
+                style: TextStyle(color: context.colors.textMuted)),
             TextButton(
               onPressed: () => ref.invalidate(blockedUsersProvider),
               child: const Text('Tekrar dene'),
@@ -62,13 +62,13 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
           ]),
         ),
         data: (List<BlockedUser> users) => users.isEmpty
-            ? const Center(
+            ? Center(
                 child: Padding(
-                  padding: EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(24),
                   child: Text(
                     'Engellediğin hesap yok.\nEngellenen kullanıcıların içeriğini görmezsin ve birbirinize mesaj gönderemezsiniz.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: UstanomiTokens.textMuted),
+                    style: TextStyle(color: context.colors.textMuted),
                   ),
                 ),
               )
@@ -79,7 +79,7 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
                   final BlockedUser u = users[i];
                   return ListTile(
                     leading: CircleAvatar(
-                      backgroundColor: UstanomiTokens.bgElevated,
+                      backgroundColor: context.colors.bgElevated,
                       child: Text(u.displayName.isEmpty
                           ? '?'
                           : u.displayName.characters.first),

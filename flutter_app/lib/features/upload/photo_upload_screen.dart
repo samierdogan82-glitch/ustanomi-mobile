@@ -113,7 +113,10 @@ class _PhotoUploadScreenState extends ConsumerState<PhotoUploadScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      DarkSurface(child: Builder(builder: _dark));
+
+  Widget _dark(BuildContext context) {
     final bool busy = _progress != null;
     return Scaffold(
       appBar: AppBar(

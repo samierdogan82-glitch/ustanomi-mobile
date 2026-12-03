@@ -146,7 +146,10 @@ class _ClipEditScreenState extends ConsumerState<ClipEditScreen> {
       ));
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      DarkSurface(child: Builder(builder: _dark));
+
+  Widget _dark(BuildContext context) {
     final VideoPlayerController? c = _c;
     final double fullMs = _full.inMilliseconds.toDouble();
     return Scaffold(

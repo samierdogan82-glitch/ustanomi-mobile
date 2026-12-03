@@ -270,7 +270,10 @@ class _RecorderScreenState extends ConsumerState<RecorderScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      DarkSurface(child: Builder(builder: _dark));
+
+  Widget _dark(BuildContext context) {
     final bool busy = _phase == _Phase.recording || _phase == _Phase.countdown;
     final int countdown = kRecorderCountdowns[_countdownChoice];
     return AnnotatedRegion<SystemUiOverlayStyle>(

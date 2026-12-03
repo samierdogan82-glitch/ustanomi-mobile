@@ -59,7 +59,10 @@ class DraftsScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => DarkSurface(
+      child: Builder(builder: (BuildContext context) => _dark(context, ref)));
+
+  Widget _dark(BuildContext context, WidgetRef ref) {
     final AsyncValue<List<VideoDraft>> drafts = ref.watch(draftsProvider);
     return Scaffold(
       appBar: AppBar(

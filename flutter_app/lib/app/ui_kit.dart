@@ -12,9 +12,22 @@ enum StatusTone {
   warning(UstanomiTokens.accentAmber, Icons.error_outline_rounded),
   danger(UstanomiTokens.accentCoral, Icons.cancel_outlined);
 
-  const StatusTone(this.color, this.icon);
-  final Color color;
+  const StatusTone(this.darkColor, this.icon);
+
+  /// The dark-theme colour; widgets use [of] so it reads on both themes.
+  final Color darkColor;
   final IconData icon;
+
+  /// This tone in the current theme.
+  Color of(BuildContext context) => switch (this) {
+        StatusTone.neutral => context.colors.textMuted,
+        StatusTone.info => Theme.of(context).brightness == Brightness.dark
+            ? UstanomiTokens.info
+            : context.colors.accentPrimary,
+        StatusTone.progress || StatusTone.warning => context.colors.amberText,
+        StatusTone.success => context.colors.accentSecondary,
+        StatusTone.danger => context.colors.accentCoral,
+      };
 }
 
 /// Small status pill: icon + label on a tinted background.
@@ -30,7 +43,7 @@ class StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color c = tone.color;
+    final Color c = tone.of(context);
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
       decoration: BoxDecoration(
@@ -87,12 +100,12 @@ class EmptyState extends StatelessWidget {
           height: compact ? 56 : 72,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: UstanomiTokens.accentAmber.withValues(alpha: 0.12),
+            color: context.colors.accentAmber.withValues(alpha: 0.12),
             border: Border.all(
-                color: UstanomiTokens.accentAmber.withValues(alpha: 0.3)),
+                color: context.colors.accentAmber.withValues(alpha: 0.3)),
           ),
           child: Icon(icon,
-              size: compact ? 26 : 32, color: UstanomiTokens.accentAmber),
+              size: compact ? 26 : 32, color: context.colors.amberText),
         ),
         const SizedBox(height: UstanomiTokens.space4),
         Text(title,
@@ -102,8 +115,8 @@ class EmptyState extends StatelessWidget {
           const SizedBox(height: UstanomiTokens.space2),
           Text(message!,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                  color: UstanomiTokens.textMuted, fontSize: 14, height: 1.45)),
+              style: TextStyle(
+                  color: context.colors.textMuted, fontSize: 14, height: 1.45)),
         ],
         if (actionLabel != null && onAction != null) ...<Widget>[
           const SizedBox(height: UstanomiTokens.space4),
@@ -159,7 +172,7 @@ class ShortcutTile extends StatelessWidget {
     required this.onTap,
     this.subtitle,
     this.badge = 0,
-    this.color = UstanomiTokens.accentAmber,
+    this.color,
   });
 
   final IconData icon;
@@ -169,18 +182,21 @@ class ShortcutTile extends StatelessWidget {
 
   /// Unread / waiting count; 0 hides the badge and shows a chevron.
   final int badge;
-  final Color color;
+
+  /// Accent of the icon; the theme's amber when not given.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
+    final Color color = this.color ?? context.colors.amberText;
     return Semantics(
       button: true,
       label: badge > 0 ? '$title, $badge yeni' : title,
       child: Material(
-        color: UstanomiTokens.bgSurface,
+        color: context.colors.bgSurface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
-          side: const BorderSide(color: UstanomiTokens.borderSubtle),
+          side: BorderSide(color: context.colors.borderSubtle),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -204,10 +220,10 @@ class ShortcutTile extends StatelessWidget {
                     if (badge > 0)
                       Badge(
                           label: Text(badge > 99 ? '99+' : '$badge'),
-                          backgroundColor: UstanomiTokens.accentCoral)
+                          backgroundColor: context.colors.accentCoral)
                     else
-                      const Icon(Icons.chevron_right_rounded,
-                          color: UstanomiTokens.textMuted),
+                      Icon(Icons.chevron_right_rounded,
+                          color: context.colors.textMuted),
                   ]),
                   const SizedBox(height: 12),
                   Text(title,
@@ -220,8 +236,8 @@ class ShortcutTile extends StatelessWidget {
                     Text(subtitle!,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: UstanomiTokens.textMuted,
+                        style: TextStyle(
+                            color: context.colors.textMuted,
                             fontSize: 12.5,
                             height: 1.35)),
                   ],

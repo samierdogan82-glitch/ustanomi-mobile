@@ -298,7 +298,7 @@ Future<void> showGiftSheet(BuildContext context, FeedVideo post) {
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: UstanomiTokens.bgSurface,
+    backgroundColor: context.colors.bgSurface,
     shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
             top: Radius.circular(UstanomiTokens.radiusLg))),
@@ -406,8 +406,8 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
                       const SizedBox(height: 2),
                       Text(
                           '@${widget.post.handle} · ${cluster?.label ?? widget.post.category}',
-                          style: const TextStyle(
-                              fontSize: 12, color: UstanomiTokens.textMuted)),
+                          style: TextStyle(
+                              fontSize: 12, color: context.colors.textMuted)),
                     ]),
               ),
               IconButton(
@@ -425,16 +425,16 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
               child: Text(info.nextHint!,
                   key: const Key('gift-next-hint'),
-                  style: const TextStyle(
-                      fontSize: 12, color: UstanomiTokens.textMuted)),
+                  style:
+                      TextStyle(fontSize: 12, color: context.colors.textMuted)),
             ),
           if (level == null)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 6, 20, 0),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
               child: Text(
                   'Hediyeler beğeni veya tamamlanan iş sayısıyla açılır; canlı yayında ise her zaman açık.',
                   style:
-                      TextStyle(fontSize: 12, color: UstanomiTokens.textMuted)),
+                      TextStyle(fontSize: 12, color: context.colors.textMuted)),
             ),
           const SizedBox(height: 10),
           Expanded(
@@ -462,9 +462,9 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   Row(children: <Widget>[
-                    const Text('Adet',
+                    Text('Adet',
                         style: TextStyle(
-                            fontSize: 12, color: UstanomiTokens.textMuted)),
+                            fontSize: 12, color: context.colors.textMuted)),
                     const SizedBox(width: 10),
                     for (final int q in <int>[1, 5, 10])
                       Padding(
@@ -485,8 +485,8 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.end,
-                            style: const TextStyle(
-                                fontSize: 11, color: UstanomiTokens.textMuted)),
+                            style: TextStyle(
+                                fontSize: 11, color: context.colors.textMuted)),
                       ),
                   ]),
                   const SizedBox(height: 10),
@@ -501,14 +501,14 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
                         : 'Gönder · ${formatJeton(cost)}'),
                   ),
                   if (level != null && !info.sendingEnabled)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 6),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
                       child: Text(
                           'Jeton cüzdanı mağaza içi satın alma ile açıldığında gönderim başlar.',
-                          key: Key('gift-wallet-soon'),
+                          key: const Key('gift-wallet-soon'),
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                              fontSize: 11, color: UstanomiTokens.textMuted)),
+                              fontSize: 11, color: context.colors.textMuted)),
                     ),
                 ]),
           ),
@@ -530,10 +530,10 @@ class _LevelLadder extends StatelessWidget {
             decoration: BoxDecoration(
               color: l == current
                   ? l.color.withValues(alpha: 0.18)
-                  : UstanomiTokens.bgElevated,
+                  : context.colors.bgElevated,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                  color: l == current ? l.color : UstanomiTokens.borderSubtle),
+                  color: l == current ? l.color : context.colors.borderSubtle),
             ),
             child: Column(children: <Widget>[
               Icon(Icons.auto_awesome_rounded, size: 14, color: l.color),
@@ -545,8 +545,8 @@ class _LevelLadder extends StatelessWidget {
               Text('${l.likes} beğeni / ${l.jobs} iş',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 9, color: UstanomiTokens.textMuted)),
+                  style:
+                      TextStyle(fontSize: 9, color: context.colors.textMuted)),
             ]),
           ),
         ),
@@ -584,12 +584,12 @@ class _GiftChoice extends StatelessWidget {
           opacity: unlocked ? 1 : 0.45,
           child: Container(
             decoration: BoxDecoration(
-              color: UstanomiTokens.bgElevated,
+              color: context.colors.bgElevated,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                   color: selected
-                      ? UstanomiTokens.accentAmber
-                      : UstanomiTokens.borderSubtle,
+                      ? context.colors.accentAmber
+                      : context.colors.borderSubtle,
                   width: selected ? 2 : 1),
             ),
             padding: const EdgeInsets.all(8),
@@ -613,9 +613,8 @@ class _GiftChoice extends StatelessWidget {
                           ? formatJeton(gift.coins)
                           : '${need.label} seviye',
                       style: TextStyle(
-                          color: unlocked
-                              ? UstanomiTokens.accentAmber
-                              : need.color,
+                          color:
+                              unlocked ? context.colors.amberText : need.color,
                           fontSize: 11)),
                 ]),
           ),
@@ -638,7 +637,7 @@ class _Centered extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Text(text,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: UstanomiTokens.textMuted)),
+              style: TextStyle(color: context.colors.textMuted)),
         ),
         if (action != null) action!,
       ]),

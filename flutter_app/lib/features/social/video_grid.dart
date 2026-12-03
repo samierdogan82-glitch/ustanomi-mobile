@@ -87,7 +87,7 @@ class _Tile extends StatelessWidget {
               end: Alignment.bottomRight,
               colors: <Color>[
                 HSLColor.fromAHSL(1, hue.toDouble(), 0.45, 0.28).toColor(),
-                UstanomiTokens.bgSurface,
+                context.colors.bgSurface,
               ],
             ),
           ),

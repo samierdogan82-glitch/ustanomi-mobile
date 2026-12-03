@@ -40,7 +40,7 @@ Future<bool> confirmAndBlock(BuildContext context, WidgetRef ref,
           key: const Key('block-confirm'),
           onPressed: () => Navigator.of(context).pop(true),
           style: FilledButton.styleFrom(
-              backgroundColor: UstanomiTokens.accentCoral),
+              backgroundColor: context.colors.accentCoral),
           child: const Text('Engelle'),
         ),
       ],
