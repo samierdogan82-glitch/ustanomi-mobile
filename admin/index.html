@@ -21,6 +21,7 @@
 
 			<div class="nav-group-label">Genel</div>
 			<button type="button" class="nav-item active" data-view="dashboard" data-perm="dashboard.view"><span>Gösterge Paneli</span></button>
+			<button type="button" class="nav-item" data-view="feedstats" data-perm="dashboard.view"><span>Akış &amp; Algoritma</span></button>
 
 			<div class="nav-group-label">Kullanıcı &amp; Güven</div>
 			<button type="button" class="nav-item" data-view="users" data-perm="users.view"><span>Kullanıcılar &amp; Ustalar</span></button>
@@ -298,6 +299,29 @@
 							</div>
 						</div>
 						<div id="table-audit"></div>
+					</div>
+				</section>
+
+				<section class="view-pane" id="view-feedstats">
+					<div class="card">
+						<div class="card-head">
+							<h2>Akış sıralaması</h2>
+							<span id="feedstats-summary" style="color: var(--muted)"></span>
+						</div>
+						<div id="feedstats-state" style="padding: 0 16px 12px; color: var(--muted)"></div>
+					</div>
+					<div class="card">
+						<div class="card-head">
+							<h2>Günlük sonuçlar (son 14 gün, UTC)</h2>
+							<span style="color: var(--muted)">1.000 izlenme başına profil ziyareti ve teklif isteği</span>
+						</div>
+						<div id="table-feedstats-days"></div>
+					</div>
+					<div class="card">
+						<div class="card-head">
+							<h2>Sıralamanın en üstündeki gönderiler</h2>
+						</div>
+						<div id="table-feedstats-top"></div>
 					</div>
 				</section>
 
