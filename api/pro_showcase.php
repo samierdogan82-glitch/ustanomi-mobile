@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
+require_once __DIR__ . '/../includes/social.php';
 
 init_secure_session();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -139,15 +140,15 @@ if (is_string($ownHandle)) {
             ':city' => mb_substr($city, 0, 80), ':district' => mb_substr($district, 0, 80), ':mode' => $availabilityMode,
             ':open_h' => $openHour, ':close_h' => $closeHour, ':prices' => $priceMenuJson,
         ]);
+    user_handle_sync($pdo, (int)$user['id'], $ownHandle, mb_substr($city, 0, 80));
     log_security_audit('PRO_SHOWCASE_UPDATED', 'PRO_SOCIAL_PROFILE', (string)$user['id'], ['mode' => $availabilityMode]);
     json_response([
         'status' => 'ok', 'availabilityMode' => $availabilityMode, 'openHour' => $openHour, 'closeHour' => $closeHour,
         'message' => 'Çalışma saatleriniz, açık/kapalı durumunuz ve vitrin fiyat listeniz güncellendi.',
     ]);
 }
-$taken = $pdo->prepare('SELECT 1 FROM pro_social_profiles WHERE handle = :h');
-$taken->execute([':h' => mb_substr($rawHandle !== '' ? $rawHandle : ('usta_' . $user['id']), 0, 64)]);
-if ($taken->fetchColumn()) {
+$newHandle = mb_substr($rawHandle !== '' ? $rawHandle : ('usta_' . $user['id']), 0, 64);
+if (user_handle_taken($pdo, $newHandle, (int)$user['id'])) {
     json_response(['status' => 'error', 'message' => 'Bu kullanıcı adı alınmış.'], 409);
 }
 
@@ -163,7 +164,7 @@ $stmt = db()->prepare(
 try {
 $stmt->execute([
     ':uid'      => $user['id'],
-    ':handle'   => mb_substr($rawHandle !== '' ? $rawHandle : ('usta_' . $user['id']), 0, 64),
+    ':handle'   => $newHandle,
     ':title'    => mb_substr($professionTitle, 0, 140),
     ':cluster'  => mb_substr($clusterCode, 0, 40),
     ':city'     => mb_substr($city, 0, 80),
@@ -179,6 +180,7 @@ $stmt->execute([
     }
     throw $dup;
 }
+user_handle_sync($pdo, (int)$user['id'], $newHandle, mb_substr($city, 0, 80));
 
 log_security_audit('PRO_SHOWCASE_UPDATED', 'PRO_SOCIAL_PROFILE', (string)$user['id'], ['mode' => $availabilityMode]);
 

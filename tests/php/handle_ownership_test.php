@@ -19,9 +19,17 @@ function check(string $name, bool $ok): void
 if (extension_loaded('pdo_sqlite')) {
     $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $pdo->exec('CREATE TABLE pro_social_profiles (user_id INTEGER PRIMARY KEY, handle TEXT UNIQUE)');
+    $pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, handle TEXT UNIQUE, city TEXT)');
+    $pdo->exec('CREATE TABLE talent_posts (id INTEGER PRIMARY KEY, pro_user_id INT, pro_handle TEXT)');
     $pdo->exec("INSERT INTO pro_social_profiles VALUES (5, 'mesalegold')");
+    $pdo->exec("INSERT INTO users VALUES (5, NULL, NULL), (9, NULL, NULL), (10, 'kullanici_11', NULL), (11, NULL, NULL)");
+    $pdo->exec("INSERT INTO talent_posts VALUES (1, 9, 'uzman_9')");
     check('pro posts as their own handle', author_handle($pdo, 5) === 'mesalegold');
-    check('no profile: neutral uzman_<id>', author_handle($pdo, 9) === 'uzman_9');
+    check('pro handle copied to the account', $pdo->query('SELECT handle FROM users WHERE id = 5')->fetchColumn() === 'mesalegold');
+    check('no profile: the account gets kullanici_<id>', author_handle($pdo, 9) === 'kullanici_9' && author_handle($pdo, 9) === 'kullanici_9');
+    check('older posts are renamed', $pdo->query('SELECT pro_handle FROM talent_posts WHERE id = 1')->fetchColumn() === 'kullanici_9');
+    check('a taken default gets a suffix', preg_match('/^kullanici_11_[0-9a-f]{4}$/', author_handle($pdo, 11)) === 1);
+    check("another account's handle is taken", user_handle_taken($pdo, 'mesalegold', 9) && !user_handle_taken($pdo, 'mesalegold', 5));
 } else {
     echo "SKIPPED: pdo_sqlite\n";
 }

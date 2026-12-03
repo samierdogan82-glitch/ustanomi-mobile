@@ -24,9 +24,11 @@ init_secure_session();
 /** users row + phone/pro profile/kyc columns -> the `user` object. */
 function me_load_user(PDO $pdo, array $user): array
 {
+    // An account without a handle gets one here (includes/social.php).
+    user_handle_ensure($pdo, (int)$user['id']);
     $q = $pdo->prepare(
         'SELECT u.phone, u.terms_version, u.role, u.is_verified_master, u.bio, u.avatar_path,
-                sp.handle, sp.profession_title, sp.city, sp.district, sp.work_mode, sp.warranty_months, k.kyc_status, k.rejection_reason,
+                COALESCE(sp.handle, u.handle) AS handle, sp.profession_title, COALESCE(sp.city, u.city) AS city, sp.district, sp.work_mode, sp.warranty_months, k.kyc_status, k.rejection_reason,
                 (SELECT COUNT(*) FROM pro_follows f WHERE f.pro_user_id = u.id) AS followers_count,
                 (SELECT COUNT(*) FROM pro_follows f WHERE f.follower_user_id = u.id) AS following_count,
                 (SELECT COALESCE(SUM(t.likes_count), 0) FROM talent_posts t
@@ -96,15 +98,20 @@ if ($method === 'POST') {
                     ->execute([':bio' => $values['bio'], ':id' => $user['id']]);
             }
 
-            if ((string)$user['role'] === 'MASTER') {
+            if (isset($values['handle']) && user_handle_taken($pdo, $values['handle'], (int)$user['id'])) {
+                $pdo->rollBack();
+                json_response(['status' => 'error', 'message' => 'Bu kullanıcı adı alınmış.', 'errors' => ['handle' => 'Bu kullanıcı adı alınmış.']], 409);
+            }
+            if ((string)$user['role'] !== 'MASTER') {
+                // No pro profile: handle and city live on the account itself.
                 if (isset($values['handle'])) {
-                    $taken = $pdo->prepare('SELECT user_id FROM pro_social_profiles WHERE handle = :h AND user_id <> :id LIMIT 1');
-                    $taken->execute([':h' => $values['handle'], ':id' => $user['id']]);
-                    if ($taken->fetchColumn()) {
-                        $pdo->rollBack();
-                        json_response(['status' => 'error', 'message' => 'Bu kullanıcı adı alınmış.', 'errors' => ['handle' => 'Bu kullanıcı adı alınmış.']], 409);
-                    }
+                    user_handle_sync($pdo, (int)$user['id'], $values['handle']);
                 }
+                if (isset($values['city'])) {
+                    $pdo->prepare('UPDATE users SET city = :c WHERE id = :id')->execute([':c' => $values['city'], ':id' => $user['id']]);
+                }
+            }
+            if ((string)$user['role'] === 'MASTER') {
                 $has = $pdo->prepare('SELECT handle FROM pro_social_profiles WHERE user_id = :id LIMIT 1');
                 $has->execute([':id' => $user['id']]);
                 $existingHandle = $has->fetchColumn();
@@ -137,11 +144,9 @@ if ($method === 'POST') {
                     if ($sets !== []) {
                         $pdo->prepare('UPDATE pro_social_profiles SET ' . implode(', ', $sets) . ' WHERE user_id = :id')->execute($params);
                     }
-                    if (isset($values['handle']) && $values['handle'] !== $existingHandle) {
-                        $pdo->prepare('UPDATE talent_posts SET pro_handle = :h WHERE pro_user_id = :id')
-                            ->execute([':h' => $values['handle'], ':id' => $user['id']]);
-                    }
                 }
+                // The account row carries the same handle and city.
+                user_handle_sync($pdo, (int)$user['id'], (string)($values['handle'] ?? $existingHandle), $values['city'] ?? null);
             }
             $pdo->commit();
         } catch (Throwable $ex) {
@@ -191,9 +196,7 @@ if ($method === 'POST') {
                 log_security_audit('KYC_DUPLICATE_TCKN_REJECTED', 'USER', (string)$user['id']);
                 json_response(['status' => 'error', 'errorCode' => 'TCKN_TAKEN', 'message' => 'Bu T.C. Kimlik Numarası ile kayıtlı bir uzman hesabı var.', 'errors' => ['tckn' => 'Bu T.C. Kimlik Numarası kullanımda.']], 409);
             }
-            $taken = $pdo->prepare('SELECT user_id FROM pro_social_profiles WHERE handle = :h AND user_id <> :id LIMIT 1');
-            $taken->execute([':h' => $values['handle'], ':id' => $user['id']]);
-            if ($taken->fetchColumn()) {
+            if (user_handle_taken($pdo, $values['handle'], (int)$user['id'])) {
                 $pdo->rollBack();
                 json_response(['status' => 'error', 'errorCode' => 'HANDLE_TAKEN', 'message' => 'Bu kullanıcı adı alınmış.', 'errors' => ['handle' => 'Bu kullanıcı adı alınmış.']], 409);
             }
@@ -227,11 +230,8 @@ if ($method === 'POST') {
             } else {
                 $pdo->prepare('UPDATE pro_social_profiles SET handle = :h, profession_title = :t, city = :c, district = :d WHERE user_id = :id')
                     ->execute([':id' => $user['id'], ':h' => $values['handle'], ':t' => $values['professionTitle'], ':c' => $values['city'], ':d' => $values['district'] ?? '']);
-                if ($values['handle'] !== $existingHandle) {
-                    $pdo->prepare('UPDATE talent_posts SET pro_handle = :h WHERE pro_user_id = :id')
-                        ->execute([':h' => $values['handle'], ':id' => $user['id']]);
-                }
             }
+            user_handle_sync($pdo, (int)$user['id'], $values['handle'], $values['city']);
             $pdo->commit();
         } catch (Throwable $ex) {
             if ($pdo->inTransaction()) {
