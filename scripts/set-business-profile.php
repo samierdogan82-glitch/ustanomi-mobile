@@ -39,7 +39,7 @@ $pdo = db();
 $pro = $pdo->prepare('SELECT 1 FROM users u JOIN pro_social_profiles p ON p.user_id = u.id WHERE u.id = :u AND u.role = "MASTER" AND u.is_active = 1');
 $pro->execute([':u' => $uid]);
 if (!$pro->fetchColumn()) {
-    fwrite(STDERR, "Kullanıcı aktif bir usta (MASTER) profili değil.\n");
+    fwrite(STDERR, "Kullanıcı aktif bir uzman (MASTER) profili değil.\n");
     exit(2);
 }
 $cli = ['id' => null, 'role' => 'CLI'];

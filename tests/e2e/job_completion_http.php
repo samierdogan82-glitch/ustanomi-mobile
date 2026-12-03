@@ -139,7 +139,7 @@ check('assigned pro marks done', $c === 200 && $col("SELECT work_done_at IS NOT 
 $first = $col("SELECT work_done_at FROM service_requests WHERE id = $j2");
 [$c] = $pro->jobs(['action' => 'mark_done', 'request_id' => $j2]);
 check('marking twice keeps the first time, one notification', $c === 200 && $col("SELECT work_done_at FROM service_requests WHERE id = $j2") === $first
-    && (int)$col("SELECT COUNT(*) FROM user_notifications WHERE user_id = {$cust->id} AND title = 'Usta işi bitirdiğini bildirdi' AND body LIKE '%E2E done $run%'") === 1);
+    && (int)$col("SELECT COUNT(*) FROM user_notifications WHERE user_id = {$cust->id} AND title = 'Uzman işi bitirdiğini bildirdi' AND body LIKE '%E2E done $run%'") === 1);
 [$c] = $pro->jobs(['action' => 'mark_done', 'request_id' => $j1]);
 check('cannot mark a disputed job done', $c === 409, (string)$c);
 [$c, $list] = $cust->req('GET', '/api/escrow_jobs.php');

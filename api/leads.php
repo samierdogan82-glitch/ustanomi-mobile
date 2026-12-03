@@ -86,7 +86,7 @@ if ($method === 'GET') {
         if ((int)$user['is_verified_master'] !== 1) {
             json_response([
                 'errorCode' => 'PRO_VERIFICATION_REQUIRED',
-                'message'   => 'Açık hizmet taleplerini görüntülemek için doğrulanmış usta hesabı gereklidir.',
+                'message'   => 'Açık hizmet taleplerini görüntülemek için doğrulanmış uzman hesabı gereklidir.',
             ], 403);
         }
         expire_open_leads(db(), $nowSql, null);

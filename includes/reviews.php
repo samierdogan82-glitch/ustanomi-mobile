@@ -83,7 +83,7 @@ function review_allowed(array|false|null $job, int $viewerId, bool $hasReview = 
         return ['allowed' => false, 'reason' => 'İş kaydı bulunamadı.'];
     }
     if ((int)($job['master_id'] ?? 0) <= 0) {
-        return ['allowed' => false, 'reason' => 'Bu işe henüz usta atanmadı.'];
+        return ['allowed' => false, 'reason' => 'Bu işe henüz uzman atanmadı.'];
     }
     if (!in_array((string)($job['escrow_status'] ?? ''), REVIEWABLE_ESCROW_STATES, true)) {
         return ['allowed' => false, 'reason' => 'Değerlendirme için önce işi onaylayıp ödemeyi serbest bırakmalısınız.'];

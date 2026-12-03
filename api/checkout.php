@@ -103,24 +103,24 @@ try {
     $offer = $offerStmt->fetch();
 
     if (!$offer || (string)$offer['state'] !== 'PENDING') {
-        throw new RuntimeException('Seçilen usta teklifi artık geçerli değil.');
+        throw new RuntimeException('Seçilen uzman teklifi artık geçerli değil.');
     }
     // The client's subMerchantId must be the offer's own, and the pro must
     // still be able to take work (not suspended, still verified).
     if (!hash_equals((string)$offer['sub_merchant_id'], $subMerchantId)) {
-        throw new RuntimeException('Seçilen usta teklifi artık geçerli değil.');
+        throw new RuntimeException('Seçilen uzman teklifi artık geçerli değil.');
     }
     $proOk = $pdo->prepare("SELECT 1 FROM users WHERE id = :id AND role = 'MASTER' AND is_active = 1 AND is_suspended = 0 AND is_verified_master = 1");
     $proOk->execute([':id' => (int)$offer['pro_user_id']]);
     if (!$proOk->fetchColumn()) {
-        throw new RuntimeException('Bu usta şu an iş alamıyor.');
+        throw new RuntimeException('Bu uzman şu an iş alamıyor.');
     }
     // The payout profile may have changed since the bid: without a ready one
     // the released money would have nowhere to go (payout batches skip it).
     $payoutStmt = $pdo->prepare('SELECT provider, sub_merchant_key, status FROM pro_payout_profiles WHERE user_id = :id LIMIT 1');
     $payoutStmt->execute([':id' => (int)$offer['pro_user_id']]);
     if (!payout_ready($payoutStmt->fetch() ?: null)) {
-        throw new RuntimeException('Bu ustanın ödeme bilgileri güncelleniyor; teklif şu an kabul edilemiyor. Biraz sonra tekrar deneyin veya başka bir teklif seçin.');
+        throw new RuntimeException('Bu uzmanın ödeme bilgileri güncelleniyor; teklif şu an kabul edilemiyor. Biraz sonra tekrar deneyin veya başka bir teklif seçin.');
     }
 
     // 4. Kuruş-exact 88% Sub-Merchant / 12% Platform Commission Split-Payment calculation

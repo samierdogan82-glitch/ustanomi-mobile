@@ -352,7 +352,7 @@ if ($action === 'work_with_you') {
     json_response([
         'status'    => 'error',
         'errorCode' => 'ENDPOINT_RETIRED',
-        'message'   => 'Bu işlem artık kullanılmıyor; ustaya talep oluşturarak ulaşabilirsiniz.',
+        'message'   => 'Bu işlem artık kullanılmıyor; uzmana talep oluşturarak ulaşabilirsiniz.',
     ], 410);
 }
 

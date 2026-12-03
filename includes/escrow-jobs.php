@@ -197,9 +197,9 @@ function dispute_timeline(array $case, ?array $decision): array
     $reply   = trim((string)($case['pro_reply'] ?? ''));
     $decided = $decision !== null && (string)($decision['final_decision'] ?? '') !== '';
     $decisionBody = match ((string)($decision['final_decision'] ?? '')) {
-        'RELEASE_FULL_TO_PRO'     => 'Ödemenin tamamı ustaya aktarıldı.',
+        'RELEASE_FULL_TO_PRO'     => 'Ödemenin tamamı uzmana aktarıldı.',
         'FULL_REFUND_TO_CUSTOMER' => 'Ödemenin tamamı müşteriye iade edildi.',
-        'PARTIAL_SETTLEMENT'      => 'Kısmi uzlaşma: ödeme usta ve müşteri arasında bölündü.',
+        'PARTIAL_SETTLEMENT'      => 'Kısmi uzlaşma: ödeme uzman ve müşteri arasında bölündü.',
         default                   => 'Destek ekibi belgeleri inceliyor.',
     };
     $note = trim((string)($decision['reason'] ?? ''));
@@ -213,7 +213,7 @@ function dispute_timeline(array $case, ?array $decision): array
         ],
         [
             'key'   => 'pro_reply',
-            'title' => $reply === '' ? 'Usta yanıtı bekleniyor' : 'Usta yanıtladı',
+            'title' => $reply === '' ? 'Uzman yanıtı bekleniyor' : 'Uzman yanıtladı',
             'body'  => $reply,
             'at'    => $reply === '' ? null : ((string)($case['replied_at'] ?? '') ?: null),
             'done'  => $reply !== '',

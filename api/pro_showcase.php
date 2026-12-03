@@ -89,7 +89,7 @@ if ((string)($payload['action'] ?? '') === 'update_details') {
     $has = db()->prepare('SELECT 1 FROM pro_social_profiles WHERE user_id = :uid');
     $has->execute([':uid' => $user['id']]);
     if (!$has->fetchColumn()) {
-        json_response(['status' => 'error', 'message' => 'Önce usta profilinizi oluşturun.'], 409);
+        json_response(['status' => 'error', 'message' => 'Önce uzman profilinizi oluşturun.'], 409);
     }
     log_security_audit('PRO_DETAILS_UPDATED', 'PRO_SOCIAL_PROFILE', (string)$user['id'], ['mode' => $hours['values']['mode'], 'items' => count($menu['items'])]);
     json_response([
@@ -108,7 +108,7 @@ if (!in_array($availabilityMode, ['OPEN', 'CLOSED', 'ON_DUTY_24_7', 'AUTO'], tru
 
 $openHour        = max(0, min(23, (int)($payload['openHour'] ?? 8)));
 $closeHour       = max(1, min(24, (int)($payload['closeHour'] ?? 20)));
-$professionTitle = trim((string)($payload['professionTitle'] ?? 'Uzman Usta'));
+$professionTitle = trim((string)($payload['professionTitle'] ?? 'Uzman'));
 $clusterCode     = trim((string)($payload['clusterCode'] ?? 'HOME_TECH'));
 $city            = trim((string)($payload['city'] ?? 'İstanbul'));
 $district        = trim((string)($payload['district'] ?? 'Kadıköy'));

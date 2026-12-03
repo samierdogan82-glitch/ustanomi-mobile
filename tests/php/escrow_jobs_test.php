@@ -100,7 +100,7 @@ $case = ['reason_code' => 'DAMAGE', 'description' => 'Boru patladı.', 'status' 
 $tl = dispute_timeline($case, null);
 check('timeline has three steps', array_column($tl, 'key') === ['opened', 'pro_reply', 'decision']);
 check('opened step done with reason label', $tl[0]['done'] && $tl[0]['body'] === 'Hasar oluştu · Boru patladı.' && $tl[0]['at'] === '2026-11-30 10:00:00');
-check('reply pending', !$tl[1]['done'] && $tl[1]['title'] === 'Usta yanıtı bekleniyor' && $tl[1]['at'] === null);
+check('reply pending', !$tl[1]['done'] && $tl[1]['title'] === 'Uzman yanıtı bekleniyor' && $tl[1]['at'] === null);
 check('decision pending', !$tl[2]['done'] && $tl[2]['title'] === 'Karar bekleniyor');
 
 $replied = $case + [];
@@ -108,7 +108,7 @@ $replied['pro_reply'] = 'Boru zaten çürüktü.';
 $replied['replied_at'] = '2026-11-30 12:00:00';
 $replied['status'] = 'PRO_REPLIED';
 $tl = dispute_timeline($replied, ['final_decision' => 'PARTIAL_SETTLEMENT', 'reason' => 'Her iki taraf da kusurlu.', 'created_at' => '2026-12-01 09:00:00']);
-check('reply step done', $tl[1]['done'] && $tl[1]['title'] === 'Usta yanıtladı' && $tl[1]['body'] === 'Boru zaten çürüktü.' && $tl[1]['at'] === '2026-11-30 12:00:00');
+check('reply step done', $tl[1]['done'] && $tl[1]['title'] === 'Uzman yanıtladı' && $tl[1]['body'] === 'Boru zaten çürüktü.' && $tl[1]['at'] === '2026-11-30 12:00:00');
 check('decision step done with note', $tl[2]['done'] && str_starts_with($tl[2]['body'], 'Kısmi uzlaşma') && str_ends_with($tl[2]['body'], 'Her iki taraf da kusurlu.') && $tl[2]['at'] === '2026-12-01 09:00:00');
 
 echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;

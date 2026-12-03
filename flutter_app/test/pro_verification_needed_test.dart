@@ -13,7 +13,7 @@ import 'package:ustanomi_flutter/features/requests/requests_screen.dart';
 class _Unverified extends ProLeadsController {
   @override
   Future<List<Lead>> build() async => throw ApiException(
-      'Açık hizmet taleplerini görüntülemek için doğrulanmış usta hesabı gereklidir.',
+      'Açık hizmet taleplerini görüntülemek için doğrulanmış uzman hesabı gereklidir.',
       statusCode: 403,
       errorCode: kErrorProVerificationRequired);
 }

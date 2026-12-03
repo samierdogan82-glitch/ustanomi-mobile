@@ -87,7 +87,7 @@ function marketplace_notification(string $event, array $ctx): array
     }
     $leadId   = max(0, (int)($ctx['leadId'] ?? 0));
     $lead     = trim((string)($ctx['leadTitle'] ?? ''));
-    $pro      = trim((string)($ctx['proName'] ?? '')) ?: 'Bir usta';
+    $pro      = trim((string)($ctx['proName'] ?? '')) ?: 'Bir uzman';
     $customer = trim((string)($ctx['customerName'] ?? '')) ?: 'Müşteri';
     $price    = (int)($ctx['priceKurus'] ?? 0);
     $job      = trim((string)($ctx['jobTitle'] ?? '')) ?: trim((string)($ctx['jobCode'] ?? ''));
@@ -113,7 +113,7 @@ function marketplace_notification(string $event, array $ctx): array
         case 'OFFER_REJECTED':
             return [
                 'type'     => 'OFFER_REJECTED',
-                'title'    => 'Talep başka bir ustaya verildi',
+                'title'    => 'Talep başka bir uzmana verildi',
                 'body'     => $leadTxt . ' için teklifin seçilmedi. Yeni talepler seni bekliyor.',
                 'deepLink' => '/requests/' . $leadId . '/offer',
             ];
@@ -143,22 +143,22 @@ function marketplace_notification(string $event, array $ctx): array
         case 'JOB_STARTED':
             return [
                 'type'     => 'JOB_STATUS',
-                'title'    => 'Usta işe başladı',
+                'title'    => 'Uzman işe başladı',
                 'body'     => $pro . ' · ' . $jobLabel . ' · İş bitince ödemeyi onaylayabilir ya da itiraz edebilirsin.',
                 'deepLink' => '/jobs',
             ];
         case 'JOB_DONE':
             return [
                 'type'     => 'JOB_STATUS',
-                'title'    => 'Usta işi bitirdiğini bildirdi',
-                'body'     => $pro . ' · ' . $jobLabel . ' · Kontrol et; ' . ESCROW_AUTO_RELEASE_DAYS . ' gün içinde onaylamaz veya itiraz etmezsen ödeme otomatik olarak ustaya geçer.',
+                'title'    => 'Uzman işi bitirdiğini bildirdi',
+                'body'     => $pro . ' · ' . $jobLabel . ' · Kontrol et; ' . ESCROW_AUTO_RELEASE_DAYS . ' gün içinde onaylamaz veya itiraz etmezsen ödeme otomatik olarak uzmana geçer.',
                 'deepLink' => '/jobs',
             ];
         case 'JOB_AUTO_RELEASED':
             return [
                 'type'     => 'JOB_STATUS',
                 'title'    => 'Ödeme otomatik serbest bırakıldı',
-                'body'     => $jobLabel . ' · ' . ESCROW_AUTO_RELEASE_DAYS . ' gün içinde onay veya itiraz gelmediği için ödeme ustaya geçti.',
+                'body'     => $jobLabel . ' · ' . ESCROW_AUTO_RELEASE_DAYS . ' gün içinde onay veya itiraz gelmediği için ödeme uzmana geçti.',
                 'deepLink' => '/jobs',
             ];
         case 'JOB_APPROVED':
@@ -185,9 +185,9 @@ function marketplace_notification(string $event, array $ctx): array
             $refund   = (int)($ctx['refundKurus'] ?? 0);
             $payout   = (int)($ctx['payoutKurus'] ?? 0);
             $detail   = match ($decision) {
-                'RELEASE_FULL_TO_PRO'     => 'Ödemenin tamamı ustaya aktarılıyor.',
+                'RELEASE_FULL_TO_PRO'     => 'Ödemenin tamamı uzmana aktarılıyor.',
                 'FULL_REFUND_TO_CUSTOMER' => 'Ödemenin tamamı müşteriye iade ediliyor.',
-                'PARTIAL_SETTLEMENT'      => 'Kısmi uzlaşma: usta ' . notification_money_tl($payout) . ', müşteri iadesi ' . notification_money_tl($refund) . '.',
+                'PARTIAL_SETTLEMENT'      => 'Kısmi uzlaşma: uzman ' . notification_money_tl($payout) . ', müşteri iadesi ' . notification_money_tl($refund) . '.',
                 default                   => 'Karar ayrıntıları işlerim sayfasında.',
             };
             return [
@@ -199,15 +199,15 @@ function marketplace_notification(string $event, array $ctx): array
         case 'KYC_APPROVED':
             return [
                 'type'     => 'SYSTEM',
-                'title'    => 'Usta doğrulaman onaylandı',
-                'body'     => 'Artık taleplere teklif verebilirsin. Profilinde doğrulanmış usta rozeti görünür.',
+                'title'    => 'Uzman doğrulaman onaylandı',
+                'body'     => 'Artık taleplere teklif verebilirsin. Profilinde doğrulanmış uzman rozeti görünür.',
                 'deepLink' => '/profile',
             ];
         case 'KYC_REJECTED':
             $reason = trim((string)($ctx['reason'] ?? ''));
             return [
                 'type'     => 'SYSTEM',
-                'title'    => 'Usta doğrulaman reddedildi',
+                'title'    => 'Uzman doğrulaman reddedildi',
                 'body'     => ($reason === '' ? 'Belgelerin yeterli bulunmadı.' : 'Neden: ' . $reason) . ' Profilinden yeniden başvurabilirsin.',
                 'deepLink' => '/profile',
             ];
