@@ -237,6 +237,50 @@ export const mapAudit = (r) => ({
 	ip: r.ip_address ?? "",
 });
 
+/** null stays null: "no views that day" must not turn into 0. */
+const numOrNull = (v) => (v === null || v === undefined ? null : num(v));
+
+export const mapFeedStats = (d) => ({
+	summary: {
+		rankEnabled: d?.summary?.rankEnabled === true,
+		personalEnabled: d?.summary?.personalEnabled === true,
+		visiblePosts: numOrNull(d?.summary?.visiblePosts),
+		scoredPosts: numOrNull(d?.summary?.scoredPosts),
+		lastScoredAt: d?.summary?.lastScoredAt ?? null,
+		viewersProfiled: numOrNull(d?.summary?.viewersProfiled),
+		personalOff: numOrNull(d?.summary?.personalOff),
+	},
+	days: (d?.days ?? []).map((r) => ({
+		date: r.date ?? "",
+		views: num(r.views),
+		watches: num(r.watches),
+		completions: num(r.completions),
+		likes: num(r.likes),
+		saves: num(r.saves),
+		comments: num(r.comments),
+		follows: num(r.follows),
+		profileViews: num(r.profile_views),
+		requests: num(r.requests),
+		notInterested: num(r.not_interested),
+		profileViewsPer1000: numOrNull(r.profile_views_per_1000),
+		requestsPer1000: numOrNull(r.requests_per_1000),
+		completionPct: numOrNull(r.completion_pct),
+	})),
+	top: (d?.top ?? []).map((r) => ({
+		id: num(r.id),
+		title: r.title ?? "",
+		handle: r.handle ?? "",
+		cluster: r.cluster ?? "",
+		score: num(r.score),
+		views: num(r.views),
+		likes: num(r.likes),
+		comments: num(r.comments),
+		requests: num(r.requests),
+		completionPct: numOrNull(r.completionPct),
+		createdAt: r.createdAt ?? "",
+	})),
+});
+
 export const mapCrash = (r) => ({
 	fingerprint: r.fingerprint ?? "",
 	kind: r.kind ?? "",
@@ -388,6 +432,14 @@ export const LIVE_SOURCES = [
 		}),
 	},
 	{
+		perm: "dashboard.view",
+		load: async (api) => ({
+			feedStats: mapFeedStats(
+				await api("feed_stats", { query: { action: "overview" } }),
+			),
+		}),
+	},
+	{
 		perm: "errors.view",
 		load: async (api) => ({
 			crashes: (
@@ -447,6 +499,7 @@ export const EMPTY_LIVE_DATA = Object.freeze({
 	efatura: [],
 	audit: [],
 	crashes: [],
+	feedStats: mapFeedStats({}),
 	admins: [],
 });
 
