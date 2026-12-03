@@ -53,9 +53,8 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => context.push('/profile/blocked')),
             const FeedPersonalTile(),
             const _Header('Aktivite'),
-            if (auth.user!.isPro)
-              _Item(Icons.card_giftcard_rounded, kLiveGiftsTitle,
-                  onTap: () => context.push(kLiveGiftsPath)),
+            _Item(Icons.card_giftcard_rounded, kLiveGiftsTitle,
+                onTap: () => context.push(kLiveGiftsPath)),
             _Item(Icons.notifications_none, 'Bildirimler',
                 onTap: () => context.push('/notifications')),
             _Item(Icons.tune, kNotifPrefsTitle,
