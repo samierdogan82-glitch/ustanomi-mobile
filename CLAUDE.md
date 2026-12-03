@@ -23,6 +23,7 @@
 7. **Bağımlılık:** yalnız MIT/Apache-2.0/BSD, `docs/OPEN_SOURCE_RADAR.md`'de gerekçesiyle, ilgili özellik yapılırken. GPL yasak.
 8. **Token tasarrufu:** yalnız istenen/ilgili dosyaları oku, aynı dosyayı tekrar okuma, uzun çıktıyı süz.
 9. Kök neden bulunan bir hata/karışıklık varsa tek satırlık önleyici not bırak (bu dosyaya veya ilgili `docs/` sayfasına).
+10. **Git:** `master`'a doğrudan push yok, her değişiklik PR ile; commit, push, PR ve birleştirme ayrı ayrı onaylanır; birleştirme yalnız merge commit (`--match-head-commit`), squash/rebase/force-push yok; başka oturumun çalışma kopyasında dal değiştirme/stash yok. Ayrıntı: `docs/PLAN.md` "Oturum düzeni".
 
 ## 4. Değişmez kurallar (invariant) — kod bunları ihlal edemez
 
@@ -53,6 +54,7 @@
 ## 5. Yol haritası
 | Sıra | İş | Belge |
 |---|---|---|
+| 0 | Aşama sırası, durum tablosu, oturum başlangıç/bitiş düzeni | `docs/PLAN.md` |
 | 1 | P0/P1/P2/P3 kapsamı, durum ve kanıt | `docs/ROADMAP.md` |
 | 2 | Paket 3 (ödeme soyutlaması) aşama aşama uygulama planı | `docs/PAKET3_PLAN.md` |
 | 3 | Açık kaynak bağımlılık kararları | `docs/OPEN_SOURCE_RADAR.md` |
