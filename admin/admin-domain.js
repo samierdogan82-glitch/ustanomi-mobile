@@ -575,3 +575,42 @@ export function buildAdminTodo(data, canView = () => true) {
 	];
 	return items.filter((i) => i.count > 0 && canView(i.view));
 }
+
+/**
+ * Admin POSTs the server answers idempotently: a repeated Idempotency-Key
+ * returns the first result (`idempotent_replay`) instead of acting again.
+ * Only these may be re-sent automatically.
+ */
+const REPLAY_SAFE_ADMIN_ACTIONS = Object.freeze({
+	escrow: ["request"],
+	disputes: ["decide"],
+	finance: ["payout_create"],
+});
+
+export function isReplaySafeAdminAction(module, action) {
+	return REPLAY_SAFE_ADMIN_ACTIONS[module]?.includes(action) === true;
+}
+
+/**
+ * Sends an admin action with one Idempotency-Key. When the answer is lost
+ * (`err.network`: the request may or may not have reached the server) and the
+ * action is replay-safe, it is sent once more with the SAME key, so the admin
+ * sees what really happened instead of an error for a request that went
+ * through. An answer from the server, whatever its status, is never retried.
+ */
+export async function sendWithIdempotentRetry({
+	module,
+	action,
+	newKey,
+	send,
+}) {
+	const key = newKey();
+	try {
+		return await send(key);
+	} catch (err) {
+		if (err?.network !== true || !isReplaySafeAdminAction(module, action)) {
+			throw err;
+		}
+		return send(key);
+	}
+}
