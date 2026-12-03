@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/video-upload.php';
+require_once __DIR__ . '/../includes/video-hls.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/feed.php';
 require_once __DIR__ . '/../includes/feed-rank.php';
@@ -36,7 +37,8 @@ if ($method === 'GET') {
                       talent_posts.likes_count, talent_posts.views_count, talent_posts.work_requests_count,
                       talent_posts.total_gift_coins, talent_posts.trending_score, talent_posts.created_at,
                       talent_posts.comments_count,
-                      u.full_name AS pro_name, u.is_verified_master, sp.city, sp.rating_avg';
+                      u.full_name AS pro_name, u.is_verified_master, sp.city, sp.rating_avg'
+        . hls_columns_sql('talent_posts.');
     $sql    = '
                FROM talent_posts
                JOIN users u ON u.id = talent_posts.pro_user_id
@@ -149,6 +151,8 @@ if ($method === 'GET') {
             'description'       => e((string)$row['description']),
             'startingPriceTl'   => round(((int)$row['starting_price_kurus']) / 100, 2),
             'videoUrl'          => showcase_video_url($row['video_filename'] !== null ? (string)$row['video_filename'] : null),
+            // Adaptive stream when it is ready; videoUrl stays as the fallback.
+            'hlsUrl'            => hls_url_for_row($row),
             'posterUrl'         => showcase_poster_url($row['poster_filename'] !== null ? (string)$row['poster_filename'] : null),
             'proName'           => e((string)($row['pro_name'] ?? '')),
             'city'              => e((string)($row['city'] ?? '')),
