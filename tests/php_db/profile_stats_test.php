@@ -69,6 +69,8 @@ $login = httpJson($jar, 'POST', "$base/api/verify_otp.php",
     ['phone' => $phone, 'otp' => $code, 'ageConfirmed' => true, 'termsVersion' => USTANOMI_TERMS_VERSION], $h);
 $me = (int)($login['body']['userId'] ?? 0);
 check('signed in', $me > 0);
+// Signing in starts a new session, so the token fetched before it is no longer valid.
+$h = ['X-CSRF-Token: ' . (string)(httpJson($jar, 'GET', "$base/api/csrf.php")['body']['csrf_token'] ?? '')];
 
 $cleanup = static function () use ($pdo, $me): void {
     $x = (int)($pdo->query("SELECT id FROM users WHERE email = 'profstats-x@test.local'")->fetchColumn() ?: 0);
