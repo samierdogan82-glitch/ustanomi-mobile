@@ -29,15 +29,15 @@ class StoryRing extends StatelessWidget {
             ? UstanomiTokens.brandGradient
             : null,
         color: switch (state) {
-          StoryRingState.seen => UstanomiTokens.borderSubtle,
-          StoryRingState.closeFriends => UstanomiTokens.accentSecondary,
+          StoryRingState.seen => context.colors.borderSubtle,
+          StoryRingState.closeFriends => context.colors.accentSecondary,
           _ => null,
         },
       ),
       child: Container(
         padding: EdgeInsets.all(ring > 0 ? 2.5 : 0),
-        decoration: const BoxDecoration(
-            shape: BoxShape.circle, color: UstanomiTokens.bgPrimary),
+        decoration: BoxDecoration(
+            shape: BoxShape.circle, color: context.colors.bgPrimary),
         child: ClipOval(child: child),
       ),
     );

@@ -89,7 +89,7 @@ class _CloseFriendsScreenState extends ConsumerState<CloseFriendsScreen> {
         ref.watch(closeFriendCandidatesProvider);
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: UstanomiTokens.bgPrimary,
+        backgroundColor: context.colors.bgPrimary,
         leading: backOrHome(context),
         title: const Text('Yakın Arkadaşlar'),
       ),
@@ -98,7 +98,7 @@ class _CloseFriendsScreenState extends ConsumerState<CloseFriendsScreen> {
         error: (Object e, _) => Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
             Text(e is ApiException ? e.message : 'Liste yüklenemedi.',
-                style: const TextStyle(color: UstanomiTokens.textMuted)),
+                style: TextStyle(color: context.colors.textMuted)),
             TextButton(
                 onPressed: () => ref.invalidate(closeFriendsProvider),
                 child: const Text('Tekrar dene')),
@@ -126,14 +126,14 @@ class _CloseFriendsScreenState extends ConsumerState<CloseFriendsScreen> {
               if (!onList.contains(u.userId) && _matches(u)) u
           ];
           return ListView(children: <Widget>[
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
               child: Text(
                   'Listeyi yalnız sen görürsün. Bir hikâyeyi Yakın '
                   'Arkadaşlar\'a paylaştığında, o an listede olanlar görür; '
                   'listeden çıkardığın kişi o hikâyeleri artık göremez.',
                   style:
-                      TextStyle(fontSize: 12, color: UstanomiTokens.textMuted)),
+                      TextStyle(fontSize: 12, color: context.colors.textMuted)),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -150,10 +150,10 @@ class _CloseFriendsScreenState extends ConsumerState<CloseFriendsScreen> {
             ),
             _Section('Listende (${onList.length})'),
             if (members.isEmpty)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                 child: Text('Listende kimse yok.',
-                    style: TextStyle(color: UstanomiTokens.textMuted)),
+                    style: TextStyle(color: context.colors.textMuted)),
               ),
             for (final FollowUser u in members)
               _PersonTile(
@@ -171,12 +171,12 @@ class _CloseFriendsScreenState extends ConsumerState<CloseFriendsScreen> {
                   padding: EdgeInsets.all(16),
                   child: Center(child: CircularProgressIndicator())),
             if (!candidates.isLoading && toAdd.isEmpty)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                 child: Text(
                     'Eklenecek kişi yok. Takipçilerin ve takip ettiğin '
                     'uzmanlar burada çıkar.',
-                    style: TextStyle(color: UstanomiTokens.textMuted)),
+                    style: TextStyle(color: context.colors.textMuted)),
               ),
             for (final FollowUser u in toAdd)
               _PersonTile(
@@ -185,7 +185,7 @@ class _CloseFriendsScreenState extends ConsumerState<CloseFriendsScreen> {
                   onPressed:
                       _busy.contains(u.userId) ? null : () => _set(u, on: true),
                   style: FilledButton.styleFrom(
-                      backgroundColor: UstanomiTokens.accentSecondary,
+                      backgroundColor: context.colors.accentSecondary,
                       foregroundColor: Colors.white),
                   child: const Text('Ekle'),
                 ),
@@ -217,7 +217,7 @@ class _PersonTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
         leading: CircleAvatar(
-          backgroundColor: UstanomiTokens.bgElevated,
+          backgroundColor: context.colors.bgElevated,
           child: Text(user.displayName.isEmpty
               ? '?'
               : user.displayName.characters.first),

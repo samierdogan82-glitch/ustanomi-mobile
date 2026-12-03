@@ -7,10 +7,10 @@ import '../core/session/session_store.dart';
 
 const String kThemeModeKey = 'ui.theme_mode';
 
-/// Off until every screen reads its colours from the theme: with it off the
-/// app stays dark and the setting is not offered.
+/// The light theme and the "Görünüm" setting. Off = the app stays dark and
+/// the setting is not offered (kept as a switch for tests and emergencies).
 final Provider<bool> lightThemeAvailableProvider =
-    Provider<bool>((Ref ref) => false);
+    Provider<bool>((Ref ref) => true);
 
 const Map<ThemeMode, String> kThemeModeLabels = <ThemeMode, String>{
   ThemeMode.system: 'Sistem ayarı',

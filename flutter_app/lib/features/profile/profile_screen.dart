@@ -315,13 +315,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ProDetailsTile(onOpen: () => context.push(kProDetailsPath)),
           ],
           if (!auth.isLoggedIn) ...<Widget>[
-            const Padding(
-              padding: EdgeInsets.fromLTRB(32, 12, 32, 0),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(32, 12, 32, 0),
               child: Text(
                   'Talep oluşturmak, teklifleri karşılaştırmak ve ödemeni güvenli havuzda tutmak için giriş yap.',
                   textAlign: TextAlign.center,
                   style:
-                      TextStyle(color: UstanomiTokens.textMuted, height: 1.45)),
+                      TextStyle(color: context.colors.textMuted, height: 1.45)),
             ),
             const SizedBox(height: 16),
             Center(
@@ -402,7 +402,7 @@ class _CustomerPanel extends ConsumerWidget {
                 child: ShortcutTile(
                   key: const Key('profile-jobs'),
                   icon: Icons.verified_user_outlined,
-                  color: UstanomiTokens.accentSecondary,
+                  color: context.colors.accentSecondary,
                   title: 'İşlerim',
                   subtitle: active.isEmpty
                       ? 'Aktif iş yok'
@@ -460,14 +460,14 @@ class _ProPanel extends ConsumerWidget {
         decoration: BoxDecoration(
           gradient: UstanomiTokens.nightGradient,
           borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
-          border: Border.all(color: UstanomiTokens.borderSubtle),
+          border: Border.all(color: context.colors.borderSubtle),
         ),
         child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const Text('Kazancım',
+              Text('Kazancım',
                   style: TextStyle(
-                      color: UstanomiTokens.textMuted,
+                      color: context.colors.textMuted,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700)),
               const SizedBox(height: 10),
@@ -487,14 +487,14 @@ class _ProPanel extends ConsumerWidget {
                       label: 'Onaylanan hak ediş',
                       value: _tl(released),
                       icon: Icons.check_circle_outline_rounded,
-                      color: UstanomiTokens.accentSecondary),
+                      color: context.colors.accentSecondary),
                 ),
               ]),
               const SizedBox(height: 10),
-              const Text(
+              Text(
                   'Net tutarlar (hizmet bedeli düşülmüş), son işlerinden. Onaylananlar banka transferiyle ödenir.',
                   style: TextStyle(
-                      color: UstanomiTokens.textMuted,
+                      color: context.colors.textMuted,
                       fontSize: 12,
                       height: 1.4)),
             ]),
@@ -524,7 +524,7 @@ class _ProPanel extends ConsumerWidget {
                 child: ShortcutTile(
                   key: const Key('profile-jobs'),
                   icon: Icons.handyman_outlined,
-                  color: UstanomiTokens.accentSecondary,
+                  color: context.colors.accentSecondary,
                   title: 'İşlerim',
                   subtitle: active.isEmpty
                       ? 'Aktif iş yok'
@@ -561,8 +561,8 @@ class _Money extends StatelessWidget {
             child: Text(label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    color: UstanomiTokens.textMuted, fontSize: 12)),
+                style:
+                    TextStyle(color: context.colors.textMuted, fontSize: 12)),
           ),
         ]),
         const SizedBox(height: 4),

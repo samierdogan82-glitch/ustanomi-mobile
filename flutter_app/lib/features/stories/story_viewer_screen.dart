@@ -420,7 +420,10 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      DarkSurface(child: Builder(builder: _dark));
+
+  Widget _dark(BuildContext context) {
     final StoryGroup g = _pb.group;
     final StoryItem s = _pb.story;
     return Scaffold(
