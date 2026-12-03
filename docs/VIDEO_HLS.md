@@ -36,4 +36,4 @@ Her video için yaklaşık 1,5–2 kat ek yer. Dönüştürme işlemci yoğundur
 
 - ffmpeg komutları birim testlerinde metin olarak doğrulanır; akış testi ffmpeg yerine dosyaları yazan bir vekil kullanır. **Gerçek ffmpeg ile ilk çalıştırma sunucuda yapılmalı ve bir videonun telefonda oynadığı gözle doğrulanmalı.**
 - Gönderi silinince HLS klasörü kaldırılmaz (MP4 ve kapak da kaldırılmıyor; ortak bir temizlik işi gerekir).
-- Uygulama `hlsUrl`'i henüz kullanmıyor (sıradaki adım).
+- Uygulama Android ve iOS'ta `hlsUrl` varsa onu oynatır; açılmazsa o oturumda MP4'e döner. Web her zaman MP4 oynatır.

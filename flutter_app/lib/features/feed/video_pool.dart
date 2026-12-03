@@ -7,10 +7,32 @@ import 'feed_models.dart';
 
 /// Keeps at most three controllers alive (previous, current, next) so swiping is
 /// instant while memory stays flat no matter how long the feed is.
+/// What to play for [v]: its HLS stream when there is one and the platform
+/// plays HLS, unless that stream already failed here; the MP4 otherwise.
+String playbackUrl(FeedVideo v,
+    {required bool preferHls, bool hlsFailed = false}) {
+  final String? hls = v.hlsUrl;
+  final bool useHls = preferHls &&
+      !hlsFailed &&
+      hls != null &&
+      hls.isNotEmpty &&
+      isRemoteVideo(hls) &&
+      isRemoteVideo(v.videoUrl);
+  return useHls ? hls : v.videoUrl;
+}
+
 class VideoPool extends ChangeNotifier {
-  VideoPool(this._videos);
+  /// [preferHls] defaults to every platform but the web: there the browser
+  /// plays HLS only in Safari, so the MP4 is the safe choice.
+  VideoPool(this._videos, {bool? preferHls})
+      : _preferHls = preferHls ?? !kIsWeb;
 
   List<FeedVideo> _videos;
+  final bool _preferHls;
+
+  /// Posts whose HLS stream failed to open in this session: they play the
+  /// MP4 from then on instead of failing again on every swipe.
+  final Set<String> _hlsFailed = <String>{};
   final Map<int, VideoPlayerController> _controllers =
       <int, VideoPlayerController>{};
   int _current = -1;
@@ -121,9 +143,12 @@ class VideoPool extends ChangeNotifier {
 
   void _ensure(int i) {
     if (_controllers.containsKey(i)) return;
-    final String url = _videos[i].videoUrl;
+    final FeedVideo video = _videos[i];
     // Photo posts have nothing to play.
-    if (url.isEmpty) return;
+    if (video.videoUrl.isEmpty) return;
+    final String url = playbackUrl(video,
+        preferHls: _preferHls, hlsFailed: _hlsFailed.contains(video.id));
+    final bool isHls = url != video.videoUrl;
     final VideoPlayerOptions opts = VideoPlayerOptions(mixWithOthers: true);
     // Own uploads play from the device until the server returns a URL.
     final VideoPlayerController c = isRemoteVideo(url)
@@ -137,7 +162,15 @@ class VideoPool extends ChangeNotifier {
       if (i == _current) _playCurrent();
       notifyListeners();
     }).catchError((Object _) {
-      if (!_disposed) notifyListeners(); // UI shows retry state via hasError.
+      if (_disposed) return;
+      if (isHls && _controllers[i] == c) {
+        // The adaptive stream would not open: play the MP4 instead.
+        _hlsFailed.add(video.id);
+        _controllers.remove(i);
+        c.dispose();
+        _ensure(i);
+      }
+      notifyListeners(); // UI shows retry state via hasError.
     });
   }
 

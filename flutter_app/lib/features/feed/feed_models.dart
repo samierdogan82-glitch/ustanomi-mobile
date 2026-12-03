@@ -22,10 +22,15 @@ class FeedVideo {
     this.startingPriceKurus = 0,
     this.giftLevel,
     this.totalGiftCoins = 0,
+    this.hlsUrl,
   });
 
   final String id;
   final String videoUrl;
+
+  /// Adaptive stream (HLS master playlist) when the server has made one;
+  /// [videoUrl] is always there as the fallback.
+  final String? hlsUrl;
   final String proName;
   final String handle;
   final String category;
@@ -88,6 +93,7 @@ class FeedVideo {
         startingPriceKurus: startingPriceKurus ?? this.startingPriceKurus,
         giftLevel: giftLevel,
         totalGiftCoins: totalGiftCoins,
+        hlsUrl: hlsUrl,
       );
 
   /// Tolerant parser: accepts snake_case or camelCase keys from the backend.
@@ -115,6 +121,9 @@ class FeedVideo {
     return FeedVideo(
       id: s(<String>['id', 'talent_id']),
       videoUrl: s(<String>['video_url', 'videoUrl', 'media_url']),
+      hlsUrl: s(<String>['hlsUrl', 'hls_url']).isEmpty
+          ? null
+          : s(<String>['hlsUrl', 'hls_url']),
       proName: s(<String>['pro_name', 'proName', 'name'],
           handle.isEmpty ? 'Uzman' : handle.replaceFirst('@', '')),
       handle: handle.replaceFirst('@', ''),
