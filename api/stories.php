@@ -73,6 +73,18 @@ function story_return_existing(PDO $pdo, int $uid, string $requestId): void
     ]]);
 }
 
+/**
+ * Whose stories reach the home strip (binds :strip_me / :strip_follower).
+ * A pro's stories are a shop window and go to everyone; an account that is
+ * not a pro reaches only its own followers (and itself). A profile still
+ * shows its owner's stories to any visitor (action=pro).
+ */
+function story_strip_scope(): string
+{
+    return " AND (u.role IN ('MASTER', 'ADMIN') OR s.pro_user_id = :strip_me
+        OR EXISTS (SELECT 1 FROM pro_follows sf WHERE sf.follower_user_id = :strip_follower AND sf.pro_user_id = s.pro_user_id))";
+}
+
 /** Access clause for the feed queries (binds :acc_owner / :acc_member). */
 function story_feed_access(): string
 {
@@ -158,8 +170,9 @@ if ($method === 'GET') {
     if ($action === 'feed') {
         // Newest 500 (an older cut would hide the latest stories), handed to
         // story_groups() oldest first as it expects.
-        $stmt = $pdo->prepare(STORY_FEED_SQL . story_feed_access() . $blockSql . ' ORDER BY s.created_at DESC, s.id DESC LIMIT 500');
-        $stmt->execute([':viewer' => $viewer, ':acc_owner' => $viewer, ':acc_member' => $viewer] + $blockParams);
+        $stmt = $pdo->prepare(STORY_FEED_SQL . story_feed_access() . story_strip_scope() . $blockSql . ' ORDER BY s.created_at DESC, s.id DESC LIMIT 500');
+        $stmt->execute([':viewer' => $viewer, ':acc_owner' => $viewer, ':acc_member' => $viewer,
+            ':strip_me' => $viewer, ':strip_follower' => $viewer] + $blockParams);
         $groups = story_groups(story_rows_with_urls(array_reverse($stmt->fetchAll())), $viewer);
         json_response(['status' => 'ok', 'groups' => story_with_interactions($pdo, $groups, $viewer)]);
     }
@@ -539,10 +552,8 @@ if ($action !== 'create') {
     json_response(['status' => 'error', 'message' => 'Bilinmeyen işlem.'], 400);
 }
 
-// Only pros publish stories (customers watch).
-if (!in_array($user['role'], ['MASTER', 'ADMIN'], true)) {
-    json_response(['status' => 'error', 'message' => 'Hikâyeyi yalnızca uzmanlar paylaşabilir.'], 403);
-}
+// Every account may publish a story; who gets it in the strip is decided
+// by story_strip_scope() when the feed is read.
 // Retry / double tap: the same request id returns the story already made,
 // before the daily limit counts it as a new attempt.
 $requestId = story_client_request_id($payload['clientRequestId'] ?? null);

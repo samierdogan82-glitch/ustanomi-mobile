@@ -30,10 +30,10 @@ class StoriesBar extends ConsumerWidget {
     if (!feed.hasValue && feed.hasError) {
       return _ErrorBar(onRetry: () => ref.invalidate(storiesFeedProvider));
     }
-    // Only pros publish stories (api/stories.php): customers and guests get
-    // no "Hikâye ekle" tile that would end in a 403.
+    // Every signed-in account publishes stories (api/stories.php); a guest
+    // gets no "Hikâye ekle" tile that would end at the sign-in wall.
     final bool canAdd =
-        ref.watch(authControllerProvider.select((AuthState a) => a.isPro));
+        ref.watch(authControllerProvider.select((AuthState a) => a.isLoggedIn));
     final int mine = canAdd ? groups.indexWhere((StoryGroup g) => g.isMe) : 0;
 
     return SizedBox(
