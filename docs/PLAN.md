@@ -34,8 +34,8 @@ Satır yoksa: aşağıdaki durum tablosundan sıradaki açık aşamayı öner, o
 
 | # | Aşama | Durum | Not |
 |---|---|---|---|
-| 0 | İstikrar | sürüyor | #60 ve K9 (#66) master'da; K12 ve mailto başlamadı |
-| 1 | Gerçek durum dökümü | başlamadı | |
+| 0 | İstikrar | sürüyor | #60, K9 (#66) ve K12 (#85) master'da; mailto bağımlılık kararını bekliyor |
+| 1 | Gerçek durum dökümü | yapıldı | 251 madde: 105 kapalı, 59 kısmi, 85 açık, 2 doğrulanamadı; `docs/EKSIKLER_DOGRULAMA.md` |
 | 2 | Tasarım araştırması ve karar | kısmi | yalnız Ana sayfa ve Keşfet için maket yapıldı, ikisinde de A yönü seçildi; tam araştırma yapılmadı |
 | 3 | Tasarım sistemi | başlamadı | 2'ye bağlı |
 | 4 | Ekranlar | sürüyor | Ana sayfa açılışı (#71), Keşfet açılışı (#75), düz alt menü (#79) ve Keşfet'te "Teklif al" (#82) master'da; kalanlar aşağıda |
@@ -60,7 +60,7 @@ Aşağıdaki maddelerin çoğu `docs/EKSIKLER.md`'den gelir ve **kodda doğrulan
 ### 0. İstikrar
 - ✅ #60: PR'sız ve testsiz master'a giren `abf3db5`, `d059542`, `aa474b2` geri alındı.
 - ✅ K9 (#66): planlanan "escrow `approve` uyuşmazlık kararını reddetsin" düzeltmesi yanlıştı; panel uyuşmazlık kararını bilerek o uçtan yürütüyor. Gerçek kusur, o yoldan yürütülen kararda taraflara `JOB_RESOLVED` bildiriminin gitmemesiydi; bildirim `admin_notify_dispute_resolved()` içine alındı ve iki uç da onu çağırıyor.
-- K12: `admin/admin-app.js` `adminApi` her çağrıda yeni `Idempotency-Key` üretiyor; para diyalogları anahtarı bir kez üretip tekrar denemede aynısını göndersin.
+- ✅ K12 (#85): sorun listede yazdığından farklıydı; panel hiçbir isteği yeniden göndermediği için anahtar işe yaramıyordu. Sunucunun aynı anahtarı tanıdığı üç istekte (havuz talebi, uyuşmazlık kararı, ödeme paketi) panel, hiç yanıt gelmezse aynı anahtarla bir kez yeniden gönderiyor.
 - Mailto: Ayarlar'da "Destek ekibine yaz" e-postayı kopyalamak yerine e-posta uygulamasını açsın. `url_launcher` `pubspec.yaml`'da yok (3 Aralık'ta doğrulandı); yeni bağımlılık sahibinin kararını bekliyor.
 - **Bitti sayılır:** master CI yeşil; yerelde bekleyen push edilmemiş iş yok; açık PR'ların sahibi belli.
 
@@ -68,6 +68,28 @@ Aşağıdaki maddelerin çoğu `docs/EKSIKLER.md`'den gelir ve **kodda doğrulan
 - `docs/EKSIKLER.md`'nin her maddesi kodda doğrulanır: açık / kapalı / kısmi / doğrulanamadı, kanıt `dosya:satır`, önem, efor, hangi aşama.
 - 3 Aralık'ta kapalı bulunanlar: route koruması (`router.dart` `appRedirect`), HTML kaçış çözme (`api_client.dart` `unwrapEnvelope`), panelin `Idempotency-Key` göndermesi, makbuz ekranı.
 - **Bitti sayılır:** her maddede kanıt var, tahmin yok; `EKSIKLER.md` güncellendi.
+- 3 Aralık: yapıldı. Beş salt-okuma denetimi; en önemli bulgular ayrıca elle doğrulandı. Ham sonuç ve kanıtlar `docs/EKSIKLER_DOGRULAMA.md`'de. Açıkların yarısı yönetim panelinde (41).
+- Sahibine sormadan kapatılabilecekler (para, şema, yeni bağımlılık ya da tasarım kararı içermez; önem sırasıyla):
+  - "Hesap ekle"den vazgeçen kullanıcı çıkış yapmış kalıyor; önceki hesaba dönülmeli.
+  - `uploads/.htaccess` BOM ile başlıyor; kaldırılmalı.
+  - Uzman olmayan hesabın herkese açık profili her açılışta "Yorumlar yüklenemedi" gösteriyor.
+  - Akıştaki "Teklif al" müşteri hesabının ve doğrulanmamış uzmanın gönderisinde de çıkıyor; sunucu sonradan reddediyor.
+  - "Mesaj gönder" o kişiyle var olan sohbeti açmıyor, boş sohbet gösteriyor.
+  - İnceleme listesi oturumsuz ziyaretçiye de müşterinin ve işin kimliğini veriyor.
+  - Yorumlarda telefon numarası maskelenmiyor (mesajlarda maskeleniyor).
+  - Kamera: kayıt sırasında geri tuşu uyarısız kaybettiriyor; arka plana geçince kamera bırakılmıyor.
+  - Taslaklar mutlak dosya yoluyla ve hesaba bağlanmadan saklanıyor.
+  - Panel listeleri yalnız en yeni 50 kaydı yüklüyor (sunucu sayfalaması var, panel kullanmıyor).
+- Sahibinin kararını bekleyenler:
+  - Para ve havuz: ödenmiş ama başlamamış işte uygulama itiraz formu açmıyor (sunucu izin veriyor; küçük bir ekran değişikliği); yönetici onayı yürütülürken uygulama işi ilerletebiliyor (K10); itirazda kanıt sınırı iki tarafa ortak; çift imza talebini reddetme düğmesi yok; uygulama hesabına `ADMIN` rolü verilirse iş durumunu panel dışından değiştirebiliyor (K9, tam doğrulanmadı).
+  - Yönetici yetkileri: bir üst yönetici 24 saatlik bekleme sonrası çift imzayı tek başına tamamlayabiliyor; kullanıcıya bağlanmamış yöneticide taraf denetimi atlanıyor (K11).
+  - Panelin uygulamayla aynı adreste durması (ayrı alt alan adı).
+  - Çift imza ve kısmi uzlaşma testleri CI'da kendini atlıyor (CI'a ayrı test veritabanı gerekir).
+  - Kaldırılan gönderi, süresi dolan hikâye ve silinen videonun dosyaları açık adreste kalıyor (K8).
+  - Push: uygulama kodu hazır; Firebase hesabı ve derleme tanımları yok.
+  - Yasal metinlerde şirket unvanı ve adresi yer tutucu.
+  - Hesap silmede yeniden doğrulama (SMS) isteniyor mu; misafirin "Teklif al"ında hedef uzmanın kaybolması (giriş akışı sunucuda talep açıyor).
+  - Mailto için `url_launcher`; video üstünde sağ üst köşe; canlı yayın kararları.
 
 ### 2. Tasarım araştırması ve karar (kod yok)
 - Mevcut renk/yazı/boşluk dökümü ve kontrast ölçümü (WCAG AA), benzer uygulamalarla karşılaştırma, üç görsel yönün aynı dört ekranda maketi.

@@ -1,5 +1,7 @@
 # Ustanomi — uygulama ve yönetim paneli eksik listesi (1 Aralık 2026)
 
+> **Bu liste eski.** 3 Aralık 2026'da 251 maddenin tamamı `master` ile karşılaştırıldı: 105 kapalı, 59 kısmi, 85 açık, 2 doğrulanamadı. Madde madde güncel durum ve kanıt: `docs/EKSIKLER_DOGRULAMA.md`. Aşağıdaki ✅ işaretleri ve "K1–K19 tamamı düzeltildi" notu güvenilir değildir (8 kritik maddede kalan iş var).
+
 Kapsam: mobil uygulama (`flutter_app/`), uygulamanın kullandığı API (`api/`, `includes/`) ve yönetim paneli (`admin/`, `api/admin/`).
 Sunucu kurulumu, hosting, mağaza/ödeme/SMS hesapları **bu listede yok** (bkz. GitHub master `docs/REMAINING.md`).
 Kaynak: `feat/story-highlights` dalında salt-okunur kod denetimi. Önemli bulgular kodda tek tek doğrulandı; "(doğrulanmadı)" yazanlar çalıştırılarak denenmedi.
