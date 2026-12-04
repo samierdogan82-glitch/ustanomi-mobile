@@ -397,7 +397,7 @@ class _ProfileBody extends ConsumerWidget {
           child: Icon(Icons.grid_on, color: context.colors.textMuted),
         ),
         VideoGrid(videos: p.posts),
-        ReviewsSection(proUserId: p.userId),
+        if (p.isPro) ReviewsSection(proUserId: p.userId),
       ],
     ]);
   }
