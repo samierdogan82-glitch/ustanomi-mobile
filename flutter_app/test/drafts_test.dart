@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -46,7 +47,7 @@ void main() {
 
     setUp(() {
       root = Directory.systemTemp.createTempSync('drafts_test');
-      store = FileDraftStore(() async => root);
+      store = FileDraftStore(() async => root, userId: 1);
       final Directory cache = Directory('${root.path}/cache')..createSync();
       video = File('${cache.path}/pick.mp4')..writeAsBytesSync(<int>[1, 2, 3]);
       poster = File('${cache.path}/pick.jpg')..writeAsBytesSync(<int>[9]);
@@ -57,7 +58,7 @@ void main() {
       final VideoDraft s =
           await store.save(_d('a', video.path, poster: poster.path));
       expect(s.videoPath, isNot(video.path));
-      expect(s.videoPath, contains('/drafts/a/'));
+      expect(s.videoPath, contains('/drafts/u1/a/'));
       video.deleteSync(); // the OS clears its cache
       poster.deleteSync();
       final List<VideoDraft> list = await store.list();
@@ -79,7 +80,7 @@ void main() {
       await store.save(_d('a', video.path));
       await store.delete('a');
       expect(await store.list(), isEmpty);
-      expect(Directory('${root.path}/drafts/a').existsSync(), isFalse);
+      expect(Directory('${root.path}/drafts/u1/a').existsSync(), isFalse);
     });
 
     test('a draft whose video vanished is dropped', () async {
@@ -89,9 +90,65 @@ void main() {
     });
 
     test('a broken index reads as empty', () async {
-      Directory('${root.path}/drafts').createSync();
-      File('${root.path}/drafts/index.json').writeAsStringSync('{bozuk');
+      Directory('${root.path}/drafts/u1').createSync(recursive: true);
+      File('${root.path}/drafts/u1/index.json').writeAsStringSync('{bozuk');
       expect(await store.list(), isEmpty);
+    });
+
+    test('re-saving a stored draft keeps its video (no self copy)', () async {
+      final VideoDraft s = await store.save(_d('a', video.path));
+      final VideoDraft again = await store.save(s.copyWith());
+      expect(again.videoPath, s.videoPath);
+      expect(File(again.videoPath).readAsBytesSync(), <int>[1, 2, 3]);
+      expect(video.existsSync(), isTrue); // the source is never removed
+    });
+
+    test('index.json holds relative paths; list returns full ones', () async {
+      final VideoDraft s = await store.save(_d('a', video.path));
+      final String raw =
+          File('${root.path}/drafts/u1/index.json').readAsStringSync();
+      expect(raw, contains('"videoPath":"a/video.mp4"'));
+      final VideoDraft back = (await store.list()).single;
+      expect(back.videoPath, s.videoPath);
+      expect(File(back.picked.path).existsSync(), isTrue);
+    });
+
+    test('an old absolute path still loads, even after a container move',
+        () async {
+      final Directory dir = Directory('${root.path}/drafts/u1/a')
+        ..createSync(recursive: true);
+      File('${dir.path}/video.mp4').writeAsBytesSync(<int>[7]);
+      final File index = File('${root.path}/drafts/u1/index.json');
+      index.writeAsStringSync(jsonEncode(<Object?>[
+        _d('a', '/var/old-container/drafts/a/video.mp4').toJson(),
+      ]));
+      expect((await store.list()).single.videoPath,
+          '${root.path}/drafts/u1/a/video.mp4');
+
+      // An absolute path that still exists is kept as it is.
+      index.writeAsStringSync(jsonEncode(<Object?>[
+        _d('a', '${dir.path}/video.mp4').toJson(),
+      ]));
+      expect((await store.list()).single.videoPath, '${dir.path}/video.mp4');
+    });
+
+    test('resolveIn joins relative paths onto the base', () {
+      final VideoDraft d =
+          _d('a', 'a/video.mp4', poster: 'a/cover.jpg').resolveIn('/base');
+      expect(d.videoPath, '/base/a/video.mp4');
+      expect(d.posterPath, '/base/a/cover.jpg');
+    });
+
+    test('drafts are isolated per account', () async {
+      final FileDraftStore other = FileDraftStore(() async => root, userId: 2);
+      final FileDraftStore guest = FileDraftStore(() async => root);
+      await store.save(_d('a', video.path, title: 'Birinin'));
+      expect(await other.list(), isEmpty);
+      expect(await guest.list(), isEmpty);
+      await other.save(_d('a', video.path, title: 'Ötekinin'));
+      expect((await store.list()).single.title, 'Birinin');
+      await store.delete('a');
+      expect((await other.list()).single.title, 'Ötekinin');
     });
   });
 
