@@ -153,6 +153,74 @@ void main() {
     expect(out.single!.path, '/g.mp4');
   });
 
+  testWidgets('background releases the camera; coming back reopens it',
+      (WidgetTester tester) async {
+    final _FakeCamera cam = _FakeCamera();
+    await _pump(tester, cam);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(cam.calls, <String>['open:back', 'close']);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(cam.calls, <String>['open:back', 'close', 'open:back']);
+    expect(find.bySemanticsLabel('Kaydet'), findsOneWidget);
+  });
+
+  testWidgets('background while recording saves the clip',
+      (WidgetTester tester) async {
+    final _FakeCamera cam = _FakeCamera();
+    final List<PickedVideo?> out = await _pump(tester, cam);
+    await tester.tap(find.bySemanticsLabel('Kaydet'));
+    await tester.pump(const Duration(seconds: 1));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(); // let the stop finish (frames are off while paused)
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(cam.calls, containsAllInOrder(<String>['start', 'stop', 'close']));
+    expect(out.single!.path, '/tmp/rec.mp4');
+  });
+
+  testWidgets('back while recording asks first; "Devam et" keeps recording',
+      (WidgetTester tester) async {
+    final _FakeCamera cam = _FakeCamera();
+    final List<PickedVideo?> out = await _pump(tester, cam);
+    await tester.tap(find.bySemanticsLabel('Kaydet'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Kayıt silinsin mi?'), findsOneWidget);
+    await tester.tap(find.text('Devam et'));
+    await tester.pumpAndSettle();
+    expect(out, isEmpty);
+    expect(cam.calls, isNot(contains('stop')));
+    expect(find.bySemanticsLabel('Kaydı durdur'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Kaydı durdur'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('back while recording: "Sil ve çık" discards and pops null',
+      (WidgetTester tester) async {
+    final _FakeCamera cam = _FakeCamera();
+    final List<PickedVideo?> out = await _pump(tester, cam);
+    await tester.tap(find.bySemanticsLabel('Kaydet'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sil ve çık'));
+    await tester.pumpAndSettle();
+    expect(out.single, isNull);
+    expect(cam.calls, containsAllInOrder(<String>['start', 'stop', 'close']));
+  });
+
+  testWidgets('back when not recording just closes',
+      (WidgetTester tester) async {
+    final List<PickedVideo?> out = await _pump(tester, _FakeCamera());
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Kayıt silinsin mi?'), findsNothing);
+    expect(out.single, isNull);
+  });
+
   testWidgets('close pops null and releases the camera',
       (WidgetTester tester) async {
     final _FakeCamera cam = _FakeCamera();

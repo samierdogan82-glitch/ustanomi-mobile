@@ -121,7 +121,8 @@ class RecorderScreen extends ConsumerStatefulWidget {
   ConsumerState<RecorderScreen> createState() => _RecorderScreenState();
 }
 
-class _RecorderScreenState extends ConsumerState<RecorderScreen> {
+class _RecorderScreenState extends ConsumerState<RecorderScreen>
+    with WidgetsBindingObserver {
   late final RecorderCamera _cam = ref.read(recorderCameraProvider)();
   _Phase _phase = _Phase.opening;
   String? _error;
@@ -132,19 +133,84 @@ class _RecorderScreenState extends ConsumerState<RecorderScreen> {
   Duration _elapsed = Duration.zero;
   Timer? _tick;
 
+  /// The app went to the background and the camera was released; it is
+  /// reopened when the app comes back.
+  bool _suspended = false;
+
   static const Duration _step = Duration(milliseconds: 100);
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _open();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tick?.cancel();
     _cam.close();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        if (!_suspended || !mounted) return;
+        _suspended = false;
+        _open();
+      case AppLifecycleState.hidden || AppLifecycleState.paused:
+        _background();
+      case AppLifecycleState.inactive || AppLifecycleState.detached:
+        break;
+    }
+  }
+
+  /// iOS and Android stop the camera of a backgrounded app: save what is being
+  /// recorded, otherwise release the camera and reopen it on return.
+  void _background() {
+    switch (_phase) {
+      case _Phase.recording:
+        _stop();
+      case _Phase.ready || _Phase.countdown:
+        _tick?.cancel();
+        _suspended = true;
+        setState(() => _phase = _Phase.opening);
+        _cam.close();
+      case _Phase.opening:
+        _suspended = true;
+      case _Phase.stopping || _Phase.failed:
+        break;
+    }
+  }
+
+  /// Back button / swipe while recording: ask before throwing the clip away.
+  Future<void> _confirmDiscard() async {
+    final bool? discard = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext c) => AlertDialog(
+        title: const Text('Kayıt silinsin mi?'),
+        content: const Text('Çıkarsan şu ana kadar çekilen video kaybolur.'),
+        actions: <Widget>[
+          TextButton(
+              onPressed: () => Navigator.of(c).pop(false),
+              child: const Text('Devam et')),
+          TextButton(
+              onPressed: () => Navigator.of(c).pop(true),
+              child: const Text('Sil ve çık')),
+        ],
+      ),
+    );
+    if (discard != true || !mounted) return;
+    _tick?.cancel();
+    try {
+      await _cam.stop();
+    } on Object {
+      // Nothing to keep anyway.
+    }
+    if (mounted) Navigator.of(context).pop();
   }
 
   Future<void> _open() async {
@@ -270,8 +336,13 @@ class _RecorderScreenState extends ConsumerState<RecorderScreen> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      DarkSurface(child: Builder(builder: _dark));
+  Widget build(BuildContext context) => PopScope(
+        canPop: _phase != _Phase.recording,
+        onPopInvokedWithResult: (bool didPop, Object? _) {
+          if (!didPop) _confirmDiscard();
+        },
+        child: DarkSurface(child: Builder(builder: _dark)),
+      );
 
   Widget _dark(BuildContext context) {
     final bool busy = _phase == _Phase.recording || _phase == _Phase.countdown;
