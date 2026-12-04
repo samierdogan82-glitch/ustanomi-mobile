@@ -454,4 +454,12 @@ function enforce_honeypot_trap(array $payload): void {
     }
 }
 
+/**
+ * Mask Turkish phone numbers in user-generated text (comments, reviews, bids).
+ * Pattern: `0\d{9}` → first 6 digits + `****`.
+ */
+function mask_phone_numbers(string $text): string {
+    return preg_replace('/0(\d{3})(\d{3})\d{4}/u', '0$1$2****', $text) ?? $text;
+}
+
 
