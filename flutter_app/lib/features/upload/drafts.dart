@@ -37,11 +37,19 @@ class VideoDraft {
   final ClipEdit? edit;
   final DateTime savedAt;
 
+  /// For use by upload flow; callers must resolve relative paths.
   PickedVideo get picked => PickedVideo(
       path: videoPath,
       sizeBytes: sizeBytes,
       duration: duration,
       posterPath: posterPath);
+
+  /// Reconstruct full paths from folder and relative filenames.
+  PickedVideo resolveIn(Directory folder) => PickedVideo(
+      path: '${folder.path}/$videoPath',
+      sizeBytes: sizeBytes,
+      duration: duration,
+      posterPath: posterPath == null ? null : '${folder.path}/$posterPath');
 
   VideoDraft copyWith({String? videoPath, String? posterPath}) => VideoDraft(
         id: id,
@@ -129,6 +137,7 @@ class FileDraftStore implements DraftStore {
   Future<List<VideoDraft>> _read() async {
     final File f = await _index();
     if (!f.existsSync()) return <VideoDraft>[];
+    final Directory root = await _dir();
     try {
       final Object? j = jsonDecode(await f.readAsString());
       return j is List
@@ -136,7 +145,11 @@ class FileDraftStore implements DraftStore {
               .whereType<Map<Object?, Object?>>()
               .map((Map<Object?, Object?> m) =>
                   VideoDraft.fromJson(m.cast<String, Object?>()))
-              .where((VideoDraft d) => File(d.videoPath).existsSync())
+              .where((VideoDraft d) {
+                if (d.videoPath.isEmpty) return false;
+                final File video = File('${root.path}/${d.id}/${d.videoPath}');
+                return video.existsSync();
+              })
               .toList()
           : <VideoDraft>[];
     } on FormatException {
@@ -149,12 +162,16 @@ class FileDraftStore implements DraftStore {
         for (final VideoDraft d in drafts) d.toJson(),
       ]));
 
-  /// Copies [path] into [folder] unless it is already there.
+  /// Copies [path] into [folder]; returns only the filename (relative path).
+  /// Removes the old file if it was already in folder (eg old poster).
   Future<String?> _keep(String? path, Directory folder, String name) async {
-    if (path == null || !File(path).existsSync()) return path;
-    if (File(path).parent.path == folder.path) return path;
+    if (path == null || !File(path).existsSync()) return null;
     final String ext = path.contains('.') ? path.split('.').last : 'bin';
-    return (await File(path).copy('${folder.path}/$name.$ext')).path;
+    final String newName = '$name.$ext';
+    final File dest = File('${folder.path}/$newName');
+    if (dest.existsSync()) await dest.delete();
+    await File(path).copy(dest.path);
+    return newName;
   }
 
   @override

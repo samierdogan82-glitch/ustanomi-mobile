@@ -57,12 +57,14 @@ void main() {
       final VideoDraft s =
           await store.save(_d('a', video.path, poster: poster.path));
       expect(s.videoPath, isNot(video.path));
-      expect(s.videoPath, contains('/drafts/a/'));
+      expect(s.videoPath, isNot(contains('/'))); // relative filename only
       video.deleteSync(); // the OS clears its cache
       poster.deleteSync();
       final List<VideoDraft> list = await store.list();
       expect(list.single.videoPath, s.videoPath);
-      expect(File(list.single.posterPath!).readAsBytesSync(), <int>[9]);
+      final Directory draftFolder = Directory('${root.path}/drafts/a');
+      final PickedVideo resolved = list.single.resolveIn(draftFolder);
+      expect(File(resolved.posterPath!).readAsBytesSync(), <int>[9]);
     });
 
     test('newest first; saving the same id replaces it', () async {
@@ -84,7 +86,8 @@ void main() {
 
     test('a draft whose video vanished is dropped', () async {
       final VideoDraft s = await store.save(_d('a', video.path));
-      File(s.videoPath).deleteSync();
+      final Directory draftFolder = Directory('${root.path}/drafts/a');
+      File('${draftFolder.path}/${s.videoPath}').deleteSync();
       expect(await store.list(), isEmpty);
     });
 
