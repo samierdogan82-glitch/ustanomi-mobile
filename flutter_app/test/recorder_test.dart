@@ -36,6 +36,12 @@ class _FakeCamera implements RecorderCamera {
   Widget preview() => const ColoredBox(color: Color(0xFF222222));
 
   @override
+  Future<void> pause() async => calls.add('pause');
+
+  @override
+  Future<void> resume() async => calls.add('resume');
+
+  @override
   Future<void> close() async => calls.add('close');
 }
 

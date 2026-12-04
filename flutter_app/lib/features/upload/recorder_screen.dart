@@ -25,6 +25,13 @@ abstract interface class RecorderCamera {
   /// Stops and returns the recorded file.
   Future<({String path, int sizeBytes})> stop();
   Widget preview();
+
+  /// Pause preview when app goes to background (iOS lifecycle).
+  Future<void> pause();
+
+  /// Resume preview when app returns to foreground.
+  Future<void> resume();
+
   Future<void> close();
 }
 
@@ -93,6 +100,24 @@ class PluginRecorderCamera implements RecorderCamera {
   }
 
   @override
+  Future<void> pause() async {
+    try {
+      await _c?.pausePreview();
+    } on CameraException {
+      // Ignore; some devices don't support pause.
+    }
+  }
+
+  @override
+  Future<void> resume() async {
+    try {
+      await _c?.resumePreview();
+    } on CameraException {
+      // Ignore; some devices don't support resume.
+    }
+  }
+
+  @override
   Widget preview() {
     final CameraController? c = _c;
     if (c == null || !c.value.isInitialized) return const SizedBox.shrink();
@@ -121,7 +146,8 @@ class RecorderScreen extends ConsumerStatefulWidget {
   ConsumerState<RecorderScreen> createState() => _RecorderScreenState();
 }
 
-class _RecorderScreenState extends ConsumerState<RecorderScreen> {
+class _RecorderScreenState extends ConsumerState<RecorderScreen>
+    with WidgetsBindingObserver {
   late final RecorderCamera _cam = ref.read(recorderCameraProvider)();
   _Phase _phase = _Phase.opening;
   String? _error;
@@ -137,14 +163,25 @@ class _RecorderScreenState extends ConsumerState<RecorderScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _open();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tick?.cancel();
     _cam.close();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      _cam.pause();
+    } else if (state == AppLifecycleState.resumed) {
+      _cam.resume();
+    }
   }
 
   Future<void> _open() async {
