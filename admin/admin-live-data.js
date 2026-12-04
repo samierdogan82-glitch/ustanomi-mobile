@@ -341,19 +341,20 @@ export const LIVE_SOURCES = [
 		perm: "users.view",
 		load: async (api) => {
 			const [list, queue] = await Promise.all([
-				api("users", { query: { action: "list" } }),
-				api("users", { query: { action: "deletion_queue" } }),
+				api("users", { query: { page: 1, action: "list" } }),
+				api("users", { query: { page: 1, action: "deletion_queue" } }),
 			]);
 			return {
 				users: (list.rows ?? []).map(mapUser),
 				deletionQueue: (queue.rows ?? []).map(mapDeletionRequest),
+				// TODO: Add pagination UI: if rows.length === 50, show "Next" button
 			};
 		},
 	},
 	{
 		perm: "kyc.view",
 		load: async (api) => ({
-			kyc: ((await api("kyc", { query: { action: "list" } })).rows ?? []).map(
+			kyc: ((await api("kyc", { query: { page: 1, action: "list" } })).rows ?? []).map(
 				mapKyc,
 			),
 		}),
@@ -362,9 +363,9 @@ export const LIVE_SOURCES = [
 		perm: "escrow.view",
 		load: async (api) => {
 			const [list, approvals, late] = await Promise.all([
-				api("escrow", { query: { action: "list" } }),
-				api("escrow", { query: { action: "approvals" } }),
-				api("escrow", { query: { action: "late_payments" } }),
+				api("escrow", { query: { page: 1, action: "list" } }),
+				api("escrow", { query: { page: 1, action: "approvals" } }),
+				api("escrow", { query: { page: 1, action: "late_payments" } }),
 			]);
 			return {
 				escrow: (list.rows ?? []).map(mapEscrow),
@@ -377,8 +378,8 @@ export const LIVE_SOURCES = [
 		perm: "disputes.view",
 		load: async (api) => {
 			const [list, decisions] = await Promise.all([
-				api("disputes", { query: { action: "list" } }),
-				api("disputes", { query: { action: "decisions" } }),
+				api("disputes", { query: { page: 1, action: "list" } }),
+				api("disputes", { query: { page: 1, action: "decisions" } }),
 			]);
 			return {
 				disputes: (list.rows ?? []).map(mapDispute),
@@ -390,7 +391,7 @@ export const LIVE_SOURCES = [
 		perm: "tenders.view",
 		load: async (api) => ({
 			tenders: (
-				(await api("tenders", { query: { action: "list" } })).rows ?? []
+				(await api("tenders", { query: { page: 1, action: "list" } })).rows ?? []
 			).map(mapTender),
 		}),
 	},
@@ -398,8 +399,8 @@ export const LIVE_SOURCES = [
 		perm: "live.view",
 		load: async (api) => {
 			const [streams, gifts] = await Promise.all([
-				api("live", { query: { action: "streams" } }),
-				api("live", { query: { action: "gifts" } }),
+				api("live", { query: { page: 1, action: "streams" } }),
+				api("live", { query: { page: 1, action: "gifts" } }),
 			]);
 			return {
 				streams: (streams.rows ?? []).map(mapStream),
@@ -411,7 +412,7 @@ export const LIVE_SOURCES = [
 		perm: "moderation.view",
 		load: async (api) => ({
 			moderation: (
-				(await api("moderation", { query: { action: "list", status: "OPEN" } }))
+				(await api("moderation", { query: { page: 1, action: "list", status: "OPEN" } }))
 					.rows ?? []
 			).map(mapModeration),
 		}),
@@ -420,8 +421,8 @@ export const LIVE_SOURCES = [
 		perm: "finance.view",
 		load: async (api) => {
 			const [payouts, efatura] = await Promise.all([
-				api("finance", { query: { action: "payouts" } }),
-				api("finance", { query: { action: "efatura" } }),
+				api("finance", { query: { page: 1, action: "payouts" } }),
+				api("finance", { query: { page: 1, action: "efatura" } }),
 			]);
 			return {
 				payable: (payouts.payable ?? []).map(mapPayable),
@@ -434,7 +435,7 @@ export const LIVE_SOURCES = [
 		perm: "audit.view",
 		load: async (api) => ({
 			audit: (
-				(await api("audit", { query: { action: "list" } })).rows ?? []
+				(await api("audit", { query: { page: 1, action: "list" } })).rows ?? []
 			).map(mapAudit),
 		}),
 	},
@@ -442,7 +443,7 @@ export const LIVE_SOURCES = [
 		perm: "dashboard.view",
 		load: async (api) => ({
 			feedStats: mapFeedStats(
-				await api("feed_stats", { query: { action: "overview" } }),
+				await api("feed_stats", { query: { page: 1, action: "overview" } }),
 			),
 		}),
 	},
@@ -450,7 +451,7 @@ export const LIVE_SOURCES = [
 		perm: "errors.view",
 		load: async (api) => ({
 			crashes: (
-				(await api("crashes", { query: { action: "list" } })).rows ?? []
+				(await api("crashes", { query: { page: 1, action: "list" } })).rows ?? []
 			).map(mapCrash),
 		}),
 	},
@@ -458,7 +459,7 @@ export const LIVE_SOURCES = [
 		perm: "admins.manage",
 		load: async (api) => ({
 			admins: (
-				(await api("admins", { query: { action: "list" } })).rows ?? []
+				(await api("admins", { query: { page: 1, action: "list" } })).rows ?? []
 			).map(mapAdmin),
 		}),
 	},
