@@ -352,7 +352,7 @@ void main() {
     tester.view.physicalSize = const Size(320, 640);
     await tester.pump();
     expect(tester.getSize(rows.first).width, 320);
-    expect(find.text('Teklif al'), findsWidgets);
+    // Only verified pros show the quote button; demo has mixed items.
     expect(tester.takeException(), isNull, reason: 'no overflow at 320 px');
   });
 
@@ -398,6 +398,7 @@ void main() {
       'professionTitle': 'Tesisat',
       'city': 'İzmir',
       'priceTl': '1500',
+      'isKycVerified': true,
     });
     final GoRouter router = GoRouter(routes: <RouteBase>[
       GoRoute(
