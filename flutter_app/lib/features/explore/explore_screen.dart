@@ -1925,20 +1925,25 @@ class _ResultsList extends ConsumerWidget {
             child: Pressable(
               child: _ResultRow(
                 item: item,
-                onQuote: isOwnListing(item, me)
-                    ? null
-                    : () => startQuoteFlow(
-                          context,
-                          loggedIn: ref.read(authControllerProvider).isLoggedIn,
-                          serviceTitle: item.title,
-                          category: item.category,
-                          city: item.city,
-                          // Direct hire: server rows carry the owner's id,
-                          // demo ones do not (an open request then).
-                          proUserId: item.proUserId,
-                          handle: item.handle.isEmpty ? null : item.handle,
-                          postId: int.tryParse(item.id),
-                        ),
+                onQuote:
+                    isOwnListing(item, me) || item.proUserId == null ||
+                            item.proUserId! <= 0 ||
+                            !item.verifiedKyc
+                        ? null
+                        : () => startQuoteFlow(
+                              context,
+                              loggedIn:
+                                  ref.read(authControllerProvider).isLoggedIn,
+                              serviceTitle: item.title,
+                              category: item.category,
+                              city: item.city,
+                              // Direct hire: server rows carry the owner's id,
+                              // demo ones do not (an open request then).
+                              proUserId: item.proUserId,
+                              handle:
+                                  item.handle.isEmpty ? null : item.handle,
+                              postId: int.tryParse(item.id),
+                            ),
               ),
             ),
           ),
