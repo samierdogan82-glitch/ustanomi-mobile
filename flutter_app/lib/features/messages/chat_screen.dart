@@ -99,11 +99,44 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     super.initState();
     _threadCode = widget.threadCode;
     _other = widget.other;
-    _load();
+    _loadOrFindExisting();
     final Duration? every = widget.pollInterval;
     if (every != null) {
       _poll = Timer.periodic(every, (_) => _fetchNew());
     }
+  }
+
+  /// If starting a new chat, check if a thread already exists with this user.
+  Future<void> _loadOrFindExisting() async {
+    if (_threadCode != null) {
+      await _load();
+      return;
+    }
+    final int? userId = widget.recipientUserId;
+    if (userId == null) {
+      setState(() => _loading = false);
+      return;
+    }
+    // Look for an existing thread with this user.
+    try {
+      final inbox = await _repo.inbox();
+      ChatThread? existing;
+      for (final ChatThread t in inbox.threads) {
+        if (t.other.userId == userId) {
+          existing = t;
+          break;
+        }
+      }
+      if (existing != null && mounted && context.mounted) {
+        // Found an existing thread; navigate to it.
+        context.go('/messages/${existing.threadCode}');
+        return;
+      }
+    } catch (_) {
+      // If lookup fails, proceed to create a new chat.
+    }
+    // No existing thread; show the new chat interface.
+    setState(() => _loading = false);
   }
 
   @override
