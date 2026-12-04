@@ -392,6 +392,77 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
     }
   }
 
+  /// The rail's "⋯": the rarely used actions, so the rail stays at five.
+  /// Opens on the root navigator so it covers the tab bar.
+  Future<void> _showMore({
+    required bool own,
+    required bool giftsVisible,
+    required PostGiftLevel? giftLevel,
+  }) async {
+    final FeedVideo v = widget.video;
+    final bool muted = widget.muted;
+    final String? choice = await showModalBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      backgroundColor: context.colors.bgSurface,
+      builder: (BuildContext context) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          if (giftsVisible)
+            _MoreTile(
+              value: 'gift',
+              icon: giftLevel == null
+                  ? Icons.card_giftcard_outlined
+                  : Icons.card_giftcard_rounded,
+              title: 'Hediye',
+              subtitle: giftLevel == null ? null : '${giftLevel.label} seviye',
+            ),
+          _MoreTile(
+            value: 'mute',
+            icon: muted ? Icons.volume_up : Icons.volume_off,
+            title: muted ? 'Sesi aç' : 'Sesi kapat',
+          ),
+          // Own posts get edit / delete instead of report.
+          if (own) ...<Widget>[
+            const _MoreTile(
+              value: 'edit',
+              icon: Icons.edit_outlined,
+              title: 'Düzenle',
+              subtitle: 'Başlık, açıklama ve başlangıç fiyatı',
+            ),
+            _MoreTile(
+              value: 'delete',
+              icon: Icons.delete_outline,
+              title: 'Sil',
+              color: context.colors.accentCoral,
+            ),
+          ] else
+            const _MoreTile(
+              value: 'report',
+              icon: Icons.flag_outlined,
+              title: 'Şikâyet et',
+            ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case 'gift':
+        if (!own && _needsLogin()) return;
+        await showGiftSheet(context, v);
+      case 'mute':
+        widget.onToggleMute();
+      case 'edit':
+        await showEditPostSheet(context, ref, v);
+      case 'delete':
+        await confirmDeletePost(context, ref, v);
+      case 'report':
+        await showReportSheet(context,
+            targetType: 'TALENT_POST', targetId: v.id);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final FeedVideo v = widget.video;
@@ -522,7 +593,6 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                   likes: likes,
                   saved: saved,
                   comments: comments,
-                  muted: widget.muted,
                   onLike: () {
                     if (_needsLogin()) return;
                     HapticFeedback.selectionClick();
@@ -544,21 +614,10 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                         text:
                             '${v.proName} (@${v.handle}) • ${v.caption}\nUstanomi'),
                   ),
-                  onMute: widget.onToggleMute,
-                  giftLevel: giftLevel,
-                  giftCoins: v.totalGiftCoins,
-                  onGift: giftsVisible
-                      ? () {
-                          if (!own && _needsLogin()) return;
-                          showGiftSheet(context, v);
-                        }
-                      : null,
-                  // Own posts get edit / delete instead of report.
-                  onReport: own
-                      ? null
-                      : () => showReportSheet(context,
-                          targetType: 'TALENT_POST', targetId: v.id),
-                  onMore: own ? () => showOwnPostSheet(context, ref, v) : null,
+                  onMore: () => _showMore(
+                      own: own,
+                      giftsVisible: giftsVisible,
+                      giftLevel: giftLevel),
                 ),
               ],
             ),
@@ -567,6 +626,32 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
       ],
     );
   }
+}
+
+/// One row of the feed's "⋯" sheet; pops the sheet with [value].
+class _MoreTile extends StatelessWidget {
+  const _MoreTile({
+    required this.value,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.color,
+  });
+
+  final String value;
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        leading: Icon(icon, color: color),
+        title:
+            Text(title, style: color == null ? null : TextStyle(color: color)),
+        subtitle: subtitle == null ? null : Text(subtitle!),
+        onTap: () => Navigator.of(context).pop(value),
+      );
 }
 
 class _VideoInfo extends ConsumerWidget {
@@ -746,38 +831,24 @@ class _ActionRail extends StatelessWidget {
     required this.likes,
     required this.saved,
     required this.comments,
-    required this.muted,
     required this.onLike,
     required this.onShare,
-    required this.onMute,
+    required this.onMore,
     this.onComment,
     this.onSave,
-    this.onReport,
-    this.onMore,
-    this.onGift,
-    this.giftLevel,
-    this.giftCoins = 0,
   });
-
-  /// Gift button (null = hidden): level colours it, coins show as the count.
-  final VoidCallback? onGift;
-  final PostGiftLevel? giftLevel;
-  final int giftCoins;
 
   final bool liked;
   final int likes;
   final bool saved;
   final int comments;
-  final bool muted;
   final VoidCallback? onComment;
   final VoidCallback? onSave;
   final VoidCallback onLike;
   final VoidCallback onShare;
-  final VoidCallback onMute;
-  final VoidCallback? onReport;
 
-  /// Own posts: opens the edit / delete sheet.
-  final VoidCallback? onMore;
+  /// Opens the sheet with gift, sound and report (own post: edit / delete).
+  final VoidCallback onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -808,19 +879,6 @@ class _ActionRail extends StatelessWidget {
             semantic: saved ? 'Kaydedilenlerden çıkar' : 'Kaydet',
             onTap: onSave!,
           ),
-        if (onGift != null)
-          _RailButton(
-            icon: giftLevel == null
-                ? Icons.card_giftcard_outlined
-                : Icons.card_giftcard_rounded,
-            color: giftLevel?.color ?? Colors.white,
-            label: giftLevel?.label ?? 'Hediye',
-            count: giftCoins > 0 ? giftCoins : null,
-            semantic: giftLevel == null
-                ? 'Hediye seviyesi'
-                : 'Hediye gönder (${giftLevel!.label} seviye)',
-            onTap: onGift!,
-          ),
         _RailButton(
             icon: Icons.reply,
             label: 'Paylaş',
@@ -828,25 +886,11 @@ class _ActionRail extends StatelessWidget {
             onTap: onShare,
             mirror: true),
         _RailButton(
-          icon: muted ? Icons.volume_off : Icons.volume_up,
-          label: muted ? 'Sessiz' : 'Ses',
-          semantic: 'Sesi aç veya kapat',
-          onTap: onMute,
+          icon: Icons.more_horiz,
+          label: 'Diğer',
+          semantic: 'Diğer seçenekler',
+          onTap: onMore,
         ),
-        if (onReport != null)
-          _RailButton(
-            icon: Icons.flag_outlined,
-            label: 'Şikâyet',
-            semantic: 'Bu videoyu şikâyet et',
-            onTap: onReport!,
-          ),
-        if (onMore != null)
-          _RailButton(
-            icon: Icons.more_horiz,
-            label: 'Seçenekler',
-            semantic: 'Paylaşım seçenekleri',
-            onTap: onMore!,
-          ),
       ],
     );
   }
@@ -891,6 +935,8 @@ class _RailButton extends StatelessWidget {
           onTap: onTap,
           radius: 28,
           child: Column(children: <Widget>[
+            // Touch target: never narrower than 48.
+            const SizedBox(width: 48),
             i,
             const SizedBox(height: 2),
             if (count != null)
