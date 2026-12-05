@@ -54,7 +54,7 @@ void main() {
         await tester.startGesture(tester.getCenter(find.text('Bas')));
     await tester.pump(const Duration(milliseconds: 200));
     expect(
-        tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale, 0.96);
+        tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale, 0.97);
     await g.up();
     await tester.pumpAndSettle();
     expect(tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale, 1);

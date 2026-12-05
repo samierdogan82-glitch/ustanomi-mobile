@@ -31,7 +31,7 @@ ProviderContainer _container(SessionStore store, {bool available = true}) {
 }
 
 void main() {
-  test('the dark theme keeps the existing colours', () {
+  test('the dark theme is built from the dark tokens', () {
     final ThemeData t = buildUstanomiTheme();
     expect(t.brightness, Brightness.dark);
     expect(t.scaffoldBackgroundColor, UstanomiTokens.bgPrimary);
@@ -40,12 +40,13 @@ void main() {
     expect(t.colorScheme.error, UstanomiTokens.accentCoral);
     expect(t.extension<UstanomiColors>(), same(UstanomiColors.dark));
     final ButtonStyle filled = t.filledButtonTheme.style!;
-    expect(filled.backgroundColor!.resolve(<WidgetState>{}),
-        UstanomiTokens.accentAmber);
-    expect(filled.foregroundColor!.resolve(<WidgetState>{}),
-        UstanomiTokens.bgPrimary);
+    expect(
+        filled.backgroundColor!.resolve(<WidgetState>{}), UstanomiTokens.cta);
+    expect(
+        filled.foregroundColor!.resolve(<WidgetState>{}), UstanomiTokens.onCta);
+    expect(filled.shape!.resolve(<WidgetState>{}), isA<StadiumBorder>());
     expect(t.textButtonTheme.style!.foregroundColor!.resolve(<WidgetState>{}),
-        UstanomiTokens.accentAmber);
+        UstanomiTokens.primary);
   });
 
   test('the light theme is built from the light colours', () {
@@ -55,6 +56,22 @@ void main() {
     expect(t.extension<UstanomiColors>(), same(UstanomiColors.light));
     expect(t.textButtonTheme.style!.foregroundColor!.resolve(<WidgetState>{}),
         UstanomiColors.light.amberText);
+    // The main button is amber with dark text in both themes.
+    expect(t.filledButtonTheme.style!.backgroundColor!.resolve(<WidgetState>{}),
+        UstanomiColors.light.cta);
+    expect(t.filledButtonTheme.style!.foregroundColor!.resolve(<WidgetState>{}),
+        UstanomiColors.light.onCta);
+    expect(t.colorScheme.onSurface, UstanomiColors.light.textPrimary);
+  });
+
+  test('the type scale reaches the Material text roles', () {
+    final TextTheme t = buildUstanomiTheme().textTheme;
+    expect(t.bodyMedium!.fontSize, UstanomiType.bodyM.fontSize);
+    expect(t.titleLarge!.fontWeight, UstanomiType.titleL.fontWeight);
+    expect(t.bodyMedium!.color, UstanomiTokens.textPrimary);
+    for (final TextStyle? s in <TextStyle?>[t.bodySmall, t.labelSmall]) {
+      expect(s!.fontSize, greaterThanOrEqualTo(12));
+    }
   });
 
   test('text colours are readable on their backgrounds in both themes', () {
@@ -68,17 +85,24 @@ void main() {
         expect(_contrast(c.amberText, bg), greaterThanOrEqualTo(4.5));
       }
       expect(_contrast(c.onAccent, c.accentAmber), greaterThanOrEqualTo(4.5));
-    }
-    // Status colours used as text on every light background.
-    const UstanomiColors l = UstanomiColors.light;
-    for (final Color fg in <Color>[
-      l.accentPrimary,
-      l.accentSecondary,
-      l.accentCoral
-    ]) {
-      expect(_contrast(fg, l.bgPrimary), greaterThanOrEqualTo(4.5));
-      expect(_contrast(fg, l.bgSurface), greaterThanOrEqualTo(4.5));
-      expect(_contrast(fg, l.bgElevated), greaterThanOrEqualTo(4.5));
+      expect(_contrast(c.onPrimary, c.primary), greaterThanOrEqualTo(4.5));
+      // The amber fill is told apart from the background and the surface
+      // (not from the elevated surface on light: it never sits there).
+      expect(_contrast(c.cta, c.bgPrimary), greaterThanOrEqualTo(3));
+      expect(_contrast(c.cta, c.bgSurface), greaterThanOrEqualTo(3));
+      // Status colours as text, and the edge of a control, on every
+      // background of both themes.
+      for (final Color bg in <Color>[c.bgPrimary, c.bgSurface, c.bgElevated]) {
+        for (final Color fg in <Color>[
+          c.info,
+          c.success,
+          c.danger,
+          c.warning
+        ]) {
+          expect(_contrast(fg, bg), greaterThanOrEqualTo(4.5));
+        }
+        expect(_contrast(c.outline, bg), greaterThanOrEqualTo(3));
+      }
     }
   });
 
