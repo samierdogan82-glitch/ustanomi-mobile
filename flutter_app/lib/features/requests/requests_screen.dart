@@ -343,8 +343,9 @@ Future<void> _confirmCancel(
   }
 }
 
-/// Pro mode: "Açık talepler" to bid on, "Tekliflerim" made so far and
-/// "İşlerim" assigned to this pro.
+/// Pro mode: "İş fırsatları" to bid on, "Tekliflerim" made so far, "İşlerim"
+/// assigned to this pro, and "Taleplerim": the requests this pro opened as a
+/// customer, each opening the offers it received.
 class _ProHome extends ConsumerWidget {
   const _ProHome();
 
@@ -352,16 +353,20 @@ class _ProHome extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AsyncValue<List<Lead>> leads = ref.watch(proLeadsProvider);
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Uzman paneli'),
           backgroundColor: context.colors.bgPrimary,
-          bottom: const TabBar(tabs: <Widget>[
-            Tab(text: 'Açık talepler'),
-            Tab(text: 'Tekliflerim'),
-            Tab(text: 'İşlerim'),
-          ]),
+          bottom: const TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              tabs: <Widget>[
+                Tab(text: 'İş fırsatları'),
+                Tab(text: 'Tekliflerim'),
+                Tab(text: 'İşlerim'),
+                Tab(text: 'Taleplerim'),
+              ]),
         ),
         body: TabBarView(children: <Widget>[
           leads.when(
@@ -390,8 +395,32 @@ class _ProHome extends ConsumerWidget {
           ),
           const _MyOffersList(),
           const JobsList(),
+          const _OwnLeads(),
         ]),
       ),
+    );
+  }
+}
+
+/// "Taleplerim" for a pro: the same list a customer sees (offers received,
+/// cancel while open) with its own "Yeni talep" button.
+class _OwnLeads extends StatelessWidget {
+  const _OwnLeads();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'pro-new-request',
+        onPressed: () => context.push('/requests/new'),
+        backgroundColor: context.colors.accentAmber,
+        foregroundColor: context.colors.onAccent,
+        icon: const Icon(Icons.add),
+        label: const Text('Yeni talep',
+            style: TextStyle(fontWeight: FontWeight.w800)),
+      ),
+      body: const _LeadList(),
     );
   }
 }
@@ -424,7 +453,7 @@ class _MyOffersList extends ConsumerWidget {
                   icon: Icons.local_offer_outlined,
                   title: 'Henüz teklif vermedin.',
                   message:
-                      'Açık talepler sekmesinden bir talep seç ve fiyatını yaz.',
+                      'İş fırsatları sekmesinden bir talep seç ve fiyatını yaz.',
                 ),
               ])
             : ListView.separated(
