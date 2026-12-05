@@ -62,11 +62,13 @@ final Provider<AvatarRepository> avatarRepositoryProvider =
   return api.isConfigured ? ApiAvatarRepository(api) : DemoAvatarRepository();
 });
 
-/// Round profile photo, or the person icon when there is none.
+/// Round profile photo; without one, the first letter of [name], or the
+/// person icon when there is no name either.
 class UserAvatar extends StatelessWidget {
-  const UserAvatar({super.key, required this.url, this.radius = 40});
+  const UserAvatar({super.key, required this.url, this.radius = 40, this.name});
   final String? url;
   final double radius;
+  final String? name;
 
   @override
   Widget build(BuildContext context) {
@@ -79,12 +81,19 @@ class UserAvatar extends StatelessWidget {
         image = FileImage(File(u)); // demo mode: the picked file
       }
     }
+    final String initial = (name ?? '').trim();
     return CircleAvatar(
       radius: radius,
       backgroundColor: context.colors.bgElevated,
       foregroundImage: image,
       onForegroundImageError: image == null ? null : (_, __) {},
-      child: Icon(Icons.person, size: radius, color: context.colors.textMuted),
+      child: initial.isEmpty
+          ? Icon(Icons.person, size: radius, color: context.colors.textMuted)
+          : Text(String.fromCharCode(initial.runes.first),
+              style: TextStyle(
+                  fontSize: radius * 0.8,
+                  fontWeight: FontWeight.w600,
+                  color: context.colors.textPrimary)),
     );
   }
 }
