@@ -23,7 +23,7 @@ init_secure_session();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $pdo    = db();
 
-const REVIEW_SELECT = 'SELECT r.id, r.stars, r.comment,
+const REVIEW_SELECT = 'SELECT r.id, r.service_request_id, r.reviewer_user_id, r.pro_user_id, r.stars, r.comment,
     r.reply, r.replied_at, r.moderation_state, r.created_at, u.full_name AS reviewer_name
     FROM job_reviews r JOIN users u ON u.id = r.reviewer_user_id';
 

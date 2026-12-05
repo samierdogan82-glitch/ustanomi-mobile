@@ -60,6 +60,8 @@ $refunded['escrow_status'] = 'REFUNDED';
 check('a refunded job can still be rated', review_allowed($refunded, 7)['allowed'] === true);
 check('edit window is 30 days', REVIEW_EDIT_WINDOW_DAYS === 30);
 $api = (string)file_get_contents(__DIR__ . '/../../api/reviews.php');
+check('REVIEW_SELECT loads party and job columns for ownership and edit checks',
+    preg_match("/const\\s+REVIEW_SELECT\\s*=\\s*'SELECT\\s+[^']*r\\.service_request_id[^']*r\\.reviewer_user_id[^']*r\\.pro_user_id/s", $api) === 1);
 check('reviewer may update and delete; rating recomputed', str_contains($api, "\$action === 'update' || \$action === 'delete'")
     && str_contains($api, "SET moderation_state = \"DELETED\"") && substr_count($api, 'recompute_rating_sql()') >= 2);
 check('a review older than the window cannot be changed', str_contains($api, 'REVIEW_EDIT_WINDOW_DAYS) {'));
@@ -109,10 +111,21 @@ $row = [
 $public = review_row($row, 99);
 check('public viewer sees masked name', $public['reviewerName'] === 'Ahmet Y.');
 check('empty reply is null', $public['reply'] === null && $public['mine'] === false);
-check('stars cast', $public['stars'] === 5 && $public['jobId'] === 9);
-check('reviewer sees own full name and mine flag', review_row($row, 7)['reviewerName'] === 'Ahmet Yılmaz' && review_row($row, 7)['mine'] === true);
-check('pro sees the full name', review_row($row, 12)['reviewerName'] === 'Ahmet Yılmaz');
-check('anonymous viewer masked', review_row($row, 0)['reviewerName'] === 'Ahmet Y.');
+check('stars cast', $public['stars'] === 5 && $public['proUserId'] === 12);
+check('public viewer does not receive jobId or reviewerUserId keys',
+    !array_key_exists('jobId', $public) && !array_key_exists('reviewerUserId', $public));
+$ownView = review_row($row, 7);
+check('reviewer sees own full name, mine flag, jobId and reviewerUserId',
+    $ownView['reviewerName'] === 'Ahmet Yılmaz' && $ownView['mine'] === true
+    && ($ownView['jobId'] ?? null) === 9 && ($ownView['reviewerUserId'] ?? null) === 7);
+$proView = review_row($row, 12);
+check('pro sees full name, jobId and reviewerUserId',
+    $proView['reviewerName'] === 'Ahmet Yılmaz' && $proView['mine'] === false
+    && ($proView['jobId'] ?? null) === 9 && ($proView['reviewerUserId'] ?? null) === 7);
+$anonView = review_row($row, 0);
+check('anonymous viewer masked and stripped of jobId/reviewerUserId',
+    $anonView['reviewerName'] === 'Ahmet Y.'
+    && !array_key_exists('jobId', $anonView) && !array_key_exists('reviewerUserId', $anonView));
 
 echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);
