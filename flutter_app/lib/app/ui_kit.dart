@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/ustanomi_domain.dart';
+import '../features/feed/poster_image.dart';
 import 'motion.dart';
+import 'nav.dart';
 import 'theme.dart';
 
 /// Meaning of a status, never carried by colour alone: every tone has an
@@ -766,5 +768,138 @@ class RatingLabel extends StatelessWidget {
         ]),
       ),
     );
+  }
+}
+
+/// An icon on its own: a round tonal ground, a 48 target and a tooltip that
+/// is also its screen-reader name.
+class AppIconButton extends StatelessWidget {
+  const AppIconButton(this.icon,
+      {super.key, required this.tooltip, required this.onPressed});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton.filledTonal(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        icon: Icon(icon),
+        style: IconButton.styleFrom(minimumSize: const Size.square(48)),
+      );
+}
+
+/// The top bar of a pushed page: a back arrow that always leads somewhere
+/// (the previous page, or home when the page was opened from a link), the
+/// title and up to a few actions. Tab roots pass `showBack: false`.
+class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
+  const AppTopBar({
+    super.key,
+    required this.title,
+    this.actions,
+    this.showBack = true,
+    this.bottom,
+  });
+
+  final String title;
+  final List<Widget>? actions;
+  final bool showBack;
+
+  /// Usually [AppTabs].
+  final PreferredSizeWidget? bottom;
+
+  @override
+  Size get preferredSize =>
+      Size.fromHeight(kToolbarHeight + (bottom?.preferredSize.height ?? 0));
+
+  @override
+  Widget build(BuildContext context) => AppBar(
+        automaticallyImplyLeading: false,
+        leading: showBack
+            ? IconButton(
+                tooltip: 'Geri',
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () => goBackOrHome(context),
+              )
+            : null,
+        titleSpacing: showBack ? 0 : UstanomiTokens.space5,
+        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        actions: actions,
+        bottom: bottom,
+      );
+}
+
+/// Text tabs under a top bar. Up to three share the width; more scroll from
+/// the start so no label is squeezed.
+class AppTabs extends StatelessWidget implements PreferredSizeWidget {
+  const AppTabs(this.labels, {super.key, this.controller, this.onTap});
+
+  final List<String> labels;
+
+  /// The enclosing [DefaultTabController] when not given.
+  final TabController? controller;
+  final ValueChanged<int>? onTap;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kTextTabBarHeight);
+
+  @override
+  Widget build(BuildContext context) {
+    final bool scroll = labels.length > 3;
+    return TabBar(
+      controller: controller,
+      onTap: onTap,
+      isScrollable: scroll,
+      tabAlignment: scroll ? TabAlignment.start : TabAlignment.fill,
+      tabs: <Widget>[for (final String l in labels) Tab(text: l)],
+    );
+  }
+}
+
+/// A cover or thumbnail with rounded corners. A missing or broken image is
+/// a quiet tile with [icon], in the theme's colours. Give [aspectRatio], or
+/// [width] and [height].
+class CoverImage extends StatelessWidget {
+  const CoverImage({
+    super.key,
+    required this.url,
+    this.width,
+    this.height,
+    this.aspectRatio,
+    this.radius = UstanomiTokens.radiusMd,
+    this.icon = Icons.image_outlined,
+    this.semanticLabel,
+  });
+
+  final String? url;
+  final double? width;
+  final double? height;
+  final double? aspectRatio;
+  final double radius;
+  final IconData icon;
+
+  /// What the picture shows; without it the image is decoration.
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final UstanomiColors c = context.colors;
+    final Widget image = ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: PosterImage(
+        url: url,
+        fallback: ColoredBox(
+          color: c.bgElevated,
+          child: Center(child: Icon(icon, color: c.textMuted)),
+        ),
+      ),
+    );
+    final Widget sized = aspectRatio != null
+        ? AspectRatio(aspectRatio: aspectRatio!, child: image)
+        : SizedBox(width: width, height: height, child: image);
+    return semanticLabel == null
+        ? ExcludeSemantics(child: sized)
+        : Semantics(image: true, label: semanticLabel, child: sized);
   }
 }
