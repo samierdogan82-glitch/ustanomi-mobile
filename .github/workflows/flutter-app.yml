@@ -28,6 +28,13 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
       - run: flutter test
+      # Golden mismatches: keep the rendered and diff images for inspection.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-failures
+          path: flutter_app/test/failures
+          if-no-files-found: ignore
 
   android:
     name: Android APK
