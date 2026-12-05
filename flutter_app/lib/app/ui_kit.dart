@@ -77,6 +77,7 @@ class EmptyState extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.compact = false,
+    this.color,
   });
 
   final IconData icon;
@@ -88,8 +89,12 @@ class EmptyState extends StatelessWidget {
   /// Inside a tab or a card: less vertical space.
   final bool compact;
 
+  /// Tint of the icon badge; the theme's amber when not given.
+  final Color? color;
+
   @override
   Widget build(BuildContext context) {
+    final Color fill = color ?? context.colors.accentAmber;
     return Padding(
       padding: EdgeInsets.symmetric(
           horizontal: UstanomiTokens.space6,
@@ -101,12 +106,12 @@ class EmptyState extends StatelessWidget {
           height: compact ? 56 : 72,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: context.colors.accentAmber.withValues(alpha: 0.12),
-            border: Border.all(
-                color: context.colors.accentAmber.withValues(alpha: 0.3)),
+            color: fill.withValues(alpha: 0.12),
+            border: Border.all(color: fill.withValues(alpha: 0.3)),
           ),
           child: Icon(icon,
-              size: compact ? 26 : 32, color: context.colors.amberText),
+              size: compact ? 26 : 32,
+              color: color ?? context.colors.amberText),
         ),
         const SizedBox(height: UstanomiTokens.space4),
         Text(title, textAlign: TextAlign.center, style: UstanomiType.titleM),
@@ -119,12 +124,176 @@ class EmptyState extends StatelessWidget {
         ],
         if (actionLabel != null && onAction != null) ...<Widget>[
           const SizedBox(height: UstanomiTokens.space4),
-          FilledButton(onPressed: onAction, child: Text(actionLabel!)),
+          AppButton(actionLabel!, onPressed: onAction),
         ],
       ]),
     );
   }
 }
+
+/// A load that failed: what happened and one way out. Announced to screen
+/// readers when it appears.
+class ErrorState extends StatelessWidget {
+  const ErrorState(
+      {super.key, this.message, this.onRetry, this.compact = false});
+
+  /// What went wrong, in the user's words; a general line when not given.
+  final String? message;
+  final VoidCallback? onRetry;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        liveRegion: true,
+        child: EmptyState(
+          icon: Icons.error_outline_rounded,
+          title: 'Bir şey ters gitti',
+          message: message ?? 'Biraz sonra tekrar dene.',
+          actionLabel: 'Tekrar dene',
+          onAction: onRetry,
+          compact: compact,
+          color: context.colors.danger,
+        ),
+      );
+}
+
+/// No connection: said apart from an error, because the way out is the
+/// user's own network.
+class OfflineState extends StatelessWidget {
+  const OfflineState({super.key, this.onRetry, this.compact = false});
+
+  final VoidCallback? onRetry;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        liveRegion: true,
+        child: EmptyState(
+          icon: Icons.wifi_off_rounded,
+          title: 'Bağlantı yok',
+          message: 'İnternetini kontrol edip tekrar dene.',
+          actionLabel: 'Tekrar dene',
+          onAction: onRetry,
+          compact: compact,
+          color: context.colors.textMuted,
+        ),
+      );
+}
+
+/// Placeholder for one [AppListRow] while a list loads: same height, an
+/// avatar circle and two lines.
+class SkeletonRow extends StatelessWidget {
+  const SkeletonRow({super.key});
+
+  @override
+  Widget build(BuildContext context) => const ExcludeSemantics(
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: UstanomiTokens.space5,
+            vertical: UstanomiTokens.space3,
+          ),
+          child: Row(children: <Widget>[
+            ShimmerBox(width: 48, height: 48, radius: 24),
+            SizedBox(width: UstanomiTokens.space3),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  ShimmerBox(width: 160),
+                  SizedBox(height: UstanomiTokens.space2),
+                  ShimmerBox(height: 12),
+                ],
+              ),
+            ),
+          ]),
+        ),
+      );
+}
+
+/// The body of a bottom sheet: grab handle, an optional title with a close
+/// button (a sheet must close without a swipe), then [child]. It keeps clear
+/// of the keyboard and the system gesture area.
+class AppSheet extends StatelessWidget {
+  const AppSheet({super.key, required this.child, this.title});
+
+  final Widget child;
+  final String? title;
+
+  @override
+  Widget build(BuildContext context) {
+    final UstanomiColors c = context.colors;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding:
+            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(top: UstanomiTokens.space3),
+                decoration: ShapeDecoration(
+                    shape: const StadiumBorder(), color: c.outline),
+              ),
+            ),
+            if (title != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(UstanomiTokens.space5,
+                    UstanomiTokens.space2, UstanomiTokens.space2, 0),
+                child: Row(children: <Widget>[
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(title!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: UstanomiType.titleL),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Kapat',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                ]),
+              ),
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    UstanomiTokens.space5,
+                    UstanomiTokens.space3,
+                    UstanomiTokens.space5,
+                    UstanomiTokens.space5),
+                child: child,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens [AppSheet] over everything, the bottom bar included (root
+/// navigator), sized to its content.
+Future<T?> showAppSheet<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  String? title,
+}) =>
+    showModalBottomSheet<T>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (BuildContext context) =>
+          AppSheet(title: title, child: builder(context)),
+    );
 
 /// Section title with an optional trailing action ("Tümü").
 class SectionHeader extends StatelessWidget {
