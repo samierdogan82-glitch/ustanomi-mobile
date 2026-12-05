@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../stories/close_friends_screen.dart' show kCloseFriendsPath;
 import '../../app/theme.dart';
 import '../../app/theme_mode.dart';
+import '../../app/ui_catalog.dart';
 import '../../core/network/api_client.dart';
 import '../auth/account_sheets.dart';
 import '../auth/auth_controller.dart';
@@ -92,6 +94,12 @@ class SettingsScreen extends ConsumerWidget {
               subtitle: const Text('Kalıcıdır, geri alınamaz.'),
               onTap: () => _deleteAccount(context, ref),
             ),
+          ],
+          // Debug builds only; last, so nothing above it moves.
+          if (kDebugMode) ...<Widget>[
+            const _Header('Geliştirici'),
+            _Item(Icons.widgets_outlined, kUiCatalogTitle,
+                onTap: () => context.push(kUiCatalogPath)),
           ],
         ],
       ),

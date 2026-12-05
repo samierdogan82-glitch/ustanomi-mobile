@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -43,6 +44,7 @@ import '../features/upload/drafts_screen.dart';
 import '../features/upload/photo_upload_screen.dart';
 import '../features/upload/upload_screen.dart';
 import 'floating_nav.dart';
+import 'ui_catalog.dart';
 
 /// Route of the full-screen "account suspended" notice.
 const String kSuspendedPath = '/suspended';
@@ -133,6 +135,10 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
         path: kOnboardingPath,
         builder: (_, __) => const OnboardingScreen(),
       ),
+      // Component catalogue: debug builds only, tree-shaken from release.
+      if (kDebugMode)
+        GoRoute(
+            path: kUiCatalogPath, builder: (_, __) => const UiCatalogScreen()),
       GoRoute(
         path: kSuspendedPath,
         builder: (_, __) => const SuspendedScreen(),
