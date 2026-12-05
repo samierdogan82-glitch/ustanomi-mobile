@@ -31,8 +31,8 @@ void main() {
 
   test('one action colour: the theme primary is the brand amber', () {
     final ThemeData t = buildUstanomiTheme();
-    expect(t.colorScheme.primary, UstanomiTokens.accentAmber);
-    expect(t.colorScheme.onPrimary, UstanomiTokens.bgPrimary);
-    expect(t.tabBarTheme.indicatorColor, UstanomiTokens.accentAmber);
+    expect(t.colorScheme.primary, UstanomiTokens.primary);
+    expect(t.colorScheme.onPrimary, UstanomiTokens.onPrimary);
+    expect(t.tabBarTheme.indicatorColor, UstanomiTokens.primary);
   });
 }

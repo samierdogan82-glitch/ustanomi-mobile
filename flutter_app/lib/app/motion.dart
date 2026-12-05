@@ -6,16 +6,18 @@ import 'theme.dart';
 /// (MediaQuery.disableAnimations): durations collapse to zero.
 abstract final class Motion {
   static const Duration fast = Duration(milliseconds: 150);
-  static const Duration base = Duration(milliseconds: 260);
-  static const Duration slow = Duration(milliseconds: 420);
+  static const Duration base = Duration(milliseconds: 240);
+  static const Duration slow = Duration(milliseconds: 360);
 
   /// Gap between items in a staggered entrance; capped so long lists don't drag.
-  static const Duration stagger = Duration(milliseconds: 45);
+  static const Duration stagger = Duration(milliseconds: 40);
   static const int staggerCap = 10;
 
+  // [enter] also drives opacity and counters, so it never overshoots; the
+  // soft bounce lives in [spring] (press feedback).
   static const Curve enter = Curves.easeOutCubic;
   static const Curve exit = Curves.easeInCubic;
-  static const Curve spring = Curves.elasticOut;
+  static const Curve spring = Curves.easeOutBack;
 
   static bool reduced(BuildContext context) =>
       MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -27,7 +29,7 @@ abstract final class Motion {
 /// Scales its child down slightly while pressed and springs back — tactile
 /// feedback without stealing taps from the child (uses a Listener).
 class Pressable extends StatefulWidget {
-  const Pressable({super.key, required this.child, this.scale = 0.96});
+  const Pressable({super.key, required this.child, this.scale = 0.97});
   final Widget child;
   final double scale;
 
@@ -51,7 +53,7 @@ class _PressableState extends State<Pressable> {
       child: AnimatedScale(
         scale: _down ? widget.scale : 1,
         duration: Motion.of(context, _down ? Motion.fast : Motion.slow),
-        curve: _down ? Curves.easeOut : Curves.elasticOut,
+        curve: _down ? Curves.easeOut : Motion.spring,
         child: widget.child,
       ),
     );

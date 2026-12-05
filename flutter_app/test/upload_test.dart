@@ -30,6 +30,8 @@ Future<void> tapPublish(WidgetTester tester) async {
   final Finder btn = find.widgetWithText(FilledButton, 'Paylaş');
   await tester.scrollUntilVisible(btn, 200,
       scrollable: find.byType(Scrollable).first);
+  // Already built but off screen: the jump above needs a frame to land.
+  await tester.pump();
   await tester.tap(btn);
 }
 
