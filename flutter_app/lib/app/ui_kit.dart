@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'motion.dart';
 import 'theme.dart';
 
 /// Meaning of a status, never carried by colour alone: every tone has an
@@ -58,8 +59,7 @@ class StatusChip extends StatelessWidget {
           child: Text(label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                  fontSize: 12, fontWeight: FontWeight.w700, color: c)),
+              style: UstanomiType.labelM.copyWith(color: c)),
         ),
       ]),
     );
@@ -108,15 +108,13 @@ class EmptyState extends StatelessWidget {
               size: compact ? 26 : 32, color: context.colors.amberText),
         ),
         const SizedBox(height: UstanomiTokens.space4),
-        Text(title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+        Text(title, textAlign: TextAlign.center, style: UstanomiType.titleM),
         if (message != null) ...<Widget>[
           const SizedBox(height: UstanomiTokens.space2),
           Text(message!,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                  color: context.colors.textMuted, fontSize: 14, height: 1.45)),
+              style:
+                  UstanomiType.bodyM.copyWith(color: context.colors.textMuted)),
         ],
         if (actionLabel != null && onAction != null) ...<Widget>[
           const SizedBox(height: UstanomiTokens.space4),
@@ -149,11 +147,7 @@ class SectionHeader extends StatelessWidget {
           Expanded(
             child: Semantics(
               header: true,
-              child: Text(title,
-                  style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.2)),
+              child: Text(title, style: UstanomiType.titleL),
             ),
           ),
           if (actionLabel != null && onAction != null)
@@ -229,22 +223,266 @@ class ShortcutTile extends StatelessWidget {
                   Text(title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 14.5)),
+                      style: UstanomiType.labelL),
                   if (subtitle != null) ...<Widget>[
                     const SizedBox(height: 2),
                     Text(subtitle!,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: context.colors.textMuted,
-                            fontSize: 12.5,
-                            height: 1.35)),
+                        style: UstanomiType.caption
+                            .copyWith(color: context.colors.textMuted)),
                   ],
                 ]),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// What a button is for. One [primary] per screen; [danger] only for an
+/// action that cannot be undone.
+enum AppButtonKind { primary, secondary, text, danger }
+
+/// The app's button: a pill, 52 high, with an optional icon and a busy
+/// state that blocks a second tap.
+class AppButton extends StatelessWidget {
+  const AppButton(
+    this.label, {
+    super.key,
+    required this.onPressed,
+    this.kind = AppButtonKind.primary,
+    this.icon,
+    this.loading = false,
+    this.expand = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final AppButtonKind kind;
+  final IconData? icon;
+
+  /// Shows a spinner in place of the icon and ignores taps.
+  final bool loading;
+
+  /// Fills the available width.
+  final bool expand;
+
+  @override
+  Widget build(BuildContext context) {
+    final UstanomiColors c = context.colors;
+    final VoidCallback? tap = loading ? null : onPressed;
+    final Widget child = Row(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: <Widget>[
+        if (loading)
+          Builder(
+            builder: (BuildContext context) => SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: DefaultTextStyle.of(context).style.color,
+              ),
+            ),
+          )
+        else if (icon != null)
+          Icon(icon, size: 20),
+        if (loading || icon != null)
+          const SizedBox(width: UstanomiTokens.space2),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            semanticsLabel: loading ? '$label, yükleniyor' : null,
+          ),
+        ),
+      ],
+    );
+    final Widget button = switch (kind) {
+      AppButtonKind.primary => FilledButton(onPressed: tap, child: child),
+      AppButtonKind.secondary => FilledButton(
+          onPressed: tap,
+          style: FilledButton.styleFrom(
+            backgroundColor: c.bgElevated,
+            foregroundColor: c.textPrimary,
+          ),
+          child: child,
+        ),
+      AppButtonKind.text => TextButton(onPressed: tap, child: child),
+      AppButtonKind.danger => FilledButton(
+          onPressed: tap,
+          style: FilledButton.styleFrom(
+            backgroundColor: c.danger,
+            foregroundColor: c.bgSurface,
+          ),
+          child: child,
+        ),
+    };
+    return Pressable(
+      child: expand ? SizedBox(width: double.infinity, child: button) : button,
+    );
+  }
+}
+
+/// A surface for one group of content: edgeless, large corners, a soft warm
+/// shadow on light and a lighter surface on dark.
+class AppCard extends StatelessWidget {
+  const AppCard({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.padding = const EdgeInsets.all(UstanomiTokens.space5),
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final BorderRadius radius = BorderRadius.circular(UstanomiTokens.radiusLg);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: Theme.of(context).brightness == Brightness.light
+            ? UstanomiTokens.shadowCard
+            : null,
+      ),
+      child: Material(
+        color: context.colors.bgSurface,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(padding: padding, child: child),
+        ),
+      ),
+    );
+  }
+}
+
+/// One row of a list: 72 high at least, no divider. A row that can be
+/// tapped shows a chevron unless [trailing] is given.
+class AppListRow extends StatelessWidget {
+  const AppListRow({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leading,
+    this.trailing,
+    this.onTap,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? leading;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final UstanomiColors c = context.colors;
+    final Widget? end = trailing ??
+        (onTap == null
+            ? null
+            : Icon(Icons.chevron_right_rounded, color: c.textMuted));
+    return MergeSemantics(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 72),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: UstanomiTokens.space5,
+              vertical: UstanomiTokens.space3,
+            ),
+            child: Row(children: <Widget>[
+              if (leading != null) ...<Widget>[
+                leading!,
+                const SizedBox(width: UstanomiTokens.space3),
+              ],
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: UstanomiType.titleM),
+                    if (subtitle != null)
+                      Text(subtitle!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              UstanomiType.bodyM.copyWith(color: c.textMuted)),
+                  ],
+                ),
+              ),
+              if (end != null) ...<Widget>[
+                const SizedBox(width: UstanomiTokens.space2),
+                end,
+              ],
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A text field with its label above it: the field itself is an edgeless
+/// fill, so the label is what marks it out on a light background.
+class AppTextField extends StatelessWidget {
+  const AppTextField({
+    super.key,
+    required this.label,
+    this.controller,
+    this.hint,
+    this.errorText,
+    this.keyboardType,
+    this.onChanged,
+    this.maxLines = 1,
+    this.enabled = true,
+  });
+
+  final String label;
+  final TextEditingController? controller;
+  final String? hint;
+  final String? errorText;
+  final TextInputType? keyboardType;
+  final ValueChanged<String>? onChanged;
+  final int maxLines;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        ExcludeSemantics(
+          child: Text(label,
+              style: UstanomiType.labelM
+                  .copyWith(color: context.colors.textMuted)),
+        ),
+        const SizedBox(height: UstanomiTokens.space2),
+        Semantics(
+          label: label,
+          child: TextField(
+            controller: controller,
+            keyboardType: keyboardType,
+            onChanged: onChanged,
+            maxLines: maxLines,
+            enabled: enabled,
+            style: UstanomiType.bodyL,
+            decoration: InputDecoration(hintText: hint, errorText: errorText),
+          ),
+        ),
+      ],
     );
   }
 }
