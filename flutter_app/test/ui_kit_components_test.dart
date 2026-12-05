@@ -104,4 +104,82 @@ void main() {
     await tester.enterText(find.byType(TextField), '555');
     expect(typed, '555');
   });
+
+  testWidgets('a selected chip has a check mark and a 48 high target',
+      (WidgetTester tester) async {
+    bool? picked;
+    await tester.pumpWidget(_host(
+        AppChip('Boya', selected: false, onSelected: (bool v) => picked = v)));
+    expect(tester.getSize(find.byType(ChoiceChip)).height,
+        greaterThanOrEqualTo(48));
+    await tester.tap(find.text('Boya'));
+    expect(picked, isTrue);
+    await tester
+        .pumpWidget(_host(AppChip('Boya', selected: true, onSelected: (_) {})));
+    expect(tester.widget<ChoiceChip>(find.byType(ChoiceChip)).showCheckmark,
+        isTrue);
+    expect(tester.widget<ChoiceChip>(find.byType(ChoiceChip)).selected, isTrue);
+  });
+
+  testWidgets('count badge: hidden at zero, capped at 99+',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_host(const CountBadge(0)));
+    expect(find.byType(Text), findsNothing);
+    await tester.pumpWidget(_host(const CountBadge(7)));
+    expect(find.bySemanticsLabel('7 yeni'), findsOneWidget);
+    await tester.pumpWidget(_host(const CountBadge(120)));
+    expect(find.text('99+'), findsOneWidget);
+  });
+
+  testWidgets('price comes from kuruş; rating reads as a sentence',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_host(const PriceText(125050, note: 'başlayan')));
+    expect(
+        find.textContaining('1.250,50 ₺', findRichText: true), findsOneWidget);
+    await tester.pumpWidget(_host(const RatingLabel(rating: 4.76, count: 120)));
+    expect(find.text('4,8'), findsOneWidget);
+    expect(find.bySemanticsLabel('5 üzerinden 4,8, 120 değerlendirme'),
+        findsOneWidget);
+    await tester.pumpWidget(_host(const RatingLabel(rating: 0, count: 0)));
+    expect(find.text('Yeni'), findsOneWidget);
+  });
+
+  for (final Brightness b in Brightness.values) {
+    testWidgets('components fit 320 px at text scale 1.3 (${b.name})',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(320, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MediaQuery(
+        data: const MediaQueryData(
+            size: Size(320, 900), textScaler: TextScaler.linear(1.3)),
+        child: MaterialApp(
+          theme: buildUstanomiTheme(brightness: b),
+          home: Scaffold(
+            body:
+                ListView(padding: const EdgeInsets.all(20), children: <Widget>[
+              AppButton('Güvenli havuza ödeme yap ve işi başlat',
+                  icon: Icons.lock_rounded, expand: true, onPressed: () {}),
+              const AppCard(
+                child: Row(children: <Widget>[
+                  Expanded(child: PriceText(123456789, note: 'başlayan fiyat')),
+                  RatingLabel(rating: 4.9, count: 1280),
+                ]),
+              ),
+              AppListRow(
+                title: 'Çok uzun bir satır başlığı, taşmadan kısalmalı',
+                subtitle: 'İkinci satır da uzun olabilir ve iki satıra iner',
+                leading: const UserAvatar(url: null, radius: 20),
+                trailing: const CountBadge(120),
+                onTap: () {},
+              ),
+              const AppTextField(label: 'Adres', hint: 'Mahalle, sokak, no'),
+              AppChip('Elektrik tesisatı', selected: true, onSelected: (_) {}),
+            ]),
+          ),
+        ),
+      ));
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
