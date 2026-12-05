@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ustanomi_flutter/core/network/api_client.dart';
 import 'package:ustanomi_flutter/core/session/session_store.dart';
@@ -218,5 +219,40 @@ void main() {
     expect(find.text('Talep #101'), findsOneWidget);
     expect(find.textContaining('999,00 ₺'), findsOneWidget);
     expect(find.text('Bekliyor'), findsOneWidget);
+  });
+
+  testWidgets('"Taleplerim" tab: a pro sees own requests and their offers',
+      (WidgetTester tester) async {
+    final ProviderContainer c = (await tester.runAsync(_proContainer))!;
+    addTearDown(c.dispose);
+    final GoRouter router = GoRouter(routes: <RouteBase>[
+      GoRoute(path: '/', builder: (_, __) => const RequestsScreen()),
+      GoRoute(
+          path: '/requests/:leadId/offers',
+          builder: (_, GoRouterState s) => Scaffold(
+              body:
+                  Text('teklifler ${s.pathParameters['leadId']} ${s.extra}'))),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: c, child: MaterialApp.router(routerConfig: router)));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    // Incoming leads and own requests are separate tabs.
+    expect(find.text('İş fırsatları'), findsOneWidget);
+    expect(find.text('Sigorta panosu yenileme'), findsNothing);
+
+    await tester.tap(find.text('Taleplerim'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Sigorta panosu yenileme'), findsOneWidget);
+    expect(find.text('Yeni talep'), findsOneWidget);
+    expect(find.text('Banyo bataryası değişimi'), findsNothing,
+        reason: 'leads from others stay under "İş fırsatları"');
+
+    await tester.tap(find.text('Sigorta panosu yenileme'));
+    await tester.pumpAndSettle();
+    expect(find.text('teklifler 1 Sigorta panosu yenileme'), findsOneWidget);
   });
 }
