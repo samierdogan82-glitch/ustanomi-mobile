@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/ustanomi_domain.dart';
 import 'motion.dart';
 import 'theme.dart';
 
@@ -483,6 +484,118 @@ class AppTextField extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A pill that is on or off. On is the amber fill plus a check mark, so the
+/// state never rests on colour alone; the touch target is 48 high.
+class AppChip extends StatelessWidget {
+  const AppChip(
+    this.label, {
+    super.key,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String label;
+  final bool selected;
+  final ValueChanged<bool>? onSelected;
+
+  @override
+  Widget build(BuildContext context) => ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: onSelected,
+        showCheckmark: true,
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+      );
+}
+
+/// How many are waiting: hidden at 0, "99+" above 99.
+class CountBadge extends StatelessWidget {
+  const CountBadge(this.count, {super.key});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    if (count <= 0) return const SizedBox.shrink();
+    return Semantics(
+      label: '$count yeni',
+      child: ExcludeSemantics(
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          decoration: ShapeDecoration(
+            shape: const StadiumBorder(),
+            color: context.colors.danger,
+          ),
+          child: Text(
+            count > 99 ? '99+' : '$count',
+            textAlign: TextAlign.center,
+            style:
+                UstanomiType.labelM.copyWith(color: context.colors.bgSurface),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A price in kuruş, written by the one money formatter; [note] is a quiet
+/// qualifier after it ("başlayan fiyat").
+class PriceText extends StatelessWidget {
+  const PriceText(this.amountKurus, {super.key, this.note});
+
+  final int amountKurus;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) => Text.rich(
+        TextSpan(children: <InlineSpan>[
+          TextSpan(
+              text: UstanomiDomain.formatMoneyFromKurus(amountKurus),
+              style: UstanomiType.price),
+          if (note != null)
+            TextSpan(
+                text: ' $note',
+                style: UstanomiType.caption
+                    .copyWith(color: context.colors.textMuted)),
+        ]),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+}
+
+/// A star, the average and how many reviews it rests on; "Yeni" when there
+/// are none yet.
+class RatingLabel extends StatelessWidget {
+  const RatingLabel({super.key, required this.rating, required this.count});
+
+  final double rating;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final UstanomiColors c = context.colors;
+    if (count <= 0) {
+      return Text('Yeni',
+          style: UstanomiType.labelM.copyWith(color: c.textMuted));
+    }
+    final String value = rating.toStringAsFixed(1).replaceAll('.', ',');
+    return Semantics(
+      label: '5 üzerinden $value, $count değerlendirme',
+      child: ExcludeSemantics(
+        child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          Icon(Icons.star_rounded, size: 18, color: c.primary),
+          const SizedBox(width: UstanomiTokens.space1),
+          Text(value, style: UstanomiType.labelL),
+          const SizedBox(width: UstanomiTokens.space1),
+          Text('($count)',
+              style: UstanomiType.caption.copyWith(color: c.textMuted)),
+        ]),
+      ),
     );
   }
 }
