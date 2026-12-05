@@ -3,16 +3,21 @@ import 'package:material_ui/material_ui.dart';
 
 import 'motion.dart';
 import 'theme.dart';
+import 'ui_kit.dart';
 
 class FloatingNavItem {
   const FloatingNavItem({
     required this.icon,
     required this.selectedIcon,
     required this.label,
+    this.badge = 0,
   });
   final IconData icon;
   final IconData selectedIcon;
   final String label;
+
+  /// Unread / waiting count on the tab's icon; 0 shows nothing.
+  final int badge;
 }
 
 /// The bottom bar: flat, edge to edge, on the bottom edge (the name is from
@@ -82,7 +87,7 @@ class _Tab extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: item.label,
+      label: item.badge > 0 ? '${item.label}, ${item.badge} yeni' : item.label,
       excludeSemantics: true,
       child: Tooltip(
         message: item.label,
@@ -93,19 +98,26 @@ class _Tab extends StatelessWidget {
           child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                AnimatedSwitcher(
-                  duration: Motion.of(context, Motion.fast),
-                  transitionBuilder: (Widget child, Animation<double> a) =>
-                      ScaleTransition(scale: a, child: child),
-                  child: Icon(
-                    selected ? item.selectedIcon : item.icon,
-                    key: ValueKey<bool>(selected),
-                    size: 22,
-                    color: selected
-                        ? context.colors.amberText
-                        : context.colors.textMuted,
+                Stack(clipBehavior: Clip.none, children: <Widget>[
+                  AnimatedSwitcher(
+                    duration: Motion.of(context, Motion.fast),
+                    transitionBuilder: (Widget child, Animation<double> a) =>
+                        ScaleTransition(scale: a, child: child),
+                    child: Icon(
+                      selected ? item.selectedIcon : item.icon,
+                      key: ValueKey<bool>(selected),
+                      size: 22,
+                      color: selected
+                          ? context.colors.amberText
+                          : context.colors.textMuted,
+                    ),
                   ),
-                ),
+                  PositionedDirectional(
+                    top: -6,
+                    start: 12,
+                    child: CountBadge(item.badge),
+                  ),
+                ]),
                 const SizedBox(height: 2),
                 Text(item.label,
                     maxLines: 1,
