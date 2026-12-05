@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,13 +7,18 @@ import 'package:ustanomi_flutter/app/theme.dart';
 import 'package:ustanomi_flutter/app/ui_catalog.dart';
 import 'package:ustanomi_flutter/app/ui_kit.dart';
 
-/// Goldens are recorded on Windows and checked on Linux in CI. Text is drawn
-/// with the test font on both, so only anti-aliased edges can differ: allow
-/// half a percent of the pixels, fail on anything larger.
+/// The goldens are the images the Linux CI run draws; CI is the gate. Other
+/// hosts place the test font's glyph boxes a fraction of a pixel differently,
+/// which repaints the top and bottom row of every text run (measured: 0.6% to
+/// 2.6% of the pixels, layout identical). So Linux allows half a percent and
+/// other hosts four: a local run still catches a moved, resized or recoloured
+/// component. To refresh after an intended change, push and copy the
+/// `*_testImage.png` files of the CI artifact `golden-failures` over
+/// `test/goldens/`.
 class _TolerantComparator extends LocalFileComparator {
   _TolerantComparator(super.testFile);
 
-  static const double maxDiff = 0.005;
+  static final double maxDiff = Platform.isLinux ? 0.005 : 0.04;
 
   @override
   Future<bool> compare(Uint8List imageBytes, Uri golden) async {
