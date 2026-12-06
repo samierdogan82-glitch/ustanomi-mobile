@@ -158,10 +158,14 @@ function review_row(array $r, int $viewerId): array
     $proId      = (int)($r['pro_user_id'] ?? 0);
     $fullName   = (string)($r['reviewer_name'] ?? '');
     $showFull   = $viewerId > 0 && ($viewerId === $reviewerId || $viewerId === $proId);
-    return [
-        'id'           => (int)($r['id'] ?? 0),
-        'jobId'        => (int)($r['service_request_id'] ?? 0),
-        'reviewerUserId' => $reviewerId,
+    $out = [
+        'id' => (int)($r['id'] ?? 0),
+    ];
+    if ($showFull) {
+        $out['jobId']          = (int)($r['service_request_id'] ?? 0);
+        $out['reviewerUserId'] = $reviewerId;
+    }
+    return $out + [
         'proUserId'    => $proId,
         'reviewerName' => $showFull ? $fullName : mask_reviewer_name($fullName),
         'stars'        => (int)($r['stars'] ?? 0),
