@@ -19,12 +19,29 @@ date_default_timezone_set('UTC');
 
 require_once __DIR__ . '/suspension.php';
 
+function request_is_https(?array $server = null, ?bool $trustProxy = null): bool {
+    $srv = $server ?? $_SERVER;
+    if (!empty($srv['HTTPS']) && strtolower((string)$srv['HTTPS']) !== 'off') {
+        return true;
+    }
+    if ((int)($srv['SERVER_PORT'] ?? 80) === 443) {
+        return true;
+    }
+    $tp = $trustProxy ?? ((getenv('TRUST_PROXY') ?: '') === '1');
+    if ($tp && !empty($srv['HTTP_X_FORWARDED_PROTO'])) {
+        $first = strtolower(trim(explode(',', (string)$srv['HTTP_X_FORWARDED_PROTO'])[0]));
+        if ($first === 'https') {
+            return true;
+        }
+    }
+    return false;
+}
+
 function init_secure_session(): void {
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
     }
-    $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-        || ((int)($_SERVER['SERVER_PORT'] ?? 80) === 443);
+    $isHttps = request_is_https();
 
     // The app keeps the cookie until the server forgets the session; PHP's
     // default of 24 idle minutes signed people out between two uses. 30 days
@@ -36,6 +53,7 @@ function init_secure_session(): void {
     }
     ini_set('session.gc_maxlifetime', (string)$lifetime);
     ini_set('session.cookie_lifetime', (string)$lifetime);
+    ini_set('session.cookie_secure', $isHttps ? '1' : '0');
 
     session_set_cookie_params([
         'lifetime' => $lifetime,
