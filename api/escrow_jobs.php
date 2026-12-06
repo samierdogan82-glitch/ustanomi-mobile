@@ -119,17 +119,21 @@ if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'dispute') {
     );
     $docs->execute([':id' => $requestId]);
     $base = uploads_public_base();
+    $viewerId = (int)$user['id'];
     $evidence = [];
     foreach ($docs->fetchAll() as $d) {
+        $uploaderId = (int)$d['uploader_user_id'];
         $evidence[] = [
             'id'             => (int)$d['id'],
-            'uploaderUserId' => (int)$d['uploader_user_id'],
+            'uploaderUserId' => $uploaderId,
+            'mine'           => $viewerId > 0 && $uploaderId === $viewerId,
             // Access-checked (api/media.php): only the job's two parties.
             'url'            => $base . '/api/media.php?doc=' . (string)$d['stored_filename'],
             'mime'           => e((string)$d['detected_mime']),
             'createdAt'      => e((string)$d['created_at']),
         ];
     }
+    $quota = dispute_evidence_quota_for($evidence, $viewerId);
 
     $dec = $pdo->prepare(
         'SELECT final_decision, customer_refund_kurus, pro_payout_kurus, platform_fee_kurus, reason, created_at
@@ -179,8 +183,11 @@ if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'dispute') {
             'decisionNote'   => $case['decision_note'] === null ? null : e((string)$case['decision_note']),
             'createdAt'      => e((string)$case['created_at']),
         ],
-        'evidence'     => $evidence,
-        'decision'     => $decisionRow === null ? null : [
+        'evidence'          => $evidence,
+        'myEvidenceCount'   => $quota['myEvidenceCount'],
+        'evidenceMax'       => $quota['evidenceMax'],
+        'evidenceRemaining' => $quota['evidenceRemaining'],
+        'decision'          => $decisionRow === null ? null : [
             'finalDecision' => e((string)$decisionRow['final_decision']),
             'refundKurus'   => (int)$decisionRow['customer_refund_kurus'],
             'payoutKurus'   => (int)$decisionRow['pro_payout_kurus'],

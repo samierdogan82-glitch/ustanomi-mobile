@@ -60,23 +60,9 @@ if ($docCategory === 'LEAD_PHOTO') {
     $leadId = null;
 }
 
-// Dispute evidence must belong to a job, is capped per uploader (both sides
-// get their own DISPUTE_EVIDENCE_MAX) and stops once the dispute is decided.
-if ($docCategory === 'DAMAGE_REPORT') {
-    if ($requestId === null || $requestId <= 0) {
-        json_response(['success' => false, 'errorCode' => 'JOB_REQUIRED', 'message' => 'Kanıt bir işe bağlı olmalıdır.'], 400);
-    }
-    $dc = $pdo->prepare('SELECT status FROM dispute_cases WHERE service_request_id = :id LIMIT 1');
-    $dc->execute([':id' => $requestId]);
-    $disputeStatus = (string)($dc->fetchColumn() ?: '');
-    if ($disputeStatus !== '' && !in_array($disputeStatus, ['OPEN', 'PRO_REPLIED'], true)) {
-        json_response(['success' => false, 'errorCode' => 'DISPUTE_CLOSED', 'message' => 'Karar verilmiş itiraza kanıt eklenemez.'], 409);
-    }
-    $mine = $pdo->prepare("SELECT COUNT(*) FROM uploaded_documents WHERE service_request_id = :id AND uploader_user_id = :u AND doc_category = 'DAMAGE_REPORT'");
-    $mine->execute([':id' => $requestId, ':u' => $user['id']]);
-    if ((int)$mine->fetchColumn() >= DISPUTE_EVIDENCE_MAX) {
-        json_response(['success' => false, 'errorCode' => 'EVIDENCE_LIMIT', 'message' => 'En fazla ' . DISPUTE_EVIDENCE_MAX . ' kanıt ekleyebilirsiniz.'], 409);
-    }
+// Require job link upfront for dispute evidence before checking job ownership.
+if ($docCategory === 'DAMAGE_REPORT' && ($requestId === null || $requestId <= 0)) {
+    json_response(['success' => false, 'errorCode' => 'JOB_REQUIRED', 'message' => 'Kanıt bir işe bağlı olmalıdır.'], 400);
 }
 
 // Anti-IDOR check if linked to a specific service_request_id: either party of the
@@ -95,6 +81,23 @@ if ($requestId !== null && $requestId > 0) {
     if (!$isAuthorized) {
         log_security_audit('IDOR_DOCUMENT_UPLOAD_BLOCKED', 'SERVICE_REQUEST', (string)$requestId);
         json_response(['success' => false, 'message' => 'Bu iş kaydına fotoğraf veya belge yükleme yetkiniz yok.'], 403);
+    }
+}
+
+// Dispute evidence is capped per uploader (both sides get their own
+// DISPUTE_EVIDENCE_MAX) and stops once the dispute is decided.
+if ($docCategory === 'DAMAGE_REPORT') {
+    $dc = $pdo->prepare('SELECT status FROM dispute_cases WHERE service_request_id = :id LIMIT 1');
+    $dc->execute([':id' => $requestId]);
+    $disputeStatus = (string)($dc->fetchColumn() ?: '');
+    if ($disputeStatus !== '' && !in_array($disputeStatus, ['OPEN', 'PRO_REPLIED'], true)) {
+        json_response(['success' => false, 'errorCode' => 'DISPUTE_CLOSED', 'message' => 'Karar verilmiş itiraza kanıt eklenemez.'], 409);
+    }
+    $mine = $pdo->prepare("SELECT COUNT(*) FROM uploaded_documents WHERE service_request_id = :id AND uploader_user_id = :u AND doc_category = 'DAMAGE_REPORT'");
+    $mine->execute([':id' => $requestId, ':u' => $user['id']]);
+    $limitErr = dispute_evidence_limit_error((int)$mine->fetchColumn());
+    if ($limitErr !== null) {
+        json_response(['success' => false, 'errorCode' => 'EVIDENCE_LIMIT', 'message' => $limitErr['message']], $limitErr['status']);
     }
 }
 
@@ -125,9 +128,7 @@ try {
         $pdo->prepare('SELECT id FROM service_requests WHERE id = :id FOR UPDATE')->execute([':id' => $requestId]);
         $mine = $pdo->prepare("SELECT COUNT(*) FROM uploaded_documents WHERE service_request_id = :id AND uploader_user_id = :u AND doc_category = 'DAMAGE_REPORT'");
         $mine->execute([':id' => $requestId, ':u' => $user['id']]);
-        if ((int)$mine->fetchColumn() >= DISPUTE_EVIDENCE_MAX) {
-            $overLimit = ['errorCode' => 'EVIDENCE_LIMIT', 'message' => 'En fazla ' . DISPUTE_EVIDENCE_MAX . ' kanıt ekleyebilirsiniz.', 'status' => 409];
-        }
+        $overLimit = dispute_evidence_limit_error((int)$mine->fetchColumn());
     } elseif ($leadId !== null) {
         $pdo->prepare('SELECT id FROM leads WHERE id = :id FOR UPDATE')->execute([':id' => $leadId]);
         $cnt = $pdo->prepare("SELECT COUNT(*) FROM uploaded_documents WHERE lead_id = :id AND doc_category = 'LEAD_PHOTO'");

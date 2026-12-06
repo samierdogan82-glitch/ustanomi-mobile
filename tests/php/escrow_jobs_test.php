@@ -111,5 +111,64 @@ $tl = dispute_timeline($replied, ['final_decision' => 'PARTIAL_SETTLEMENT', 'rea
 check('reply step done', $tl[1]['done'] && $tl[1]['title'] === 'Uzman yanıtladı' && $tl[1]['body'] === 'Boru zaten çürüktü.' && $tl[1]['at'] === '2026-11-30 12:00:00');
 check('decision step done with note', $tl[2]['done'] && str_starts_with($tl[2]['body'], 'Kısmi uzlaşma') && str_ends_with($tl[2]['body'], 'Her iki taraf da kusurlu.') && $tl[2]['at'] === '2026-12-01 09:00:00');
 
+// --- dispute_evidence_quota_for ----------------------------------------------
+check('empty evidence gives full per-party quota',
+    function_exists('dispute_evidence_quota_for')
+    && dispute_evidence_quota_for([], 7) === [
+        'myEvidenceCount'   => 0,
+        'evidenceMax'       => DISPUTE_EVIDENCE_MAX,
+        'evidenceRemaining' => DISPUTE_EVIDENCE_MAX,
+        'overLimit'         => false,
+    ]);
+
+$custFive = [
+    ['id' => 1, 'uploaderUserId' => 7],
+    ['id' => 2, 'uploaderUserId' => 7],
+    ['id' => 3, 'uploaderUserId' => 7],
+    ['id' => 4, 'uploaderUserId' => 7],
+    ['id' => 5, 'uploaderUserId' => 7],
+];
+check('customer reaching 5 is capped',
+    function_exists('dispute_evidence_quota_for')
+    && dispute_evidence_quota_for($custFive, 7) === [
+        'myEvidenceCount'   => 5,
+        'evidenceMax'       => 5,
+        'evidenceRemaining' => 0,
+        'overLimit'         => true,
+    ]);
+check('pro still has 5 remaining slots when customer exhausted all 5',
+    function_exists('dispute_evidence_quota_for')
+    && dispute_evidence_quota_for($custFive, 12) === [
+        'myEvidenceCount'   => 0,
+        'evidenceMax'       => 5,
+        'evidenceRemaining' => 5,
+        'overLimit'         => false,
+    ]);
+$mixedRows = array_merge($custFive, [
+    ['id' => 6, 'uploader_user_id' => 12],
+    ['id' => 7, 'uploader_user_id' => 12],
+]);
+check('pro with 2 DB rows has 3 remaining even with 7 total job files',
+    function_exists('dispute_evidence_quota_for')
+    && dispute_evidence_quota_for($mixedRows, 12) === [
+        'myEvidenceCount'   => 2,
+        'evidenceMax'       => 5,
+        'evidenceRemaining' => 3,
+        'overLimit'         => false,
+    ]);
+check('dispute_evidence_limit_error blocks at cap and allows below cap',
+    function_exists('dispute_evidence_limit_error')
+    && dispute_evidence_limit_error(4) === null
+    && (dispute_evidence_limit_error(5)['errorCode'] ?? null) === 'EVIDENCE_LIMIT');
+
+$upSrc = (string)file_get_contents(__DIR__ . '/../../api/upload_document.php');
+$ejSrc = (string)file_get_contents(__DIR__ . '/../../api/escrow_jobs.php');
+check('upload_document checks authorization before DAMAGE_REPORT queries and uses dispute_evidence_limit_error',
+    strpos($upSrc, "log_security_audit('IDOR_DOCUMENT_UPLOAD_BLOCKED'") < strpos($upSrc, 'dispute_evidence_limit_error(')
+    && substr_count($upSrc, 'dispute_evidence_limit_error(') === 2);
+check('escrow_jobs dispute GET returns per-viewer quota fields and marks mine on evidence',
+    str_contains($ejSrc, "'myEvidenceCount'") && str_contains($ejSrc, "'evidenceRemaining'")
+    && str_contains($ejSrc, "'evidenceMax'") && str_contains($ejSrc, "'mine'"));
+
 echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);
