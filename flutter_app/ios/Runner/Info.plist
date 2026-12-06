@@ -53,6 +53,10 @@
 		<string>LaunchScreen</string>
 		<key>UIMainStoryboardFile</key>
 		<string>Main</string>
+		<key>ITSAppUsesNonExemptEncryption</key>
+		<false/>
+		<key>UIRequiresFullScreen</key>
+		<true/>
 		<key>UISupportedInterfaceOrientations</key>
 		<array>
 			<string>UIInterfaceOrientationPortrait</string>
@@ -60,16 +64,13 @@
 		<key>UISupportedInterfaceOrientations~ipad</key>
 		<array>
 			<string>UIInterfaceOrientationPortrait</string>
-			<string>UIInterfaceOrientationPortraitUpsideDown</string>
-			<string>UIInterfaceOrientationLandscapeLeft</string>
-			<string>UIInterfaceOrientationLandscapeRight</string>
 		</array>
 		<key>NSCameraUsageDescription</key>
-		<string>Yaptığınız işi videoya çekip vitrininizde paylaşmak için kamera erişimi gerekir.</string>
+		<string>İş videoları, hikâyeler veya talep ve kanıt fotoğrafları çekip paylaşmak için kamera erişimi gerekir.</string>
 		<key>NSMicrophoneUsageDescription</key>
-		<string>Çektiğiniz videoya ses kaydetmek için mikrofon erişimi gerekir.</string>
+		<string>Çektiğiniz iş ve vitrin videolarına ses kaydetmek için mikrofon erişimi gerekir.</string>
 		<key>NSPhotoLibraryUsageDescription</key>
-		<string>Galerinizdeki iş videolarını seçip paylaşmak için fotoğraf arşivi erişimi gerekir.</string>
+		<string>Galerinizdeki iş videolarını, profil fotoğrafını veya talep/kanıt fotoğraflarını seçip yüklemek için fotoğraf arşivi erişimi gerekir.</string>
 		<key>UIStatusBarHidden</key>
 		<false/>
 	<key>UIBackgroundModes</key>
