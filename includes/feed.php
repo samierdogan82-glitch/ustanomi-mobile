@@ -88,3 +88,99 @@ function feed_following_filter_sql(string $param): string
                     WHERE pf.follower_user_id = ' . $param . '
                       AND pf.target_user_id = talent_posts.author_user_id)';
 }
+
+/**
+ * Parses and validates all 12 feed filter query parameters (`SUNUCU_UCLARI_PR1.md`).
+ *
+ * @param array<string,mixed> $query
+ * @return array{
+ *   q:string, cluster:string, city:string, sort:string, partType:string,
+ *   distanceKm:?int, minPriceKurus:?int, maxPriceKurus:?int, minRating:?float,
+ *   currency:string, openNow:bool, verifiedOnly:bool,
+ *   eInvoice:bool, installment12:bool, warranty24m:bool, escrowProtected:bool,
+ *   signature:string
+ * }
+ */
+function parse_feed_filters(array $query): array
+{
+    $q       = mb_substr(trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string)($query['q'] ?? '')) ?? ''), 0, 80);
+    $cluster = trim((string)($query['cluster'] ?? ''));
+    if ($cluster !== '' && preg_match('/^[A-Za-z0-9_-]{2,40}$/', $cluster) !== 1) {
+        $cluster = '';
+    }
+    $city = mb_substr(trim((string)($query['city'] ?? '')), 0, 80);
+
+    $sortRaw = strtolower(trim((string)($query['sort'] ?? 'popular')));
+    $sort    = in_array($sortRaw, ['popular', 'cheapest', 'fastest', 'nearest'], true) ? $sortRaw : 'popular';
+
+    $partRaw  = strtolower(trim((string)($query['partType'] ?? '')));
+    $partType = match ($partRaw) {
+        'original'   => 'ORIGINAL',
+        'equivalent' => 'EQUIVALENT',
+        default      => '',
+    };
+
+    $distRaw    = filter_var($query['distanceKm'] ?? ($query['radiusKm'] ?? null), FILTER_VALIDATE_INT);
+    $distanceKm = is_int($distRaw) && $distRaw > 0 && $distRaw <= 500 ? $distRaw : null;
+
+    $minPrice = filter_var($query['minPriceKurus'] ?? null, FILTER_VALIDATE_INT);
+    $maxPrice = filter_var($query['maxPriceKurus'] ?? null, FILTER_VALIDATE_INT);
+    $minPriceKurus = is_int($minPrice) && $minPrice >= 0 ? $minPrice : null;
+    $maxPriceKurus = is_int($maxPrice) && $maxPrice >= 0 ? $maxPrice : null;
+
+    $minRatingRaw = $query['minRating'] ?? null;
+    $minRating    = is_numeric($minRatingRaw) ? max(0.0, min(5.0, (float)$minRatingRaw)) : null;
+    if ($minRating !== null && $minRating <= 0.0) {
+        $minRating = null;
+    }
+
+    $currRaw  = strtoupper(trim((string)($query['currency'] ?? '')));
+    $currency = in_array($currRaw, ['TRY', 'USD', 'EUR'], true) ? $currRaw : '';
+
+    $flag = static fn(string $k): bool => in_array(strtolower(trim((string)($query[$k] ?? '0'))), ['1', 'true'], true);
+    $openNow         = $flag('openNow') || $flag('open');
+    $verifiedOnly    = $flag('verifiedOnly') || $flag('myk');
+    $eInvoice        = $flag('eInvoice') || $flag('einvoice');
+    $installment12   = $flag('installment12');
+    $warranty24m     = $flag('warranty24m') || $flag('warranty');
+    $escrowProtected = $flag('escrowProtected') || $flag('escrow');
+
+    $sigParts = [
+        $q, $cluster, mb_strtolower($city), $sort, $partType, (string)($distanceKm ?? ''),
+        (string)($minPriceKurus ?? ''), (string)($maxPriceKurus ?? ''), (string)($minRating ?? ''),
+        $currency, $openNow ? '1' : '0', $verifiedOnly ? '1' : '0',
+        $eInvoice ? '1' : '0', $installment12 ? '1' : '0', $warranty24m ? '1' : '0', $escrowProtected ? '1' : '0',
+    ];
+
+    return [
+        'q'               => $q,
+        'cluster'         => $cluster,
+        'city'            => $city,
+        'sort'            => $sort,
+        'partType'        => $partType,
+        'distanceKm'      => $distanceKm,
+        'minPriceKurus'   => $minPriceKurus,
+        'maxPriceKurus'   => $maxPriceKurus,
+        'minRating'       => $minRating,
+        'currency'        => $currency,
+        'openNow'         => $openNow,
+        'verifiedOnly'    => $verifiedOnly,
+        'eInvoice'        => $eInvoice,
+        'installment12'   => $installment12,
+        'warranty24m'     => $warranty24m,
+        'escrowProtected' => $escrowProtected,
+        'signature'       => implode(';', $sigParts),
+    ];
+}
+
+/**
+ * Custom ORDER BY when a non-default sort (`cheapest`, `fastest`, `nearest`) is active.
+ */
+function feed_filtered_order_sql(string $scope, string $sort, string $t = '', bool $ranked = false): string
+{
+    return match ($sort) {
+        'cheapest' => " ORDER BY {$t}starting_price_kurus ASC, {$t}trending_score DESC, {$t}id DESC",
+        'fastest'  => " ORDER BY COALESCE(sp.response_time_minutes, 999) ASC, {$t}trending_score DESC, {$t}id DESC",
+        default    => feed_order_sql($scope, $t, $ranked),
+    };
+}

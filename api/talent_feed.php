@@ -10,12 +10,15 @@ require_once __DIR__ . '/../includes/feed-assembly.php';
 require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/photo-posts.php';
 require_once __DIR__ . '/../includes/post_gifts.php';
+require_once __DIR__ . '/../includes/pro-details.php';
+require_once __DIR__ . '/../includes/sounds.php';
 
 init_secure_session();
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 
 if ($method === 'GET') {
-    $cluster = trim((string)($_GET['cluster'] ?? ''));
+    $filters = parse_feed_filters($_GET);
+    $cluster = $filters['cluster'];
     $viewer  = (int)($_SESSION['user_id'] ?? 0);
     $scope   = feed_scope((string)($_GET['scope'] ?? ''));
     $offset  = feed_cursor_offset((string)($_GET['cursor'] ?? ''));
@@ -36,8 +39,11 @@ if ($method === 'GET') {
                       talent_posts.media_type, talent_posts.video_filename, talent_posts.poster_filename,
                       talent_posts.likes_count, talent_posts.views_count, talent_posts.work_requests_count,
                       talent_posts.total_gift_coins, talent_posts.trending_score, talent_posts.created_at,
-                      talent_posts.comments_count,
-                      u.full_name AS pro_name, u.is_verified_master, sp.city, sp.rating_avg'
+                      talent_posts.comments_count, talent_posts.reposts_count, talent_posts.studio_json,
+                      talent_posts.sound_id, talent_posts.part_type, talent_posts.currency_code,
+                      u.full_name AS pro_name, u.is_verified_master, COALESCE(sp.city, u.city) AS city, sp.rating_avg,
+                      sp.warranty_months, sp.availability_mode, sp.open_hour, sp.close_hour,
+                      sp.myk_certified, sp.e_invoice, sp.installment_12, sp.escrow_eligible'
         . hls_columns_sql('talent_posts.');
     $sql    = '
                FROM talent_posts
@@ -52,6 +58,60 @@ if ($method === 'GET') {
     if ($cluster !== '') {
         $sql .= ' AND talent_posts.cluster_code = :cluster';
         $params[':cluster'] = $cluster;
+    }
+    if ($filters['city'] !== '') {
+        $sql .= ' AND COALESCE(sp.city, u.city) = :city';
+        $params[':city'] = $filters['city'];
+    }
+    if ($filters['q'] !== '') {
+        $sql .= ' AND (talent_posts.skill_title LIKE :q1 OR talent_posts.description LIKE :q2 OR talent_posts.pro_handle LIKE :q3 OR u.full_name LIKE :q4 OR COALESCE(sp.city, u.city, "") LIKE :q5)';
+        $like = '%' . addcslashes($filters['q'], '%_') . '%';
+        $params[':q1'] = $like;
+        $params[':q2'] = $like;
+        $params[':q3'] = $like;
+        $params[':q4'] = $like;
+        $params[':q5'] = $like;
+    }
+    if ($filters['partType'] !== '') {
+        $sql .= ' AND talent_posts.part_type = :part_type';
+        $params[':part_type'] = $filters['partType'];
+    }
+    if ($filters['minPriceKurus'] !== null) {
+        $sql .= ' AND talent_posts.starting_price_kurus >= :min_price';
+        $params[':min_price'] = $filters['minPriceKurus'];
+    }
+    if ($filters['maxPriceKurus'] !== null) {
+        $sql .= ' AND talent_posts.starting_price_kurus <= :max_price';
+        $params[':max_price'] = $filters['maxPriceKurus'];
+    }
+    if ($filters['minRating'] !== null) {
+        $sql .= ' AND COALESCE(sp.rating_avg, 0) >= :min_rating';
+        $params[':min_rating'] = $filters['minRating'];
+    }
+    if ($filters['currency'] !== '') {
+        $sql .= ' AND talent_posts.currency_code = :currency';
+        $params[':currency'] = $filters['currency'];
+    }
+    $nowHour = pro_istanbul_hour(time());
+    if ($filters['openNow']) {
+        $sql .= ' AND (sp.availability_mode IN ("OPEN", "ON_DUTY_24_7") OR (COALESCE(sp.availability_mode, "AUTO") = "AUTO" AND :now_h1 >= COALESCE(sp.open_hour, 8) AND :now_h2 < COALESCE(sp.close_hour, 20)))';
+        $params[':now_h1'] = $nowHour;
+        $params[':now_h2'] = $nowHour;
+    }
+    if ($filters['verifiedOnly']) {
+        $sql .= ' AND (u.is_verified_master = 1 OR COALESCE(sp.myk_certified, 0) = 1)';
+    }
+    if ($filters['eInvoice']) {
+        $sql .= ' AND COALESCE(sp.e_invoice, 0) = 1';
+    }
+    if ($filters['installment12']) {
+        $sql .= ' AND COALESCE(sp.installment_12, 0) = 1';
+    }
+    if ($filters['warranty24m']) {
+        $sql .= ' AND COALESCE(sp.warranty_months, 0) >= 24';
+    }
+    if ($filters['escrowProtected']) {
+        $sql .= ' AND COALESCE(sp.escrow_eligible, 1) = 1';
     }
     // Signed-in viewers never see pros they blocked or who blocked them.
     if ($viewer > 0) {
@@ -78,15 +138,16 @@ if ($method === 'GET') {
     // One extra row tells whether another page exists. Both are validated ints.
     // Quality ranking (USTANOMI_FEED_RANK=1): refresh stale scores on the
     // first page only, so paging stays stable while someone scrolls.
-    $ranked = $scope === 'foryou' && feed_rank_enabled();
+    $ranked = $scope === 'foryou' && $filters['sort'] === 'popular' && feed_rank_enabled();
     if ($ranked && $offset === 0) {
         feed_rank_refresh_if_stale(db());
     }
+    $orderSql = feed_filtered_order_sql($scope, $filters['sort'], 'talent_posts.', $ranked);
     if ($ranked && $viewer > 0 && feed_personal_enabled() && feed_personal_opted_in(db(), $viewer)) {
         // Personal order (includes/feed-assembly.php). The order is built on
         // the first page and kept in the session, so a scroll never sees a
         // post twice because watching it moved it down the list.
-        $snapKey = feed_snapshot_key($viewer, $cluster, $tag);
+        $snapKey = feed_snapshot_key($viewer, $cluster, $tag, $filters['signature']);
         $ids = $offset === 0 ? null : feed_snapshot_ids($_SESSION['feed_snapshot'] ?? null, $snapKey, time());
         if ($ids === null) {
             $cand = db()->prepare('SELECT talent_posts.id, talent_posts.author_user_id AS author, talent_posts.cluster_code AS cluster,
@@ -132,7 +193,7 @@ if ($method === 'GET') {
             }
         }
     } else {
-        $stmt = db()->prepare($select . $sql . feed_order_sql($scope, 'talent_posts.', $ranked) . ' LIMIT ' . (FEED_PAGE_SIZE + 1) . ' OFFSET ' . $offset);
+        $stmt = db()->prepare($select . $sql . $orderSql . ' LIMIT ' . (FEED_PAGE_SIZE + 1) . ' OFFSET ' . $offset);
         $stmt->execute($params);
         $rows       = $stmt->fetchAll();
         $nextCursor = feed_next_cursor($offset, count($rows));
@@ -142,6 +203,16 @@ if ($method === 'GET') {
     $talents = [];
     $rank    = $offset + 1;
     foreach ($rows as $row) {
+        $studioObj  = isset($row['studio_json']) && $row['studio_json'] !== null && $row['studio_json'] !== ''
+            ? json_decode((string)$row['studio_json'], true)
+            : null;
+        $soundTitle = studio_sound_title(isset($row['sound_id']) ? (string)$row['sound_id'] : null);
+        $isOpenNow  = pro_open_now(
+            (string)($row['availability_mode'] ?? 'AUTO'),
+            (int)($row['open_hour'] ?? 8),
+            (int)($row['close_hour'] ?? 20),
+            $nowHour,
+        );
         $talents[] = [
             'id'                => (int)$row['id'],
             'proUserId'         => (int)$row['author_user_id'],
@@ -150,6 +221,8 @@ if ($method === 'GET') {
             'skillTitle'        => e((string)$row['skill_title']),
             'description'       => e((string)$row['description']),
             'startingPriceTl'   => round(((int)$row['starting_price_kurus']) / 100, 2),
+            'currency'          => (string)($row['currency_code'] ?? 'TRY'),
+            'partType'          => strtolower((string)($row['part_type'] ?? 'any')),
             'videoUrl'          => showcase_video_url($row['video_filename'] !== null ? (string)$row['video_filename'] : null),
             // Adaptive stream when it is ready; videoUrl stays as the fallback.
             'hlsUrl'            => hls_url_for_row($row),
@@ -158,8 +231,17 @@ if ($method === 'GET') {
             'city'              => e((string)($row['city'] ?? '')),
             'rating'            => round((float)($row['rating_avg'] ?? 0), 1),
             'verifiedKyc'       => (int)($row['is_verified_master'] ?? 0) === 1,
+            'mykCertified'      => (int)($row['myk_certified'] ?? 0) === 1,
+            'eInvoice'          => (int)($row['e_invoice'] ?? 0) === 1,
+            'installment12'     => (int)($row['installment_12'] ?? 0) === 1,
+            'warrantyMonths'    => (int)($row['warranty_months'] ?? 0),
+            'escrowEligible'    => (int)($row['escrow_eligible'] ?? 1) === 1,
+            'openNow'           => $isOpenNow,
             'commentsCount'     => (int)($row['comments_count'] ?? 0),
             'likesCount'        => (int)$row['likes_count'],
+            'repostsCount'      => (int)($row['reposts_count'] ?? 0),
+            'soundTitle'        => $soundTitle,
+            'studio'            => is_array($studioObj) ? $studioObj : null,
             'viewsCount'        => (int)$row['views_count'],
             'workRequestsCount' => (int)$row['work_requests_count'],
             // Gift level of the post (includes/post_gifts.php); null = not yet.

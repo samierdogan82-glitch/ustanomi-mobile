@@ -52,8 +52,11 @@ try {
 }
 
 // Toggle map only names known tables.
-check('toggles are like/save/follow', array_keys(USTANOMI_SOCIAL_TOGGLES) === ['like', 'save', 'follow']);
+check('toggles are like/save/repost/follow', array_keys(USTANOMI_SOCIAL_TOGGLES) === ['like', 'save', 'repost', 'follow']);
 check('save has no counter', USTANOMI_SOCIAL_TOGGLES['save']['counter'] === null);
+check('repost increments reposts_count on talent_reposts',
+    USTANOMI_SOCIAL_TOGGLES['repost']['table'] === 'talent_reposts'
+    && USTANOMI_SOCIAL_TOGGLES['repost']['counter'] === 'reposts_count');
 
 // Own posts: edit validation.
 function post_update_error(array $payload): ?string

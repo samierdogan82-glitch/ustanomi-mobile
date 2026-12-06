@@ -33,6 +33,7 @@ require_once __DIR__ . '/../includes/photo-posts.php';
 require_once __DIR__ . '/../includes/post_gifts.php';
 require_once __DIR__ . '/../includes/pro-details.php';
 require_once __DIR__ . '/../includes/feed-stats.php';
+require_once __DIR__ . '/../includes/sounds.php';
 init_secure_session();
 
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -51,6 +52,9 @@ function social_posts(PDO $pdo, array $rows): array
 
 function social_post_row(array $r): array
 {
+    $studioObj = isset($r['studio_json']) && $r['studio_json'] !== null && $r['studio_json'] !== ''
+        ? json_decode((string)$r['studio_json'], true)
+        : null;
     return [
         'id'            => (int)$r['id'],
         'proUserId'     => (int)$r['author_user_id'],
@@ -60,6 +64,9 @@ function social_post_row(array $r): array
         'description'   => e((string)$r['description']),
         'startingPriceKurus' => (int)($r['starting_price_kurus'] ?? 0),
         'likesCount'    => (int)$r['likes_count'],
+        'repostsCount'  => (int)($r['reposts_count'] ?? 0),
+        'soundTitle'    => studio_sound_title(isset($r['sound_id']) ? (string)$r['sound_id'] : null),
+        'studio'        => is_array($studioObj) ? $studioObj : null,
         'workRequestsCount' => (int)($r['work_requests_count'] ?? 0),
         'totalGiftCoins' => (int)($r['total_gift_coins'] ?? 0),
         'viewsCount'    => (int)($r['views_count'] ?? 0),
@@ -79,7 +86,8 @@ const SOCIAL_COMMENT_COLUMNS = 'c.id, c.user_id, c.parent_comment_id, c.body, c.
     EXISTS (SELECT 1 FROM talent_comment_likes ml WHERE ml.comment_id = c.id AND ml.user_id = :viewer) AS liked_by_me';
 
 const SOCIAL_POST_COLUMNS = 'p.id, p.author_user_id, p.pro_handle, p.cluster_code, p.skill_title, p.description,
-    p.starting_price_kurus, p.media_type, p.likes_count, p.views_count, p.comments_count, p.work_requests_count, p.total_gift_coins,
+    p.starting_price_kurus, p.media_type, p.likes_count, p.reposts_count, p.studio_json, p.sound_id,
+    p.views_count, p.comments_count, p.work_requests_count, p.total_gift_coins,
     p.video_filename, p.poster_filename, p.created_at';
 
 if ($method === 'GET') {
@@ -257,13 +265,15 @@ if ($method === 'GET') {
     if ($action === 'state') {
         $ids = parse_id_list((string)($_GET['ids'] ?? ''));
         if ($ids === []) {
-            json_response(['status' => 'ok', 'liked' => [], 'saved' => [], 'following' => []]);
+            json_response(['status' => 'ok', 'liked' => [], 'saved' => [], 'reposted' => [], 'following' => []]);
         }
         $in = implode(',', array_fill(0, count($ids), '?'));
         $liked = $pdo->prepare("SELECT talent_post_id FROM talent_likes WHERE user_id = ? AND talent_post_id IN ($in)");
         $liked->execute([$user['id'], ...$ids]);
         $saved = $pdo->prepare("SELECT talent_post_id FROM talent_saves WHERE user_id = ? AND talent_post_id IN ($in)");
         $saved->execute([$user['id'], ...$ids]);
+        $reposted = $pdo->prepare("SELECT talent_post_id FROM talent_reposts WHERE user_id = ? AND talent_post_id IN ($in)");
+        $reposted->execute([$user['id'], ...$ids]);
         // Authors of these posts the viewer follows (drives the feed's + badge).
         $following = $pdo->prepare("SELECT DISTINCT p.author_user_id FROM talent_posts p
              JOIN pro_follows f ON f.target_user_id = p.author_user_id AND f.follower_user_id = ?
@@ -273,6 +283,7 @@ if ($method === 'GET') {
             'status'    => 'ok',
             'liked'     => array_map('intval', $liked->fetchAll(PDO::FETCH_COLUMN)),
             'saved'     => array_map('intval', $saved->fetchAll(PDO::FETCH_COLUMN)),
+            'reposted'  => array_map('intval', $reposted->fetchAll(PDO::FETCH_COLUMN)),
             'following' => array_map('intval', $following->fetchAll(PDO::FETCH_COLUMN)),
         ]);
     }
@@ -376,6 +387,9 @@ if (isset(USTANOMI_SOCIAL_TOGGLES[$action])) {
     }
     // Blocks cut every interaction, not only following.
     $other = $action === 'follow' ? $targetId : (int)$found;
+    if ($action === 'repost' && $other === $uid) {
+        json_response(['status' => 'error', 'message' => 'Kendi gönderinizi yeniden paylaşamazsınız.'], 400);
+    }
     if ($on && is_blocked_between($pdo, $uid, $other)) {
         json_response(['status' => 'error', 'message' => $action === 'follow'
             ? 'Bu kullanıcıyı takip edemezsiniz.' : 'Bu içerikle etkileşim kuramazsınız.'], 403);
