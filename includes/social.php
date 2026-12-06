@@ -30,7 +30,7 @@ function normalize_comment_body(string $raw): string
     if (mb_strlen($s) > USTANOMI_COMMENT_MAX_CHARS) {
         throw new InvalidArgumentException('Yorum en fazla ' . USTANOMI_COMMENT_MAX_CHARS . ' karakter olabilir.');
     }
-    return $s;
+    return function_exists('mask_phone_numbers') ? mask_phone_numbers($s) : $s;
 }
 
 const USTANOMI_POST_TITLE_MIN_CHARS       = 4;
@@ -315,6 +315,10 @@ function comment_row(array $r, int $me): array
 {
     $esc    = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $handle = $r['handle'] ?? null;
+    $body   = (string)$r['body'];
+    if (function_exists('mask_phone_numbers')) {
+        $body = mask_phone_numbers($body);
+    }
     return [
         'id'           => (int)$r['id'],
         'parentId'     => ($r['parent_comment_id'] ?? null) !== null ? (int)$r['parent_comment_id'] : null,
@@ -322,7 +326,7 @@ function comment_row(array $r, int $me): array
         'authorHandle' => $handle !== null && $handle !== '' ? '@' . $esc((string)$handle) : null,
         // So a reader can block the author from the comment itself.
         'authorUserId' => (int)$r['user_id'],
-        'body'         => $esc((string)$r['body']),
+        'body'         => $esc($body),
         'createdAt'    => (string)$r['created_at'],
         'mine'         => $me > 0 && (int)$r['user_id'] === $me,
         'likesCount'   => (int)($r['likes_count'] ?? 0),
