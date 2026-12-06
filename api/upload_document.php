@@ -97,7 +97,7 @@ if ($docCategory === 'DAMAGE_REPORT') {
     $mine->execute([':id' => $requestId, ':u' => $user['id']]);
     $limitErr = dispute_evidence_limit_error((int)$mine->fetchColumn());
     if ($limitErr !== null) {
-        json_response(['success' => false, 'errorCode' => $limitErr['errorCode'], 'message' => $limitErr['message']], $limitErr['status']);
+        json_response(['success' => false, 'errorCode' => 'EVIDENCE_LIMIT', 'message' => $limitErr['message']], $limitErr['status']);
     }
 }
 
