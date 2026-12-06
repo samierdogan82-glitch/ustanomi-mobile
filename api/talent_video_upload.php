@@ -17,6 +17,7 @@ require_once __DIR__ . '/../includes/video-upload.php';
 require_once __DIR__ . '/../includes/video-hls.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/sounds.php';
 init_secure_session();
 
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
@@ -48,9 +49,17 @@ if (preg_match('/^[A-Z_]{3,40}$/', $clusterCode) !== 1) {
 if (!is_finite($priceTl) || $priceTl < 0 || $priceTl > 10_000_000) {
     json_response(['status' => 'error', 'message' => 'Geçersiz başlangıç fiyatı.'], 400);
 }
-// Duration is reported by the device; reject what it says is too long.
-if (is_int($durationMs) && $durationMs > USTANOMI_VIDEO_MAX_DURATION_MS) {
-    json_response(['status' => 'error', 'message' => 'Video en fazla 60 saniye olabilir.'], 400);
+try {
+    $studioMeta = validate_studio_metadata($_POST['studio'] ?? null, $_POST['soundId'] ?? null);
+} catch (InvalidArgumentException $ex) {
+    json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
+}
+// Duration is reported by the device; 10 dk studio mode allows up to 600 s / 1024 MB.
+$isLongMode    = is_int($durationMs) && $durationMs > USTANOMI_VIDEO_MAX_DURATION_MS;
+$maxDurationMs = USTANOMI_LONG_VIDEO_MAX_DURATION_MS;
+$maxVideoBytes = $isLongMode ? USTANOMI_LONG_VIDEO_MAX_BYTES : USTANOMI_VIDEO_MAX_BYTES;
+if (is_int($durationMs) && $durationMs > $maxDurationMs) {
+    json_response(['status' => 'error', 'message' => 'Video en fazla 10 dakika olabilir.'], 400);
 }
 // Optional trim (cut on the server with ffmpeg) and cover frame position,
 // both in the original video's milliseconds.
@@ -72,7 +81,7 @@ if (empty($_FILES['video']) || !is_array($_FILES['video']) || is_array($_FILES['
 }
 
 try {
-    $video = validate_uploaded_video($_FILES['video']);
+    $video = validate_uploaded_video($_FILES['video'], $maxVideoBytes);
 } catch (RuntimeException $ex) {
     log_security_audit('VIDEO_UPLOAD_REJECTED', 'TALENT_POST', null, ['reason' => $ex->getMessage()]);
     json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
@@ -140,7 +149,7 @@ if ($trim !== null) {
 // every phone and browser (H.264/AAC MP4, faststart).
 try {
     $measured = trusted_video_duration($destPath, is_int($durationMs) ? $durationMs : null,
-        USTANOMI_VIDEO_MAX_DURATION_MS, 'Video en fazla 60 saniye olabilir.');
+        $maxDurationMs, 'Video en fazla 10 dakika olabilir.');
 } catch (RuntimeException $ex) {
     @unlink($destPath);
     log_security_audit('VIDEO_UPLOAD_REJECTED', 'TALENT_POST', null, ['reason' => $ex->getMessage()]);
@@ -185,11 +194,11 @@ try {
         'INSERT INTO talent_posts (
             author_user_id, pro_handle, cluster_code, skill_title, description, starting_price_kurus,
             video_filename, video_mime, video_size_bytes, video_sha256, video_duration_ms, poster_filename,
-            likes_count, work_requests_count, trending_score, created_at
+            studio_json, sound_id, likes_count, work_requests_count, trending_score, created_at
          ) VALUES (
             :uid, :handle, :cluster, :title, :desc, :price,
             :file, :mime, :size, :sha, :duration, :poster,
-            0, 0, 150, NOW()
+            :studio, :sound, 0, 0, 150, NOW()
          )'
     );
     $ins->execute([
@@ -205,6 +214,8 @@ try {
         ':sha'      => $dedupeSha,
         ':duration' => is_int($durationMs) ? $durationMs : null,
         ':poster'   => $posterFilename,
+        ':studio'   => $studioMeta['studioJson'],
+        ':sound'    => $studioMeta['soundId'],
     ]);
 } catch (Throwable $ex) {
     @unlink($destPath); // keep disk and DB consistent

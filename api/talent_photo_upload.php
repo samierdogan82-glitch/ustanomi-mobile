@@ -11,8 +11,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/photo-posts.php';
-require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/sounds.php';
 
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
     json_response(['status' => 'error', 'message' => 'Yalnızca POST desteklenir.'], 405);
@@ -39,6 +39,11 @@ if (preg_match('/^[A-Z_]{3,40}$/', $clusterCode) !== 1) {
 }
 if (!is_finite($priceTl) || $priceTl < 0 || $priceTl > 10_000_000) {
     json_response(['status' => 'error', 'message' => 'Geçersiz başlangıç fiyatı.'], 400);
+}
+try {
+    $studioMeta = validate_studio_metadata($_POST['studio'] ?? null, $_POST['soundId'] ?? null);
+} catch (InvalidArgumentException $ex) {
+    json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
 }
 // Retry / double tap: the same request id returns the post already made.
 $clientRequestId = trim((string)($_POST['clientRequestId'] ?? ''));
@@ -113,10 +118,10 @@ try {
     $pdo->prepare(
         'INSERT INTO talent_posts (
             author_user_id, pro_handle, cluster_code, media_type, skill_title, description, starting_price_kurus,
-            poster_filename, client_request_id, likes_count, work_requests_count, trending_score, created_at
+            poster_filename, studio_json, sound_id, client_request_id, likes_count, work_requests_count, trending_score, created_at
          ) VALUES (
             :uid, :handle, :cluster, "PHOTO", :title, :desc, :price,
-            :poster, :req, 0, 0, 150, NOW()
+            :poster, :studio, :sound, :req, 0, 0, 150, NOW()
          )'
     )->execute([
         ':req'     => $clientRequestId === '' ? null : $clientRequestId,
@@ -127,6 +132,8 @@ try {
         ':desc'    => mb_substr($description, 0, 1500),
         ':price'   => (int)round($priceTl * 100),
         ':poster'  => $posterName,
+        ':studio'  => $studioMeta['studioJson'],
+        ':sound'   => $studioMeta['soundId'],
     ]);
     $postId = (int)$pdo->lastInsertId();
     $ins = $pdo->prepare('INSERT INTO talent_post_photos (talent_post_id, position, filename, width, height) VALUES (:p, :i, :f, :w, :h)');

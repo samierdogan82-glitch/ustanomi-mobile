@@ -107,9 +107,10 @@ function feed_assemble(array $candidates, array $profile, array $followed = [], 
 }
 
 /** Identifies what a stored order was built for (filters change the feed). */
-function feed_snapshot_key(int $viewer, string $cluster, string $tag): string
+function feed_snapshot_key(int $viewer, string $cluster, string $tag, string $filterSig = ''): string
 {
-    return hash('sha256', $viewer . '|' . $cluster . '|' . $tag);
+    $raw = $viewer . '|' . $cluster . '|' . $tag . ($filterSig !== '' ? '|' . $filterSig : '');
+    return hash('sha256', $raw);
 }
 
 /**

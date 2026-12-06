@@ -12,6 +12,7 @@ const USTANOMI_COMMENT_MAX_CHARS = 500;
 const USTANOMI_SOCIAL_TOGGLES = [
     'like'   => ['table' => 'talent_likes', 'owner' => 'user_id', 'target' => 'talent_post_id', 'counter' => 'likes_count'],
     'save'   => ['table' => 'talent_saves', 'owner' => 'user_id', 'target' => 'talent_post_id', 'counter' => null],
+    'repost' => ['table' => 'talent_reposts', 'owner' => 'user_id', 'target' => 'talent_post_id', 'counter' => 'reposts_count'],
     'follow' => ['table' => 'pro_follows', 'owner' => 'follower_user_id', 'target' => 'target_user_id', 'counter' => 'followers_count'],
 ];
 
