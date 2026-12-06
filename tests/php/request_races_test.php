@@ -25,7 +25,7 @@ check('other insert errors still surface', str_contains($catch, 'throw $e;'));
 $up = (string)file_get_contents(__DIR__ . '/../../api/upload_document.php');
 $lock = substr($up, (int)strpos($up, '$pdo->beginTransaction();'), 2200);
 check('evidence cap re-counted under a lock on the job', str_contains($lock, 'SELECT id FROM service_requests WHERE id = :id FOR UPDATE')
-    && str_contains($lock, '>= DISPUTE_EVIDENCE_MAX'));
+    && (str_contains($lock, '>= DISPUTE_EVIDENCE_MAX') || str_contains($lock, 'dispute_evidence_limit_error(')));
 check('lead photo cap re-counted under a lock on the lead', str_contains($lock, 'SELECT id FROM leads WHERE id = :id FOR UPDATE')
     && str_contains($lock, 'lead_photo_error((int)$cnt->fetchColumn()'));
 check('over the cap: rolled back and the stored file removed', str_contains($lock, '$pdo->rollBack();') && str_contains($lock, '@unlink($destPath);'));

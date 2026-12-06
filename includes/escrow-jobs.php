@@ -227,3 +227,45 @@ function dispute_timeline(array $case, ?array $decision): array
         ],
     ];
 }
+
+/**
+ * Per-party dispute evidence quota (customer and pro each get DISPUTE_EVIDENCE_MAX
+ * independent slots so one party cannot exhaust the shared cap to block defense).
+ *
+ * @param list<array<string,mixed>> $evidenceRows rows with `uploader_user_id` or `uploaderUserId`
+ * @return array{myEvidenceCount:int,evidenceMax:int,evidenceRemaining:int,overLimit:bool}
+ */
+function dispute_evidence_quota_for(array $evidenceRows, int $viewerUserId, int $maxPerParty = DISPUTE_EVIDENCE_MAX): array
+{
+    $mine = 0;
+    if ($viewerUserId > 0) {
+        foreach ($evidenceRows as $row) {
+            $uid = (int)($row['uploader_user_id'] ?? $row['uploaderUserId'] ?? 0);
+            if ($uid === $viewerUserId) {
+                $mine++;
+            }
+        }
+    }
+    $remaining = max(0, $maxPerParty - $mine);
+    return [
+        'myEvidenceCount'   => $mine,
+        'evidenceMax'       => $maxPerParty,
+        'evidenceRemaining' => $remaining,
+        'overLimit'         => $mine >= $maxPerParty,
+    ];
+}
+
+/**
+ * @return array{errorCode:string,message:string,status:int}|null
+ */
+function dispute_evidence_limit_error(int $existingUploaderCount, int $maxPerParty = DISPUTE_EVIDENCE_MAX): ?array
+{
+    if ($existingUploaderCount >= $maxPerParty) {
+        return [
+            'errorCode' => 'EVIDENCE_LIMIT',
+            'message'   => 'Taraf başına en fazla ' . $maxPerParty . ' kanıt ekleyebilirsiniz.',
+            'status'    => 409,
+        ];
+    }
+    return null;
+}
