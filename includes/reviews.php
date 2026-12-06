@@ -41,10 +41,14 @@ function validate_review_payload(mixed $stars, mixed $comment): array
     if (mb_strlen($text) > REVIEW_COMMENT_MAX_CHARS) {
         $errors['comment'] = 'Yorum en fazla ' . REVIEW_COMMENT_MAX_CHARS . ' karakter olabilir.';
     }
+    $clean = $text === '' ? null : mb_substr($text, 0, REVIEW_COMMENT_MAX_CHARS);
+    if ($clean !== null && function_exists('mask_phone_numbers')) {
+        $clean = mask_phone_numbers($clean);
+    }
     return [
         'errors'  => $errors,
         'stars'   => (int)$starsInt,
-        'comment' => $text === '' ? null : mb_substr($text, 0, REVIEW_COMMENT_MAX_CHARS),
+        'comment' => $clean,
     ];
 }
 
@@ -62,7 +66,11 @@ function validate_review_reply(mixed $reply): array
     } elseif (mb_strlen($text) > REVIEW_COMMENT_MAX_CHARS) {
         $errors['reply'] = 'Yanıt en fazla ' . REVIEW_COMMENT_MAX_CHARS . ' karakter olabilir.';
     }
-    return ['errors' => $errors, 'reply' => mb_substr($text, 0, REVIEW_COMMENT_MAX_CHARS)];
+    $clean = mb_substr($text, 0, REVIEW_COMMENT_MAX_CHARS);
+    if ($clean !== '' && function_exists('mask_phone_numbers')) {
+        $clean = mask_phone_numbers($clean);
+    }
+    return ['errors' => $errors, 'reply' => $clean];
 }
 
 /**
@@ -165,12 +173,22 @@ function review_row(array $r, int $viewerId): array
         $out['jobId']          = (int)($r['service_request_id'] ?? 0);
         $out['reviewerUserId'] = $reviewerId;
     }
+    $commentText = isset($r['comment']) && $r['comment'] !== '' ? (string)$r['comment'] : null;
+    $replyText   = isset($r['reply']) && $r['reply'] !== '' ? (string)$r['reply'] : null;
+    if (function_exists('mask_phone_numbers')) {
+        if ($commentText !== null) {
+            $commentText = mask_phone_numbers($commentText);
+        }
+        if ($replyText !== null) {
+            $replyText = mask_phone_numbers($replyText);
+        }
+    }
     return $out + [
         'proUserId'    => $proId,
         'reviewerName' => $showFull ? $fullName : mask_reviewer_name($fullName),
         'stars'        => (int)($r['stars'] ?? 0),
-        'comment'      => isset($r['comment']) && $r['comment'] !== '' ? (string)$r['comment'] : null,
-        'reply'        => isset($r['reply']) && $r['reply'] !== '' ? (string)$r['reply'] : null,
+        'comment'      => $commentText,
+        'reply'        => $replyText,
         'repliedAt'    => isset($r['replied_at']) ? (string)$r['replied_at'] : null,
         'createdAt'    => (string)($r['created_at'] ?? ''),
         'mine'         => $viewerId > 0 && $viewerId === $reviewerId,
