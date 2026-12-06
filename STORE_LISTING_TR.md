@@ -20,8 +20,9 @@ Bu dosya Google Play Console ve Apple App Store Connect formlarını dakikalar i
 
 | Mağaza Alanı | Canlı URL |
 | :--- | :--- |
-| **Gizlilik Politikası (Privacy Policy URL)** | `https://ustanomi-web-production.up.railway.app/gizlilik.html` |
-| **Hesap Silme URL'si (Google Play Data Safety & Apple 5.1.1)** | `https://ustanomi-web-production.up.railway.app/hesap-sil.html` |
+| **Gizlilik Politikası (Privacy Policy URL)** | `https://ustanomi.com/legal/gizlilik.html` |
+| **Kullanım Koşulları (Terms of Use URL)** | `https://ustanomi.com/legal/kullanim-kosullari.html` |
+| **Hesap Silme URL'si (Google Play Data Safety & Apple 5.1.1)** | `https://ustanomi.com/legal/hesap-silme.html` |
 | **Destek / İletişim E-Postası** | `destek@ustanomi.com` |
 | **Package Name / Bundle ID** | `com.ustanomi.app` |
 
@@ -32,28 +33,25 @@ Bu dosya Google Play Console ve Apple App Store Connect formlarını dakikalar i
 - **Uygulama Adı (App Name — 30 krk):**
   `Ustanomi`
 
-- **Google Play Kısa Açıklama (Short Description — 78/80 krk):**
-  `Belgeli ustalarla buluşun, ücretsiz ihale açın ve aşamalı onay ile çalışın.`
+- **Google Play Kısa Açıklama (Short Description — 80/80 krk):**
+  `Doğrulanmış uzmanlarla buluşun, teklif karşılaştırın ve güvenli havuzla çalışın.`
 
-- **Apple App Store Alt Başlık (Subtitle — 30/30 krk):**
-  `Belgeli Ustalar & İş Takibi`
+- **Apple App Store Alt Başlık (Subtitle — 28/30 krk):**
+  `Uzman Keşfet & Güvenli Havuz`
 
 - **Apple App Store Anahtar Kelimeler (Keywords — 100 krk sınırı):**
-  `usta,tadilat,iç mimar,tesisat,elektrik,boya,marangoz,ev yenileme,teklif,ihale,yapı malzemesi`
+  `usta,uzman,tadilat,tesisat,elektrik,boya,marangoz,ev yenileme,tamir,teklif,hizmet`
 
 - **Tam Açıklama (Full Description — Google Play & App Store):**
 ```text
-Ustanomi; ev sahipleri, iç mimarlar, işletmeler ve belgeli ustaları tek bir düzenli iş ve keşif platformunda buluşturur.
+Ustanomi; ev sahipleri, işletmeler ve doğrulanmış uzmanları güvenli bir keşif, teklif ve iş takibi platformunda buluşturur.
 
 ÖNE ÇIKAN ÖZELLİKLER:
-• Gerçek Uygulama Videoları & Hikâyeler: Tadilat, elektrik, tesisat, ahşap marangozluk, seramik ve dekoratif sıva ustalarının gerçek iş örneklerini ve öncesi/sonrası karelerini inceleyin.
-• Ücretsiz İhale & Teklif Karşılaştırma: Telefon numaranızı paylaşmadan iş talebi açın, bölgenizdeki ustalardan şeffaf teklifler alın ve teklifleri kıyaslayın.
-• Aşamalı İş Takibi (%30 / %40 / %30): Büyük tadilat ve yenileme işlerini fotoğraf kanıtlı etaplara bölerek adım adım takip edin ve dijital imzalı PDF sözleşme oluşturun.
-• Acil Usta Radarı & Görüntülü Ön Keşif: Konum izni verdiğinizde çevrenizdeki aktif ustalara mesafeye göre ulaşın veya randevu takviminden keşif saati seçin.
-• B2B Yapı Malzemesi & Proforma Ağı: Tedarikçilerden toptan proforma teklifi alın, sevkiyatlarınızı takip edin.
-• Güvenli İletişim: Uygulama içi mesajlaşmada telefon numarası ve IBAN sızıntı filtresiyle düzenli iletişim kurun.
-
-Not: Ödeme kuruluşu (PayTR/iyzico) entegrasyon modülü şu an test/sandbox modundadır; gerçek kart tahsilatı yalnızca canlı ödeme anahtarları etkinleştirildiğinde kullanılır.
+• Gerçek Uygulama Videoları & Hikâyeler: Tadilat, elektrik, tesisat, marangozluk, seramik ve boya uzmanlarının gerçek iş videolarını, vitrin profillerini ve müşteri değerlendirmelerini inceleyin.
+• Şeffaf Talep & Teklif Karşılaştırma: Kişisel telefon numaranızı herkese açık paylaşmadan fotoğraflı iş talebi oluşturun, uzmanlardan gelen fiyat ve süre tekliflerini tek ekranda karşılaştırın.
+• Güvenli Havuz (Escrow) Koruması: Anlaştığınız işin tutarı havuz hesabında güvende tutulur; iş tamamlanıp onayınız alındığında uzmana aktarılır. Uyuşmazlık durumunda iki taraf da fotoğraflı kanıt ekleyerek inceleme başlatabilir.
+• Korumalı Mesajlaşma: İş kesinleşene kadar telefon numarası, e-posta ve IBAN bilgilerini otomatik maskeleyen güvenli uygulama içi sohbet ile iletişim kurun.
+• Kolay Hesap ve Gizlilik Yönetimi: Yorum filtreleme, kullanıcı engelleme, içerik bildirme ve uygulama içinden tek dokunuşla kalıcı hesap silme kontrollerine istediğiniz an erişin.
 ```
 
 ---
@@ -68,7 +66,7 @@ Not: Ödeme kuruluşu (PayTR/iyzico) entegrasyon modülü şu an test/sandbox mo
   - Apple App Store 6.9" Ekran Görüntüleri (`5 adet • 1320×2868`): `store-assets/screenshots/ios-6.9/` (`01_kesfet.png` – `05_profil.png`)
   - Apple App Store 6.7" Ekran Görüntüleri (`5 adet • 1290×2796`): `store-assets/screenshots/ios-6.7/` (`01_kesfet.png` – `05_profil.png`)
 - **Google Play Veri Güvenliği / Apple App Privacy Beyanı:**
-  - *Toplanan Veriler:* Ad soyad, e-posta, telefon numarası, kullanıcı fotoğrafları/belgeleri (isteğe bağlı yükleme), yaklaşık/hassas konum (yalnızca Acil Radar kullanıldığında).
+  - *Toplanan Veriler:* Ad soyad, telefon numarası, kullanıcı fotoğraf/videoları ve uzman doğrulama belgeleri (isteğe bağlı yükleme), usta ödeme IBAN bilgisi. Hassas GPS konumu toplanmaz.
   - *Veri Şifreleme:* Aktarım sırasında HTTPS/TLS ile şifrelenir.
-  - *Hesap Silme:* Uygulama içi ve web (`https://ustanomi-web-production.up.railway.app/hesap-sil.html`) üzerinden sağlanır.
+  - *Hesap Silme:* Uygulama içi ve web (`https://ustanomi.com/legal/hesap-silme.html`) üzerinden sağlanır.
   - *Üçüncü Taraflarla Paylaşım / Reklam:* Veri satılmaz; reklam takibi (IDFA / AdID) yapılmaz.

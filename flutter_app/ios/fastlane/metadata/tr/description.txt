@@ -1,11 +1,8 @@
-Ustanomi; ev sahipleri, iç mimarlar, işletmeler ve belgeli ustaları tek bir düzenli iş ve keşif platformunda buluşturur.
+Ustanomi; ev sahipleri, işletmeler ve doğrulanmış uzmanları güvenli bir keşif, teklif ve iş takibi platformunda buluşturur.
 
 ÖNE ÇIKAN ÖZELLİKLER:
-• Gerçek Uygulama Videoları & Hikâyeler: Tadilat, elektrik, tesisat, ahşap marangozluk, seramik ve dekoratif sıva ustalarının gerçek iş örneklerini ve öncesi/sonrası karelerini inceleyin.
-• Ücretsiz İhale & Teklif Karşılaştırma: Telefon numaranızı paylaşmadan iş talebi açın, bölgenizdeki ustalardan şeffaf teklifler alın ve teklifleri kıyaslayın.
-• Aşamalı İş Takibi (%30 / %40 / %30): Büyük tadilat ve yenileme işlerini fotoğraf kanıtlı etaplara bölerek adım adım takip edin ve dijital imzalı PDF sözleşme oluşturun.
-• Acil Usta Radarı & Görüntülü Ön Keşif: Konum izni verdiğinizde çevrenizdeki aktif ustalara mesafeye göre ulaşın veya randevu takviminden keşif saati seçin.
-• B2B Yapı Malzemesi & Proforma Ağı: Tedarikçilerden toptan proforma teklifi alın, sevkiyatlarınızı takip edin.
-• Güvenli İletişim: Uygulama içi mesajlaşmada telefon numarası ve IBAN sızıntı filtresiyle düzenli iletişim kurun.
-
-Not: Ödeme kuruluşu (PayTR/iyzico) entegrasyon modülü şu an test/sandbox modundadır; gerçek kart tahsilatı yalnızca canlı ödeme anahtarları etkinleştirildiğinde kullanılır.
+• Gerçek Uygulama Videoları & Hikâyeler: Tadilat, elektrik, tesisat, marangozluk, seramik ve boya uzmanlarının gerçek iş videolarını, vitrin profillerini ve müşteri değerlendirmelerini inceleyin.
+• Şeffaf Talep & Teklif Karşılaştırma: Kişisel telefon numaranızı herkese açık paylaşmadan fotoğraflı iş talebi oluşturun, uzmanlardan gelen fiyat ve süre tekliflerini tek ekranda karşılaştırın.
+• Güvenli Havuz (Escrow) Koruması: Anlaştığınız işin tutarı havuz hesabında güvende tutulur; iş tamamlanıp onayınız alındığında uzmana aktarılır. Uyuşmazlık durumunda iki taraf da fotoğraflı kanıt ekleyerek inceleme başlatabilir.
+• Korumalı Mesajlaşma: İş kesinleşene kadar telefon numarası, e-posta ve IBAN bilgilerini otomatik maskeleyen güvenli uygulama içi sohbet ile iletişim kurun.
+• Kolay Hesap ve Gizlilik Yönetimi: Yorum filtreleme, kullanıcı engelleme, içerik bildirme ve uygulama içinden tek dokunuşla kalıcı hesap silme kontrollerine istediğiniz an erişin.

@@ -41,12 +41,12 @@ ServerSignature Off
     RewriteRule ^[^/]+\.(md|json|lock|yml|yaml|sql|sh|ini)$ - [F,L]
 
     # Static web app lives in /www: serve it at the root for every path that
-    # is not an API / admin / uploads request.
-    RewriteCond %{REQUEST_URI} !^/(api|admin|uploads|www)(/|$)
+    # is not an API / admin / uploads / legal request.
+    RewriteCond %{REQUEST_URI} !^/(api|admin|uploads|legal|www)(/|$)
     RewriteCond %{DOCUMENT_ROOT}/www%{REQUEST_URI} -f
     RewriteRule ^(.*)$ /www/$1 [L]
 
-    RewriteCond %{REQUEST_URI} !^/(api|admin|uploads|www)(/|$)
+    RewriteCond %{REQUEST_URI} !^/(api|admin|uploads|legal|www)(/|$)
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^ /www/index.html [L]
