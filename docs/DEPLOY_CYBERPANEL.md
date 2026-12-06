@@ -12,7 +12,7 @@ Yayılma 5 dk – 24 sa. Kontrol: `nslookup ustanomi.com 1.1.1.1`.
 1. **Websites → Create Website:** Domain `ustanomi.com`, PHP **8.2**, SSL kutusunu işaretleyin.
    CyberPanel `/home/ustanomi.com/public_html` ve bir sistem kullanıcısı oluşturur.
 2. **Websites → List → Manage → PHP Extensions** (ya da Server → PHP → Install Extensions,
-   lsphp82): `pdo_mysql`, `fileinfo`, `mbstring`, `opcache` kurulu olsun.
+   lsphp82): `pdo_mysql`, `fileinfo`, `mbstring`, `sodium`, `openssl`, `curl`, `opcache` kurulu olsun (`sodium` yönetici TOTP şifrelemesi, `openssl` IBAN şifrelemesi, `curl` SMS/PayTR çağrıları için zorunludur).
 3. **Databases → Create Database:** site `ustanomi.com`, bir DB adı ve kullanıcı seçin.
    Şifreyi panel üretir; yalnızca aşağıdaki dosyaya yazın.
 4. **File Manager** (ustanomi.com) ile `public_html`'in bir **üstüne**, yani `/home/ustanomi.com/`
@@ -27,10 +27,15 @@ Yayılma 5 dk – 24 sa. Kontrol: `nslookup ustanomi.com 1.1.1.1`.
    # Mağaza incelemesi (isteğe bağlı, bkz. docs/STORE_REVIEW_NOTES.md)
    USTANOMI_REVIEW_PHONES=+905550000001,+905550000002
    USTANOMI_REVIEW_OTP=degistir-6-hane
+   # Yönetici TOTP sırlarını şifreleyen 32 baytlık libsodium anahtarı (zorunlu; yoksa admin girişi 500 verir).
+   # Üretmek için: openssl rand -base64 32
+   ADMIN_TOTP_KEY=base64-32-bayt-totp-anahtari
    # Usta IBAN'larını şifreleyen AES-256-GCM anahtarı (zorunlu; yoksa ödeme bilgisi kaydı 503 verir).
    # Üretmek için: php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'  (ya da: openssl rand -base64 32)
    # Anahtarı değiştirmek eski kayıtları okunamaz yapar; yedekleyin.
    USTANOMI_PAYOUT_KEY=base64-32-bayt-anahtar
+   # Ters proxy (Cloudflare / yük dengeleyici) arkasında X-Forwarded-For ve X-Forwarded-Proto başlıklarına güvenmek için:
+   # TRUST_PROXY=1
    # Uygulama oturumunun sunucuda saklanma süresi, saniye (varsayılan 30 gün; en az 1 saat).
    # USTANOMI_SESSION_LIFETIME=2592000
    # OTP SMS sağlayıcısı (includes/sms/). Tanımsızsa FakeSender kullanılır
@@ -44,11 +49,14 @@ Yayılma 5 dk – 24 sa. Kontrol: `nslookup ustanomi.com 1.1.1.1`.
    # ILETIMERKEZI_API_KEY=...
    # ILETIMERKEZI_API_HASH=...
    # ILETIMERKEZI_SENDER_ID=...
-   # Ödeme sağlayıcısı (includes/payments/). Gerçek bir sağlayıcı (iyzico/PayTR)
-   # henüz implement edilmedi; USTANOMI_PAYMENT_PROVIDER + ilgili *Gateway
-   # sınıfı eklenince kullanılır. Production'da ALLOW_FAKE_GATEWAY
-   # ayarlanmamalıdır. Gerçek ödeme sağlayıcısı implement edilene kadar
-   # checkout bilinçli olarak 503 döner.
+   # Ödeme sağlayıcısı (includes/payments/paytr_gateway.php). Canlıda ALLOW_FAKE_GATEWAY
+   # kesinlikle tanımlanmamalıdır (tanımsızsa FakeGateway reddedilir, fail-closed).
+   # PayTR gerçek para akışı için PAYTR_TEST_MODE=0 yapın (varsayılan 1 = test modu).
+   USTANOMI_PAYMENT_PROVIDER=paytr
+   PAYTR_MERCHANT_ID=...
+   PAYTR_MERCHANT_KEY=...
+   PAYTR_MERCHANT_SALT=...
+   PAYTR_TEST_MODE=0
    ESCROW_WEBHOOK_SECRET=degistir-webhook-hmac-sirri
    # Apple ile giriş (api/apple_login.php). Uygulamanın bundle ID'si; tanımsızsa
    # uç 503 döner (fail-closed). Uygulama da USTANOMI_APPLE_SIGNIN=true ile derlenmeli.

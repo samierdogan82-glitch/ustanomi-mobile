@@ -50,6 +50,9 @@ function admin_client_ip(): string {
 }
 
 function admin_is_https(): bool {
+    if (function_exists('request_is_https')) {
+        return request_is_https();
+    }
     return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
         || ((int)($_SERVER['SERVER_PORT'] ?? 80) === 443);
 }
