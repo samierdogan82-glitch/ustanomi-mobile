@@ -50,7 +50,7 @@ if ($action === 'register_kyc') {
         json_response(['status' => 'error', 'errorCode' => 'WEAK_PASSWORD', 'message' => 'Şifreniz en az 8 karakter olmalı, büyük harf ve rakam içermelidir.'], 400);
     }
     if (!$kvkkAccepted || !$escrowAccepted) {
-        json_response(['status' => 'error', 'errorCode' => 'CONSENT_REQUIRED', 'message' => 'KVKK ve Ticari Güvenli Havuz sözleşmesi onaylanmalıdır.'], 400);
+        json_response(['status' => 'error', 'errorCode' => 'CONSENT_REQUIRED', 'message' => 'KVKK metnini ve ödeme koşullarını onaylayın.'], 400);
     }
 
     $tcknHash   = tckn_hash($tckn);

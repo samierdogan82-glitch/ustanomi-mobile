@@ -98,7 +98,7 @@ class _PayoutProfileScreenState extends ConsumerState<PayoutProfileScreen> {
           else
             const _Banner(
                 text:
-                    'Güvenli havuzdan size aktarılacak ödemeler için IBAN, ad soyad '
+                    'PayTR\'den ödeme alabilmeniz için IBAN, ad soyad '
                     'veya unvan ve T.C. Kimlik No ya da Vergi No gerekir. Bilgiler '
                     'şifreli saklanır; teklif vermek için zorunludur.'),
           const SizedBox(height: 16),
@@ -292,7 +292,7 @@ Future<void> showPayoutRequiredSheet(BuildContext context,
             ]),
             const SizedBox(height: 8),
             Text(
-                'Güvenli havuzdaki ödemenin sana aktarılabilmesi için IBAN, ad soyad '
+                'PayTR\'den ödeme alabilmen için IBAN, ad soyad '
                 'veya unvan ve T.C. Kimlik No ya da Vergi No gerekir. Bir kez girince '
                 'tüm taleplere teklif verebilirsin.',
                 style: TextStyle(color: context.colors.textMuted)),

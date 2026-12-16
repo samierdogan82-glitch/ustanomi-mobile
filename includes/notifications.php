@@ -107,7 +107,7 @@ function marketplace_notification(string $event, array $ctx): array
             return [
                 'type'     => 'OFFER_ACCEPTED',
                 'title'    => 'Teklifin kabul edildi',
-                'body'     => $leadTxt . $priceTxt . ' · Ödeme güvenli havuzda, işi başlatabilirsin.',
+                'body'     => $leadTxt . $priceTxt . ' · Ödeme alındı. İş onaylanana kadar tutar PayTR\'de bekler.',
                 'deepLink' => '/jobs',
             ];
         case 'OFFER_REJECTED':

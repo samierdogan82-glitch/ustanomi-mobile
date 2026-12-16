@@ -324,7 +324,7 @@ class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
         contentPadding: EdgeInsets.zero,
         controlAffinity: ListTileControlAffinity.leading,
         title: const Text(
-            'KVKK aydınlatma metnini okudum; Güvenli Havuz sözleşmesini (%88 uzman / %12 platform) kabul ediyorum.',
+            'KVKK aydınlatma metnini okudum. Ödeme koşullarını (%88 uzman / %12 platform) kabul ediyorum.',
             style: TextStyle(fontSize: 13)),
         subtitle: _errors['escrowConsent'] != null
             ? Text(_errors['escrowConsent']!,

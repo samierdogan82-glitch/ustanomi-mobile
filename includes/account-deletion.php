@@ -210,7 +210,7 @@ function account_deletion_blocker(PDO $pdo, int $userId): ?array
     $active->execute([':u1' => $userId, ':u2' => $userId]);
     if ((int)$active->fetchColumn() > 0) {
         return ['code' => 'ACTIVE_ESCROW_BLOCKS_DELETION',
-            'message' => 'Güvenli Havuzda devam eden veya bloke edilmiş bir işleminiz bulunuyor. Lütfen önce aktif iş/teslim sürecini tamamlayınız.'];
+            'message' => 'Bekleyen veya bloke edilmiş bir ödemeniz var. Önce aktif iş ve teslim sürecini tamamlayın.'];
     }
     $unpaid = $pdo->prepare("SELECT COUNT(*) FROM escrow_transactions t JOIN service_requests r ON r.id = t.service_request_id
         LEFT JOIN payout_batches b ON b.id = t.payout_batch_id

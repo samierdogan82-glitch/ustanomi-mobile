@@ -33,7 +33,7 @@ class BecomeProCard extends StatelessWidget {
                                 fontWeight: FontWeight.w700, fontSize: 15)),
                         const SizedBox(height: 2),
                         Text(
-                            'Kimliğini doğrula, taleplere teklif ver, güvenli havuzla kazan.',
+                            'Kimliğini doğrula, taleplere teklif ver. Ödemen iş onaylanana kadar PayTR\'de bekler.',
                             style: TextStyle(
                                 color: context.colors.textMuted, fontSize: 12)),
                       ]),

@@ -101,7 +101,7 @@ describe("Ustanomi Native Capacitor Bridge, Universal Professions & Instagram/Ti
 		assert.equal(isAllowedUstanomiUrl("javascript:alert(1)"), false);
 	});
 
-	it("enforces Güvenli Havuz (Escrow) and AI Studio Lead/Offer state machine transitions", () => {
+	it("enforces payment and AI Studio Lead/Offer state machine transitions", () => {
 		assert.equal(
 			canTransitionEscrow("PENDING_PAYMENT", "FUNDS_HELD_IN_POOL"),
 			true,
@@ -477,7 +477,9 @@ describe("Ustanomi Native Capacitor Bridge, Universal Professions & Instagram/Ti
 		});
 		assert.equal(links.escrowDirectCheckoutUrl.includes("escrow=1"), true);
 		assert.equal(
-			links.sahibindenAdEmbedSnippetTr.includes("USTANOMI GÜVENLİ HAVUZ"),
+			links.sahibindenAdEmbedSnippetTr.includes(
+				"Ödemen iş onaylanana kadar PayTR'de bekler.",
+			),
 			true,
 		);
 	});

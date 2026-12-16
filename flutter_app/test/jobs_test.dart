@@ -39,7 +39,7 @@ void main() {
     });
     expect(j.amountKurus, 165000);
     expect(j.masterId, 12);
-    expect(j.statusLabel, 'Güvenli havuzda');
+    expect(j.statusLabel, 'İş onayı bekleniyor');
     expect(j.isFinal, isFalse);
     expect(j.withStatus('REFUNDED').isFinal, isTrue);
   });

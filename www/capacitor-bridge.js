@@ -848,7 +848,7 @@ export function validateKycRegistrationPayload(payload) {
 			valid: false,
 			errorCode: "LEGAL_CONSENT_REQUIRED",
 			messageTr:
-				"Ticari işlem ve Güvenli Havuz koruması için KVKK ve Mesafeli Hizmet Sözleşmesini onaylayınız.",
+				"KVKK metnini ve Mesafeli Hizmet Sözleşmesini onaylayın. Ödemen iş onaylanana kadar PayTR'de bekler.",
 		};
 	}
 
@@ -1267,8 +1267,7 @@ export function createSealedProformaBidPayload(input) {
 		deliveryDays,
 		validUntilDate: validUntilIso,
 		escrowProvider: input.escrowProvider || "IYZICO_ESCROW",
-		escrowTrustGuaranteeTr:
-			"🛡️ BDDK Lisanslı Ödeme Kuruluşu (iyzico / PayTR Emanet Havuzu) Güvencesi: Ödemeniz iş/parça eksiksiz teslim edilip onaylanana kadar havuzda bloke edilir.",
+		escrowTrustGuaranteeTr: "Ödemen iş onaylanana kadar PayTR'de bekler.",
 		contractClauseTr: `Sabit Fiyat & Parça Garantisi Sözleşmesi (${contractRef}): ${input.supplierCompanyTitle.trim()}, belirtilen ${partOriginLabelTr} ve işçiliği toplam ${grandTotalTl.toFixed(2)} ₺ (KDV Dahil) sabit bedelle, ${deliveryDays} iş günü içinde teslim etmeyi ve ${warrantyMonths} ay garanti vermeyi taahhüt eder. Proforma harici sürpriz/ek ücret talep edilemez.`,
 		financials: canViewerSeePrice
 			? {
@@ -1355,7 +1354,7 @@ export const EXTERNAL_COMMERCE_CONNECTORS = Object.freeze({
 		]),
 		autoSyncFields: Object.freeze([
 			"Hızlı Fiyat Kataloğu & Mesai Otomatik Yanıtı",
-			"Tek Tıkla Güvenli Havuz Teklif Bağlantısı",
+			"Teklif ve Ödeme Bağlantısı",
 		]),
 	}),
 	TRENDYOL_HEPSIBURADA: Object.freeze({
@@ -1570,7 +1569,7 @@ export function sanitizeInAppChatMessage(rawMessage, isEscrowLocked = false) {
 		cleanMessage: sanitized,
 		blockedLeakAttempt,
 		warningTr: blockedLeakAttempt
-			? "🛡️ Güvenliğiniz için telefon ve IBAN bilgileri yalnızca Güvenli Havuz sözleşmesi onaylandıktan sonra paylaşılabilir."
+			? "Telefon ve IBAN bilgileri ödeme doğrulanana kadar gizlenir. Ödemen iş onaylanana kadar PayTR'de bekler."
 			: null,
 	};
 }
@@ -1638,8 +1637,8 @@ export function createDmProformaMessageCard(input) {
 		isEscrowLocked: isLocked,
 		contactUnlocked: isLocked,
 		statusBadgeTr: isLocked
-			? "✓ Güvenli Havuzda Onaylandı • Konum & Telefon Kilidi Açıldı"
-			: "🔒 Havuz Onayı Bekleniyor (%88 Uzman / %12 Güvence)",
+			? "✓ Ödeme onaylandı • Konum ve telefon bilgileri açıldı"
+			: "🔒 Ödeme Onayı Bekleniyor (%88 Uzman / %12 Güvence)",
 	};
 }
 
@@ -1797,7 +1796,7 @@ export function evaluateAccountDeletionEligibility(params = {}) {
 			errorCode: "ACTIVE_ESCROW_BLOCKS_DELETION",
 			blockingCount: blocking.length,
 			messageTr:
-				"Güvenli Havuzda devam eden veya bloke edilmiş bir işleminiz olduğu için önce aktif teslim sürecini tamamlamalısınız.",
+				"Bekleyen veya bloke edilmiş bir ödemeniz var. Önce aktif iş ve teslim sürecini tamamlayın.",
 		};
 	}
 
@@ -2016,16 +2015,14 @@ export function buildOmnichannelEngagementLinks(params = {}) {
 		.replace(/[^a-zA-Z0-9_]/g, "")
 		.toLowerCase();
 	const escrowUrl = `https://ustanomi-web-production.up.railway.app/app/?pro=${encodeURIComponent(cleanHandle)}&escrow=1`;
-	const title = String(
-		params.title || "Güvenli Havuz & Proforma Teklifi",
-	).trim();
+	const title = String(params.title || "Ödeme ve Proforma Teklifi").trim();
 	const priceText = params.priceTl ? ` (${params.priceTl} ₺)` : "";
-	const shareText = `🛡️ ${title}${priceText} — Ödemeniz iş/parça teslimine kadar Ustanomi BDDK Emanet Havuzunda korunur: ${escrowUrl}`;
+	const shareText = `🛡️ ${title}${priceText} — Ödemen iş onaylanana kadar PayTR'de bekler. ${escrowUrl}`;
 
 	return {
 		proHandle: `@${cleanHandle}`,
 		escrowDirectCheckoutUrl: escrowUrl,
-		sahibindenAdEmbedSnippetTr: `🛡️ [USTANOMI GÜVENLİ HAVUZ & PROFORMA GARANTİSİ] Parça ve işçilik ödemeniz teslim onayına kadar emanet havuzda korunur: ${escrowUrl}`,
+		sahibindenAdEmbedSnippetTr: `Ustanomi · Ödemen iş onaylanana kadar PayTR'de bekler. ${escrowUrl}`,
 		whatsappInstantQuoteUrl: `https://wa.me/?text=${encodeURIComponent(shareText)}`,
 		instagramBioLink: escrowUrl,
 		sharePayload: {

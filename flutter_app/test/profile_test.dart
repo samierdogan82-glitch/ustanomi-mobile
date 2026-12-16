@@ -13,7 +13,7 @@ import 'package:ustanomi_flutter/features/settings/settings_screen.dart';
 class _BlockedAccountRepository implements AccountRepository {
   @override
   Future<String> deleteAccount() async =>
-      throw ApiException('Güvenli havuzda bekleyen ödemeniz var.',
+      throw ApiException('Bekleyen veya bloke edilmiş bir ödemeniz var.',
           statusCode: 409);
 }
 
@@ -102,6 +102,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(c.read(authControllerProvider).isLoggedIn, isTrue);
-    expect(find.textContaining('Güvenli havuzda'), findsOneWidget);
+    expect(find.textContaining('Bekleyen veya bloke edilmiş'), findsOneWidget);
   });
 }

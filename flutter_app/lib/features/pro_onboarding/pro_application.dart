@@ -111,7 +111,7 @@ class ProApplication {
           'documentIds': 'En fazla $kKycMaxDocuments belge eklenebilir.',
         if (!escrowConsent)
           'escrowConsent':
-              'KVKK ve Güvenli Havuz sözleşmesini onaylamanız gerekir.',
+              'KVKK metnini ve ödeme koşullarını onaylayın.',
       };
 
   Map<String, String> validate() => <String, String>{

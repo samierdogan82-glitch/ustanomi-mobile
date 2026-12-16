@@ -14,7 +14,9 @@ Tutarlar TL cinsindedir. Sağlayıcı masrafı sütunu yalnızca ustaya yansıt�
 | T13 · Mükellef | 2.500,00 | 0,00 | 416,67 | 2.083,33 | 300,00 | 2.200,00 | 20,83 | 25,00 | **2.154,17** |
 | T17 · Kısmi iade | 500,00 | 140,00 | 60,00 | 300,00 | 43,20 | 316,80 | 3,00 | 5,00 | **308,80** |
 | T17 · Tam iade | 500,00 | 500,00 | — | — | 0,00 | 0,00 | — | — | **0,00** |
-| T28 · Belgeli istisna örneği | 500,00 | 0,00 | 60,00 | 440,00 | 60,00 | 440,00 | 0,00 | 5,00 | **435,00** |
+| T28 · Belgeli istisna örneği | 500,00 | 0,00 | 83,33 | 416,67 | 60,00 | 440,00 | 0,00 | 5,00 | **435,00** |
+
+**17 Aralık 2026 · G2 / H1** — T28 için 8.333 kuruş KDV ayrıca girildi. Test, KDV hariç tutarın 41.667 kuruş, tevkifatın sıfır ve banka netinin 43.500 kuruş olduğunu doğruladı. T17’nin 6.000 kuruş KDV girdisi korundu. Aşağıdaki önceki test dökümü 16 Aralık çalışmasına aittir.
 
 - T13’te 134 TL taksit farkı hizmet bedeline veya kesinti hesabına eklenmedi. 2.500 TL, 300 TL komisyon, 20,83 TL tevkifat, 25 TL masraf ve 2.154,17 TL banka netine ayrıldı.
 - T17’de müşteri iki ayrı işte itiraz açtı. Her işte iki farklı yetkiliyle birer test iadesi yapıldı. Tekrar denemesinde ikinci iade olmadı. Tam iadede banka paketi oluşmadı. Kısmi iadede 308,81 TL banka sonucu reddedildi, 308,80 TL kabul edildi.

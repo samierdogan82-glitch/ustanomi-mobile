@@ -290,9 +290,9 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
             const SizedBox(height: 8),
             Text(
               widget.isDirect
-                  ? 'Talebi yalnızca bu uzman görür; ödeme iş onaylanana kadar '
-                      'güvenli havuzda tutulur.'
-                  : 'Ödeme, iş onaylanana kadar güvenli havuzda tutulur.',
+                  ? 'Talebi yalnızca bu uzman görür. '
+                      'Ödemen iş onaylanana kadar PayTR\'de bekler.'
+                  : 'Ödemen iş onaylanana kadar PayTR\'de bekler.',
               textAlign: TextAlign.center,
               style: TextStyle(color: context.colors.textMuted, fontSize: 12),
             ),

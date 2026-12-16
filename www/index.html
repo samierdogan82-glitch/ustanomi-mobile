@@ -850,7 +850,7 @@
                 </div>
                 <div class="live-emblem" id="live-center-emblem"></div>
                 <div style="font-weight:700;font-size:15px;" id="live-center-caption">Canlı Atölye ve Saha Yayını</div>
-                <div style="font-size:12px;color:rgba(255,255,255,0.72);margin-top:2px;" id="live-center-price">Hizmet başlangıç 4.500 ₺ · Havuz güvenceli</div>
+                <div style="font-size:12px;color:rgba(255,255,255,0.72);margin-top:2px;" id="live-center-price">Hizmet başlangıç 4.500 ₺ · Ödemen iş onaylanana kadar PayTR'de bekler.</div>
             </div>
 
             <div>
@@ -1298,7 +1298,7 @@
             $('live-cluster-tag').textContent = activeLiveStream.clusterTitleTr;
             $('live-center-emblem').innerHTML = topGift.svgMarkup;
             $('live-center-caption').textContent = `${activeLiveStream.displayName} · İş Başında`;
-            $('live-center-price').textContent = `Başlangıç ${money(activeLiveStream.startingServicePriceTl)} · Güvenli havuz`;
+            $('live-center-price').textContent = `Başlangıç ${money(activeLiveStream.startingServicePriceTl)} · Ödemen iş onaylanana kadar PayTR'de bekler.`;
             $('live-gift-banner-ico').innerHTML = topGift.svgMarkup;
             $('live-gift-banner-title').textContent = `${topGift.titleTr} · ${topGift.tier === 'LEGEND' ? 'EFSANE' : 'PRO'}`;
             $('live-gift-banner-sub').textContent = `anadolu_lojistik gönderdi · +${money(topGift.creatorNetTl)} usta cüzdanında`;
@@ -1671,12 +1671,12 @@
                         <div class="sub">Teklif · ${p.warrantyMonths} ay garanti</div>
                         <div class="title">${esc(p.serviceOrPartTitle)}</div>
                         <div class="amt num">${esc(money(p.totalAmountTl))}</div>
-                        <button type="button" class="${dmEscrowLocked ? 'btn-grey' : 'btn-blue'} btn-block dm-approve-escrow-btn" ${dmEscrowLocked ? 'disabled' : ''}>${dmEscrowLocked ? 'Havuzda onaylandı' : 'Güvenli havuzda onayla'}</button>
+                        <button type="button" class="${dmEscrowLocked ? 'btn-grey' : 'btn-blue'} btn-block dm-approve-escrow-btn" ${dmEscrowLocked ? 'disabled' : ''}>${dmEscrowLocked ? 'Ödeme onaylandı' : 'Ödemeyi onayla'}</button>
                     `;
                     card.querySelector('.dm-approve-escrow-btn').addEventListener('click', () => {
                         dmEscrowLocked = true;
                         triggerHapticImpact('MEDIUM');
-                        showToast('Tutar havuza alındı');
+                        showToast("Ödemen iş onaylanana kadar PayTR'de bekler.");
                         renderDmThread();
                     });
                     listEl.appendChild(card);

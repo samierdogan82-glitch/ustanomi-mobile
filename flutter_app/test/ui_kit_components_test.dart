@@ -158,7 +158,7 @@ void main() {
           home: Scaffold(
             body:
                 ListView(padding: const EdgeInsets.all(20), children: <Widget>[
-              AppButton('Güvenli havuza ödeme yap ve işi başlat',
+              AppButton('Ödeme koşullarını incele ve işi onayla',
                   icon: Icons.lock_rounded, expand: true, onPressed: () {}),
               const AppCard(
                 child: Row(children: <Widget>[

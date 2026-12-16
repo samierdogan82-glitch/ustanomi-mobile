@@ -69,7 +69,7 @@ class JobReceipt {
 
   /// Where the money is now, in the customer's words.
   String get statusLabel => switch (paymentStatus) {
-        'HELD' => 'Güvenli havuzda',
+        'HELD' => 'İş onayı bekleniyor',
         'RELEASED_TO_MASTER' => 'Uzmana serbest bırakıldı',
         'REFUNDED_TO_CUSTOMER' => 'İade edildi',
         _ => paymentStatus,

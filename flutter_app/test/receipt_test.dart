@@ -27,13 +27,13 @@ void main() {
             'proShareKurus': 145200,
             'platformFeeKurus': 19800,
           },
-          'terms': 'Ödeme güvenli havuzda tutulur.',
+          'terms': 'Ödemen iş onaylanana kadar PayTR\'de bekler.',
         },
       },
     });
     expect(r.jobId, 55);
     expect(r.reference, 'UST-TX-20261202-ABCD');
-    expect(r.statusLabel, 'Güvenli havuzda');
+    expect(r.statusLabel, 'İş onayı bekleniyor');
     expect(r.paidAt!.isUtc, isFalse, reason: 'shown in local time');
     expect(r.proName, 'Mehmet Usta');
     expect(r.customerName, 'Ayşe K.');

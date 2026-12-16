@@ -81,7 +81,7 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
       ref.read(leadsProvider.notifier).markOfferAccepted(widget.leadId);
       messenger.showSnackBar(SnackBar(
         content: Text(
-            '${_tl(r.totalKurus)} güvenli havuza alındı. Uzman işi bitirince onaylayın.'),
+            '${_tl(r.totalKurus)} ödeme alındı. Ödemen iş onaylanana kadar PayTR\'de bekler.'),
         action: SnackBarAction(
             label: 'İşlerim',
             onPressed: () {
@@ -264,7 +264,7 @@ class _OffersSummary extends StatelessWidget {
                   Text(
                       accepted
                           ? 'Bir teklif kabul edildi; iş İşlerim\'de.'
-                          : 'Seçtiğin teklifin ödemesi iş bitip onaylayana kadar güvenli havuzda bekler.',
+                          : 'Ödemen iş onaylanana kadar PayTR\'de bekler.',
                       style: TextStyle(
                           color: context.colors.textMuted,
                           fontSize: 12.5,

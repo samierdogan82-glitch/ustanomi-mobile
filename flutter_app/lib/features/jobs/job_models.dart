@@ -155,7 +155,7 @@ class EscrowJob {
 
 String escrowStatusLabel(String status) => switch (status) {
       'PENDING_PAYMENT' => 'Ödeme bekleniyor',
-      'FUNDS_HELD_IN_POOL' => 'Güvenli havuzda',
+      'FUNDS_HELD_IN_POOL' => 'İş onayı bekleniyor',
       'WORK_IN_PROGRESS' => 'İş devam ediyor',
       'CUSTOMER_APPROVED_RELEASED' => 'Ödeme serbest bırakıldı',
       'DISPUTED' => 'İtiraz açıldı',

@@ -290,7 +290,7 @@ class _DisputeFormState extends ConsumerState<_DisputeForm> {
         ),
         const SizedBox(height: 8),
         Text(
-            'Ödeme güvenli havuzda dondurulur; uzman gerekçeni görür ve yanıtlar, karar destek ekibinde.',
+            'Ödemen iş onaylanana kadar PayTR\'de bekler. İtirazını uzman yanıtlayabilir. Destek ekibi kanıtları inceler.',
             style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
         const SizedBox(height: 16),
         FilledButton.icon(

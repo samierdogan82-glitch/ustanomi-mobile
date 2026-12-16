@@ -376,7 +376,7 @@ if ($action === 'transition_escrow' || $action === 'visit') {
         }
         $currentStatus = (string)$req['escrow_status'];
         if (!can_transition_escrow($currentStatus, $nextState)) {
-            throw new RuntimeException('Geçersiz Güvenli Havuz durum geçişi.');
+            throw new RuntimeException('Ödeme durumu bu işlem için uygun değil.');
         }
 
         // Anti-IDOR + which moves the app may make at all. Paying

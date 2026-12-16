@@ -232,7 +232,7 @@ class DemoJobsRepository implements JobsRepository {
           'warrantyTerms': kWarrantyTerms['Ek garanti yok'],
         },
         'terms':
-            'Ödeme güvenli havuzda tutulur; iş bitip müşteri onaylayana kadar uzmana geçmez.',
+            'Ödemen iş onaylanana kadar PayTR\'de bekler.',
         'service': <String, Object?>{'title': job.title},
         'price': <String, Object?>{
           'proShareKurus': job.amountKurus - fee,
@@ -304,7 +304,7 @@ class DemoJobsRepository implements JobsRepository {
     if (!next.contains(nextStatus) ||
         _jobs[i].visit.refundPending ||
         (nextStatus == 'WORK_IN_PROGRESS' && _jobs[i].visit.blocked)) {
-      throw ApiException('Geçersiz Güvenli Havuz durum geçişi.',
+      throw ApiException('Ödeme durumu bu işlem için uygun değil.',
           statusCode: 403);
     }
     _jobs[i] = _jobs[i].withStatus(nextStatus);

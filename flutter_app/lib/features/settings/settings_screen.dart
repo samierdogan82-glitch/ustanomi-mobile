@@ -194,7 +194,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
           children: <Widget>[
             const Text(
                 'Profiliniz, talepleriniz ve kimlik verileriniz kalıcı olarak silinir. '
-                'Güvenli havuzda bekleyen ödemeniz varsa önce iş tamamlanmalıdır.'),
+                'Bekleyen bir ödeme varsa önce işi tamamlamalısın. Ödemen iş onaylanana kadar PayTR\'de bekler.'),
             const SizedBox(height: 12),
             CheckboxListTile(
               value: _understood,

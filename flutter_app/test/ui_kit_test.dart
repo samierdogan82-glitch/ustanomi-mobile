@@ -10,8 +10,8 @@ void main() {
   testWidgets('a status is shown with an icon, never by colour alone',
       (WidgetTester tester) async {
     await tester.pumpWidget(
-        _host(const StatusChip('Güvenli havuzda', tone: StatusTone.info)));
-    expect(find.text('Güvenli havuzda'), findsOneWidget);
+        _host(const StatusChip('İş onayı bekleniyor', tone: StatusTone.info)));
+    expect(find.text('İş onayı bekleniyor'), findsOneWidget);
     expect(find.byIcon(StatusTone.info.icon), findsOneWidget);
   });
 

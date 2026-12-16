@@ -33,11 +33,11 @@ Bu dosya Google Play Console ve Apple App Store Connect formlarını dakikalar i
 - **Uygulama Adı (App Name — 30 krk):**
   `Ustanomi`
 
-- **Google Play Kısa Açıklama (Short Description — 80/80 krk):**
-  `Doğrulanmış uzmanlarla buluşun, teklif karşılaştırın ve güvenli havuzla çalışın.`
+- **Google Play Kısa Açıklama (Short Description — 67/80 krk):**
+  `Teklifleri karşılaştır. Ödemen iş onaylanana kadar PayTR'de bekler.`
 
 - **Apple App Store Alt Başlık (Subtitle — 28/30 krk):**
-  `Uzman Keşfet & Güvenli Havuz`
+  `PayTR'de onay bekleyen ödeme`
 
 - **Apple App Store Anahtar Kelimeler (Keywords — 100 krk sınırı):**
   `usta,uzman,tadilat,tesisat,elektrik,boya,marangoz,ev yenileme,tamir,teklif,hizmet`
@@ -49,7 +49,7 @@ Ustanomi; ev sahipleri, işletmeler ve doğrulanmış uzmanları güvenli bir ke
 ÖNE ÇIKAN ÖZELLİKLER:
 • Gerçek Uygulama Videoları & Hikâyeler: Tadilat, elektrik, tesisat, marangozluk, seramik ve boya uzmanlarının gerçek iş videolarını, vitrin profillerini ve müşteri değerlendirmelerini inceleyin.
 • Şeffaf Talep & Teklif Karşılaştırma: Kişisel telefon numaranızı herkese açık paylaşmadan fotoğraflı iş talebi oluşturun, uzmanlardan gelen fiyat ve süre tekliflerini tek ekranda karşılaştırın.
-• Güvenli Havuz (Escrow) Koruması: Anlaştığınız işin tutarı havuz hesabında güvende tutulur; iş tamamlanıp onayınız alındığında uzmana aktarılır. Uyuşmazlık durumunda iki taraf da fotoğraflı kanıt ekleyerek inceleme başlatabilir.
+• Ödemen iş onaylanana kadar PayTR'de bekler. Uyuşmazlık durumunda iki taraf da fotoğraflı kanıt ekleyerek inceleme başlatabilir.
 • Korumalı Mesajlaşma: İş kesinleşene kadar telefon numarası, e-posta ve IBAN bilgilerini otomatik maskeleyen güvenli uygulama içi sohbet ile iletişim kurun.
 • Kolay Hesap ve Gizlilik Yönetimi: Yorum filtreleme, kullanıcı engelleme, içerik bildirme ve uygulama içinden tek dokunuşla kalıcı hesap silme kontrollerine istediğiniz an erişin.
 ```

@@ -1,7 +1,7 @@
 {
-	"name": "Ustanomi — Güvenli Havuz & Doğrulanmış Usta Ağı",
+	"name": "Ustanomi — Doğrulanmış Usta Ağı",
 	"short_name": "Ustanomi",
-	"description": "Türkiye'nin Güvenli Havuz Korumalı Usta, Tadilat ve B2B Yapı Malzemesi Mobil Uygulaması",
+	"description": "Ustanomi ile ustaları keşfet ve teklifleri karşılaştır. Ödemen iş onaylanana kadar PayTR'de bekler.",
 	"lang": "tr",
 	"start_url": "/index.html",
 	"display": "standalone",

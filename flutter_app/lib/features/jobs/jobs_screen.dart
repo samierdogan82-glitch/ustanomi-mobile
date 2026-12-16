@@ -72,9 +72,9 @@ class JobsList extends ConsumerWidget {
             ? ListView(children: const <Widget>[
                 EmptyState(
                   icon: Icons.verified_user_outlined,
-                  title: 'Henüz güvenli havuzda iş yok.',
+                  title: 'Henüz iş yok.',
                   message:
-                      'Bir teklifi kabul edip ödediğinde iş burada görünür; para iş bitene kadar havuzda bekler.',
+                      'Bir teklifi kabul edip ödediğinde iş burada görünür. Ödemen iş onaylanana kadar PayTR\'de bekler.',
                 ),
               ])
             : ListView.separated(

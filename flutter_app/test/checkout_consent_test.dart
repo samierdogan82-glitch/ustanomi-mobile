@@ -235,7 +235,7 @@ void main() {
     expect((body['consents'] as Map)['preInfoAccepted'], isTrue);
     expect((body['consents'] as Map)['distanceContractAccepted'], isTrue);
     expect((body['consents'] as Map)['termsVersion'], kLegalVersion);
-    expect(find.textContaining('güvenli havuza alındı'), findsOneWidget);
+    expect(find.textContaining("ödeme alındı. Ödemen iş onaylanana kadar PayTR'de bekler."), findsOneWidget);
   });
 }
 

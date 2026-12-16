@@ -24,7 +24,7 @@ const String kLegalVersion = '2026-12-15.2';
 const String kVisitTerms =
     'İş başlamadan önce İşlerim ekranında “İşi iptal et” seçeneğiyle cayma veya iptal bildirimi yapabilirsiniz. Usta gelmezse “Usta gelmedi” seçeneğiyle iptal edebilirsiniz. Her iki durumda da başlatma durdurulur ve bedelin tamamı kesintisiz iade edilir. İade talebi ve ödeme kuruluşunun doğruladığı sonuç iki tarafa ayrı ayrı bildirilir.\n\n'
     'Usta müşteriyi adreste bulamazsa bunu bildirir. İş bekler ve kesinti yapılmaz. Taraflardan biri ileri bir tarih önerirse diğer taraf kabul edene kadar tarih değişmez. Açık öneri sırasında iş başlayamaz. Ret veya geri çekme önceki durumu korur. Müşteri işe başlanana kadar iptal edebilir. Uyuşmazlıklar için “İtiraz et” seçeneği ayrıca kullanılabilir.\n\n'
-    'Pilot kapsamındaki yerinde hizmetlerde ilk 14 gün içinde başlamak için İşlerim ekranında ayrı bir erken başlama onayı istenir. Ödeme tek başına bu onayı vermez. Mesafeli Sözleşmeler Yönetmeliği m.15/1-h kapsamındaki hizmetlerde, cayma süresi dolmadan onayınızla hizmete başlanması halinde cayma hakkı istisnası uygulanabilir.';
+    'Pilot kapsamındaki yerinde hizmetlerde ilk 14 gün içinde başlamak için İşlerim ekranında ayrı bir erken başlama onayı istenir. Ödeme tek başına bu onayı vermez. Mesafeli Sözleşmeler Yönetmeliği m.15 kapsamındaki hizmetlerde, cayma süresi dolmadan onayınızla hizmete başlanması halinde cayma hakkı istisnası uygulanabilir.';
 
 class LegalSection {
   const LegalSection(this.heading, this.body);
@@ -60,7 +60,7 @@ const LegalDoc kPrivacyPolicy = LegalDoc(
       'Ustanomi uygulaması ve ustanomi.com ("Platform") $kLegalCompany tarafından işletilir. Bu politika, Platform\'u kullandığınızda hangi verilerin toplandığını, nasıl kullanıldığını ve haklarınızı açıklar.',
   sections: <LegalSection>[
     LegalSection('Topladığımız veriler',
-        'Hesap verileri: telefon numarası, ad-soyad, kullanıcı adı, şehir, usta hesaplarında meslek ve belge bilgileri.\n\nİçerik: yüklediğiniz videolar, hikâyeler, yorumlar, beğeniler, talepler, teklifler ve mesajlar.\n\nİşlem verileri: güvenli havuz (escrow) işlemleri, ödeme referansları (kart bilgileri Platform\'da saklanmaz; ödeme kuruluşunda kalır).\n\nTeknik veriler: cihaz türü, uygulama sürümü, IP adresi, çökme ve hata kayıtları.'),
+        'Hesap verileri: telefon numarası, ad-soyad, kullanıcı adı, şehir, usta hesaplarında meslek ve belge bilgileri.\n\nİçerik: yüklediğiniz videolar, hikâyeler, yorumlar, beğeniler, talepler, teklifler ve mesajlar.\n\nİşlem verileri: ödeme işlemleri, ödeme referansları (kart bilgileri Platform\'da saklanmaz; ödeme kuruluşunda kalır).\n\nTeknik veriler: cihaz türü, uygulama sürümü, IP adresi, çökme ve hata kayıtları.'),
     LegalSection('Verileri ne için kullanırız',
         'Hesabınızı oluşturmak ve SMS ile doğrulamak; müşteri ile usta arasında talep, teklif ve ödeme akışını yürütmek; içerikleri göstermek ve sıralamak; dolandırıcılık, spam ve kötüye kullanımı önlemek; yasal yükümlülükleri (fatura, vergi, kolluk talepleri) yerine getirmek; size hizmet bildirimleri göndermek.'),
     LegalSection('Paylaşım',
@@ -104,17 +104,17 @@ const LegalDoc kTerms = LegalDoc(
       'Bu koşullar, $kLegalCompany tarafından işletilen Ustanomi Platformu\'nun kullanımını düzenler. Platform\'u kullanarak bu koşulları kabul etmiş olursunuz.',
   sections: <LegalSection>[
     LegalSection('Platformun rolü',
-        'Ustanomi, hizmet almak isteyen müşteriler ile bağımsız ustaları buluşturan bir aracı platformdur. Hizmet sözleşmesi müşteri ile usta arasında kurulur; Ustanomi hizmetin tarafı değildir, ancak ödemeyi güvenli havuzda tutarak tarafları korur.'),
+        'Ustanomi, hizmet almak isteyen müşteriler ile bağımsız ustaları buluşturan bir aracı platformdur. Hizmet sözleşmesi müşteri ile usta arasında kurulur; Ustanomi hizmetin tarafı değildir. Ödemen iş onaylanana kadar PayTR\'de bekler.'),
     LegalSection('Hesap',
         'Hesap açmak için 18 yaşını doldurmuş olmanız ve doğru bilgi vermeniz gerekir. Hesabınızın güvenliğinden siz sorumlusunuz. Usta hesapları, belge doğrulaması tamamlanmadan teklif veremez.'),
-    LegalSection('Güvenli havuz (escrow) ve ücretler',
-        'Müşteri bir teklifi kabul ettiğinde tutar güvenli havuza alınır. Müşteri işi onayladığında tutarın %88\'i ustaya aktarılır, %12\'si platform hizmet bedelidir. Anlaşmazlık hâlinde ödeme dondurulur ve destek ekibi inceler. Hizmet bedelleri kuruş hassasiyetiyle hesaplanır ve faturalandırılır.'),
+    LegalSection('Ödeme ve ücretler',
+        'Ödemen iş onaylanana kadar PayTR\'de bekler. Müşteri işi onayladığında tutarın %88\'i ustaya aktarılır, %12\'si platform hizmet bedelidir. Anlaşmazlık hâlinde ödeme dondurulur ve destek ekibi inceler. Hizmet bedelleri kuruş hassasiyetiyle hesaplanır ve faturalandırılır.'),
     LegalSection('İçerik kuralları',
         'Yüklediğiniz içeriklerden siz sorumlusunuz. Yanıltıcı, hakaret içeren, telif hakkı ihlali oluşturan, şiddet veya nefret içeren, yetişkin içerikli ya da yasa dışı içerikler yasaktır. Bu tür içerikler kaldırılır ve hesap askıya alınabilir. Şikâyet için uygulamadaki "Şikâyet et" seçeneğini kullanabilirsiniz.'),
     LegalSection('Yasaklı davranışlar',
         'Platform dışına yönlendirerek komisyondan kaçınma, sahte talep veya teklif, başkası adına hesap açma, otomatik araçlarla veri toplama ve güvenlik önlemlerini aşma girişimleri yasaktır.'),
     LegalSection('Sorumluluğun sınırı',
-        'Ustanomi, usta tarafından verilen hizmetin kalitesi, süresi veya sonucundan doğrudan sorumlu değildir; ancak güvenli havuz ve anlaşmazlık süreciyle makul çözüm için çaba gösterir. Platform "olduğu gibi" sunulur; kesintisiz çalışacağı garanti edilmez.'),
+        'Ustanomi, usta tarafından verilen hizmetin kalitesi, süresi veya sonucundan doğrudan sorumlu değildir; anlaşmazlık durumunda çözüm için taraflara destek verir. Platform "olduğu gibi" sunulur; kesintisiz çalışacağı garanti edilmez.'),
     LegalSection('Fesih',
         'Hesabınızı dilediğiniz zaman uygulama içinden silebilirsiniz. Koşulları ihlal eden hesaplar bildirimle askıya alınabilir veya kapatılabilir. Askıya alma hâlinde devam eden escrow işlemleri tamamlanana kadar ilgili kayıtlar tutulur.'),
     LegalSection('Uygulanacak hukuk',
@@ -162,11 +162,11 @@ const LegalDoc kPreInfoForm = LegalDoc(
       '6502 sayılı Tüketicinin Korunması Hakkında Kanun ve Mesafeli Sözleşmeler Yönetmeliği uyarınca, bir usta teklifini kabul etmenizden önce aşağıdaki bilgiler $kLegalCompany tarafından işletilen Ustanomi Platformu üzerinden size sunulur. Köşeli parantez içindeki alanlar kabul ettiğiniz teklife göre onay ekranında doldurulur.',
   sections: <LegalSection>[
     LegalSection('Taraflar',
-        'Hizmet sağlayıcı: $kPhUsta (bağımsız usta; Platform üzerinden kimliği ve ödeme bilgileri doğrulanmıştır).\n\nAlıcı: Talebi oluşturan ve teklifi kabul eden müşteri.\n\nAracı: $kLegalCompany, $kLegalAddress, $kLegalEmail. Ustanomi hizmetin tarafı değildir; ödemeyi güvenli havuzda tutar ve anlaşmazlık sürecini yürütür.'),
+        'Hizmet sağlayıcı: $kPhUsta (bağımsız usta; Platform üzerinden kimliği ve ödeme bilgileri doğrulanmıştır).\n\nAlıcı: Talebi oluşturan ve teklifi kabul eden müşteri.\n\nAracı: $kLegalCompany, $kLegalAddress, $kLegalEmail. Ustanomi hizmetin tarafı değildir. Anlaşmazlık sürecini yürütür. Ödemen iş onaylanana kadar PayTR\'de bekler.'),
     LegalSection('Hizmetin temel nitelikleri',
         'Hizmet: $kPhHizmet.\n\nTahmini süre: $kPhSure.\n\n$kPhGaranti\n\nUstanın teklif notunda belirttiği kapsam (malzeme dâhil/hariç, keşif, fatura) hizmetin bir parçasıdır. Teklif dışındaki ek işler için yeni bir teklif ve onay gerekir.'),
     LegalSection('Fiyat ve ödeme',
-        'Toplam tutar: $kPhTutar (vergiler dâhil). Ödeme teklifi kabul ettiğiniz anda güvenli havuza (escrow) alınır; ustaya ancak işi onayladığınızda geçer.\n\nTutarın %88\'i ($kPhUstaPayi) ustaya aktarılır, %12\'si ($kPhPlatformPayi) Ustanomi hizmet bedelidir. Hesaplama kuruş hassasiyetiyle yapılır; iki pay toplamı daima toplam tutara eşittir.\n\nKart bilgileri Platform\'da saklanmaz; ödeme kuruluşunda kalır.'),
+        'Toplam tutar: $kPhTutar (vergiler dâhil). Teklifi kabul ettiğinizde ödeme alınır. Ödemen iş onaylanana kadar PayTR\'de bekler.\n\nTutarın %88\'i ($kPhUstaPayi) ustaya aktarılır, %12\'si ($kPhPlatformPayi) Ustanomi hizmet bedelidir. Hesaplama kuruş hassasiyetiyle yapılır; iki pay toplamı daima toplam tutara eşittir.\n\nKart bilgileri Platform\'da saklanmaz; ödeme kuruluşunda kalır.'),
     LegalSection('İfa ve teslim',
         'Usta işe başladığında uygulamada "İş başladı" bildirimi görürsünüz. İş tamamlandığında ödemeyi serbest bırakır ya da 14 gün içinde itiraz edersiniz. Süresinde işlem yapılmazsa destek ekibi tarafları dinleyerek karar verir.'),
     LegalSection('Cayma ve iptal',
@@ -180,12 +180,12 @@ const LegalDoc kDistanceContract = LegalDoc(
   slug: 'mesafeli-sozlesme',
   title: 'Mesafeli Hizmet Sözleşmesi',
   intro:
-      'Bu sözleşme, Ustanomi Platformu üzerinden teklifi kabul edilen $kPhUsta ("Usta") ile teklifi kabul eden müşteri ("Alıcı") arasında, "Onayla ve öde" düğmesine basıldığı anda elektronik ortamda kurulur. $kLegalCompany ("Ustanomi") sözleşmenin tarafı değil, aracı ve güvenli havuz işleticisidir.',
+      'Bu sözleşme, Ustanomi Platformu üzerinden teklifi kabul edilen $kPhUsta ("Usta") ile teklifi kabul eden müşteri ("Alıcı") arasında, "Onayla ve öde" düğmesine basıldığı anda elektronik ortamda kurulur. $kLegalCompany ("Ustanomi") bu sözleşmede aracı olarak görev yapar.',
   sections: <LegalSection>[
     LegalSection('Konu',
         'Sözleşmenin konusu, Alıcı\'nın talebine Usta\'nın verdiği teklifte tanımlanan $kPhHizmet hizmetinin, teklifte belirtilen kapsam, süre ($kPhSure) ve onaylanan ek garanti koşullarıyla ifasıdır. Ön Bilgilendirme Formu bu sözleşmenin ayrılmaz parçasıdır.'),
-    LegalSection('Bedel ve güvenli havuz',
-        'Hizmet bedeli $kPhTutar\'dir. Alıcı bedeli onay anında öder; tutar Ustanomi güvenli havuzunda tutulur.\n\nAlıcı işi onayladığında bedelin %88\'i ($kPhUstaPayi) Usta\'ya aktarılır, %12\'si ($kPhPlatformPayi) Ustanomi\'nin aracılık hizmet bedeli olarak kesilir. Usta bu kesintiyi kabul eder ve Alıcı\'dan ayrıca ücret talep edemez.\n\nPlatform dışında ödeme istenmesi veya yapılması sözleşmeye aykırıdır; bu durumda güvenli havuz koruması uygulanmaz.'),
+    LegalSection('Bedel ve ödeme',
+        'Hizmet bedeli $kPhTutar\'dir. Alıcı bedeli teklifi kabul ettiğinde öder. Ödemen iş onaylanana kadar PayTR\'de bekler.\n\nAlıcı işi onayladığında bedelin %88\'i ($kPhUstaPayi) Usta\'ya aktarılır, %12\'si ($kPhPlatformPayi) Ustanomi\'nin aracılık hizmet bedeli olarak kesilir. Usta bu kesintiyi kabul eder ve Alıcı\'dan ayrıca ücret talep edemez.\n\nPlatform dışında ödeme istenmesi veya yapılması sözleşmeye aykırıdır.'),
     LegalSection('Tarafların yükümlülükleri',
         'Usta: Hizmeti teklifte belirtilen süre ve kalitede, mevzuata uygun şekilde ve kendi ekipmanıyla ifa eder; talep edilirse fatura/serbest meslek makbuzu düzenler; işin başladığını ve bittiğini uygulamadan bildirir.\n\nAlıcı: Hizmet yerine erişimi sağlar, teklifte belirtilen malzeme veya ön hazırlığı yerine getirir, iş bitince 14 gün içinde ödemeyi serbest bırakır ya da itiraz eder.'),
     LegalSection('Cayma hakkı ve iptal',
@@ -193,7 +193,7 @@ const LegalDoc kDistanceContract = LegalDoc(
     LegalSection('Garanti ve ayıplı hizmet',
         '$kPhGaranti\n\nEk garanti yasal hakları sınırlamaz. Ayıplı hizmette 6502 sayılı Kanun uyarınca tüketici, 15. maddedeki koşullara göre sağlayıcıdan hizmetin yeniden görülmesini, ortaya çıkan eserin ücretsiz onarımını veya bedel indirimi isteyebilir ya da sözleşmeden dönebilir.'),
     LegalSection('Uyuşmazlık çözümü',
-        'Taraflar önce uygulamadaki itiraz sürecini kullanır; Ustanomi tarafları dinleyip kanıtları değerlendirerek havuzdaki tutarın kime, hangi oranda aktarılacağına karar verir. Bu karar tarafların yargı yoluna gitme hakkını ortadan kaldırmaz.\n\nUyuşmazlıklarda Alıcı\'nın yerleşim yerindeki Tüketici Hakem Heyetleri ve Tüketici Mahkemeleri yetkilidir.'),
+        'Taraflar önce uygulamadaki itiraz sürecini kullanır; Ustanomi tarafları dinleyip kanıtları değerlendirerek ödemenin kime, hangi oranda aktarılacağına karar verir. Bu karar tarafların yargı yoluna gitme hakkını ortadan kaldırmaz.\n\nUyuşmazlıklarda Alıcı\'nın yerleşim yerindeki Tüketici Hakem Heyetleri ve Tüketici Mahkemeleri yetkilidir.'),
     LegalSection('Yürürlük ve kayıt',
         'Sözleşme, Alıcı\'nın Ön Bilgilendirme Formu\'nu ve bu sözleşmeyi onay kutularını işaretleyerek kabul etmesi ve ödemeyi onaylamasıyla kurulur. Onay anı, kabul edilen metin sürümü ve ilgili iş kaydı Ustanomi tarafından saklanır; Alıcı bu kayıtlara uygulama içinden erişebilir.\n\nSon güncelleme: $kLegalUpdated'),
   ],

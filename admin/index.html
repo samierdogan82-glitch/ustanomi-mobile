@@ -30,7 +30,7 @@
 			<button type="button" class="nav-item" data-view="moderation" data-perm="moderation.view"><span>İçerik Moderasyonu</span><span class="nav-badge" id="badge-mod">0</span></button>
 
 			<div class="nav-group-label">Ticaret &amp; Finans</div>
-			<button type="button" class="nav-item" data-view="escrow" data-perm="escrow.view"><span>Güvenli Havuz (Escrow)</span><span class="nav-badge" id="badge-dual">0</span></button>
+			<button type="button" class="nav-item" data-view="escrow" data-perm="escrow.view"><span>Ödeme İşlemleri</span><span class="nav-badge" id="badge-dual">0</span></button>
 			<button type="button" class="nav-item" data-view="disputes" data-perm="disputes.view"><span>Uyuşmazlık Merkezi</span><span class="nav-badge" id="badge-dispute">0</span></button>
 			<button type="button" class="nav-item" data-view="tenders" data-perm="tenders.view"><span>B2B İhaleler &amp; Proforma</span></button>
 			<button type="button" class="nav-item" data-view="live" data-perm="live.view"><span>Canlı Yayın &amp; Hediyeler</span><span class="nav-badge" id="badge-live">0</span></button>
@@ -67,7 +67,7 @@
 					<div class="two-col">
 						<div class="card">
 							<div class="card-head">
-								<h2>7 Günlük Güvenli Havuz Cirosu</h2>
+								<h2>7 Günlük Ödeme Cirosu</h2>
 								<span class="pill blue">Kuruş-Tam Muhasebe</span>
 							</div>
 							<div class="chart-wrap"><canvas id="chart-revenue"></canvas></div>
@@ -158,7 +158,7 @@
 					</div>
 					<div class="card">
 						<div class="card-head">
-							<h2>Güvenli Havuz İşlemleri &amp; Etap (%30 / %40 / %30) Takibi</h2>
+							<h2>Ödeme İşlemleri &amp; Etap (%30 / %40 / %30) Takibi</h2>
 							<span class="pill warn">Manuel Serbest Bırakma / İade: Çift İmza Zorunlu</span>
 						</div>
 						<div id="table-escrow"></div>
@@ -290,7 +290,7 @@
 								<span class="pill warn">Geçmişe dönük çalışmaz</span>
 							</div>
 							<div class="field">
-								<label for="setting-escrow-bps">Güvenli Havuz Platform Komisyonu (bps · 1200 = %12)</label>
+								<label for="setting-escrow-bps">Platform Komisyonu (bps · 1200 = %12)</label>
 								<input type="number" id="setting-escrow-bps" class="input num" value="1200" min="0" max="3000">
 							</div>
 							<div class="field">

@@ -390,7 +390,7 @@ class DemoNotificationsRepository implements NotificationsRepository {
         type: 'OFFER_ACCEPTED',
         title: 'Teklifin kabul edildi',
         body:
-            'Kombi bakımı · 850,00 ₺ · Ödeme güvenli havuzda, işi başlatabilirsin.',
+            'Kombi bakımı · 850,00 ₺ · Ödeme alındı. İş onaylanana kadar tutar PayTR\'de bekler.',
         deepLink: '/jobs',
         isRead: false,
         createdAt: DateTime.now().subtract(const Duration(hours: 5))),

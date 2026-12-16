@@ -318,7 +318,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(32, 12, 32, 0),
               child: Text(
-                  'Talep oluşturmak, teklifleri karşılaştırmak ve ödemeni güvenli havuzda tutmak için giriş yap.',
+                  'Talep oluşturmak ve teklifleri karşılaştırmak için giriş yap. Ödemen iş onaylanana kadar PayTR\'de bekler.',
                   textAlign: TextAlign.center,
                   style:
                       TextStyle(color: context.colors.textMuted, height: 1.45)),

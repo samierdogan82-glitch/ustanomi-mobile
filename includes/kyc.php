@@ -95,7 +95,7 @@ function validate_become_pro(array $payload): array
     }
 
     if (($payload['escrowConsent'] ?? false) !== true) {
-        $errors['escrowConsent'] = 'KVKK ve Güvenli Havuz sözleşmesini onaylamanız gerekir.';
+        $errors['escrowConsent'] = 'KVKK metnini ve ödeme koşullarını onaylayın.';
     }
 
     return ['errors' => $errors, 'values' => $values];

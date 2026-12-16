@@ -97,10 +97,11 @@ check('partial gross conserved', (int)$settled['withheld_kurus']===300 && (int)$
     && array_sum(array_intersect_key($settled,array_flip(['refund_kurus','platform_fee_kurus','provider_fee_kurus','withheld_kurus','bank_net_kurus'])))===50000);
 $exempt = job($pdo,$cust->id,$pro->id,'CUSTOMER_APPROVED_RELEASED',$run,'exempt');
 $pdo->exec("UPDATE escrow_transactions SET status='RELEASED_TO_MASTER' WHERE service_request_id=$exempt");
-$api('A',['job_id'=>$exempt,'tax_status'=>'EXEMPT','exemption_reason'=>'Documented test exception']+$input);
+$api('A',['job_id'=>$exempt,'vat_kurus'=>8333,'tax_status'=>'EXEMPT','exemption_reason'=>'Documented test exception']+$input);
 $ex = $view($exempt)['settlement'];
 check('exception visible with no withholding', $ex['exemption_reason']==='Documented test exception'
     && (int)$ex['withheld_kurus']===0 && (int)$ex['bank_net_kurus']===43500);
+check('T28 separate VAT and tax base', (int)$ex['vat_kurus']===8333 && (int)$ex['base_kurus']===41667);
 $success = job($pdo,$cust->id,$pro->id,'CUSTOMER_APPROVED_RELEASED',$run,'normal');
 $pdo->exec("UPDATE service_requests SET agreed_amount_cents=250000 WHERE id=$success");
 $pdo->exec("UPDATE escrow_transactions SET status='RELEASED_TO_MASTER',amount_cents=250000, collected_kurus=263400,

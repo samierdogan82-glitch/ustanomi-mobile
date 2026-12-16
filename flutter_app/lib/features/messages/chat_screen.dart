@@ -287,7 +287,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       if (r.masked) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text(
-                'İletişim bilgileri, ödeme güvenli havuza alınınca görünür.')));
+                'İletişim bilgileri ödeme doğrulandığında görünür. Ödemen iş onaylanana kadar PayTR\'de bekler.')));
       }
       ref.invalidate(inboxProvider);
     } on Object catch (e) {
