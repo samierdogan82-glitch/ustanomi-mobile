@@ -19,7 +19,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/admin-security.php';
 require_once __DIR__ . '/escrow-jobs.php';
 require_once __DIR__ . '/payments/gateway_factory.php';
-require_once __DIR__ . '/notifications.php';
+require_once __DIR__ . '/paid-visits.php';
 
 final class AdminMoneyError extends RuntimeException
 {
@@ -29,13 +29,6 @@ final class AdminMoneyError extends RuntimeException
     }
 }
 
-/** True when job $requestId already has a PENDING/EXECUTING approval (call under the job's row lock). */
-function admin_job_has_open_approval(PDO $pdo, int $requestId): bool
-{
-    $q = $pdo->prepare("SELECT 1 FROM admin_dual_approvals WHERE service_request_id = :r AND status IN ('PENDING', 'EXECUTING') LIMIT 1");
-    $q->execute([':r' => $requestId]);
-    return (bool)$q->fetchColumn();
-}
 
 /** Target job status of an approval. */
 function admin_approval_target(array $ap): string
@@ -171,6 +164,10 @@ function admin_execute_approval(PDO $pdo, array $admin, int $approvalId, string 
                 ':ref' => $ap['refund_reference'],
                 ':id'  => (int)$req['id'],
             ]);
+        if ($ap['action_type'] === 'ESCROW_REFUND') {
+            visit_notify($pdo, $req, 'İade tamamlandı',
+                notification_money_tl((int)$ap['customer_refund_kurus']) . ' tutarında iadeyi ödeme kuruluşu doğruladı.');
+        }
         if ($ap['action_type'] === 'DISPUTE_DECISION') {
             $pdo->prepare(
                 'INSERT INTO escrow_dispute_decisions (idempotency_key, service_request_id, total_kurus, suggested_decision, final_decision,

@@ -15,7 +15,7 @@ $nowSql = $nowUtc->format('Y-m-d H:i:s');
 function lead_json(array $row, array $photos, DateTimeImmutable $nowUtc): array
 {
     $maskedPhone = '***' . substr((string)$row['phone'], -4);
-    return [
+    return lead_schedule_public($row) + [
         'leadId'                   => (int)$row['id'],
         'ownerCustomerId'          => (int)$row['owner_customer_id'],
         'serviceTitle'             => e((string)$row['service_title']),
@@ -59,7 +59,7 @@ function lead_photos_for(PDO $pdo, array $leadIds): array
     return lead_photo_map($stmt->fetchAll());
 }
 
-const LEAD_COLUMNS = 'id, owner_customer_id, phone, service_title, category, city, details, urgency, state,
+const LEAD_COLUMNS = 'id, owner_customer_id, phone, service_title, category, city, district, slot_start, slot_end, budget_kurus, details, urgency, state,
                       accepted_offer_id, assigned_pro_user_id, assigned_job_id, version, created_at, expires_at, cancelled_at,
                       target_pro_user_id, source_talent_post_id,
                       (SELECT psp.handle FROM pro_social_profiles psp WHERE psp.user_id = leads.target_pro_user_id LIMIT 1) AS target_pro_handle,
@@ -94,6 +94,16 @@ if ($method === 'GET') {
         $sql .= ' AND ' . lead_pro_visibility_sql(':pro_id', ':pro_id2');
         $params[':pro_id']  = $user['id'];
         $params[':pro_id2'] = $user['id'];
+        $sql .= ' AND (assigned_pro_user_id = :mine_pro OR ' . LEAD_MATCH_SQL . ')';
+        $params[':mine_pro'] = $params[':match_pro'] = $user['id'];
+        if (isset($_GET['minBudgetKurus'])) {
+            $min = filter_var($_GET['minBudgetKurus'], FILTER_VALIDATE_INT);
+            if ($min === false || $min < 0) {
+                json_response(['message' => 'Bütçe filtresi geçersiz.'], 400);
+            }
+            $sql .= ' AND budget_kurus >= :minimum';
+            $params[':minimum'] = $min;
+        }
     } else {
         expire_open_leads(db(), $nowSql, null);
     }
@@ -115,6 +125,10 @@ if ($method === 'GET') {
         $params[':city'] = $city;
     }
 
+    if (isset($_GET['district']) && is_string($_GET['district']) && trim($_GET['district']) !== '') {
+        $sql .= ' AND district = :area';
+        $params[':area'] = trim($_GET['district']);
+    }
     $sql .= ' ORDER BY created_at DESC LIMIT 100';
     $stmt = db()->prepare($sql);
     $stmt->execute($params);
@@ -234,7 +248,11 @@ if ($action === 'publish') {
     if ((string)$lead['state'] !== 'DRAFT') {
         json_response(['errorCode' => 'LEAD_NOT_DRAFT', 'message' => 'Yalnız taslak talep yayınlanabilir.'], 409);
     }
-    $expiresAt = lead_expires_at($nowUtc);
+    if (($lead['slot_start'] !== null && $lead['slot_start'] <= $nowSql)
+        || ($lead['target_pro_user_id'] !== null && !lead_matches_pro($pdo, $leadId, (int)$lead['target_pro_user_id']))) {
+        json_response(['errorCode' => 'SLOT_UNAVAILABLE', 'message' => 'Talebin bölgesini ve randevu saatini kontrol edin.'], 409);
+    }
+    $expiresAt = min(lead_expires_at($nowUtc), $lead['slot_start'] ?? '9999-12-31');
     $pdo->prepare('UPDATE leads SET state = "OPEN_FOR_OFFERS", expires_at = :exp, version = version + 1 WHERE id = :id AND state = "DRAFT"')
         ->execute([':exp' => $expiresAt, ':id' => $leadId]);
     log_security_audit('LEAD_PUBLISHED', 'LEAD', (string)$leadId);
@@ -293,6 +311,13 @@ if (mb_strlen($serviceTitle) < 4 || mb_strlen($details) < 10) {
     ], 400);
 }
 
+try {
+    $schedule = lead_schedule_input($payload, $nowUtc->getTimestamp());
+} catch (InvalidArgumentException $ex) {
+    json_response(['errorCode' => 'INVALID_SCHEDULE', 'message' => $ex->getMessage()], 400);
+}
+$expiresAt = min($expiresAt, $schedule['slot_start']);
+
 // Direct hire: optional target pro (+ the video that started it).
 $target = lead_target_payload($payload);
 if ($target['error'] !== null) {
@@ -329,10 +354,14 @@ if ($targetProId !== null) {
 
 $stmt = db()->prepare(
     'INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details, urgency, verified, state, created_at, expires_at,
-                        target_pro_user_id, source_talent_post_id, client_request_id)
-     VALUES (:owner_id, :phone, :title, :category, :city, :details, :urgency, 1, :state, :now, :expires_at, :target_pro, :source_post, :req)'
+                        target_pro_user_id, source_talent_post_id, client_request_id, district, slot_start, slot_end, budget_kurus)
+     VALUES (:owner_id, :phone, :title, :category, :city, :details, :urgency, 1, :state, :now, :expires_at, :target_pro, :source_post, :req, :district, :slot_start, :slot_end, :budget)'
 );
 $insert = [
+    ':district'    => $schedule['district'],
+    ':slot_start'  => $schedule['slot_start'],
+    ':slot_end'    => $schedule['slot_end'],
+    ':budget'      => $schedule['budget_kurus'],
     ':req'         => $clientRequestId === '' ? null : $clientRequestId,
     ':owner_id'    => $user['id'],
     ':phone'       => '+905*********',
@@ -347,9 +376,23 @@ $insert = [
     ':target_pro'  => $targetProId,
     ':source_post' => $targetPostId,
 ];
+$pdo = db();
+$pdo->beginTransaction();
 try {
     $stmt->execute($insert);
+    $leadId = (int)$pdo->lastInsertId();
+    if ($targetProId !== null && !lead_matches_pro($pdo, $leadId, $targetProId)) {
+        $pdo->rollBack();
+        json_response(['errorCode' => 'SLOT_UNAVAILABLE',
+            'message' => 'Bu usta seçilen ilçede veya saatte uygun değil. Başka bir zaman seçin.'], 409);
+    }
+    $pdo->prepare('INSERT INTO lead_addresses (lead_id, private_address) VALUES (?,?)')
+        ->execute([$leadId, $schedule['private_address']]);
+    $pdo->commit();
 } catch (PDOException $e) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
     // Two taps raced past the check above: the unique (owner, request id)
     // key stopped the second insert, so answer with the first one's lead.
     if ($clientRequestId !== '' && $e->getCode() === '23000') {
@@ -358,7 +401,6 @@ try {
     throw $e;
 }
 
-$leadId = (int)db()->lastInsertId();
 log_security_audit('LEAD_CREATED', 'LEAD', (string)$leadId, [
     'state'      => $initialState,
     'target_pro' => $targetProId,
@@ -376,7 +418,7 @@ if ($targetProId !== null && $initialState === 'OPEN_FOR_OFFERS') {
 
 json_response([
     'status' => 'ok',
-    'lead'   => [
+    'lead'   => lead_schedule_public($schedule) + [
         'leadId'                   => $leadId,
         'ownerCustomerId'          => (int)$user['id'],
         'serviceTitle'             => e($serviceTitle),

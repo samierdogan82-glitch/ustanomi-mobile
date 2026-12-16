@@ -28,6 +28,8 @@ check('parties, service and offer are kept', $snap['customer'] === ['userId' => 
 check('price split adds up to the total (kuruş)', $snap['price']['proShareKurus'] + $snap['price']['platformFeeKurus'] === $snap['price']['totalKurus']);
 check('both checkout documents and the terms version are named', $snap['documents'] === USTANOMI_CHECKOUT_CONSENT_DOCS && $snap['termsVersion'] === '2026-11-29');
 check('the cancellation terms shown on the sheet are kept', $snap['terms'] === USTANOMI_CHECKOUT_TERMS_TEXT && str_contains($snap['terms'], 'iade'));
+$sheet = (string)file_get_contents(__DIR__ . '/../../flutter_app/lib/features/requests/offers_screen.dart');
+check('checkout text matches the saved snapshot', str_contains((string)preg_replace("/'\\s*'/", '', $sheet), USTANOMI_CHECKOUT_TERMS_TEXT));
 check('long free text is capped', mb_strlen($snap['service']['details']) === 500);
 
 $h = checkout_agreement_hash($snap);

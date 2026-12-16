@@ -18,7 +18,8 @@ function check(string $name, bool $ok): void
 }
 
 $checkout = (string)file_get_contents(__DIR__ . '/../../api/checkout.php');
-$payoutAt = strpos($checkout, 'payout_ready($payoutStmt->fetch()');
+$payoutAt = strpos($checkout, 'payout_eligible($profile, (string)$offer[\'sub_merchant_id\']');
+check('recheck locks profile until checkout completes', str_contains($checkout, 'FROM pro_payout_profiles WHERE user_id = :id LIMIT 1 FOR UPDATE'));
 $gatewayAt = strpos($checkout, '$gateway->initializeCheckout(');
 check('checkout re-checks the pro payout profile', $payoutAt !== false);
 check('payout check happens before the provider is asked to charge', $payoutAt !== false && $gatewayAt !== false && $payoutAt < $gatewayAt);
@@ -28,6 +29,7 @@ check('a not-ready profile blocks acceptance', !payout_ready(null) && !payout_re
 check('a ready profile passes', payout_ready(['status' => 'READY']));
 
 $offers = (string)file_get_contents(__DIR__ . '/../../api/pro_offers.php');
+check('same eligibility at bid time', str_contains($offers,'!payout_eligible($payoutRow)'));
 check('offers have a 10 TL floor', str_contains($offers, 'const PRO_OFFER_MIN_KURUS = 1000;')
     && str_contains($offers, 'if ($priceKurus < PRO_OFFER_MIN_KURUS) {'));
 $app = (string)file_get_contents(__DIR__ . '/../../flutter_app/lib/features/requests/offer_models.dart');

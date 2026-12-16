@@ -9,6 +9,8 @@ import 'package:ustanomi_flutter/features/requests/lead_models.dart';
 import 'package:ustanomi_flutter/features/requests/lead_photo_strip.dart';
 import 'package:ustanomi_flutter/features/requests/leads_repository.dart';
 import 'package:ustanomi_flutter/features/requests/request_form_screen.dart';
+
+import 'schedule_form_helper.dart';
 import 'package:ustanomi_flutter/features/requests/requests_screen.dart';
 
 /// Signed-in demo container; [picked] fakes the gallery.
@@ -218,6 +220,7 @@ void main() {
 
     await tester.enterText(find.byType(TextField).at(1),
         'Batarya değişimi, 2 adet, hafta sonu uygun.');
+    await fillSchedule(tester, 'Kadıköy');
     await tester.dragUntilVisible(find.text('Talebi yayınla'),
         find.byType(ListView).first, const Offset(0, -300));
     await tester.ensureVisible(find.text('Talebi yayınla'));

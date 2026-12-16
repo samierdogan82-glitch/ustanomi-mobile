@@ -10,13 +10,15 @@ class EscrowJob {
     required this.category,
     required this.city,
     required this.district,
+    this.privateAddress,
     required this.title,
     required this.description,
     required this.amountKurus,
     required this.escrowStatus,
     this.createdAt,
     this.workDoneAt,
-    this.autoReleaseDays = 7,
+    this.reviewAfterDays = 7,
+    this.visit = const PaidVisit(),
     this.paymentReference,
     this.paidAt,
     this.proName,
@@ -36,6 +38,7 @@ class EscrowJob {
   final String category;
   final String city;
   final String district;
+  final String? privateAddress;
   final String title;
   final String description;
   final int amountKurus; // agreed_amount_cents is kuruş
@@ -45,17 +48,17 @@ class EscrowJob {
   /// The pro said the work is finished (local time); null until then.
   final DateTime? workDoneAt;
 
-  /// Days after [workDoneAt] before the money is released automatically.
-  final int autoReleaseDays;
+  /// Days after [workDoneAt] before the delivery goes to review.
+  final int reviewAfterDays;
+  final PaidVisit visit;
 
   /// Receipt: the payment provider's reference and when it was taken
   /// (escrow_transactions); null before the payment went through.
   final String? paymentReference;
   final DateTime? paidAt;
 
-  /// When an unanswered finished job is released by itself.
-  DateTime? get autoReleaseAt =>
-      workDoneAt?.add(Duration(days: autoReleaseDays));
+  /// Review deadline for an unanswered delivery.
+  DateTime? get reviewDueAt => workDoneAt?.add(Duration(days: reviewAfterDays));
 
   factory EscrowJob.fromJson(Map<String, Object?> j) => EscrowJob(
         id: int.tryParse('${j['id'] ?? 0}') ?? 0,
@@ -65,17 +68,19 @@ class EscrowJob {
         category: '${j['category'] ?? ''}',
         city: '${j['city'] ?? ''}',
         district: '${j['district'] ?? ''}',
+        privateAddress: j['private_address'] as String?,
         title: '${j['title'] ?? ''}',
         description: '${j['description'] ?? ''}',
         amountKurus: int.tryParse('${j['agreed_amount_cents'] ?? 0}') ?? 0,
         escrowStatus: '${j['escrow_status'] ?? 'PENDING_PAYMENT'}',
         // Server times are UTC.
+        visit: PaidVisit.fromJson(j['visit']),
         createdAt:
             j['created_at'] == null ? null : parseServerTime(j['created_at']),
         workDoneAt: j['work_done_at'] == null
             ? null
             : parseServerTime(j['work_done_at']),
-        autoReleaseDays: int.tryParse('${j['auto_release_days'] ?? 7}') ?? 7,
+        reviewAfterDays: int.tryParse('${j['review_after_days'] ?? 7}') ?? 7,
         paymentReference: j['payment_reference'] is String &&
                 '${j['payment_reference']}'.isNotEmpty
             ? j['payment_reference'] as String
@@ -89,7 +94,8 @@ class EscrowJob {
   static String? _text(Object? v) =>
       v is String && v.trim().isNotEmpty ? v.trim() : null;
 
-  EscrowJob withStatus(String status) => EscrowJob(
+  EscrowJob withStatus(String status, {PaidVisit? newVisit}) => EscrowJob(
+        visit: newVisit ?? visit,
         id: id,
         requestCode: requestCode,
         customerId: customerId,
@@ -100,10 +106,12 @@ class EscrowJob {
         title: title,
         description: description,
         amountKurus: amountKurus,
+        privateAddress: (status == 'FUNDS_HELD_IN_POOL' || status == 'WORK_IN_PROGRESS') &&
+                !(newVisit ?? visit).refundPending ? privateAddress : null,
         escrowStatus: status,
         createdAt: createdAt,
         workDoneAt: workDoneAt,
-        autoReleaseDays: autoReleaseDays,
+        reviewAfterDays: reviewAfterDays,
         paymentReference: paymentReference,
         paidAt: paidAt,
         proName: proName,
@@ -124,8 +132,10 @@ class EscrowJob {
         amountKurus: amountKurus,
         escrowStatus: escrowStatus,
         createdAt: createdAt,
+        privateAddress: privateAddress,
         workDoneAt: at,
-        autoReleaseDays: autoReleaseDays,
+        visit: visit,
+        reviewAfterDays: reviewAfterDays,
         paymentReference: paymentReference,
         paidAt: paidAt,
         proName: proName,
@@ -133,7 +143,10 @@ class EscrowJob {
         customerName: customerName,
       );
 
-  String get statusLabel => escrowStatusLabel(escrowStatus);
+  String get statusLabel =>
+      escrowStatus == 'FUNDS_HELD_IN_POOL' && visit.refundPending
+          ? 'İade bekleniyor'
+          : escrowStatusLabel(escrowStatus);
   bool get isFinal =>
       escrowStatus == 'CUSTOMER_APPROVED_RELEASED' ||
       escrowStatus == 'REFUNDED' ||
@@ -150,6 +163,71 @@ String escrowStatusLabel(String status) => switch (status) {
       'PAYMENT_FAILED' => 'Ödeme başarısız',
       _ => status,
     };
+
+class PaidVisit {
+  const PaidVisit(
+      {this.issue,
+      this.at,
+      this.endAt,
+      this.offerAt,
+      this.offerBy,
+      this.revision = 0,
+      this.earlyText,
+      this.earlyVersion,
+      this.acceptedAt,
+      this.earlyUntil});
+  final String? earlyText;
+  final String? earlyVersion;
+  final DateTime? acceptedAt;
+  final DateTime? earlyUntil;
+  bool get needsConsent => earlyText != null && acceptedAt == null;
+  final String? issue;
+  final DateTime? at;
+  final DateTime? endAt;
+  final DateTime? offerAt;
+  final int? offerBy;
+  final int revision;
+
+  factory PaidVisit.fromJson(Object? data) {
+    if (data is! Map<String, Object?>) return const PaidVisit();
+    DateTime? local(String key) => DateTime.tryParse('${data[key]}')?.toLocal();
+    final Map<String, Object?>? consent =
+        data['consent'] as Map<String, Object?>?;
+    final Map<String, Object?>? prompt =
+        consent ?? data['early_prompt'] as Map<String, Object?>?;
+    return PaidVisit(
+        earlyText: prompt?['text'] as String?,
+        earlyVersion: prompt?['version'] as String?,
+        acceptedAt: DateTime.tryParse('${consent?['accepted_at']}')?.toLocal(),
+        earlyUntil: local('early_until'),
+        issue: data['issue'] as String?,
+        at: local('at'),
+        endAt: local('end_at'),
+        offerAt: local('offer_at'),
+        offerBy: data['offer_by'] as int?,
+        revision: data['revision'] as int? ?? 0);
+  }
+
+  bool get refundPending => issue == 'CANCELLED' || issue == 'PRO_ABSENT';
+  bool get future => at?.isAfter(DateTime.now()) ?? false;
+  bool get blocked =>
+      issue != null || offerAt != null || future || needsConsent;
+}
+
+enum VisitAction {
+  earlyStart('EARLY_START', 'Erken başlama onayı'),
+  cancel('CANCELLED', 'İşi iptal et'),
+  proAbsent('PRO_ABSENT', 'Usta gelmedi'),
+  customerAbsent('CUSTOMER_ABSENT', 'Müşteriyi bulamadım'),
+  propose('PROPOSE', 'Yeni tarih öner'),
+  accept('ACCEPT', 'Tarihi kabul et'),
+  decline('DECLINE', 'Öneriyi reddet'),
+  withdraw('WITHDRAW', 'Öneriyi geri çek');
+
+  const VisitAction(this.code, this.label);
+  final String code;
+  final String label;
+}
 
 /// A transition the viewer may trigger on a job.
 enum JobAction {

@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/leads.php';
 require_once __DIR__ . '/../includes/payout.php';
+require_once __DIR__ . '/../includes/service-warranty.php';
 
 /**
  * What a customer weighs when comparing offers: the pro's handle, rating,
@@ -64,9 +65,9 @@ if ($method === 'GET' && ($_GET['mine'] ?? '') === '1') {
             'proDisplayName'    => e((string)$row['pro_display_name']),
             'category'          => e((string)$row['category']),
             'priceTl'           => round(((int)$row['price_kurus']) / 100, 2),
-            'estimatedDuration' => e((string)$row['estimated_duration']),
-            'warrantyLabel'     => e((string)$row['warranty_label']),
-            'proposalNote'      => e((string)$row['proposal_note']),
+            'estimatedDuration' => offer_has_warranty_claim((string)$row['estimated_duration']) ? '' : e((string)$row['estimated_duration']),
+            'warrantyLabel'     => offer_warranty_label($row) ?? 'Teklif yenilenmeli',
+            'proposalNote'      => offer_has_warranty_claim((string)$row['proposal_note']) ? '' : e((string)$row['proposal_note']),
             'state'             => e((string)$row['state']),
             'createdAt'         => (string)$row['created_at'],
             'leadTitle'         => e((string)$row['service_title']),
@@ -82,7 +83,7 @@ if ($method === 'GET') {
         json_response(['errorCode' => 'INVALID_LEAD_ID', 'message' => 'Geçerli bir leadId belirtilmelidir.'], 400);
     }
 
-    $leadStmt = db()->prepare('SELECT id, owner_customer_id, state, expires_at, assigned_pro_user_id FROM leads WHERE id = :id LIMIT 1');
+    $leadStmt = db()->prepare('SELECT id, owner_customer_id, service_title, state, expires_at, assigned_pro_user_id, target_pro_user_id FROM leads WHERE id = :id LIMIT 1');
     $leadStmt->execute([':id' => $leadId]);
     $lead = $leadStmt->fetch();
 
@@ -96,6 +97,10 @@ if ($method === 'GET') {
     }
 
     if ($user['role'] === 'MASTER') {
+        if ((int)$lead['assigned_pro_user_id'] !== (int)$user['id']
+            && !lead_matches_pro(db(), $leadId, (int)$user['id'])) {
+            json_response(['errorCode' => 'LEAD_NOT_FOUND', 'message' => 'Talep bulunamadı.'], 404);
+        }
         expire_open_leads(db(), $nowUtc->format('Y-m-d H:i:s'), null);
         $stmt = db()->prepare(
             'SELECT o.id, o.lead_id, o.pro_user_id, o.sub_merchant_id, o.pro_display_name, o.category,
@@ -129,10 +134,11 @@ if ($method === 'GET') {
             'proDisplayName'    => e((string)$row['pro_display_name']),
             'category'          => e((string)$row['category']),
             'priceTl'           => round(((int)$row['price_kurus']) / 100, 2),
-            'estimatedDuration' => e((string)$row['estimated_duration']),
-            'warrantyLabel'     => e((string)$row['warranty_label']),
-            'proposalNote'      => e((string)$row['proposal_note']),
+            'estimatedDuration' => offer_has_warranty_claim((string)$row['estimated_duration']) ? '' : e((string)$row['estimated_duration']),
+            'warrantyLabel'     => offer_warranty_label($row) ?? 'Teklif yenilenmeli',
+            'proposalNote'      => offer_has_warranty_claim((string)$row['proposal_note']) ? '' : e((string)$row['proposal_note']),
             'state'             => e((string)$row['state']),
+            'leadTitle'         => e((string)$lead['service_title']),
             'leadState'         => e($leadState),
         ] + offer_pro_trust($row);
     }
@@ -186,13 +192,13 @@ if (($payload['action'] ?? '') === 'withdraw') {
 
 // Bidding needs a saved payout profile (IBAN, unvan, TCKN/VKN): the escrow
 // release has nowhere to go otherwise. The app opens /profile/payout on this code.
-$payoutStmt = db()->prepare('SELECT provider, sub_merchant_key, status FROM pro_payout_profiles WHERE user_id = :id LIMIT 1');
+$payoutStmt = db()->prepare('SELECT user_id, provider, sub_merchant_key, status, provider_acceptance_ref, provider_accepted_at, transfer_method FROM pro_payout_profiles WHERE user_id = :id LIMIT 1');
 $payoutStmt->execute([':id' => $user['id']]);
 $payoutRow = $payoutStmt->fetch() ?: null;
-if (!payout_ready($payoutRow)) {
+if (!payout_eligible($payoutRow)) {
     json_response([
         'errorCode' => 'PAYOUT_PROFILE_REQUIRED',
-        'message'   => 'Teklif vermek için önce ödeme bilgilerinizi (IBAN, unvan, TCKN/VKN) girin.',
+        'message'   => payout_ready($payoutRow) ? 'Ödeme kuruluşunun hesap onayı bekleniyor.' : 'Teklif vermek için önce ödeme bilgilerinizi (IBAN, unvan, TCKN/VKN) girin.',
     ], 409);
 }
 
@@ -200,8 +206,13 @@ $leadId            = (int)($payload['leadId'] ?? 0);
 $priceTl           = (float)($payload['priceTl'] ?? 0);
 $priceKurus        = (int)round($priceTl * 100);
 $estimatedDuration = trim((string)($payload['estimatedDuration'] ?? '1-2 İş Günü'));
-$warrantyLabel     = trim((string)($payload['warrantyLabel'] ?? '12 Ay Ustanomi İşçilik Garantisi'));
+$warrantyLabel     = warranty_input(array_key_exists('warrantyLabel', $payload) ? $payload['warrantyLabel'] : '');
 $proposalNote      = trim((string)($payload['proposalNote'] ?? ''));
+
+if ($warrantyLabel === null || offer_has_warranty_claim($estimatedDuration . ' ' . $proposalNote)) {
+    json_response(['errorCode' => 'INVALID_WARRANTY',
+        'message' => 'Garanti koşullarını yalnızca ek garanti alanından seçin.'], 400);
+}
 
 if ($leadId <= 0 || $priceKurus <= 0 || mb_strlen($proposalNote) < 5) {
     json_response(['errorCode' => 'VALIDATION_ERROR', 'message' => 'Geçerli bir fiyat ve teklif açıklaması giriniz.'], 400);
@@ -234,6 +245,10 @@ if ((int)$lead['owner_customer_id'] === (int)$user['id']) {
 if (($lead['target_pro_user_id'] ?? null) !== null && (int)$lead['target_pro_user_id'] !== (int)$user['id']) {
     log_security_audit('IDOR_TARGETED_LEAD_BID_BLOCKED', 'LEAD', (string)$leadId);
     json_response(['errorCode' => 'LEAD_TARGETED_TO_OTHER_PRO', 'message' => 'Bu talep başka bir uzmana özel; teklif veremezsiniz.'], 403);
+}
+if (!lead_matches_pro($pdo, $leadId, (int)$user['id'])) {
+    $pdo->rollBack();
+    json_response(['errorCode' => 'SLOT_UNAVAILABLE', 'message' => 'İlçe veya saat aralığı uygun değil.'], 409);
 }
 if (lead_is_expired($lead, $nowUtc)) {
     // No cron: the first pro to bid after the deadline writes EXPIRED back.
@@ -271,7 +286,7 @@ if ($pendingId = (int)($pending->fetchColumn() ?: 0)) {
     ], 409);
 }
 
-// Provider key from the payout profile; legacy placeholder while provider is NONE (TODO Package 3, see includes/payout.php).
+// A placeholder is valid only in the isolated fake checkout.
 $subMerchantId = payout_sub_merchant_key($payoutRow, (int)$user['id']);
 $stmt = $pdo->prepare(
     'INSERT INTO pro_offers (lead_id, pro_user_id, sub_merchant_id, pro_display_name, category, price_kurus, estimated_duration, warranty_label, proposal_note, state, created_at)

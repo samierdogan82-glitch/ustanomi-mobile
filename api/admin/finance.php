@@ -1,7 +1,9 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../../includes/admin-security.php';
-require_once __DIR__ . '/../../includes/payout_batch.php';
+require_once __DIR__ . '/../../includes/admin-settlements.php';
+require_once __DIR__ . '/../../includes/payments/paytr_amounts.php';
+require_once __DIR__ . '/../../includes/bank-eligibility.php';
 require_once __DIR__ . '/../../includes/notifications.php';
 
 admin_endpoint_headers();
@@ -19,11 +21,15 @@ function admin_payable_rows(PDO $pdo, bool $forUpdate = false): array {
     // A dispute decision's own split wins (partial settlement: part was refunded).
     $sql = "SELECT t.id AS tx_id, t.amount_cents, t.created_at AS tx_created_at, r.id AS request_id, r.request_code,
                    r.master_id, r.created_at AS request_created_at, u.full_name AS master_name,
-                   (SELECT d.pro_payout_kurus FROM escrow_dispute_decisions d WHERE d.service_request_id = r.id ORDER BY d.id DESC LIMIT 1) AS dec_pro,
-                   (SELECT d.platform_fee_kurus FROM escrow_dispute_decisions d WHERE d.service_request_id = r.id ORDER BY d.id DESC LIMIT 1) AS dec_fee
+                   COALESCE(d.pro_payout_kurus,l.sub_merchant_share_kurus) AS dec_pro,
+                   COALESCE(d.platform_fee_kurus,l.platform_commission_kurus) AS dec_fee,
+                   s.bank_net_kurus,s.withheld_kurus,s.provider_fee_kurus,s.tax_status
             FROM escrow_transactions t
             JOIN service_requests r ON r.id = t.service_request_id
             LEFT JOIN users u ON u.id = r.master_id
+            LEFT JOIN escrow_dispute_decisions d ON d.service_request_id = r.id
+            LEFT JOIN ledger_transactions l ON l.transaction_id = t.provider_reference
+            LEFT JOIN payout_settlements s ON s.tx_id = t.id AND s.master_id = r.master_id
             WHERE t.status = 'RELEASED_TO_MASTER' AND t.payout_batch_id IS NULL
             ORDER BY t.id ASC LIMIT 1000" . ($forUpdate ? ' FOR UPDATE' : '');
     $stmt = $pdo->prepare($sql);
@@ -38,6 +44,11 @@ function admin_payable_rows(PDO $pdo, bool $forUpdate = false): array {
         );
         $rows[] = [
             'tx_id'              => (int)$r['tx_id'],
+            'job_id'             => (int)$r['request_id'],
+            'bank_net_kurus'     => $r['bank_net_kurus'] === null ? null : (int)$r['bank_net_kurus'],
+            'withheld_kurus'     => $r['withheld_kurus'] === null ? null : (int)$r['withheld_kurus'],
+            'provider_fee_kurus' => $r['provider_fee_kurus'] === null ? null : (int)$r['provider_fee_kurus'],
+            'tax_status'         => $r['tax_status'],
             'request_code'       => (string)$r['request_code'],
             'master_id'          => $r['master_id'] !== null ? (int)$r['master_id'] : null,
             'master_name'        => (string)($r['master_name'] ?? ''),
@@ -68,10 +79,19 @@ function admin_commission_report(PDO $pdo): array {
 }
 
 if ($method === 'GET') {
+    if ($action === 'finance_job') {
+        require_admin_permission('finance.view');
+        try {
+            $job = finance_job($pdo, (int)($_GET['job_id'] ?? 0));
+            json_response(['success'=>true,'job'=>$job]);
+        } catch (DomainException $e) {
+            json_response(['success'=>false,'error'=>$e->getMessage()], 409);
+        }
+    }
     if ($action === 'payouts') {
         require_admin_permission('finance.view');
         $batches = $pdo->prepare(
-            'SELECT b.id, b.batch_code, b.status, b.items_count, b.gross_kurus, b.pro_net_kurus, b.platform_fee_kurus, b.created_at,
+            'SELECT b.id, b.batch_code, b.status, b.items_count, b.gross_kurus, b.pro_net_kurus, b.bank_net_kurus, b.platform_fee_kurus, b.created_at,
                     c.full_name AS created_by, a.full_name AS approved_by, b.approved_at, b.paid_at, b.bank_reference
              FROM payout_batches b
              JOIN admin_users c ON c.id = b.created_by_admin_id
@@ -79,7 +99,11 @@ if ($method === 'GET') {
              ORDER BY b.id DESC LIMIT 100'
         );
         $batches->execute();
-        json_response(['success' => true, 'payable' => admin_payable_rows($pdo), 'batches' => $batches->fetchAll()]);
+        $open = $pdo->query("SELECT t.service_request_id AS job_id, c.claimed_kurus, c.owner_id
+            FROM payment_chargebacks c JOIN escrow_transactions t ON t.id=c.tx_id
+            WHERE c.status='OPEN' ORDER BY c.opened_at, c.tx_id LIMIT 200");
+        json_response(['success' => true, 'payable' => admin_payable_rows($pdo), 'batches' => $batches->fetchAll(),
+            'open_chargebacks'=>$open->fetchAll(PDO::FETCH_ASSOC)]);
     }
 
     if ($action === 'commission') {
@@ -112,15 +136,9 @@ if ($method === 'GET') {
             json_response(['success' => false, 'error' => 'BATCH_NOT_APPROVED'], 409);
         }
         $items = json_decode((string)$batch['items_json'], true) ?: [];
-        $proIds = array_values(array_unique(array_filter(array_map(static fn(array $it): int => (int)($it['master_id'] ?? 0), $items))));
-        $profiles = [];
-        if ($proIds !== []) {
-            $in = implode(',', array_fill(0, count($proIds), '?'));
-            $ps = $pdo->prepare("SELECT user_id, legal_name, iban_encrypted, status FROM pro_payout_profiles WHERE user_id IN ($in)");
-            $ps->execute($proIds);
-            foreach ($ps->fetchAll() as $p) {
-                $profiles[(int)$p['user_id']] = $p;
-            }
+        $profiles = eligible_bank_profiles($pdo, $items, $batchId);
+        if ($profiles === null) {
+            json_response(['success' => false, 'error' => 'BANK_PAYOUT_NOT_ELIGIBLE'], 409);
         }
         $file = payout_bank_rows($items, $profiles, static fn(string $blob): string => decrypt_iban($blob), (string)$batch['batch_code']);
         if ($file['missing'] !== []) {
@@ -138,10 +156,21 @@ if ($method === 'GET') {
     if ($action === 'export') {
         $admin = require_admin_permission('finance.export');
         $report = (string)($_GET['report'] ?? 'commission');
-        $rows = $report === 'payable' ? admin_payable_rows($pdo) : admin_commission_report($pdo);
+        if ($report === 'paytr') {
+            $day = (string)($_GET['day'] ?? '');
+            try {
+                $rows = paytr_daily_amounts($pdo, $day);
+            } catch (InvalidArgumentException) {
+                json_response(['success'=>false, 'error'=>'INVALID_REPORT_DAY'], 400);
+            }
+            $name = 'paytr-' . $day;
+        } else {
+            $rows = $report === 'payable' ? admin_payable_rows($pdo) : admin_commission_report($pdo);
+            $name = ($report === 'payable' ? 'hakedis' : 'komisyon') . '-' . gmdate('Ymd');
+        }
         admin_audit($admin, 'FINANCE_EXPORTED', 'REPORT', $report, null, ['rows' => count($rows)], '');
         header('Content-Type: text/csv; charset=UTF-8');
-        header('Content-Disposition: attachment; filename="ustanomi-' . ($report === 'payable' ? 'hakedis' : 'komisyon') . '-' . gmdate('Ymd') . '.csv"');
+        header('Content-Disposition: attachment; filename="ustanomi-' . $name . '.csv"');
         header('Cache-Control: no-store');
         $out = fopen('php://output', 'wb');
         // UTF-8 BOM in the CSV *output* so Excel shows Turkish characters correctly.
@@ -162,6 +191,34 @@ if ($method === 'GET') {
 
 if ($method !== 'POST') {
     json_response(['success' => false, 'error' => 'METHOD_NOT_ALLOWED'], 405);
+}
+
+if ($action === 'preview_settlement') {
+    $admin = require_admin_permission('finance.payout_create');
+    require_admin_csrf($admin);
+    try {
+        $job = finance_job($pdo, (int)($payload['job_id'] ?? 0));
+        admin_assert_not_party($admin, [(int)$job['customer_id'],(int)$job['master_id']]);
+        if ($job['status'] !== 'RELEASED_TO_MASTER' || $job['payout_batch_id'] !== null || $job['settlement']) {
+            throw new DomainException('PAYMENT_NOT_RELEASED');
+        }
+        $preview = settlement_calculate((int)$job['amount_cents'], $job['refund_kurus'], $job['platform_fee_kurus'], $payload);
+        json_response(['success'=>true,'preview'=>$preview]);
+    } catch (DomainException $e) {
+        json_response(['success'=>false,'error'=>$e->getMessage()], 422);
+    }
+}
+
+if (in_array($action, ['record_settlement','open_chargeback','close_chargeback'], true)) {
+    $admin = require_admin_permission('finance.payout_create');
+    require_admin_csrf($admin);
+    $key = require_idempotency_key();
+    $reason = require_admin_reason($payload);
+    try {
+        json_response(finance_record_action($pdo,$admin,$action,$payload,$key,$reason));
+    } catch (DomainException $e) {
+        json_response(['success'=>false,'error'=>$e->getMessage()], 409);
+    }
 }
 
 if ($action === 'payout_create') {
@@ -192,9 +249,17 @@ if ($action === 'payout_create') {
                 $pdo->rollBack();
                 json_response(['success' => false, 'error' => 'TX_NOT_PAYABLE', 'tx_id' => $id], 409);
             }
+            if ($byId[$id]['bank_net_kurus'] === null) {
+                $pdo->rollBack();
+                json_response(['success'=>false, 'error'=>'SETTLEMENT_REQUIRED', 'tx_id'=>$id], 409);
+            }
             $items[] = $byId[$id];
         }
         admin_assert_not_party($admin, array_column($items, 'master_id'));
+        if (eligible_bank_profiles($pdo, $items, null) === null) {
+            $pdo->rollBack();
+            json_response(['success' => false, 'error' => 'BANK_PAYOUT_NOT_ELIGIBLE'], 409);
+        }
         $gross = array_sum(array_column($items, 'gross_kurus'));
         $net = array_sum(array_column($items, 'pro_net_kurus'));
         $fee = array_sum(array_column($items, 'platform_fee_kurus'));
@@ -203,10 +268,11 @@ if ($action === 'payout_create') {
         }
         $code = 'PAY-' . gmdate('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
         $ins = $pdo->prepare(
-            'INSERT INTO payout_batches (batch_code, idempotency_key, items_count, gross_kurus, pro_net_kurus, platform_fee_kurus, items_json, created_by_admin_id)
-             VALUES (:c, :k, :n, :g, :net, :fee, :items, :a)'
+            'INSERT INTO payout_batches (batch_code, idempotency_key, items_count, gross_kurus, pro_net_kurus, bank_net_kurus, platform_fee_kurus, items_json, created_by_admin_id)
+             VALUES (:c, :k, :n, :g, :net, :bank, :fee, :items, :a)'
         );
-        $ins->execute([':c' => $code, ':k' => $idem, ':n' => count($items), ':g' => $gross, ':net' => $net, ':fee' => $fee, ':items' => json_encode($items, JSON_UNESCAPED_UNICODE), ':a' => $admin['id']]);
+        $ins->execute([':c' => $code, ':k' => $idem, ':n' => count($items), ':g' => $gross, ':net' => $net,
+            ':bank'=>array_sum(array_column($items,'bank_net_kurus')), ':fee' => $fee, ':items' => json_encode($items, JSON_UNESCAPED_UNICODE), ':a' => $admin['id']]);
         $batchId = (int)$pdo->lastInsertId();
         $mark = $pdo->prepare('UPDATE escrow_transactions SET payout_batch_id = :b WHERE id = :id AND payout_batch_id IS NULL');
         foreach ($txIds as $id) {
@@ -248,6 +314,10 @@ if ($action === 'payout_approve') {
         }
         $items = json_decode((string)$b['items_json'], true) ?: [];
         admin_assert_not_party($admin, array_column($items, 'master_id'));
+        if (eligible_bank_profiles($pdo, $items, $batchId) === null) {
+            $pdo->rollBack();
+            json_response(['success' => false, 'error' => 'BANK_PAYOUT_NOT_ELIGIBLE'], 409);
+        }
         $upd = $pdo->prepare("UPDATE payout_batches SET status = 'APPROVED', approved_by_admin_id = :a, approved_at = NOW() WHERE id = :id");
         $upd->execute([':a' => $admin['id'], ':id' => $batchId]);
         admin_audit($admin, 'PAYOUT_BATCH_APPROVED', 'PAYOUT_BATCH', (string)$batchId, ['status' => 'PENDING_APPROVAL'], ['status' => 'APPROVED', 'idempotency_key' => $idem], $reason);
@@ -271,7 +341,10 @@ if ($action === 'payout_mark_paid') {
     $reason = require_admin_reason($payload);
     $batchId = (int)($payload['batch_id'] ?? 0);
     $bankRef = trim((string)($payload['bank_reference'] ?? ''));
-    $failedIds = is_array($payload['failed_tx_ids'] ?? null) ? $payload['failed_tx_ids'] : [];
+    $failedIds = $payload['failed_tx_ids'] ?? [];
+    if (!is_array($failedIds) || !array_is_list($failedIds)) {
+        json_response(['success'=>false,'error'=>'INVALID_FAILED_TX'],422);
+    }
     if (!payout_valid_bank_reference($bankRef)) {
         json_response(['success' => false, 'error' => 'BANK_REFERENCE_REQUIRED'], 422);
     }
@@ -285,20 +358,31 @@ if ($action === 'payout_mark_paid') {
             json_response(['success' => false, 'error' => 'BATCH_NOT_APPROVED'], 409);
         }
         $items = json_decode((string)$b['items_json'], true) ?: [];
-        $kept = payout_remove_failed($items, $failedIds);
-        if (!$kept['ok']) {
+        admin_assert_not_party($admin, array_column($items,'master_id'));
+        try {
+            if (!$items || count($items) !== (int)$b['items_count']) {
+                throw new DomainException('BATCH_ITEMS_MISMATCH');
+            }
+            if (array_filter($failedIds, static fn ($id) => !is_int($id) || $id <= 0)) {
+                throw new DomainException('INVALID_FAILED_TX');
+            }
+            $kept = settlement_bank_result($items, $failedIds, $payload['bank_paid_kurus'] ?? null);
+            if ($kept['items'] && !bank_matches_settlements($pdo, $kept['items'])) {
+                throw new DomainException('SETTLEMENT_REQUIRED');
+            }
+        } catch (DomainException $e) {
             $pdo->rollBack();
-            json_response(['success' => false, 'error' => $kept['error']], 422);
+            json_response(['success' => false, 'error' => $e->getMessage()], 422);
         }
         $status = $kept['items'] === [] ? 'CANCELLED' : 'PAID';
         $upd = $pdo->prepare(
             'UPDATE payout_batches SET status = :s, items_json = :items, items_count = :n, gross_kurus = :g, pro_net_kurus = :net,
-                    platform_fee_kurus = :fee, paid_at = NOW(), paid_by_admin_id = :a, bank_reference = :ref
+                    platform_fee_kurus = :fee, bank_net_kurus = :bank, paid_at = NOW(), paid_by_admin_id = :a, bank_reference = :ref
              WHERE id = :id'
         );
         $upd->execute([
             ':s' => $status, ':items' => json_encode($kept['items'], JSON_UNESCAPED_UNICODE), ':n' => count($kept['items']),
-            ':g' => $kept['gross'], ':net' => $kept['net'], ':fee' => $kept['fee'], ':a' => $admin['id'], ':ref' => $bankRef, ':id' => $batchId,
+            ':g' => $kept['gross'], ':net' => $kept['net'], ':bank'=>$kept['bank'], ':fee' => $kept['fee'], ':a' => $admin['id'], ':ref' => $bankRef, ':id' => $batchId,
         ]);
         $release = $pdo->prepare('UPDATE escrow_transactions SET payout_batch_id = NULL WHERE id = :id AND payout_batch_id = :b');
         foreach (array_unique(array_map('intval', $failedIds)) as $txId) {
@@ -306,7 +390,8 @@ if ($action === 'payout_mark_paid') {
         }
         admin_audit($admin, 'PAYOUT_BATCH_' . $status, 'PAYOUT_BATCH', (string)$batchId,
             ['status' => 'APPROVED', 'items' => (int)$b['items_count'], 'gross_kurus' => (int)$b['gross_kurus']],
-            ['status' => $status, 'items' => count($kept['items']), 'gross_kurus' => $kept['gross'], 'bank_reference' => $bankRef,
+            ['status' => $status, 'items' => count($kept['items']), 'gross_kurus' => $kept['gross'],
+             'bank_paid_kurus'=>$kept['bank'], 'bank_reference' => $bankRef,
              'failed_tx_ids' => array_values(array_unique(array_map('intval', $failedIds))), 'idempotency_key' => $idem], $reason);
         $pdo->commit();
     } catch (Throwable $e) {

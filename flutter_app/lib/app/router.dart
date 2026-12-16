@@ -12,6 +12,7 @@ import '../features/feed/feed_screen.dart';
 import '../features/jobs/dispute_screen.dart';
 import '../features/jobs/jobs_screen.dart';
 import '../features/legal/legal_screen.dart';
+import '../features/requests/offer_models.dart' show Offer;
 import '../features/onboarding/onboarding.dart';
 import '../features/pro_onboarding/become_pro_screen.dart';
 import '../features/pro_onboarding/payout_profile_screen.dart';
@@ -267,7 +268,8 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
       GoRoute(
         path: '/legal/:slug',
         builder: (BuildContext context, GoRouterState state) =>
-            LegalScreen(slug: state.pathParameters['slug'] ?? ''),
+            LegalScreen(slug: state.pathParameters['slug'] ?? '',
+                offer: state.extra is Offer ? state.extra as Offer : null),
       ),
       GoRoute(path: '/messages', builder: (_, __) => const InboxScreen()),
       // Before /messages/:code, which would otherwise take "requests".

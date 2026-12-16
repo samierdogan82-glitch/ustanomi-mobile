@@ -63,14 +63,14 @@ function payout_bank_rows(array $items, array $profiles, callable $decrypt, stri
     $perPro = [];
     foreach ($items as $it) {
         $pro = (int)($it['master_id'] ?? 0);
-        $perPro[$pro] = ($perPro[$pro] ?? 0) + (int)($it['pro_net_kurus'] ?? 0);
+        $perPro[$pro] = ($perPro[$pro] ?? 0) + (int)($it['bank_net_kurus'] ?? 0);
     }
     ksort($perPro);
     $rows = [];
     $missing = [];
     foreach ($perPro as $pro => $kurus) {
         $p = $profiles[$pro] ?? null;
-        if ($pro <= 0 || !payout_ready($p) || (string)($p['iban_encrypted'] ?? '') === '') {
+        if ($pro <= 0 || $kurus <= 0 || payout_live_binding($p) === null || (int)$p['user_id'] !== $pro || (string)($p['iban_encrypted'] ?? '') === '') {
             $missing[] = $pro;
             continue;
         }
@@ -148,7 +148,7 @@ function payout_net_by_pro(array $items): array
     foreach ($items as $it) {
         $pro = (int)($it['master_id'] ?? 0);
         if ($pro > 0) {
-            $out[$pro] = ($out[$pro] ?? 0) + (int)($it['pro_net_kurus'] ?? 0);
+            $out[$pro] = ($out[$pro] ?? 0) + (int)($it['bank_net_kurus'] ?? 0);
         }
     }
     ksort($out);

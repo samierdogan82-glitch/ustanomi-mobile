@@ -13,7 +13,7 @@ Offer _o(int id, int tl, {double? rating, int ratings = 0}) => Offer(
     category: 'Elektrik',
     priceKurus: tl * 100,
     estimatedDuration: '1 gün',
-    warrantyLabel: '',
+    warrantyLabel: 'Ek garanti yok',
     proposalNote: '',
     state: 'PENDING',
     proRating: rating,
@@ -66,6 +66,9 @@ void main() {
     // The bar shows the cheapest offer first...
     expect(find.text('Kemal Öztürk'), findsWidgets);
     // ...and follows the card the customer taps.
+    await tester.scrollUntilVisible(find.text('Ayşe Demir'), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Ayşe Demir'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('offer-accept')));

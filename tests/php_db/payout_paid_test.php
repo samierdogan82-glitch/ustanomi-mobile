@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 /**
- * Real DB+HTTP test: paying an APPROVED payout batch by bank file
+ * Fake gateway: deny real exports. Reconcile synthetic, pre-approved batches only.
  * (api/admin/finance.php payout_bank_file / payout_mark_paid).
  *
  * Needs a local MySQL test database and the API served at T1_BASE_URL;
@@ -60,6 +60,7 @@ function login(string $jar, string $baseUrl, string $email, string $password, st
 }
 
 // --- Fixture -------------------------------------------------------------
+$pdo->exec("DELETE s FROM payout_settlements s JOIN escrow_transactions t ON t.id=s.tx_id WHERE t.provider_reference LIKE 'PP-TEST-%'");
 $pdo->exec("DELETE FROM escrow_transactions WHERE provider_reference LIKE 'PP-TEST-%'");
 $pdo->exec("DELETE FROM payout_batches WHERE batch_code LIKE 'PP-TEST-%'");
 $pdo->exec("DELETE FROM service_requests WHERE request_code LIKE 'PP-TEST-%'");
@@ -98,13 +99,24 @@ foreach ([[$pro1, 100000], [$pro1, 20000], [$pro2, 50000]] as $i => [$pro, $amou
         ->execute([':c' => $code, ':cu' => $customer, ':m' => $pro, ':a' => $amount]);
     $pdo->prepare("INSERT INTO escrow_transactions (service_request_id, provider, provider_reference, amount_cents, status) VALUES (:r, 'FAKE', :ref, :a, 'RELEASED_TO_MASTER')")
         ->execute([':r' => (int)$pdo->lastInsertId(), ':ref' => 'PP-TEST-' . $i, ':a' => $amount]);
-    $txs[] = ['tx_id' => (int)$pdo->lastInsertId(), 'master_id' => $pro, 'gross_kurus' => $amount, 'pro_net_kurus' => intdiv($amount * 88, 100), 'platform_fee_kurus' => $amount - intdiv($amount * 88, 100)];
+    $txId = (int)$pdo->lastInsertId();
+    $net = intdiv($amount * 88, 100);
+    $fee = $amount - $net;
+    $vat = intdiv($amount + 3, 6);
+    $txs[] = ['tx_id'=>$txId, 'master_id'=>$pro, 'gross_kurus'=>$amount, 'pro_net_kurus'=>$net,
+        'platform_fee_kurus'=>$fee, 'withheld_kurus'=>0, 'provider_fee_kurus'=>0, 'bank_net_kurus'=>$net];
+    $pdo->prepare("INSERT INTO payout_settlements
+        (tx_id,master_id,tax_status,tax_evidence,accountant_ref,exemption_reason,service_invoice,commission_invoice,
+         provider_statement,refund_kurus,gross_kurus,vat_kurus,base_kurus,platform_fee_kurus,provider_fee_kurus,
+         rate_bps,withheld_kurus,bank_net_kurus,rule_version,recorded_by,idempotency_key)
+        VALUES (?,?,'EXEMPT','PP-TEST','PP-CPA','Synthetic test exception','PP-S','PP-C','PP-P',0,?,?,?,?,0,0,0,?,'PP-TEST',?,?)")
+        ->execute([$txId,$pro,$amount,$vat,$amount-$vat,$fee,$net,$adminA['id'],'PP-TEST-' . $txId]);
 }
 $mkBatch = static function (string $code, array $items) use ($pdo, $adminA, $adminB): int {
     $g = array_sum(array_column($items, 'gross_kurus'));
     $n = array_sum(array_column($items, 'pro_net_kurus'));
-    $pdo->prepare("INSERT INTO payout_batches (batch_code, idempotency_key, status, items_count, gross_kurus, pro_net_kurus, platform_fee_kurus, items_json, created_by_admin_id, approved_by_admin_id, approved_at) VALUES (:c, :k, 'APPROVED', :cnt, :g, :n, :f, :j, :a, :b, NOW())")
-        ->execute([':c' => $code, ':k' => strtolower($code) . '-idem-key', ':cnt' => count($items), ':g' => $g, ':n' => $n, ':f' => $g - $n, ':j' => json_encode($items), ':a' => $adminA['id'], ':b' => $adminB['id']]);
+    $pdo->prepare("INSERT INTO payout_batches (batch_code, idempotency_key, status, items_count, gross_kurus, pro_net_kurus, bank_net_kurus, platform_fee_kurus, items_json, created_by_admin_id, approved_by_admin_id, approved_at) VALUES (:c, :k, 'APPROVED', :cnt, :g, :n, :bank, :f, :j, :a, :b, NOW())")
+        ->execute([':c' => $code, ':k' => strtolower($code) . '-idem-key', ':cnt' => count($items), ':g' => $g, ':n' => $n, ':bank' => $n, ':f' => $g - $n, ':j' => json_encode($items), ':a' => $adminA['id'], ':b' => $adminB['id']]);
     $id = (int)$pdo->lastInsertId();
     $mark = $pdo->prepare('UPDATE escrow_transactions SET payout_batch_id = :b WHERE id = :id');
     foreach ($items as $it) {
@@ -121,33 +133,43 @@ $b = login($jar, $baseUrl, $adminB['email'], $adminB['password'], $adminB['secre
 check('admin logs in', $b['csrf'] !== '');
 
 // --- Bank file -----------------------------------------------------------
-$f = http($jar, 'GET', "$baseUrl/api/admin/finance.php?action=payout_bank_file&batch_id=$okBatch");
-check('bank file 200', $f['code'] === 200);
-check('bank file has decrypted iban', str_contains($f['raw'], $iban1));
-check('one transfer for pro1, summed (88000 + 17600)', str_contains($f['raw'], '"Usta Bir Ltd";' . $iban1 . ';1056,00;'));
-$m = http($jar, 'GET', "$baseUrl/api/admin/finance.php?action=payout_bank_file&batch_id=$missBatch");
-check('missing profile refused (409)', $m['code'] === 409 && ($m['body']['error'] ?? '') === 'PAYOUT_PROFILE_MISSING' && ($m['body']['master_ids'] ?? []) === [$pro2]);
-check('export audited', (int)$pdo->query("SELECT COUNT(*) FROM admin_audit_log WHERE action = 'PAYOUT_BANK_FILE_EXPORTED' AND target_id = '$okBatch'")->fetchColumn() === 1);
+foreach ([$okBatch, $missBatch] as $batch) {
+    $file = http($jar, 'GET', "$baseUrl/api/admin/finance.php?action=payout_bank_file&batch_id=$batch");
+    check("fake export refused for batch $batch", $file['code'] === 409
+        && ($file['body']['error'] ?? '') === 'BANK_PAYOUT_NOT_ELIGIBLE');
+    check('no IBAN or profile details exposed', !str_contains($file['raw'], $iban1) && !isset($file['body']['master_ids']));
+    check('no successful export audited', (int)$pdo->query("SELECT COUNT(*) FROM admin_audit_log
+        WHERE action='PAYOUT_BANK_FILE_EXPORTED' AND target_id='$batch'")->fetchColumn() === 0);
+}
 
-// --- Mark paid with one returned item -----------------------------------
+// A single bank transfer groups both transactions belonging to the same pro.
 $hdr = static fn(string $s): array => ['X-Admin-Csrf: ' . $b['csrf'], 'Idempotency-Key: pp_test_' . $s . '_' . bin2hex(random_bytes(6))];
 $bad = http($jar, 'POST', "$baseUrl/api/admin/finance.php", ['action' => 'payout_mark_paid', 'batch_id' => $okBatch, 'bank_reference' => 'x', 'reason' => 'Banka dekontu ile odendi'], $hdr('bad'));
 check('bank reference required', $bad['code'] === 422 && ($bad['body']['error'] ?? '') === 'BANK_REFERENCE_REQUIRED');
-$paid = http($jar, 'POST', "$baseUrl/api/admin/finance.php", ['action' => 'payout_mark_paid', 'batch_id' => $okBatch, 'bank_reference' => 'EFT-2026-0001', 'failed_tx_ids' => [$txs[1]['tx_id']], 'reason' => 'Banka dekontu ile odendi, bir kalem iade'], $hdr('paid'));
-check('mark paid ok', ($paid['body']['status'] ?? '') === 'PAID' && ($paid['body']['items'] ?? 0) === 1);
-$row = $pdo->query("SELECT status, items_count, gross_kurus, pro_net_kurus, platform_fee_kurus, bank_reference, paid_by_admin_id FROM payout_batches WHERE id = $okBatch")->fetch();
-check('batch PAID with recomputed totals', $row['status'] === 'PAID' && (int)$row['items_count'] === 1 && (int)$row['gross_kurus'] === 100000 && (int)$row['pro_net_kurus'] === 88000);
+$result = ['action'=>'payout_mark_paid', 'batch_id'=>$okBatch, 'bank_reference'=>'EFT-2026-0001',
+    'reason'=>'Sentetik banka sonucunun kontrolü', 'bank_paid_kurus'=>105600];
+$partial = http($jar, 'POST', "$baseUrl/api/admin/finance.php",
+    ['failed_tx_ids'=>[$txs[1]['tx_id']], 'bank_paid_kurus'=>88000] + $result, $hdr('partial'));
+check('one transfer cannot be split', $partial['code'] === 422 && ($partial['body']['error'] ?? '') === 'PARTIAL_BANK_TRANSFER_RESULT');
+$wrong = http($jar, 'POST', "$baseUrl/api/admin/finance.php", ['bank_paid_kurus'=>105599] + $result, $hdr('wrong'));
+check('one kurus mismatch refused', $wrong['code'] === 422 && ($wrong['body']['error'] ?? '') === 'BANK_AMOUNT_MISMATCH');
+check('rejections leave batch approved', $pdo->query("SELECT status FROM payout_batches WHERE id=$okBatch")->fetchColumn() === 'APPROVED');
+$paid = http($jar, 'POST', "$baseUrl/api/admin/finance.php", $result, $hdr('paid'));
+check('both items paid together', ($paid['body']['status'] ?? '') === 'PAID' && ($paid['body']['items'] ?? 0) === 2);
+$row = $pdo->query("SELECT * FROM payout_batches WHERE id=$okBatch")->fetch();
+check('batch totals match settlement', $row['status'] === 'PAID' && (int)$row['items_count'] === 2
+    && (int)$row['gross_kurus'] === 120000 && (int)$row['pro_net_kurus'] === 105600 && (int)$row['bank_net_kurus'] === 105600);
 check('bank reference and payer stored', $row['bank_reference'] === 'EFT-2026-0001' && (int)$row['paid_by_admin_id'] === $adminB['id']);
-check('returned item is payable again', $pdo->query('SELECT payout_batch_id FROM escrow_transactions WHERE id = ' . $txs[1]['tx_id'])->fetchColumn() === null);
-check('paid item stays in batch', (int)$pdo->query('SELECT payout_batch_id FROM escrow_transactions WHERE id = ' . $txs[0]['tx_id'])->fetchColumn() === $okBatch);
-check('paid pro notified once with the amount', (int)$pdo->query("SELECT COUNT(*) FROM user_notifications WHERE user_id = $pro1 AND title = 'Hakedişin bankaya gönderildi' AND body LIKE '880,00%'")->fetchColumn() === 1);
+check('both paid items stay in batch', (int)$pdo->query("SELECT COUNT(*) FROM escrow_transactions WHERE payout_batch_id=$okBatch")->fetchColumn() === 2);
+check('one notification for the summed transfer', (int)$pdo->query("SELECT COUNT(*) FROM user_notifications
+    WHERE user_id=$pro1 AND title='Hakedişin bankaya gönderildi' AND REPLACE(body, '.', '') LIKE '1056,00%'")->fetchColumn() === 1);
 $again = http($jar, 'POST', "$baseUrl/api/admin/finance.php", ['action' => 'payout_mark_paid', 'batch_id' => $okBatch, 'bank_reference' => 'EFT-2026-0002', 'reason' => 'Ikinci kez isaretleme denemesi'], $hdr('again'));
 check('cannot mark twice', $again['code'] === 409);
 $file2 = http($jar, 'GET', "$baseUrl/api/admin/finance.php?action=payout_bank_file&batch_id=$okBatch");
 check('no bank file after paid', $file2['code'] === 409);
 
 // --- Every item returned -> CANCELLED -----------------------------------
-$cancel = http($jar, 'POST', "$baseUrl/api/admin/finance.php", ['action' => 'payout_mark_paid', 'batch_id' => $missBatch, 'bank_reference' => 'EFT-2026-0003', 'failed_tx_ids' => [$txs[2]['tx_id']], 'reason' => 'Tum kalemler banka tarafindan iade edildi'], $hdr('cancel'));
+$cancel = http($jar, 'POST', "$baseUrl/api/admin/finance.php", ['action' => 'payout_mark_paid', 'batch_id' => $missBatch, 'bank_reference' => 'EFT-2026-0003', 'bank_paid_kurus' => 0, 'failed_tx_ids' => [$txs[2]['tx_id']], 'reason' => 'Tum kalemler banka tarafindan iade edildi'], $hdr('cancel'));
 check('all returned -> CANCELLED', ($cancel['body']['status'] ?? '') === 'CANCELLED');
 check('cancelled item payable again', $pdo->query('SELECT payout_batch_id FROM escrow_transactions WHERE id = ' . $txs[2]['tx_id'])->fetchColumn() === null);
 check('no notification for a cancelled batch', (int)$pdo->query("SELECT COUNT(*) FROM user_notifications WHERE user_id = $pro2")->fetchColumn() === 0);

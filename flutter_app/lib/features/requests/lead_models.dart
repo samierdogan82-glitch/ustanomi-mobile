@@ -1,4 +1,5 @@
 import '../../core/areas.dart';
+import '../../core/ustanomi_domain.dart';
 import '../../core/professions.dart';
 import '../messages/messages_models.dart' show parseServerTime;
 
@@ -9,6 +10,10 @@ class Lead {
     required this.serviceTitle,
     required this.category,
     required this.city,
+    this.district = '',
+    this.slotStart,
+    this.slotEnd,
+    this.budgetKurus,
     required this.details,
     required this.urgency,
     required this.state,
@@ -33,6 +38,10 @@ class Lead {
   final String serviceTitle;
   final String category;
   final String city;
+  final String district;
+  final int? slotStart;
+  final int? slotEnd;
+  final int? budgetKurus;
   final String details;
   final String urgency;
   final String state; // DRAFT, OPEN_FOR_OFFERS, ...
@@ -60,6 +69,22 @@ class Lead {
 
   /// The video the request started from, when it did (`sourceTalentPostId`).
   final int? sourceTalentPostId;
+
+  String get summary {
+    final String area = district.isEmpty ? city : '$district / $city';
+    final StringBuffer text = StringBuffer('$category · $area · $urgency');
+    if (slotStart != null && slotEnd != null) {
+      final DateTime from = turkeyClock(slotStart!);
+      final DateTime to = turkeyClock(slotEnd!);
+      text.write(
+          '\n${visitDay(from)} · ${visitHour(from)}–${visitHour(to)} (TSİ)');
+    }
+    if (budgetKurus != null) {
+      text.write(
+          '\nBütçe · ${UstanomiDomain.formatMoneyFromKurus(budgetKurus!)}');
+    }
+    return text.toString();
+  }
 
   static const int maxPhotos = 5;
 
@@ -98,6 +123,10 @@ class Lead {
         serviceTitle: '${j['serviceTitle'] ?? j['service_title'] ?? ''}',
         category: '${j['category'] ?? ''}',
         city: '${j['city'] ?? ''}',
+        district: '${j['district'] ?? ''}',
+        slotStart: j['slotStart'] as int?,
+        slotEnd: j['slotEnd'] as int?,
+        budgetKurus: j['budgetKurus'] as int?,
         details: '${j['details'] ?? ''}',
         urgency: '${j['urgency'] ?? ''}',
         state: '${j['state'] ?? 'OPEN_FOR_OFFERS'}',
@@ -143,6 +172,10 @@ class Lead {
         serviceTitle: serviceTitle,
         category: category,
         city: city,
+        district: district,
+        slotStart: slotStart,
+        slotEnd: slotEnd,
+        budgetKurus: budgetKurus,
         details: details,
         urgency: urgency,
         state: state ?? this.state,
@@ -178,21 +211,31 @@ class LeadDraft {
     required this.serviceTitle,
     required this.category,
     required this.city,
+    this.district = '',
+    this.slotStart,
+    this.slotEnd,
+    this.budgetKurus,
     required this.details,
     required this.urgency,
     this.targetProUserId,
     this.targetProHandle,
     this.sourceTalentPostId,
     this.clientRequestId,
+    this.privateAddress = '',
   });
 
   /// Retry key (leads.php clientRequestId): a timeout + retry never opens
   /// two leads and never notifies the pro twice.
   final String? clientRequestId;
+  final String privateAddress;
 
   final String serviceTitle;
   final String category;
   final String city;
+  final String district;
+  final int? slotStart;
+  final int? slotEnd;
+  final int? budgetKurus;
   final String details;
   final String urgency;
 
@@ -218,13 +261,35 @@ class LeadDraft {
         if (details.trim().length > maxDetails)
           'details': 'En fazla $maxDetails karakter.',
         if (category.isEmpty) 'category': 'Bir kategori seçin.',
-        if (city.isEmpty) 'city': 'Şehir seçin.',
+        if (!kLeadCities.contains(city)) 'city': 'Şehir seçin.',
+        if (district.trim().length < 2 ||
+            (districtsOf(city).isNotEmpty &&
+                !districtsOf(city).contains(district.trim())))
+          'district': 'Şehre ait bir ilçe seçin.',
+        if (slotStart == null ||
+            slotEnd == null ||
+            slotStart! <= DateTime.now().millisecondsSinceEpoch ~/ 1000 ||
+            slotEnd! <= slotStart! ||
+            visitDay(turkeyClock(slotStart!)) !=
+                visitDay(turkeyClock(slotEnd!)))
+          'slot': 'Aynı gün içinde ileri bir başlangıç ve bitiş saati seçin.',
+        if (privateAddress.trim().length < 8 ||
+            privateAddress.trim().length > 360)
+          'address': 'Hizmet adresini 8–360 karakterle yazın.',
+        if (budgetKurus != null &&
+            (budgetKurus! <= 0 || budgetKurus! > 1000000000))
+          'budget': '0 TL üzerinde, en fazla 10.000.000 TL girin.',
       };
 
   Map<String, Object?> toJson() => <String, Object?>{
         'serviceTitle': serviceTitle.trim(),
         'category': category,
         'city': city,
+        'district': district.trim(),
+        'slotStart': slotStart,
+        'slotEnd': slotEnd,
+        'privateAddress': privateAddress.trim(),
+        if (budgetKurus != null) 'budgetKurus': budgetKurus,
         'details': details.trim(),
         'urgency': urgency,
         'publishImmediately': true,
@@ -233,6 +298,33 @@ class LeadDraft {
         if (isTargeted && sourceTalentPostId != null)
           'sourceTalentPostId': sourceTalentPostId,
       };
+}
+
+DateTime turkeyClock(int seconds) =>
+    DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true)
+        .add(const Duration(hours: 3));
+
+String _two(int n) => n.toString().padLeft(2, '0');
+String visitDay(DateTime d) => '${_two(d.day)}.${_two(d.month)}.${d.year}';
+String visitHour(DateTime d) => '${_two(d.hour)}:${_two(d.minute)}';
+
+int? visitEpoch(String day, String hour) {
+  final RegExpMatch? m = RegExp(r'^(\d{2})\.(\d{2})\.(\d{4}) (\d{2}):(\d{2})$')
+      .firstMatch('$day $hour');
+  if (m == null) return null;
+  int n(int i) => int.parse(m[i]!);
+  final DateTime d = DateTime.utc(n(3), n(2), n(1), n(4), n(5));
+  if (visitDay(d) != day || visitHour(d) != hour) return null;
+  return d.subtract(const Duration(hours: 3)).millisecondsSinceEpoch ~/ 1000;
+}
+
+int? parseBudget(String value) {
+  final String input = value.trim();
+  if (input.isEmpty) return null;
+  final RegExpMatch? m =
+      RegExp(r'^(\d{1,8})(?:[,.](\d{1,2}))?$').firstMatch(input);
+  if (m == null) return -1;
+  return int.parse(m[1]!) * 100 + int.parse((m[2] ?? '').padRight(2, '0'));
 }
 
 /// Request categories: every profession (`core/professions.dart`).

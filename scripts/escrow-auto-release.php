@@ -2,14 +2,10 @@
 declare(strict_types=1);
 
 /**
- * Cron (e.g. hourly): releases jobs whose pro marked the work finished more
- * than ESCROW_AUTO_RELEASE_DAYS ago and that the customer neither approved
- * nor disputed. Same effect as the customer's approval: job
- * CUSTOMER_APPROVED_RELEASED, held payment RELEASED_TO_MASTER (payable),
- * both sides told. Disputed jobs are never touched.
+ * Legacy cron path retained for existing schedules. Queue unanswered deliveries
+ * for staff review and remind the customer. Never approve or transfer funds.
  *   php scripts/escrow-auto-release.php [--dry-run]
  */
-
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);
     exit("CLI only\n");
@@ -20,39 +16,46 @@ require_once __DIR__ . '/../includes/notifications.php';
 
 $dry = in_array('--dry-run', $argv, true);
 $pdo = db();
-$due = $pdo->prepare("SELECT id FROM service_requests WHERE escrow_status = 'WORK_IN_PROGRESS'
-    AND work_done_at IS NOT NULL AND work_done_at < UTC_TIMESTAMP() - INTERVAL :d DAY ORDER BY id LIMIT 500");
-$due->bindValue(':d', ESCROW_AUTO_RELEASE_DAYS, PDO::PARAM_INT);
+$eligible = "r.escrow_status = 'WORK_IN_PROGRESS' AND r.review_requested_at IS NULL
+    AND r.work_done_at <= UTC_TIMESTAMP() - INTERVAL :days DAY
+    AND NOT EXISTS (SELECT 1 FROM admin_dual_approvals a WHERE a.service_request_id = r.id
+        AND a.status IN ('PENDING', 'EXECUTING'))";
+$due = $pdo->prepare("SELECT r.id FROM service_requests r WHERE $eligible ORDER BY r.work_done_at, r.id LIMIT 500");
+$due->bindValue(':days', ESCROW_REVIEW_AFTER_DAYS, PDO::PARAM_INT);
 $due->execute();
-$released = 0;
+$lock = $pdo->prepare("SELECT r.customer_id, r.title FROM service_requests r WHERE r.id = :id AND $eligible FOR UPDATE");
+$mark = $pdo->prepare('UPDATE service_requests SET review_requested_at = UTC_TIMESTAMP() WHERE id = :id');
+$remind = $pdo->prepare("INSERT INTO user_notifications (user_id, notif_type, title, body, deep_link)
+    VALUES (:customer, :type, :title, :body, :link)");
+$count = 0;
 foreach ($due->fetchAll(PDO::FETCH_COLUMN) as $id) {
     $id = (int)$id;
     if ($dry) {
-        echo "would release job $id\n";
+        echo "would queue job $id for review\n";
         continue;
     }
     $pdo->beginTransaction();
-    $lock = $pdo->prepare('SELECT id, customer_id, master_id, title, escrow_status FROM service_requests WHERE id = :id FOR UPDATE');
-    $lock->execute([':id' => $id]);
-    $req = $lock->fetch();
-    if (!$req || $req['escrow_status'] !== 'WORK_IN_PROGRESS' || !can_transition_escrow('WORK_IN_PROGRESS', 'CUSTOMER_APPROVED_RELEASED')) {
-        $pdo->rollBack();
-        continue;
+    try {
+        // Recheck after locking, including another worker's successful run.
+        $lock->execute([':id' => $id, ':days' => ESCROW_REVIEW_AFTER_DAYS]);
+        $job = $lock->fetch();
+        if (!$job) {
+            $pdo->rollBack();
+            continue;
+        }
+        $n = marketplace_notification('JOB_REVIEW_DUE', ['jobTitle' => $job['title']]);
+        // A failed reminder must roll back the marker so the next run can retry.
+        $remind->execute([':customer' => $job['customer_id'], ':type' => $n['type'],
+            ':title' => $n['title'], ':body' => mb_substr($n['body'], 0, 255), ':link' => $n['deepLink']]);
+        push_enqueue($pdo, (int)$pdo->lastInsertId(), (int)$job['customer_id']);
+        $mark->execute([':id' => $id]);
+        $pdo->commit();
+        $count++;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
     }
-    // An admin release/refund is waiting for its second approval: leave it to them.
-    $open = $pdo->prepare("SELECT 1 FROM admin_dual_approvals WHERE service_request_id = :id AND status IN ('PENDING', 'EXECUTING') LIMIT 1");
-    $open->execute([':id' => $id]);
-    if ($open->fetchColumn()) {
-        $pdo->rollBack();
-        continue;
-    }
-    $pdo->prepare("UPDATE service_requests SET escrow_status = 'CUSTOMER_APPROVED_RELEASED', updated_at = NOW() WHERE id = :id")->execute([':id' => $id]);
-    $pdo->prepare("UPDATE escrow_transactions SET status = 'RELEASED_TO_MASTER' WHERE service_request_id = :id AND status = 'HELD'")->execute([':id' => $id]);
-    $pdo->commit();
-    log_security_audit('ESCROW_AUTO_RELEASED', 'SERVICE_REQUEST', (string)$id, ['days' => ESCROW_AUTO_RELEASE_DAYS]);
-    notify_marketplace($pdo, [(int)$req['customer_id'], (int)($req['master_id'] ?? 0)], 0, 'JOB_AUTO_RELEASED', [
-        'jobTitle' => (string)$req['title'], 'jobCode' => (string)$id,
-    ]);
-    $released++;
 }
-echo $dry ? "dry run done\n" : "released $released\n";
+echo $dry ? "dry run done\n" : "queued for review $count\n";

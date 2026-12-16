@@ -16,6 +16,8 @@ if (PHP_SAPI !== 'cli') {
 }
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/push.php';
+load_env_file();
+validate_runtime_environment();
 
 $lock = fopen(sys_get_temp_dir() . '/ustanomi-push-worker.lock', 'c');
 if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {

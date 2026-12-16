@@ -23,15 +23,18 @@ if ($method === 'GET') {
         $p = admin_pagination();
         $status = (string)($_GET['status'] ?? '');
         $sql = 'SELECT r.id, r.request_code, r.title, r.customer_id, r.master_id, r.agreed_amount_cents, r.escrow_status,
-                       r.released_milestones, r.created_at,
-                       (SELECT t.status FROM escrow_transactions t WHERE t.service_request_id = r.id ORDER BY t.id DESC LIMIT 1) AS tx_status
-                FROM service_requests r';
+                       r.released_milestones, r.created_at, r.review_requested_at, r.visit_issue, r.visit_changed_at,
+                       t.status AS tx_status, t.collected_kurus, t.installment_fee_kurus, t.amount_source
+                FROM service_requests r LEFT JOIN escrow_transactions t ON t.service_request_id = r.id';
         $params = [];
         if (in_array($status, ['PENDING_PAYMENT', 'FUNDS_HELD_IN_POOL', 'WORK_IN_PROGRESS', 'CUSTOMER_APPROVED_RELEASED', 'DISPUTED', 'REFUNDED', 'PAYMENT_FAILED'], true)) {
             $sql .= ' WHERE r.escrow_status = :st';
             $params[':st'] = $status;
         }
-        $sql .= ' ORDER BY r.id DESC LIMIT :lim OFFSET :off';
+        $sql .= " ORDER BY COALESCE(t.status = 'AMOUNT_REVIEW', 0) DESC,
+                           (r.visit_issue IS NOT NULL AND r.escrow_status = 'FUNDS_HELD_IN_POOL') DESC,
+                           (r.review_requested_at IS NOT NULL AND r.escrow_status = 'WORK_IN_PROGRESS') DESC,
+                  r.id DESC LIMIT :lim OFFSET :off";
         $stmt = $pdo->prepare($sql);
         foreach ($params as $k => $v) {
             $stmt->bindValue($k, $v);
@@ -55,7 +58,13 @@ if ($method === 'GET') {
                 'milestones_kurus'    => admin_milestones_kurus($total),
                 'released_milestones' => (int)$r['released_milestones'],
                 'escrow_status'       => (string)$r['escrow_status'],
+                'review_requested_at' => $r['escrow_status'] === 'WORK_IN_PROGRESS' ? $r['review_requested_at'] : null,
+                'visit_issue' => $r['escrow_status'] === 'FUNDS_HELD_IN_POOL' ? $r['visit_issue'] : null,
+                'visit_changed_at' => $r['visit_changed_at'],
                 'tx_status'           => $r['tx_status'],
+                'collected_kurus' => $r['collected_kurus'] === null ? null : (int)$r['collected_kurus'],
+                'installment_fee_kurus' => $r['installment_fee_kurus'] === null ? null : (int)$r['installment_fee_kurus'],
+                'amount_source' => $r['amount_source'],
                 'created_at'          => (string)$r['created_at'],
             ];
         }

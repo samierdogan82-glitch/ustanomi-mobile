@@ -8,6 +8,7 @@ import 'package:ustanomi_flutter/features/auth/auth_repository.dart';
 import 'package:ustanomi_flutter/features/jobs/job_models.dart';
 import 'package:ustanomi_flutter/features/jobs/jobs_repository.dart';
 import 'package:ustanomi_flutter/features/jobs/jobs_screen.dart';
+import 'package:ustanomi_flutter/features/jobs/visit_controls.dart';
 
 Future<ProviderContainer> _signedIn(String phone) async {
   final ProviderContainer c = ProviderContainer(overrides: [
@@ -72,7 +73,7 @@ void main() {
         isTrue);
   });
 
-  test('demo: işi bitirdim only on a started job; sets the auto-release date',
+  test('demo: işi bitirdim only on a started job; sets the review date',
       () async {
     final DemoJobsRepository repo = DemoJobsRepository();
     await expectLater(repo.markDone(2), throwsA(isA<ApiException>()),
@@ -82,7 +83,7 @@ void main() {
     final EscrowJob j =
         (await repo.myJobs()).firstWhere((EscrowJob j) => j.id == 2);
     expect(j.workDoneAt, isNotNull);
-    expect(j.autoReleaseAt!.difference(j.workDoneAt!).inDays, 7);
+    expect(j.reviewDueAt!.difference(j.workDoneAt!).inDays, 7);
     expect(jobActionsFor(j.escrowStatus, isPro: true, workDone: true), isEmpty);
   });
 
@@ -92,10 +93,44 @@ void main() {
       'escrow_status': 'WORK_IN_PROGRESS',
       'agreed_amount_cents': 1000,
       'work_done_at': '2026-12-01 10:00:00',
-      'auto_release_days': 7,
+      'review_after_days': 9,
     });
     expect(j.workDoneAt, DateTime.utc(2026, 12, 1, 10).toLocal());
-    expect(j.autoReleaseDays, 7);
+    expect(j.reviewAfterDays, 9);
+    expect(j.reviewDueAt!.difference(j.workDoneAt!).inDays, 9);
+  });
+
+  testWidgets('early start needs a separate confirmation of the server text',
+      (WidgetTester tester) async {
+    final EscrowJob job = EscrowJob.fromJson(<String, Object?>{
+      'id': 9,
+      'title': 'Montaj',
+      'visit': <String, Object?>{
+        'early_prompt': <String, Object?>{
+          'text': 'Bu işe özel metin',
+          'version': 'v1'
+        }
+      },
+    });
+    expect(job.visit.blocked, isTrue);
+    VisitAction? sent;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: VisitControls(
+                job: job,
+                isPro: false,
+                busy: false,
+                onAction: (VisitAction action, DateTime? date) {
+                  sent = action;
+                }))));
+    await tester.tap(find.text('Erken başlama onayı'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Bu işe özel metin'), findsOneWidget);
+    expect(find.textContaining('v1'), findsOneWidget);
+    expect(sent, isNull);
+    await tester.tap(find.text('Onayla'));
+    await tester.pumpAndSettle();
+    expect(sent, VisitAction.earlyStart);
   });
 
   testWidgets('customer approves work and the money is released',
@@ -133,6 +168,51 @@ void main() {
     expect(find.text('İşi onayla, ödemeyi serbest bırak'), findsNothing);
   });
 
+  test('paid visit reads UTC time and protects an outstanding proposal', () {
+    final EscrowJob job = EscrowJob.fromJson(<String, Object?>{
+      'visit': <String, Object?>{
+        'offer_by': 5,
+        'offer_at': '2027-01-07T10:00:00Z',
+        'revision': 3
+      },
+    });
+    expect(job.visit.offerAt!.toUtc(), DateTime.utc(2027, 1, 7, 10));
+    expect(job.visit.offerBy, 5);
+    expect(job.visit.blocked, isTrue);
+    expect(job.visit.refundPending, isFalse);
+    expect(job.visit.revision, 3);
+  });
+
+  testWidgets(
+      'customer can back out, then request a full refund without opening a dispute',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final ProviderContainer c =
+        (await tester.runAsync(() => _signedIn('5321234567')))!;
+    addTearDown(c.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: c, child: const MaterialApp(home: JobsScreen())));
+    await tester.pumpAndSettle();
+    expect(find.text('Usta gelmedi'), findsOneWidget);
+    expect(find.text('Müşteriyi bulamadım'), findsNothing);
+    await tester.tap(find.text('İşi iptal et'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('kesintisiz iade'), findsOneWidget);
+    await tester.tap(find.text('Vazgeç'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('İşi iptal et'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Onayla'));
+    await tester.pumpAndSettle();
+    expect(find.text('İade bekleniyor'), findsOneWidget);
+    expect(find.text('İade edildi'), findsNothing);
+    expect(find.text('İşi iptal et'), findsNothing);
+    expect(find.text('İtiraz et'), findsOneWidget,
+        reason: 'Only the other job can be disputed');
+  });
+
   testWidgets('pro starts a job held in the pool', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1;
@@ -145,6 +225,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
     expect(find.text('İşe başla'), findsOneWidget);
+    expect(find.text('Müşteriyi bulamadım'), findsOneWidget);
+    expect(find.text('İşi iptal et'), findsNothing);
     expect(find.text('İtiraz et'), findsNothing);
 
     await tester.tap(find.text('İşe başla'));

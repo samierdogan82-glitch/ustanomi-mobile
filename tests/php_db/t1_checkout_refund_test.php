@@ -22,6 +22,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../../includes/admin-security.php';
 require_once __DIR__ . '/../../includes/consent.php';
+require_once __DIR__ . '/../../includes/payout.php';
 
 load_env_file();
 $host = getenv('DB_HOST') ?: '';
@@ -139,6 +140,7 @@ $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
 $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role, is_verified_master) VALUES ('t1-pro@test.local', '+905559990001', :h, 'Test Pro', 'MASTER', 1)")
     ->execute([':h' => password_hash('x', PASSWORD_DEFAULT)]);
 $proId = (int)$pdo->lastInsertId();
+$testMerchant = payout_sub_merchant_key(null, $proId);
 // checkout.php only accepts an offer from a verified pro with a ready payout profile.
 $pdo->prepare("INSERT INTO pro_payout_profiles (user_id, legal_name, tax_id_hash, iban_encrypted, iban_masked, iban_last4, status)
                VALUES (:u, 'Test Pro', :t, 'x', 'TR** **** 1326', '1326', 'READY')")
@@ -205,8 +207,8 @@ $custHeaders = ['X-CSRF-Token: ' . (string)(httpJson($custJar, 'GET', "$baseUrl/
 // job, not G2's; this is just the fixture checkout.php needs).
 $pdo->prepare(
     "INSERT INTO pro_offers (lead_id, pro_user_id, sub_merchant_id, pro_display_name, category, price_kurus, estimated_duration, warranty_label, proposal_note, state)
-     VALUES (:lead, :pro, 'SUB-T1-TEST', 'Test Pro', 'Elektrik', 165000, '1 gün', '6 Ay', 'T1 test teklifi', 'PENDING')"
-)->execute([':lead' => $leadId, ':pro' => $proId]);
+     VALUES (:lead, :pro, :merchant, 'Test Pro', 'Elektrik', 165000, '1 gün', 'Ek garanti yok', 'T1 test teklifi', 'PENDING')"
+)->execute([':lead' => $leadId, ':pro' => $proId, ':merchant' => $testMerchant]);
 $offerId = (int)$pdo->lastInsertId();
 
 // ---------------------------------------------------------------------
@@ -215,12 +217,12 @@ $offerId = (int)$pdo->lastInsertId();
 // ---------------------------------------------------------------------
 $idemKey = 'chk_' . $leadId . '_' . $offerId;
 $checkoutBody = [
-    'leadId' => $leadId, 'offerId' => $offerId, 'subMerchantId' => 'SUB-T1-TEST', 'idempotencyKey' => $idemKey,
+    'leadId' => $leadId, 'offerId' => $offerId, 'subMerchantId' => $testMerchant, 'idempotencyKey' => $idemKey,
     'consents' => ['preInfoAccepted' => true, 'distanceContractAccepted' => true, 'termsVersion' => USTANOMI_TERMS_VERSION],
 ];
 $checkout1 = httpJson($custJar, 'POST', "$baseUrl/api/checkout.php", $checkoutBody, $custHeaders);
 if (($checkout1['body']['status'] ?? '') !== 'ok') {
-    fwrite(STDERR, 'checkout answered: ' . json_encode($checkout1['body'], JSON_UNESCAPED_UNICODE) . PHP_EOL); // why, when it fails
+    fwrite(STDERR, 'checkout HTTP ' . $checkout1['status'] . PHP_EOL);
 }
 check('T1: checkout succeeds', ($checkout1['body']['status'] ?? '') === 'ok');
 $jobId = (int)($checkout1['body']['jobId'] ?? 0);

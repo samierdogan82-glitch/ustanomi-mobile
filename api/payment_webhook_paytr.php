@@ -31,6 +31,8 @@ if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
 }
 
 try {
+    load_env_file();
+    validate_runtime_environment();
     $gateway = payment_gateway_from_env('paytr');
 } catch (RuntimeException $e) {
     log_security_audit('PAYMENT_GATEWAY_NOT_CONFIGURED', 'ESCROW_WEBHOOK', null);
@@ -45,7 +47,7 @@ if ($rawBody === '' || !$gateway->verifyWebhookSignature($rawBody, $_SERVER)) {
 
 parse_str($rawBody, $post);
 try {
-    paytr_apply_callback(db(), $post);
+    paytr_apply_callback(db(), $post, $gateway);
 } catch (Throwable $e) {
     error_log('PAYTR_CALLBACK_DB_ERROR: ' . $e->getMessage());
     paytr_reply('retry', 500);

@@ -55,7 +55,7 @@ const Offer _offer = Offer(
   category: 'Elektrik',
   priceKurus: 165000,
   estimatedDuration: '1 İş Günü',
-  warrantyLabel: '12 Ay',
+  warrantyLabel: 'Ek garanti yok',
   proposalNote: '',
   state: 'PENDING',
 );
@@ -195,6 +195,8 @@ void main() {
       ));
       await tester.tap(find.text('aç'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Vazgeç'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Vazgeç'));
       await tester.pumpAndSettle();
       expect(popped, isNull);
@@ -257,7 +259,7 @@ class _OffersAndCheckoutServer implements HttpClientAdapter {
             'category': 'Elektrik',
             'priceTl': 1650,
             'estimatedDuration': '1 İş Günü',
-            'warrantyLabel': '12 Ay',
+            'warrantyLabel': 'Ek garanti yok',
             'proposalNote': '',
             'state': 'PENDING',
           },

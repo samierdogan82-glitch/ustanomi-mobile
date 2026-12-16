@@ -7,6 +7,7 @@ import '../../app/profession_picker.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import 'lead_models.dart';
+import 'lead_schedule_fields.dart';
 import 'lead_photo_strip.dart';
 import 'leads_repository.dart';
 
@@ -62,6 +63,8 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
   late String _city = kLeadCities.contains(widget.initialCity)
       ? widget.initialCity!
       : kLeadCities.first;
+  final ScrollController _formScroll = ScrollController();
+  final ScheduleInputs _schedule = ScheduleInputs();
   String _urgency = kLeadUrgencies[1];
   Map<String, String> _errors = const <String, String>{};
   String? _submitError;
@@ -72,6 +75,8 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
   void dispose() {
     _title.dispose();
     _details.dispose();
+    _formScroll.dispose();
+    _schedule.dispose();
     super.dispose();
   }
 
@@ -84,6 +89,11 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
         serviceTitle: _title.text,
         category: _category,
         city: _city,
+        district: _schedule.district.text.trim(),
+        privateAddress: _schedule.address.text.trim(),
+        slotStart: visitEpoch(_schedule.day.text, _schedule.from.text),
+        slotEnd: visitEpoch(_schedule.day.text, _schedule.until.text),
+        budgetKurus: parseBudget(_schedule.budget.text),
         details: _details.text,
         urgency: _urgency,
         targetProUserId: widget.isDirect ? widget.targetProUserId : null,
@@ -116,7 +126,14 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
       _errors = errors;
       _submitError = null;
     });
-    if (errors.isNotEmpty) return;
+    if (errors.isNotEmpty) {
+      FocusScope.of(context).unfocus();
+      if (errors.containsKey('category') || errors.containsKey('title') ||
+          errors.containsKey('details')) {
+        _formScroll.jumpTo(0);
+      }
+      return;
+    }
     setState(() => _busy = true);
     final ScaffoldMessengerState? messenger =
         ScaffoldMessenger.maybeOf(context);
@@ -158,6 +175,7 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
           backgroundColor: context.colors.bgPrimary),
       body: SafeArea(
         child: ListView(
+          controller: _formScroll,
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
           children: <Widget>[
             if (widget.isDirect) ...<Widget>[
@@ -209,7 +227,12 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
                 for (final String c in kLeadCities)
                   DropdownMenuEntry<String>(value: c, label: c),
               ],
-              onSelected: (String? c) => setState(() => _city = c ?? _city),
+              onSelected: (String? c) => setState(() {
+                if (c != null && c != _city) {
+                  _city = c;
+                  _schedule.district.clear();
+                }
+              }),
             ),
             const SizedBox(height: 20),
             Text('Ne zaman?', style: t.titleSmall),
@@ -239,6 +262,9 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
               onAdd: _busy ? null : _addPhotos,
               onRemove: _busy ? null : _removePhoto,
             ),
+            const SizedBox(height: 16),
+            LeadScheduleFields(fields: _schedule, city: _city,
+                errors: _errors, direct: widget.isDirect),
             if (_submitError != null) ...<Widget>[
               const SizedBox(height: 16),
               Semantics(liveRegion: true, child: _FieldError(_submitError!)),

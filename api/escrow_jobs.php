@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
-require_once __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/paid-visits.php';
 require_once __DIR__ . '/../includes/escrow-jobs.php';
 require_once __DIR__ . '/../includes/video-upload.php'; // uploads_public_base()
 
@@ -167,7 +167,7 @@ if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'dispute') {
             'escrow_status'       => e((string)$jobRow['escrow_status']),
             'created_at'          => (string)$jobRow['created_at'],
             'work_done_at'        => $jobRow['work_done_at'] !== null ? (string)$jobRow['work_done_at'] : null,
-            'auto_release_days'   => ESCROW_AUTO_RELEASE_DAYS,
+            'review_after_days'   => ESCROW_REVIEW_AFTER_DAYS,
         ],
         'case'         => $case === null ? null : [
             'id'             => (int)$case['id'],
@@ -202,11 +202,25 @@ if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'dispute') {
 if ($method === 'GET') {
     $user = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
 
+    // Never add private data to the admin projection. Both party queries below
+    // already restrict r to the current user. Check payment in the same read.
+    $confirmed = local_environment()
+        ? "(et.provider = 'FAKE' OR et.webhook_verified = 1)"
+        : "(et.provider <> 'FAKE' AND et.webhook_verified = 1)";
+    $addressColumn = "(SELECT la.private_address FROM checkout_agreements a
+        JOIN lead_addresses la ON la.lead_id = a.lead_id
+        JOIN escrow_transactions et ON et.service_request_id = a.service_request_id
+        WHERE a.service_request_id = r.id AND r.customer_id = a.customer_user_id
+        AND r.master_id = a.pro_user_id AND r.visit_end_at IS NOT NULL
+        AND r.escrow_status IN ('FUNDS_HELD_IN_POOL','WORK_IN_PROGRESS')
+        AND (r.visit_issue IS NULL OR r.visit_issue NOT IN ('CANCELLED','PRO_ABSENT'))
+        AND et.status = 'HELD' AND $confirmed LIMIT 1) AS private_address";
+
     if ($user['role'] === 'ADMIN') {
         $stmt = db()->prepare(
             'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
                     r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at,
-                    ' . ESCROW_RECEIPT_COLUMNS . '
+                    ' . VISIT_COLUMNS . ', ' . ESCROW_RECEIPT_COLUMNS . '
              FROM service_requests r
              ORDER BY r.created_at DESC
              LIMIT 100'
@@ -216,7 +230,7 @@ if ($method === 'GET') {
         $stmt = db()->prepare(
             'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
                     r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at,
-                    ' . ESCROW_RECEIPT_COLUMNS . '
+                    ' . VISIT_COLUMNS . ', ' . ESCROW_RECEIPT_COLUMNS . ', ' . $addressColumn . '
              FROM service_requests r
              WHERE r.master_id = :master_id OR r.customer_id = :customer_id
              ORDER BY r.created_at DESC
@@ -228,7 +242,7 @@ if ($method === 'GET') {
         $stmt = db()->prepare(
             'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
                     r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at,
-                    ' . ESCROW_RECEIPT_COLUMNS . '
+                    ' . VISIT_COLUMNS . ', ' . ESCROW_RECEIPT_COLUMNS . ', ' . $addressColumn . '
              FROM service_requests r
              WHERE r.customer_id = :customer_id
              ORDER BY r.created_at DESC
@@ -238,8 +252,10 @@ if ($method === 'GET') {
     }
 
     $items = [];
+    header('Cache-Control: private, no-store');
     foreach ($stmt->fetchAll() as $row) {
         $items[] = [
+            'private_address'     => $row['private_address'] ?? null,
             'id'                  => (int)$row['id'],
             'request_code'        => e((string)$row['request_code']),
             'customer_id'         => (int)$row['customer_id'],
@@ -252,9 +268,10 @@ if ($method === 'GET') {
             'agreed_amount_cents' => (int)$row['agreed_amount_cents'],
             'escrow_status'       => e((string)$row['escrow_status']),
             'created_at'          => e((string)$row['created_at']),
-            // Pro said "finished" (UTC); auto-release after ESCROW_AUTO_RELEASE_DAYS.
+            // The review deadline never authorizes payment.
             'work_done_at'        => $row['work_done_at'] !== null ? (string)$row['work_done_at'] : null,
-            'auto_release_days'   => ESCROW_AUTO_RELEASE_DAYS,
+            'review_after_days'   => ESCROW_REVIEW_AFTER_DAYS,
+            'visit'               => visit_details($row),
             // Receipt: the payment's reference and time (escrow_transactions).
             'payment_reference'   => $row['payment_reference'] !== null ? e((string)$row['payment_reference']) : null,
             'paid_at'             => $row['paid_at'] !== null ? (string)$row['paid_at'] : null,
@@ -285,9 +302,7 @@ if ($action === 'create_request') {
     json_response(['success' => false, 'message' => 'İşler yalnız teklif kabulüyle oluşturulur.'], 410);
 }
 
-// The assigned pro says the work is finished. The customer is told and has
-// ESCROW_AUTO_RELEASE_DAYS to approve or dispute; after that
-// scripts/escrow-auto-release.php releases the money.
+// Notify the customer once. The scheduled review never releases money.
 if ($action === 'mark_done') {
     $user      = require_authenticated_user(['MASTER', 'ADMIN']);
     $requestId = (int)($payload['request_id'] ?? 0);
@@ -303,8 +318,11 @@ if ($action === 'mark_done') {
         json_response(['success' => false, 'message' => 'Yalnız devam eden iş için bildirilebilir.'], 409);
     }
     if ($req['work_done_at'] === null) {
-        $pdo->prepare("UPDATE service_requests SET work_done_at = UTC_TIMESTAMP() WHERE id = :id AND escrow_status = 'WORK_IN_PROGRESS' AND work_done_at IS NULL")
-            ->execute([':id' => $requestId]);
+        $mark = $pdo->prepare("UPDATE service_requests SET work_done_at = UTC_TIMESTAMP() WHERE id = :id AND escrow_status = 'WORK_IN_PROGRESS' AND work_done_at IS NULL");
+        $mark->execute([':id' => $requestId]);
+        if ($mark->rowCount() !== 1) {
+            json_response(['success' => false, 'message' => 'İşin durumu değişti. Lütfen yenileyin.'], 409);
+        }
         notify_marketplace($pdo, [(int)$req['customer_id']], (int)$user['id'], 'JOB_DONE', [
             'jobTitle' => (string)$req['title'], 'jobCode' => (string)$requestId, 'proName' => (string)($user['full_name'] ?? ''),
         ]);
@@ -313,10 +331,10 @@ if ($action === 'mark_done') {
     json_response(['success' => true, 'request_id' => $requestId, 'escrow_status' => 'WORK_IN_PROGRESS', 'work_done' => true]);
 }
 
-if ($action === 'transition_escrow') {
+if ($action === 'transition_escrow' || $action === 'visit') {
     $user      = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
     $requestId = (int)($payload['request_id'] ?? 0);
-    $nextState = trim((string)($payload['next_status'] ?? ''));
+    $nextState = $action === 'visit' ? 'VISIT' : trim((string)($payload['next_status'] ?? ''));
 
     if ($requestId <= 0 || $nextState === '') {
         json_response(['success' => false, 'message' => 'Geçersiz iş kimliği veya hedef durum.'], 400);
@@ -331,13 +349,16 @@ if ($action === 'transition_escrow') {
     }
 
     $pdo = db();
+    if ($action === 'visit') {
+        $pdo->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+    }
     $pdo->beginTransaction();
 
     try {
         $stmt = $pdo->prepare(
-            'SELECT id, customer_id, master_id, title, agreed_amount_cents, escrow_status
-             FROM service_requests
-             WHERE id = :id
+            'SELECT r.id, r.customer_id, r.master_id, r.title, r.agreed_amount_cents, r.escrow_status, ' . VISIT_COLUMNS . '
+             FROM service_requests r
+             WHERE r.id = :id
              LIMIT 1
              FOR UPDATE'
         );
@@ -348,6 +369,11 @@ if ($action === 'transition_escrow') {
             throw new RuntimeException('İş kaydı bulunamadı.');
         }
 
+        if ($action === 'visit') {
+            visit_change($pdo, $req, (int)$user['id'], $payload);
+            $pdo->commit();
+            json_response(['success' => true, 'request_id' => $requestId]);
+        }
         $currentStatus = (string)$req['escrow_status'];
         if (!can_transition_escrow($currentStatus, $nextState)) {
             throw new RuntimeException('Geçersiz Güvenli Havuz durum geçişi.');
@@ -369,6 +395,11 @@ if ($action === 'transition_escrow') {
             }], $denied === 'INVALID_TRANSITION' ? 409 : 403);
         }
 
+        if ($currentStatus === 'FUNDS_HELD_IN_POOL') {
+            visit_guard($pdo, $req, $nextState);
+        } elseif (admin_job_has_open_approval($pdo, $requestId)) {
+            throw new VisitConflict('Finans onayı bekleniyor.');
+        }
         $upd = $pdo->prepare(
             'UPDATE service_requests SET escrow_status = :next_status, updated_at = NOW() WHERE id = :id'
         );
@@ -435,6 +466,12 @@ if ($action === 'transition_escrow') {
     } catch (Throwable $ex) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
+        }
+        if ($ex instanceof VisitConflict || $ex instanceof DomainException) {
+            json_response(['success' => false, 'message' => e($ex->getMessage())], $ex instanceof VisitConflict ? 409 : 403);
+        }
+        if ($ex instanceof PDOException) {
+            json_response(['success' => false, 'message' => 'İş güncellenemedi.'], 500);
         }
         json_response(['success' => false, 'message' => e($ex->getMessage())], 403);
     }

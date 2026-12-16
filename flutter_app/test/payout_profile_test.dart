@@ -143,7 +143,7 @@ void main() {
         leadId: 101,
         priceKurus: 150000,
         estimatedDuration: '1 İş Günü',
-        warrantyLabel: '6 Ay',
+        warrantyLabel: '6 ay usta işçilik garantisi',
         proposalNote: 'Malzeme dahil.');
     await expectLater(
         offers.submit(draft),

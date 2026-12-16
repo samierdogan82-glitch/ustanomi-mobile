@@ -17,6 +17,8 @@ import 'dispute_screen.dart';
 import 'job_models.dart';
 import 'jobs_repository.dart';
 import 'receipt.dart';
+import 'service_support.dart';
+import 'visit_controls.dart';
 
 String _tl(int kurus) => UstanomiDomain.formatMoneyFromKurus(kurus);
 
@@ -83,6 +85,7 @@ class JobsList extends ConsumerWidget {
                     index: i,
                     // What I am on this job decides the buttons: a pro who
                     // ordered it as a customer approves it as the customer.
+                    key: ValueKey<int>(list[i].id),
                     child: _JobCard(
                         job: list[i],
                         isPro: isPro && list[i].customerId != myId)),
@@ -109,6 +112,25 @@ class _JobCardState extends ConsumerState<_JobCard> {
   /// a double tap cannot send the same transition twice.
   bool _busy = false;
 
+  Future<void> _changeVisit(VisitAction action, DateTime? date) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final JobsController controller = ref.read(jobsProvider.notifier);
+    try {
+      await ref
+          .read(jobsRepositoryProvider)
+          .changeVisit(job, action, isPro: isPro, date: date);
+      await controller.refresh();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+      if (e.statusCode == 409) await controller.refresh();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _run(
       BuildContext context, WidgetRef ref, JobAction action) async {
     if (_busy) return;
@@ -132,7 +154,7 @@ class _JobCardState extends ConsumerState<_JobCard> {
           content: Text(switch (action) {
         JobAction.start => 'İş başlatıldı.',
         JobAction.markDone =>
-          'Müşteriye bildirildi. ${job.autoReleaseDays} gün içinde yanıt gelmezse ödeme otomatik geçer.',
+          'Müşteriye bildirildi. ${job.reviewAfterDays} gün yanıt gelmezse teslim incelemeye alınır.',
         // Released, not paid: the transfer goes out with the next payout batch.
         JobAction.approve =>
           'Ödeme onaylandı. ${_tl(UstanomiDomain.calculateEscrowSplitKurus(job.amountKurus).proPayoutKurus)} uzmanın hak edişine eklendi; banka transferiyle ödenecek.',
@@ -141,6 +163,9 @@ class _JobCardState extends ConsumerState<_JobCard> {
     } on ApiException catch (e) {
       messenger.showSnackBar(
           SnackBar(content: Text(e.message), backgroundColor: errorColor));
+      if (mounted && e.statusCode == 409) {
+        await ref.read(jobsProvider.notifier).refresh();
+      }
       return;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -222,8 +247,12 @@ class _JobCardState extends ConsumerState<_JobCard> {
 
   @override
   Widget build(BuildContext context) {
-    final List<JobAction> actions = jobActionsFor(job.escrowStatus,
-        isPro: isPro, workDone: job.workDoneAt != null);
+    final bool held = job.escrowStatus == 'FUNDS_HELD_IN_POOL';
+    final List<JobAction> actions =
+        held && (job.visit.refundPending || (isPro && job.visit.blocked))
+            ? const <JobAction>[]
+            : jobActionsFor(job.escrowStatus,
+                isPro: isPro, workDone: job.workDoneAt != null);
     final JobReview? myReview = isPro
         ? null
         : ref.watch(myReviewsProvider
@@ -261,6 +290,13 @@ class _JobCardState extends ConsumerState<_JobCard> {
               ]),
               const SizedBox(height: 10),
               _Party(job: job, isPro: isPro),
+              if (job.privateAddress != null && !job.visit.refundPending &&
+                  (held || job.escrowStatus == 'WORK_IN_PROGRESS'))
+                ExpansionTile(
+                  leading: const Icon(Icons.lock_outline),
+                  title: Text('Hizmet adresi · ${job.district} / ${job.city}'),
+                  children: <Widget>[Text(job.privateAddress!)],
+                ),
               const SizedBox(height: 12),
               Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -278,18 +314,31 @@ class _JobCardState extends ConsumerState<_JobCard> {
                     ),
                   ]),
               const SizedBox(height: 14),
-              _JobTimeline(job: job),
+              if (!held || !job.visit.refundPending) _JobTimeline(job: job),
+              if (held)
+                VisitControls(
+                    job: job,
+                    isPro: isPro,
+                    busy: _busy,
+                    onAction: _changeVisit),
+              if (job.visit.acceptedAt != null)
+                ExpansionTile(
+                  title: const Text('Erken başlama onayı'),
+                  subtitle: Text(
+                      '${_date(job.visit.acceptedAt!)} · ${job.visit.earlyVersion}'),
+                  children: <Widget>[Text(job.visit.earlyText ?? '')],
+                ),
               const SizedBox(height: 4),
               if (job.escrowStatus == 'WORK_IN_PROGRESS' &&
-                  job.autoReleaseAt != null)
+                  job.reviewDueAt != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
                       isPro
-                          ? 'İşi bitirdiğini bildirdin. Müşteri onaylamazsa ödeme '
-                              '${_date(job.autoReleaseAt!)} tarihinde otomatik geçer.'
-                          : 'Uzman işi bitirdiğini bildirdi. ${_date(job.autoReleaseAt!)} '
-                              'tarihine kadar onaylamaz veya itiraz etmezsen ödeme otomatik uzmana geçer.',
+                          ? 'Teslimi bildirdin. Müşteri yanıt vermezse '
+                              '${_date(job.reviewDueAt!)} tarihinde inceleme başlar. Ödeme bekler.'
+                          : 'Teslimi onayla veya sorun bildir. ${_date(job.reviewDueAt!)} '
+                              'tarihine kadar yanıt vermezsen inceleme başlar. Ödeme bekler.',
                       style: TextStyle(
                           fontSize: 12, color: context.colors.textMuted)),
                 ),
@@ -336,6 +385,21 @@ class _JobCardState extends ConsumerState<_JobCard> {
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Wrap(spacing: 4, children: <Widget>[
+                    if (job.paymentReference != null &&
+                        ref.watch(jobsRepositoryProvider) is! DemoJobsRepository)
+                      TextButton.icon(
+                        key: Key('support-${job.id}'),
+                        onPressed: () => showModalBottomSheet<void>(
+                          context: context,
+                          isScrollControlled: true,
+                          builder: (BuildContext context) => ServiceSupport(
+                            jobId: job.id,
+                            api: ref.read(apiClientProvider),
+                          ),
+                        ),
+                        icon: const Icon(Icons.support_agent, size: 18),
+                        label: const Text('Destek'),
+                      ),
                     if (job.paymentReference != null)
                       TextButton.icon(
                         key: Key('receipt-${job.id}'),

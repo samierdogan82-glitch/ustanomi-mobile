@@ -30,12 +30,24 @@ $items = [
     ['tx_id' => 12, 'master_id' => 2, 'gross_kurus' => 20001, 'pro_net_kurus' => 17601, 'platform_fee_kurus' => 2400],
 ];
 
+foreach ($items as &$item) {
+    $item['bank_net_kurus'] = $item['pro_net_kurus'];
+}
+unset($item);
+
 // --- Amount / cell helpers ---
 check('amount tr format', payout_amount_tr(105601) === '1056,01');
 check('amount pads kurus', payout_amount_tr(7) === '0,07');
 check('formula cell neutralised', payout_csv_cell('=1+1') === "'=1+1" && payout_csv_cell('-5') === "'-5");
 check('plain cell kept', payout_csv_cell('Usta Bir') === 'Usta Bir');
 
+// --- Rows: reject unapproved profiles before decrypting anything ---
+$blocked = payout_bank_rows($items, $profiles, static fn () => throw new RuntimeException('unexpected decryption'), 'TEST');
+check('no provider approval, no bank rows', $blocked['rows'] === [] && $blocked['missing'] === [2,3]);
+foreach ([2,3] as $id) {
+    $profiles[$id] = ['user_id' => $id, 'provider' => 'PAYTR', 'status' => 'ACTIVE', 'sub_merchant_key' => "merchant-$id",
+        'transfer_method' => 'BANK_FILE', 'provider_acceptance_ref' => "synthetic-$id", 'provider_accepted_at' => '2020-01-01 12:00:00'] + $profiles[$id];
+}
 // --- Rows: one transfer per pro, summed ---
 $file = payout_bank_rows($items, $profiles, $decrypt, 'PAY-20261201-ABC');
 check('no missing profiles', $file['missing'] === []);

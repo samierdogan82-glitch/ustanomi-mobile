@@ -50,6 +50,27 @@ export const mapEscrow = (r) => ({
 	totalKurus: num(r.total_kurus),
 	releasedMilestones: num(r.released_milestones),
 	escrowStatus: r.escrow_status ?? "",
+	reviewRequestedAt: r.review_requested_at ?? null,
+	amountReview: r.tx_status === "AMOUNT_REVIEW",
+	collectedKurus: r.collected_kurus == null ? null : num(r.collected_kurus),
+	installmentFeeKurus:
+		r.installment_fee_kurus == null ? null : num(r.installment_fee_kurus),
+	amountLabel:
+		{
+			UNDERPAID: "Eksik tahsilat",
+			UNEXPLAINED_EXCESS: "Doğrulanamayan fazla",
+			JOB_PRICE_CONFLICT: "İş bedeli uyuşmuyor",
+			PAYTR_STATUS_INSTALLMENT: "Taksit doğrulandı",
+			SIGNED_CALLBACK: "Tutar eşleşti",
+			LATE_CALLBACK: "Geç tahsilat",
+		}[r.amount_source] ?? null,
+	visitLabel:
+		{
+			CANCELLED: "İptal · tam iade",
+			PRO_ABSENT: "Usta gelmedi · tam iade",
+			CUSTOMER_ABSENT: "Müşteri bulunamadı",
+		}[r.visit_issue] ?? null,
+	visitChangedAt: r.visit_changed_at ?? null,
 	createdAt: r.created_at ?? null,
 });
 
@@ -195,6 +216,12 @@ export const mapGift = (r) => ({
 
 export const mapPayable = (r) => ({
 	txId: num(r.tx_id),
+	jobId: num(r.job_id),
+	bankNetKurus: r.bank_net_kurus == null ? null : num(r.bank_net_kurus),
+	withheldKurus: r.withheld_kurus == null ? null : num(r.withheld_kurus),
+	providerFeeKurus:
+		r.provider_fee_kurus == null ? null : num(r.provider_fee_kurus),
+	taxStatus: r.tax_status ?? null,
 	requestCode: r.request_code ?? "",
 	masterId: r.master_id === null ? null : num(r.master_id),
 	masterName: r.master_name ?? "",
@@ -208,6 +235,7 @@ export const mapBatch = (r) => ({
 	batchCode: r.batch_code ?? "",
 	status: r.status ?? "",
 	itemsCount: num(r.items_count),
+	bankNetKurus: r.bank_net_kurus == null ? null : num(r.bank_net_kurus),
 	grossKurus: num(r.gross_kurus),
 	proNetKurus: num(r.pro_net_kurus),
 	platformFeeKurus: num(r.platform_fee_kurus),
@@ -425,6 +453,7 @@ export const LIVE_SOURCES = [
 			]);
 			return {
 				payable: (payouts.payable ?? []).map(mapPayable),
+				openChargebacks: payouts.open_chargebacks ?? [],
 				batches: (payouts.batches ?? []).map(mapBatch),
 				efatura: (efatura.attention ?? []).map(mapEfatura),
 			};
@@ -502,6 +531,7 @@ export const EMPTY_LIVE_DATA = Object.freeze({
 	gifts: [],
 	moderation: [],
 	payable: [],
+	openChargebacks: [],
 	batches: [],
 	efatura: [],
 	audit: [],

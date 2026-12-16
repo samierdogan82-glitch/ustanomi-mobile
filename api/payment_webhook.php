@@ -60,6 +60,11 @@ try {
         throw new RuntimeException('İş talebi ödeme bekleyen durumda değil.');
     }
 
+    // PayTR uses its dedicated signed form and order lookup, never the legacy JSON path.
+    if ($provider === 'PAYTR' || $amountCents !== (int)$req['agreed_amount_cents']) {
+        throw new RuntimeException('Sağlayıcı bildirimi veya iş bedeli doğrulanamadı.');
+    }
+
     $ins = $pdo->prepare(
         'INSERT INTO escrow_transactions (service_request_id, provider, provider_reference, amount_cents, status, webhook_verified, created_at)
          VALUES (:req_id, :provider, :ref, :amount, \'HELD\', 1, NOW())'

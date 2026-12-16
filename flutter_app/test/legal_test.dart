@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ustanomi_flutter/features/legal/legal_screen.dart';
 import 'package:ustanomi_flutter/features/legal/legal_texts.dart';
 
+import '../tool/legal/gen_legal_html.dart' as generator;
+
 void main() {
   test('every document has a slug, title and sections', () {
     final Set<String> slugs = <String>{};
@@ -23,7 +25,8 @@ void main() {
     for (final LegalDoc d in kLegalDocs) {
       final File f = File('../legal/${d.slug}.html');
       expect(f.existsSync(), isTrue, reason: '${f.path} missing');
-      final String html = f.readAsStringSync();
+      final String html = f.readAsStringSync().replaceAll('\r\n', '\n');
+      expect(html, generator.page(d), reason: 'Regenerate ${d.slug}.html');
       expect(html, contains('<h1>${d.title}</h1>'));
       for (final LegalSection s in d.sections) {
         expect(html, contains('<h2>${s.heading}</h2>'),
@@ -42,6 +45,9 @@ void main() {
     for (final LegalDoc d in kCheckoutDocs) {
       final String all =
           d.intro + d.sections.map((LegalSection s) => s.body).join();
+      expect(all, contains('15/1-h'));
+      expect(all, isNot(contains('15/1-(ğ)')));
+      expect(all, contains('Usta gelmedi'));
       // Placeholder-aware: the offer's values are filled in on the sheet.
       expect(all, contains(kPhTutar));
       expect(all, contains(kPhUsta));

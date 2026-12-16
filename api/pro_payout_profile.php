@@ -23,7 +23,8 @@ $user   = require_authenticated_user(['MASTER']);
 function payout_load_row(PDO $pdo, int $userId): ?array
 {
     $q = $pdo->prepare(
-        'SELECT user_id, legal_name, tax_id_hash, iban_masked, iban_last4, provider, sub_merchant_key, status, updated_at
+        'SELECT user_id, legal_name, tax_id_hash, iban_masked, iban_last4, provider, sub_merchant_key, status, updated_at,
+                provider_acceptance_ref, provider_accepted_at, transfer_method
          FROM pro_payout_profiles WHERE user_id = :id LIMIT 1'
     );
     $q->execute([':id' => $userId]);
@@ -121,6 +122,7 @@ $stmt = $pdo->prepare(
      VALUES (:user_id, :legal_name, :tax_hash, :iban_enc, :iban_masked, :iban_last4, :status, NOW(), NOW())
      ON DUPLICATE KEY UPDATE
        legal_name = VALUES(legal_name), tax_id_hash = VALUES(tax_id_hash), iban_encrypted = VALUES(iban_encrypted),
+       provider_acceptance_ref = NULL, provider_accepted_at = NULL, transfer_method = NULL,
        iban_masked = VALUES(iban_masked), iban_last4 = VALUES(iban_last4), status = VALUES(status), updated_at = NOW()'
 );
 $stmt->bindValue(':user_id', (int)$user['id'], PDO::PARAM_INT);

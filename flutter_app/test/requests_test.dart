@@ -5,6 +5,8 @@ import 'package:ustanomi_flutter/features/requests/lead_models.dart';
 import 'package:ustanomi_flutter/features/requests/leads_repository.dart';
 import 'package:ustanomi_flutter/features/requests/request_form_screen.dart';
 
+import 'schedule_form_helper.dart';
+
 void main() {
   group('LeadDraft.validate', () {
     LeadDraft d(
@@ -15,6 +17,10 @@ void main() {
             serviceTitle: t,
             category: c,
             city: 'İstanbul',
+            district: 'Kadıköy',
+            slotStart: visitEpoch('02.01.2099','14:00'),
+            slotEnd: visitEpoch('02.01.2099','15:00'),
+            privateAddress: 'Örnek Sokak No 15',
             details: det,
             urgency: 'Esnek');
 
@@ -93,6 +99,7 @@ void main() {
     await tester.pump();
     await tester.enterText(find.byType(TextField).at(1),
         'Batarya değişimi, 2 adet, hafta sonu uygun.');
+    await fillSchedule(tester, 'Kadıköy');
     await tester.dragUntilVisible(find.text('Talebi yayınla'),
         find.byType(ListView).first, const Offset(0, -300));
     await tester.ensureVisible(find.text('Talebi yayınla'));
@@ -101,6 +108,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
 
+    expect(created?.district, 'Kadıköy');
+    expect(created?.budgetKurus, 250050);
+    expect(created?.summary, contains('14:30–15:30'));
     expect(created?.category, 'Tesisat');
     expect(created?.serviceTitle, 'Banyo');
   });

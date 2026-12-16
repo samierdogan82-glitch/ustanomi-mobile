@@ -58,6 +58,7 @@ class JobReceipt {
   String? get customerName => _section('customer')['name'] as String?;
   String? get serviceTitle => _section('service')['title'] as String?;
   String? get duration => _section('offer')['estimatedDuration'] as String?;
+  String? get warrantyTerms => _section('offer')['warrantyTerms'] as String?;
   String? get warranty => _section('offer')['warranty'] as String?;
   String? get terms => agreement?['terms'] as String?;
   String? get termsVersion => agreement?['termsVersion'] as String?;
@@ -203,6 +204,7 @@ class ReceiptCard extends StatelessWidget {
                         _Line('Süre', r.duration!),
                       if ((r.warranty ?? '').isNotEmpty)
                         _Line('Garanti', r.warranty!),
+                      if (r.warrantyTerms != null) Text(r.warrantyTerms!),
                       if (r.terms != null) ...<Widget>[
                         const _Dashed(),
                         const _Section('Onaylanan koşullar'),

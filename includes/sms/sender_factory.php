@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/../runtime-environment.php';
 require_once __DIR__ . '/sms_sender.php';
 require_once __DIR__ . '/fake_sender.php';
 require_once __DIR__ . '/netgsm_sender.php';
@@ -16,6 +17,9 @@ const SMS_PROVIDERS = ['fake', 'netgsm', 'iletimerkezi'];
  */
 function sms_sender_from_env(?string $provider = null): SmsSender
 {
+    if (local_environment()) {
+        return new FakeSender();
+    }
     $provider = strtolower(trim($provider ?? (string)(getenv('USTANOMI_SMS_PROVIDER') ?: 'fake')));
     return match ($provider) {
         'netgsm'       => NetgsmSender::fromEnv(),

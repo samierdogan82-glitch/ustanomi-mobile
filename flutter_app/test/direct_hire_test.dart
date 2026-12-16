@@ -11,6 +11,8 @@ import 'package:ustanomi_flutter/features/pro_onboarding/payout_profile.dart';
 import 'package:ustanomi_flutter/features/requests/lead_models.dart';
 import 'package:ustanomi_flutter/features/requests/leads_repository.dart';
 import 'package:ustanomi_flutter/features/requests/request_form_screen.dart';
+
+import 'schedule_form_helper.dart';
 import 'package:ustanomi_flutter/features/requests/requests_screen.dart';
 import 'package:ustanomi_flutter/features/social/pro_profile_screen.dart';
 import 'package:ustanomi_flutter/features/social/social_repository.dart';
@@ -269,6 +271,7 @@ void main() {
     expect(find.text('Bu talep @ayse.boya hesabına gidecek'), findsOneWidget);
     await tester.enterText(
         find.widgetWithText(TextField, 'Ayrıntılar'), 'Salon ve koridor.');
+    await fillSchedule(tester, 'Çankaya');
     await tester.dragUntilVisible(find.text('Uzmana gönder'),
         find.byType(ListView).first, const Offset(0, -200));
     await tester.tap(find.text('Uzmana gönder'));

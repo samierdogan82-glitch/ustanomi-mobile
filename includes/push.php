@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/runtime-environment.php';
+
 /**
  * Push delivery through Firebase Cloud Messaging (HTTP v1).
  *
@@ -26,6 +28,9 @@ const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
  */
 function fcm_service_account(?string $path = null): ?array
 {
+    if (local_environment()) {
+        return null;
+    }
     $path ??= trim((string)(getenv('USTANOMI_FCM_SERVICE_ACCOUNT') ?: ''));
     if ($path === '' || !is_file($path) || !is_readable($path)) {
         return null;

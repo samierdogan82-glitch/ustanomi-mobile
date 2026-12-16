@@ -14,6 +14,7 @@
 		"business.view": ["SUPER_ADMIN", "MODERATOR"],
 		"business.decide": ["SUPER_ADMIN", "MODERATOR"],
 		"escrow.view": ["SUPER_ADMIN", "FINANCE", "SUPPORT"],
+		"support.resolve": ["SUPER_ADMIN", "SUPPORT"],
 		"escrow.request": ["FINANCE"],
 		"escrow.approve": ["FINANCE"],
 		"disputes.view": ["SUPER_ADMIN", "FINANCE", "MODERATOR"],

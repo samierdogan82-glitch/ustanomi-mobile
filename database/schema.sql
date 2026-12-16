@@ -41,6 +41,15 @@ CREATE TABLE IF NOT EXISTS service_requests (
     'PAYMENT_FAILED'
   ) NOT NULL DEFAULT 'PENDING_PAYMENT',
   work_done_at DATETIME NULL,
+  review_requested_at DATETIME NULL,
+  visit_issue ENUM('CANCELLED','PRO_ABSENT','CUSTOMER_ABSENT') NULL,
+  visit_at DATETIME NULL,
+  visit_offer_at DATETIME NULL,
+  visit_offer_by BIGINT UNSIGNED NULL,
+  visit_revision INT UNSIGNED NOT NULL DEFAULT 0,
+  visit_changed_at DATETIME NULL,
+  visit_early_until DATETIME NULL,
+  visit_consent JSON NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_req_customer FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -943,6 +952,13 @@ CREATE TABLE IF NOT EXISTS pro_payout_profiles (
   CONSTRAINT fk_payout_profile_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- No legacy provider approval or transfer method is inferred.
+ALTER TABLE pro_payout_profiles
+  ADD COLUMN provider_acceptance_ref VARCHAR(120) NULL,
+  ADD COLUMN provider_accepted_at DATETIME NULL,
+  ADD COLUMN transfer_method ENUM('BANK_FILE') NULL;
+ALTER TABLE service_requests ADD COLUMN payout_binding CHAR(64) NULL;
+
 -- Direct hire bridge ("Teklif al" on a video or a pro profile, includes/leads.php
 -- lead_target_*): a lead may be addressed to one pro (target_pro_user_id); only
 -- that pro and the owner see it in the open-leads list. source_talent_post_id
@@ -1355,6 +1371,16 @@ ALTER TABLE escrow_transactions
   ADD COLUMN late_paid_at DATETIME NULL,
   ADD INDEX idx_escrow_status_created (status, created_at);
 
+-- Existing transactions have no verified breakdown. Never infer one from the price.
+ALTER TABLE escrow_transactions
+  MODIFY status ENUM('PENDING', 'HELD', 'RELEASED_TO_MASTER', 'REFUNDED_TO_CUSTOMER', 'FAILED', 'EXPIRED', 'LATE_PAID', 'AMOUNT_REVIEW') NOT NULL DEFAULT 'HELD',
+  ADD COLUMN collected_kurus BIGINT UNSIGNED NULL,
+  ADD COLUMN installment_fee_kurus BIGINT UNSIGNED NULL,
+  ADD COLUMN installment_count TINYINT UNSIGNED NULL,
+  ADD COLUMN amount_source VARCHAR(40) NULL,
+  ADD COLUMN amount_checked_at DATETIME NULL,
+  ADD INDEX idx_escrow_checked (provider, amount_checked_at);
+
 -- "Senin için" quality score (includes/feed-rank.php). Filled by
 -- scripts/feed-rank.php or lazily by the feed request; 0 until then, so the
 -- feed falls back to the old trending order for unscored rows.
@@ -1488,3 +1514,99 @@ ALTER TABLE pro_social_profiles
   ADD COLUMN e_invoice TINYINT(1) NOT NULL DEFAULT 0,
   ADD COLUMN installment_12 TINYINT(1) NOT NULL DEFAULT 0,
   ADD COLUMN escrow_eligible TINYINT(1) NOT NULL DEFAULT 1;
+
+-- X06. pro_net_kurus remains the share before deductions. No inferred tax status.
+ALTER TABLE payout_batches ADD COLUMN bank_net_kurus BIGINT UNSIGNED NULL;
+
+CREATE TABLE payout_settlements (
+  tx_id BIGINT UNSIGNED PRIMARY KEY,
+  master_id INT UNSIGNED NOT NULL,
+  tax_status ENUM('WITHHOLD','EXEMPT') NOT NULL,
+  tax_evidence VARCHAR(96) NOT NULL,
+  accountant_ref VARCHAR(96) NOT NULL,
+  exemption_reason VARCHAR(255) NULL,
+  service_invoice VARCHAR(96) NOT NULL,
+  commission_invoice VARCHAR(96) NOT NULL,
+  provider_statement VARCHAR(96) NOT NULL,
+  refund_kurus BIGINT UNSIGNED NOT NULL,
+  gross_kurus BIGINT UNSIGNED NOT NULL,
+  vat_kurus BIGINT UNSIGNED NOT NULL,
+  base_kurus BIGINT UNSIGNED NOT NULL,
+  platform_fee_kurus BIGINT UNSIGNED NOT NULL,
+  provider_fee_kurus BIGINT UNSIGNED NOT NULL,
+  rate_bps SMALLINT UNSIGNED NOT NULL,
+  withheld_kurus BIGINT UNSIGNED NOT NULL,
+  bank_net_kurus BIGINT UNSIGNED NOT NULL,
+  rule_version VARCHAR(32) NOT NULL,
+  recorded_by INT UNSIGNED NOT NULL,
+  recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  idempotency_key VARCHAR(96) NOT NULL UNIQUE,
+  FOREIGN KEY (tx_id) REFERENCES escrow_transactions(id) ON DELETE RESTRICT,
+  FOREIGN KEY (recorded_by) REFERENCES admin_users(id) ON DELETE RESTRICT,
+  CHECK (gross_kurus = base_kurus + vat_kurus),
+  CHECK (gross_kurus = platform_fee_kurus + provider_fee_kurus + withheld_kurus + bank_net_kurus)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE payment_chargebacks (
+  tx_id BIGINT UNSIGNED PRIMARY KEY,
+  case_ref VARCHAR(96) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+  claimed_kurus BIGINT UNSIGNED NOT NULL,
+  owner_id INT UNSIGNED NOT NULL,
+  batch_id BIGINT UNSIGNED NOT NULL,
+  bank_reference VARCHAR(64) NOT NULL,
+  bank_net_kurus BIGINT UNSIGNED NOT NULL,
+  prior_refund_kurus BIGINT UNSIGNED NOT NULL,
+  prior_refund_ref VARCHAR(120) NULL,
+  opened_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  open_key VARCHAR(96) NOT NULL UNIQUE,
+  status ENUM('OPEN','REJECTED','DEBITED') NOT NULL DEFAULT 'OPEN',
+  debited_kurus BIGINT UNSIGNED NULL,
+  result_ref VARCHAR(96) NULL,
+  closed_at DATETIME NULL,
+  close_key VARCHAR(96) NULL UNIQUE,
+  FOREIGN KEY (tx_id) REFERENCES escrow_transactions(id) ON DELETE RESTRICT,
+  FOREIGN KEY (owner_id) REFERENCES admin_users(id) ON DELETE RESTRICT,
+  FOREIGN KEY (batch_id) REFERENCES payout_batches(id) ON DELETE RESTRICT,
+  CHECK (claimed_kurus > 0 AND (debited_kurus IS NULL OR debited_kurus <= claimed_kurus))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS service_support_cases (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  job_id INT UNSIGNED NOT NULL,
+  reporter_id INT UNSIGNED NOT NULL,
+  kind ENUM('DAMAGE','INJURY','REWORK') NOT NULL,
+  previous_id INT UNSIGNED NOT NULL DEFAULT 0,
+  opened_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  resolved_by INT UNSIGNED NULL,
+  resolved_at DATETIME NULL,
+  outcome VARCHAR(40) NULL,
+  UNIQUE KEY uq_support_attempt (job_id, reporter_id, kind, previous_id),
+  KEY ix_support_pending (resolved_at, kind, id),
+  FOREIGN KEY (job_id) REFERENCES service_requests(id) ON DELETE RESTRICT,
+  FOREIGN KEY (reporter_id) REFERENCES users(id) ON DELETE RESTRICT,
+  FOREIGN KEY (resolved_by) REFERENCES admin_users(id) ON DELETE RESTRICT,
+  CHECK ((outcome IS NULL AND resolved_at IS NULL AND resolved_by IS NULL)
+    OR (outcome IS NOT NULL AND resolved_at IS NOT NULL AND resolved_by IS NOT NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- X08. Times are UTC. The public lead projection never contains the address.
+ALTER TABLE leads
+  ADD COLUMN district VARCHAR(80) NULL,
+  ADD COLUMN slot_start DATETIME NULL,
+  ADD COLUMN slot_end DATETIME NULL,
+  ADD COLUMN budget_kurus BIGINT UNSIGNED NULL,
+  ADD INDEX idx_lead_area_slot (state, city, district, slot_start),
+  ADD CONSTRAINT chk_lead_slot CHECK (
+    (slot_start IS NULL AND slot_end IS NULL AND district IS NULL)
+    OR (slot_start IS NOT NULL AND slot_end IS NOT NULL AND slot_end > slot_start AND district IS NOT NULL)
+  );
+
+CREATE TABLE lead_addresses (
+  lead_id INT UNSIGNED NOT NULL PRIMARY KEY,
+  private_address VARCHAR(360) NOT NULL,
+  FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE service_requests
+  ADD COLUMN visit_end_at DATETIME NULL,
+  ADD INDEX idx_pro_visits (master_id, visit_at, visit_end_at);

@@ -8,7 +8,7 @@
 const String kLegalCompany = '[Şirket Unvanı]';
 const String kLegalAddress = '[Şirket Adresi]';
 const String kLegalEmail = '[kvkk@ustanomi.com]';
-const String kLegalUpdated = '29 Kasım 2026';
+const String kLegalUpdated = '15 Aralık 2026';
 
 /// [kLegalEmail] usable as an address (brackets stripped) for a "Destek"
 /// action (suspended_screen.dart, otp_login_screen.dart). Replace with a
@@ -19,7 +19,12 @@ final String kSupportEmail =
 /// Version of the legal texts the user accepts at sign-in. Must equal
 /// USTANOMI_TERMS_VERSION in includes/consent.php; bump both when a text
 /// changes so me.php answers needsConsent=true and the app asks again.
-const String kLegalVersion = '2026-11-29';
+const String kLegalVersion = '2026-12-15.2';
+
+const String kVisitTerms =
+    'İş başlamadan önce İşlerim ekranında “İşi iptal et” seçeneğiyle cayma veya iptal bildirimi yapabilirsiniz. Usta gelmezse “Usta gelmedi” seçeneğiyle iptal edebilirsiniz. Her iki durumda da başlatma durdurulur ve bedelin tamamı kesintisiz iade edilir. İade talebi ve ödeme kuruluşunun doğruladığı sonuç iki tarafa ayrı ayrı bildirilir.\n\n'
+    'Usta müşteriyi adreste bulamazsa bunu bildirir. İş bekler ve kesinti yapılmaz. Taraflardan biri ileri bir tarih önerirse diğer taraf kabul edene kadar tarih değişmez. Açık öneri sırasında iş başlayamaz. Ret veya geri çekme önceki durumu korur. Müşteri işe başlanana kadar iptal edebilir. Uyuşmazlıklar için “İtiraz et” seçeneği ayrıca kullanılabilir.\n\n'
+    'Pilot kapsamındaki yerinde hizmetlerde ilk 14 gün içinde başlamak için İşlerim ekranında ayrı bir erken başlama onayı istenir. Ödeme tek başına bu onayı vermez. Mesafeli Sözleşmeler Yönetmeliği m.15/1-h kapsamındaki hizmetlerde, cayma süresi dolmadan onayınızla hizmete başlanması halinde cayma hakkı istisnası uygulanabilir.';
 
 class LegalSection {
   const LegalSection(this.heading, this.body);
@@ -143,6 +148,13 @@ const String kPhPlatformPayi = '[Platform Hizmet Bedeli — %12]';
 const String kPhSure = '[Tahmini Süre]';
 const String kPhGaranti = '[Garanti]';
 
+const Map<String, String> kWarrantyTerms = <String, String>{
+  'Ek garanti yok':
+      'Ek garanti veren taraf, süre veya kapsam yoktur. Ek masraf ya da özel giderim taahhüdü bulunmaz. İşlerim üzerinden Destek seçeneğini kullanabilirsiniz. Yasal haklarınız saklıdır.',
+  '6 ay usta işçilik garantisi':
+      'Teklifi veren usta, teslimden itibaren 6 ay boyunca bu işteki işçilik kusurlarını yeniden çalışarak giderir. İşçilik ve yol masrafını usta karşılar. Malzeme kusurları ve kullanıcı kaynaklı hasarlar bu ek garantinin dışındadır. İşlerim üzerinden Destek seçeneğini kullanabilirsiniz. Yasal haklarınız saklıdır.',
+};
+
 const LegalDoc kPreInfoForm = LegalDoc(
   slug: 'on-bilgilendirme',
   title: 'Ön Bilgilendirme Formu',
@@ -152,13 +164,13 @@ const LegalDoc kPreInfoForm = LegalDoc(
     LegalSection('Taraflar',
         'Hizmet sağlayıcı: $kPhUsta (bağımsız usta; Platform üzerinden kimliği ve ödeme bilgileri doğrulanmıştır).\n\nAlıcı: Talebi oluşturan ve teklifi kabul eden müşteri.\n\nAracı: $kLegalCompany, $kLegalAddress, $kLegalEmail. Ustanomi hizmetin tarafı değildir; ödemeyi güvenli havuzda tutar ve anlaşmazlık sürecini yürütür.'),
     LegalSection('Hizmetin temel nitelikleri',
-        'Hizmet: $kPhHizmet.\n\nTahmini süre: $kPhSure. Garanti: $kPhGaranti.\n\nUstanın teklif notunda belirttiği kapsam (malzeme dâhil/hariç, keşif, fatura) hizmetin bir parçasıdır. Teklif dışındaki ek işler için yeni bir teklif ve onay gerekir.'),
+        'Hizmet: $kPhHizmet.\n\nTahmini süre: $kPhSure.\n\n$kPhGaranti\n\nUstanın teklif notunda belirttiği kapsam (malzeme dâhil/hariç, keşif, fatura) hizmetin bir parçasıdır. Teklif dışındaki ek işler için yeni bir teklif ve onay gerekir.'),
     LegalSection('Fiyat ve ödeme',
         'Toplam tutar: $kPhTutar (vergiler dâhil). Ödeme teklifi kabul ettiğiniz anda güvenli havuza (escrow) alınır; ustaya ancak işi onayladığınızda geçer.\n\nTutarın %88\'i ($kPhUstaPayi) ustaya aktarılır, %12\'si ($kPhPlatformPayi) Ustanomi hizmet bedelidir. Hesaplama kuruş hassasiyetiyle yapılır; iki pay toplamı daima toplam tutara eşittir.\n\nKart bilgileri Platform\'da saklanmaz; ödeme kuruluşunda kalır.'),
     LegalSection('İfa ve teslim',
         'Usta işe başladığında uygulamada "İş başladı" bildirimi görürsünüz. İş tamamlandığında ödemeyi serbest bırakır ya da 14 gün içinde itiraz edersiniz. Süresinde işlem yapılmazsa destek ekibi tarafları dinleyerek karar verir.'),
     LegalSection('Cayma ve iptal',
-        'Usta işe başlamadan önce teklifi iptal edebilirsiniz; havuzdaki tutar kesintisiz iade edilir.\n\nMesafeli Sözleşmeler Yönetmeliği m.15/1-(ğ) uyarınca, onayınızla belirli bir günde ifasına başlanan hizmetlerde cayma hakkı kullanılamaz. İş başladıktan sonra iptal yalnızca ustanın kabulüyle veya anlaşmazlık süreci sonunda mümkündür.'),
+        kVisitTerms),
     LegalSection('Şikâyet ve uyuşmazlık',
         'Önce uygulamadaki "İtiraz et" adımını kullanın; kanıt (fotoğraf, mesaj) ekleyebilirsiniz. Ödeme dondurulur, destek ekibi 7 iş günü içinde karar verir.\n\nSonuçtan memnun kalmazsanız $kLegalEmail adresine başvurabilir; ayrıca ikametgâhınızdaki Tüketici Hakem Heyeti veya Tüketici Mahkemesi\'ne başvurma hakkınız saklıdır.\n\nSon güncelleme: $kLegalUpdated'),
   ],
@@ -171,15 +183,15 @@ const LegalDoc kDistanceContract = LegalDoc(
       'Bu sözleşme, Ustanomi Platformu üzerinden teklifi kabul edilen $kPhUsta ("Usta") ile teklifi kabul eden müşteri ("Alıcı") arasında, "Onayla ve öde" düğmesine basıldığı anda elektronik ortamda kurulur. $kLegalCompany ("Ustanomi") sözleşmenin tarafı değil, aracı ve güvenli havuz işleticisidir.',
   sections: <LegalSection>[
     LegalSection('Konu',
-        'Sözleşmenin konusu, Alıcı\'nın talebine Usta\'nın verdiği teklifte tanımlanan $kPhHizmet hizmetinin, teklifte belirtilen kapsam, süre ($kPhSure) ve garanti ($kPhGaranti) koşullarıyla ifasıdır. Ön Bilgilendirme Formu bu sözleşmenin ayrılmaz parçasıdır.'),
+        'Sözleşmenin konusu, Alıcı\'nın talebine Usta\'nın verdiği teklifte tanımlanan $kPhHizmet hizmetinin, teklifte belirtilen kapsam, süre ($kPhSure) ve onaylanan ek garanti koşullarıyla ifasıdır. Ön Bilgilendirme Formu bu sözleşmenin ayrılmaz parçasıdır.'),
     LegalSection('Bedel ve güvenli havuz',
         'Hizmet bedeli $kPhTutar\'dir. Alıcı bedeli onay anında öder; tutar Ustanomi güvenli havuzunda tutulur.\n\nAlıcı işi onayladığında bedelin %88\'i ($kPhUstaPayi) Usta\'ya aktarılır, %12\'si ($kPhPlatformPayi) Ustanomi\'nin aracılık hizmet bedeli olarak kesilir. Usta bu kesintiyi kabul eder ve Alıcı\'dan ayrıca ücret talep edemez.\n\nPlatform dışında ödeme istenmesi veya yapılması sözleşmeye aykırıdır; bu durumda güvenli havuz koruması uygulanmaz.'),
     LegalSection('Tarafların yükümlülükleri',
         'Usta: Hizmeti teklifte belirtilen süre ve kalitede, mevzuata uygun şekilde ve kendi ekipmanıyla ifa eder; talep edilirse fatura/serbest meslek makbuzu düzenler; işin başladığını ve bittiğini uygulamadan bildirir.\n\nAlıcı: Hizmet yerine erişimi sağlar, teklifte belirtilen malzeme veya ön hazırlığı yerine getirir, iş bitince 14 gün içinde ödemeyi serbest bırakır ya da itiraz eder.'),
     LegalSection('Cayma hakkı ve iptal',
-        'Alıcı, Usta işe başlamadan önce uygulama içinden teklifi iptal edebilir; havuzdaki tutar tamamı ile iade edilir.\n\nAlıcı\'nın onayı ile belirli bir tarihte ifasına başlanan hizmetlerde (Mesafeli Sözleşmeler Yönetmeliği m.15/1-(ğ)) cayma hakkı kullanılamaz. Usta işe başlamazsa veya makul süre içinde gelmezse Alıcı iptal edip tam iade alır.'),
+        kVisitTerms),
     LegalSection('Garanti ve ayıplı hizmet',
-        'Usta, teklifte belirttiği garanti süresi boyunca işçilik kusurlarını ücretsiz giderir. Ayıplı hizmet hâlinde Alıcı 6502 sayılı Kanun m.15 kapsamındaki seçimlik haklarını (yeniden ifa, bedel indirimi, sözleşmeden dönme) Usta\'ya karşı kullanabilir.'),
+        '$kPhGaranti\n\nEk garanti yasal hakları sınırlamaz. Ayıplı hizmette 6502 sayılı Kanun uyarınca tüketici, 15. maddedeki koşullara göre sağlayıcıdan hizmetin yeniden görülmesini, ortaya çıkan eserin ücretsiz onarımını veya bedel indirimi isteyebilir ya da sözleşmeden dönebilir.'),
     LegalSection('Uyuşmazlık çözümü',
         'Taraflar önce uygulamadaki itiraz sürecini kullanır; Ustanomi tarafları dinleyip kanıtları değerlendirerek havuzdaki tutarın kime, hangi oranda aktarılacağına karar verir. Bu karar tarafların yargı yoluna gitme hakkını ortadan kaldırmaz.\n\nUyuşmazlıklarda Alıcı\'nın yerleşim yerindeki Tüketici Hakem Heyetleri ve Tüketici Mahkemeleri yetkilidir.'),
     LegalSection('Yürürlük ve kayıt',

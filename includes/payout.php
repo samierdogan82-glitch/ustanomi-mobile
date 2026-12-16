@@ -13,6 +13,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/kyc.php';
+require_once __DIR__ . '/runtime-environment.php';
 
 /** Env var that holds the base64 32-byte AES key. */
 const PAYOUT_KEY_ENV = 'USTANOMI_PAYOUT_KEY';
@@ -204,10 +205,45 @@ function validate_payout_payload(array $payload): array
     return ['errors' => $errors, 'values' => $values];
 }
 
-/** Whether a pro_payout_profiles row (or null) allows bidding. */
+/** Local form completeness alone cannot authorize a real collection or a bank file. */
 function payout_ready(?array $row): bool
 {
     return $row !== null && in_array((string)($row['status'] ?? ''), PAYOUT_READY_STATUSES, true);
+}
+
+function payout_test_mode(): bool
+{
+    return local_environment() && strtolower(trim((string)getenv('USTANOMI_PAYMENT_PROVIDER'))) === 'fake'
+        && getenv('ALLOW_FAKE_GATEWAY') === '1';
+}
+
+/** Only the bank-file route has an implementation. Acceptance comes from a trusted server record. */
+function payout_live_binding(?array $row): ?string
+{
+    $key = trim((string)($row['sub_merchant_key'] ?? ''));
+    $ref = trim((string)($row['provider_acceptance_ref'] ?? ''));
+    $at = (string)($row['provider_accepted_at'] ?? '');
+    if (($row['status'] ?? '') !== 'ACTIVE' || ($row['provider'] ?? '') !== 'PAYTR'
+        || ($row['transfer_method'] ?? '') !== 'BANK_FILE' || $key === '' || $ref === ''
+        || preg_match('/^IYZ-SM-/i', $key) || $at === '' || $at === '0000-00-00 00:00:00'
+        || $at > gmdate('Y-m-d H:i:s') || (int)($row['user_id'] ?? 0) <= 0) {
+        return null;
+    }
+    return hash('sha256', json_encode([(int)$row['user_id'], 'PAYTR', $key, $ref, $at, 'BANK_FILE'], JSON_THROW_ON_ERROR));
+}
+
+function payout_live_mode(): bool
+{
+    return runtime_environment() === 'production' && strtolower(trim((string)getenv('USTANOMI_PAYMENT_PROVIDER'))) === 'paytr'
+        && getenv('PAYTR_TEST_MODE') === '0' && getenv('ALLOW_FAKE_GATEWAY') !== '1';
+}
+
+function payout_eligible(?array $row, ?string $offerKey = null): bool
+{
+    if (!payout_ready($row) || (!payout_test_mode() && !(payout_live_mode() && payout_live_binding($row) !== null))) {
+        return false;
+    }
+    return $offerKey === null || hash_equals(payout_sub_merchant_key($row, (int)$row['user_id']), $offerKey);
 }
 
 /**
@@ -250,8 +286,8 @@ function payout_profile_payload(array $row): array
         'ibanMasked' => e((string)($row['iban_masked'] ?? '')),
         'ibanLast4'  => e((string)($row['iban_last4'] ?? '')),
         'provider'   => (string)($row['provider'] ?? 'NONE'),
-        'status'     => (string)($row['status'] ?? 'DRAFT'),
-        'ready'      => payout_ready($row),
+        'status'     => payout_ready($row) && !payout_eligible($row) ? 'PROVIDER_PENDING' : (string)($row['status'] ?? 'DRAFT'),
+        'ready'      => payout_eligible($row),
         'updatedAt'  => isset($row['updated_at']) ? (string)$row['updated_at'] : null,
     ];
 }

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/lead-schedule.php';
 
 /**
  * Lead lifecycle helpers (api/leads.php, api/upload_document.php,
@@ -68,7 +69,7 @@ function lead_cancel_error(array $row, int $userId, ?DateTimeImmutable $nowUtc =
         return [
             'errorCode' => 'LEAD_HAS_ACCEPTED_OFFER',
             'status'    => 409,
-            'message'   => 'Kabul edilmiş teklifi olan talep iptal edilemez; iş ekranından itiraz açabilirsiniz.',
+            'message'   => 'Teklif kabul edildi. Ödenen işi başlamadan iptal etmek veya itiraz açmak için İşlerim ekranını kullanın.',
         ];
     }
     $state = lead_effective_state($row, $nowUtc ?? new DateTimeImmutable('now', new DateTimeZone('UTC')));

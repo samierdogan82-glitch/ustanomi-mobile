@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/../runtime-environment.php';
 require_once __DIR__ . '/payment_gateway.php';
 require_once __DIR__ . '/fake_gateway.php';
 require_once __DIR__ . '/paytr_gateway.php';
@@ -14,9 +15,8 @@ const PAYMENT_PROVIDERS = ['fake', 'paytr'];
 
 /**
  * Picks the PaymentGateway for USTANOMI_PAYMENT_PROVIDER (or the given
- * override). Fail-closed: this project has no APP_ENV/IS_PRODUCTION
- * distinction, so instead of "refuse in production" the rule is "refuse
- * unless explicitly opted in" — FakeGateway never touches the network and
+ * override). Explicit environments cannot switch between test and real
+ * providers. FakeGateway never touches the network and
  * approves every charge/refund instantly, so an accidental deployment with
  * it active would let checkouts succeed without any real money moving.
  * Returns FakeGateway only when ALLOW_FAKE_GATEWAY is exactly "1" and the
@@ -25,6 +25,10 @@ const PAYMENT_PROVIDERS = ['fake', 'paytr'];
 function payment_gateway_from_env(?string $provider = null): PaymentGateway
 {
     $provider = strtolower(trim($provider ?? (string)(getenv('USTANOMI_PAYMENT_PROVIDER') ?: 'fake')));
+    if ((local_environment() && $provider !== 'fake')
+        || (runtime_environment() === 'production' && ($provider !== 'paytr' || getenv('PAYTR_TEST_MODE') !== '0'))) {
+        throw new RuntimeException('PAYMENT_PROFILE_MISMATCH');
+    }
     if ($provider === 'fake' && getenv('ALLOW_FAKE_GATEWAY') === '1') {
         return new FakeGateway();
     }

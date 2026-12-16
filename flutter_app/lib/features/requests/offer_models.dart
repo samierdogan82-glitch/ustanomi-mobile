@@ -54,7 +54,9 @@ class Offer {
 
   /// The customer may still accept: the offer waits and the lead is open.
   bool get isAcceptable =>
-      isPending && (leadState == null || leadState == 'OPEN_FOR_OFFERS');
+      kWarrantyTerms.containsKey(warrantyLabel) &&
+      isPending &&
+      (leadState == null || leadState == 'OPEN_FOR_OFFERS');
 
   Offer copyWith({String? state}) => Offer(
         offerId: offerId,
@@ -152,7 +154,12 @@ class OfferDraft {
           'price': 'Geçerli bir fiyat girin.'
         else if (priceKurus < kMinOfferKurus)
           'price': 'Teklif en az 10 TL olmalı.',
-        if (proposalNote.trim().length < minNote)
+        if (!kOfferWarranties.contains(warrantyLabel))
+          'warranty': 'Geçerli bir ek garanti seçin.',
+        if (RegExp('garant[iİıI]|güvence|warranty|guarantee', caseSensitive: false)
+            .hasMatch('$estimatedDuration $proposalNote'))
+          'note': 'Garanti koşullarını yalnızca ek garanti alanından seçin.'
+        else if (proposalNote.trim().length < minNote)
           'note': 'Teklif açıklaması en az $minNote karakter olmalı.',
         if (proposalNote.trim().length > maxNote)
           'note': 'En fazla $maxNote karakter.',
@@ -176,11 +183,11 @@ const List<String> kOfferDurations = <String>[
   '1 Hafta',
 ];
 
-const List<String> kOfferWarranties = <String>[
-  '6 Ay İşçilik Garantisi',
-  '12 Ay Ustanomi İşçilik Garantisi',
-  '24 Ay Ustanomi İşçilik Garantisi',
-];
+final List<String> kOfferWarranties =
+    kWarrantyTerms.keys.toList(growable: false);
+
+String warrantyDetails(String label) =>
+    kWarrantyTerms[label] ?? 'Koşullar güncel değil. Teklif yenilenmeli.';
 
 /// The two documents a customer confirms before paying for an offer
 /// (Ön Bilgilendirme Formu + Mesafeli Hizmet Sözleşmesi). Sent to

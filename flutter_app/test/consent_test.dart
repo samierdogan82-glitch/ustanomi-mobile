@@ -116,8 +116,8 @@ void main() {
       expect(u.copyWith(needsConsent: false).needsConsent, isFalse);
     });
 
-    test('kLegalVersion is a date string', () {
-      expect(RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(kLegalVersion), isTrue);
+    test('kLegalVersion is a date with an optional same-day revision', () {
+      expect(RegExp(r'^\d{4}-\d{2}-\d{2}(?:\.\d+)?$').hasMatch(kLegalVersion), isTrue);
     });
   });
 

@@ -149,6 +149,13 @@
 
 				<!-- d. Güvenli Havuz (Escrow) -->
 				<section class="view-pane" id="view-escrow">
+					<div class="card" id="service-support" hidden>
+						<div class="card-head">
+							<h3>Saha desteği · Açık başvurular</h3>
+							<button type="button" class="btn">Yenile</button>
+						</div>
+						<div class="support-list" aria-live="polite"></div>
+					</div>
 					<div class="card">
 						<div class="card-head">
 							<h2>Güvenli Havuz İşlemleri &amp; Etap (%30 / %40 / %30) Takibi</h2>
@@ -232,10 +239,24 @@
 				<section class="view-pane" id="view-finance">
 					<div class="card">
 						<div class="card-head">
+							<h2>İş bazında mutabakat</h2>
+							<form id="finance-job-form" class="toolbar">
+								<label for="finance-job-id">İş numarası</label>
+								<input id="finance-job-id" class="input" type="number" min="1" step="1" required>
+								<button class="btn btn-sm" type="submit">Hesap ve kart itirazı</button>
+							</form>
+						</div>
+						<p>Faturaları, kesintileri ve banka sonucunu aynı işte izleyin. İş numarasını havuz listesinden alabilirsiniz.</p>
+						<section id="open-chargebacks" class="toolbar" aria-label="Açık kart itirazları"></section>
+					</div>
+					<div class="card">
+						<div class="card-head">
 							<h2>Hak Ediş Ödeme Listesi &amp; Toplu Ödeme</h2>
 							<div class="toolbar">
 								<button type="button" class="btn btn-sm" id="export-payable-csv-btn">Hak Ediş CSV İndir</button>
 								<button type="button" class="btn btn-sm" id="export-commission-csv-btn">Komisyon CSV İndir</button>
+								<label>İstanbul günü <input type="date" id="paytr-report-day"></label>
+								<button type="button" class="btn btn-sm" id="export-paytr-btn">PayTR gün sonu CSV</button>
 								<button type="button" class="btn btn-sm btn-primary" id="create-payout-batch-btn">Seçililerden Ödeme Paketi Oluştur</button>
 							</div>
 						</div>

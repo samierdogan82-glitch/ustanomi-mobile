@@ -12,7 +12,9 @@
 			"package.json",
 			"capacitor.config.json",
 			"biome.json",
-			"flutter_app/**/*.json"
+			"flutter_app/**/*.json",
+			"!!flutter_app/.dart_tool",
+			"!!flutter_app/build"
 		]
 	},
 	"formatter": {

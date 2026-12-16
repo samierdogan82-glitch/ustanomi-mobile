@@ -28,7 +28,7 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
   final TextEditingController _price = TextEditingController();
   final TextEditingController _note = TextEditingController();
   String _duration = kOfferDurations[1];
-  String _warranty = kOfferWarranties[1];
+  String _warranty = kOfferWarranties.first;
   Map<String, String> _errors = const <String, String>{};
   bool _sending = false;
   int _priceKurus = 0;
@@ -189,7 +189,7 @@ class _LeadDetails extends StatelessWidget {
         child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text('${lead.category} · ${lead.city} · ${lead.urgency}',
+              Text(lead.summary,
                   style:
                       TextStyle(color: context.colors.amberText, fontSize: 12)),
               const SizedBox(height: 6),
@@ -379,7 +379,8 @@ class _OfferForm extends StatelessWidget {
           const SizedBox(height: 12),
           DropdownMenu<String>(
             initialSelection: warranty,
-            label: const Text('Garanti'),
+            label: const Text('Ek garanti'),
+            errorText: errors['warranty'],
             expandedInsets: EdgeInsets.zero,
             onSelected: (String? v) => v == null ? null : onWarranty(v),
             dropdownMenuEntries: <DropdownMenuEntry<String>>[
@@ -387,6 +388,9 @@ class _OfferForm extends StatelessWidget {
                 DropdownMenuEntry<String>(value: w, label: w),
             ],
           ),
+          const SizedBox(height: 12),
+          Text(warrantyDetails(warranty),
+              style: TextStyle(color: context.colors.textMuted, fontSize: 13)),
           const SizedBox(height: 12),
           TextField(
             controller: note,

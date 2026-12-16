@@ -18,7 +18,7 @@ function check(string $name, bool $ok): void
 $today = new DateTimeImmutable('2026-11-29');
 
 // Version: exact match only, whitespace tolerated.
-check('version constant is a date', preg_match('/^\d{4}-\d{2}-\d{2}$/', USTANOMI_TERMS_VERSION) === 1);
+check('version is a date with an optional revision', preg_match('/^\d{4}-\d{2}-\d{2}(?:\.\d+)?$/', USTANOMI_TERMS_VERSION) === 1);
 check('current version accepted', consent_version_is_current(USTANOMI_TERMS_VERSION));
 check('padded version accepted', consent_version_is_current(' ' . USTANOMI_TERMS_VERSION . ' '));
 check('older version rejected', !consent_version_is_current('2026-01-01'));

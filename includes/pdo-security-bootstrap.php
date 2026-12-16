@@ -6,6 +6,7 @@ declare(strict_types=1);
  * License: MIT
  */
 
+require_once __DIR__ . '/runtime-environment.php';
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 ini_set('session.cookie_httponly', '1');
@@ -112,6 +113,7 @@ function db(): PDO {
         return $pdo;
     }
     load_env_file();
+    validate_runtime_environment();
 
     $host = getenv('DB_HOST') ?: '127.0.0.1';
     $port = getenv('DB_PORT') ?: '3306';

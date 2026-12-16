@@ -17,7 +17,13 @@ function check(string $name, bool $ok): void
 
 $leads = (string)file_get_contents(__DIR__ . '/../../api/leads.php');
 check('the early duplicate check and the race fallback share one reply', substr_count($leads, '$replyDuplicate();') === 2);
-$catch = substr($leads, (int)strpos($leads, '$stmt->execute($insert);'), 600);
+$insert = (int)strpos($leads, '$stmt->execute($insert);');
+$catchStart = (int)strpos($leads, 'catch (PDOException $e)', $insert);
+$catch = substr($leads, $catchStart, (int)strpos($leads, 'log_security_audit(', $catchStart) - $catchStart);
+check('private address is part of the lead transaction',
+    $insert < strpos($leads, 'INSERT INTO lead_addresses') && strpos($leads, 'INSERT INTO lead_addresses') < strpos($leads, '$pdo->commit();', $insert));
+check('retry reads only after rolling back', str_contains($catch, '$pdo->rollBack();')
+    && strpos($catch, '$pdo->rollBack();') < strpos($catch, '$replyDuplicate();'));
 check('a unique-key clash on the insert answers with the first lead',
     str_contains($catch, "\$e->getCode() === '23000'") && str_contains($catch, '$replyDuplicate();'));
 check('other insert errors still surface', str_contains($catch, 'throw $e;'));

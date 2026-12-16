@@ -1,0 +1,181 @@
+"""Run the local HTTP scenarios in disposable, loopback-only MySQL and PHP processes."""
+import argparse
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import subprocess as sp
+import tempfile
+import time
+from contextlib import contextmanager, ExitStack
+
+ROOT = Path(__file__).resolve().parents[2]
+HOST = "127.0.0.1"
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind((HOST, 0))
+        return sock.getsockname()[1]
+
+
+@contextmanager
+def server(command, cwd, env, port, log):
+    with log.open("wb") as output:
+        proc = sp.Popen(command, cwd=cwd, env=env, stdout=output, stderr=sp.STDOUT)
+        try:
+            for _ in range(200):
+                if proc.poll() is not None:
+                    raise RuntimeError(f"{command[0]} exited early")
+                try:
+                    with socket.create_connection((HOST, port), timeout=0.2):
+                        break
+                except OSError:
+                    time.sleep(0.1)
+            else:
+                raise TimeoutError(f"Local service on {port} did not start")
+            yield proc
+        except Exception:
+            for line in log.read_text(errors="replace").splitlines()[-20:]:
+                if any(k in line.lower() for k in ("error", "exception", "fatal", "warning", "failed")):
+                    print(line[:320])
+            raise
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+            proc.wait(timeout=15)
+
+
+def run(tmp, php, mysql_bin, scenario):
+    # No inherited database, gateway, SMS, proxy or push credentials. Never load a host .env.
+    env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "PATH", "COMSPEC", "SystemDrive")
+           if k in os.environ}
+    env.update(TMP=str(tmp), TEMP=str(tmp), TMPDIR=str(tmp), USTANOMI_ENV_FILE=str(tmp / "empty.env"))
+    (tmp / "empty.env").touch()
+    # Three independent roots. Only the disposable test profile gets a database process.
+    for mode, name in (("development", "ustanomi_dev"), ("test", "ustanomi_e2e_local"),
+                       ("production", "ustanomi_db")):
+        deploy = tmp / mode
+        code = deploy / "app"
+        (code / "uploads").mkdir(parents=True)
+        (code / "tests/e2e").mkdir(parents=True)
+        (code / "includes").mkdir()
+        (deploy / ".ustanomi-profile").write_text(mode, encoding="ascii")
+        shutil.copy(ROOT / "tests/e2e/profiles.php", code / "tests/e2e")
+        shutil.copy(ROOT / "includes/runtime-environment.php", code / "includes")
+        live = mode == "production"
+        config = dict(env, USTANOMI_ENV=mode, DB_NAME=name, DB_HOST=HOST, PAYTR_TEST_MODE="0",
+                      USTANOMI_PAYMENT_PROVIDER="paytr" if live else "fake",
+                      USTANOMI_SMS_PROVIDER="fake", ALLOW_FAKE_GATEWAY="0" if live else "1",
+                      USTANOMI_UPLOAD_ROOT=str(code / "uploads"))
+        sp.run([str(php), "tests/e2e/profiles.php"], cwd=code, env=config, check=True, timeout=10)
+    app = tmp / "app"
+    for folder in ("api", "includes", "tests/e2e", "scripts"):
+        shutil.copytree(ROOT / folder, app / folder, ignore=shutil.ignore_patterns("__pycache__"))
+    (app / "uploads").mkdir()
+    export = scenario == ["payout_export"]
+    (tmp / ".ustanomi-profile").write_text("production" if export else "test", encoding="ascii")
+    data = tmp / "data"
+    dbname = ("bank_fixture_" if export else "ustanomi_e2e_") + secrets.token_hex(5)
+    dbport = free_port()
+    password = secrets.token_hex(24)
+    mysql = [str(mysql_bin / "mysql"), "--no-defaults", "--protocol=tcp", "--host=" + HOST,
+             f"--port={dbport}", "--user=root", "--default-character-set=utf8mb4"]
+    daemon = [str(mysql_bin / "mysqld"), "--no-defaults", "--basedir=" + str(mysql_bin.parent),
+              "--datadir=" + str(data), "--console", "--mysqlx=OFF", "--skip-log-bin",
+              "--innodb-buffer-pool-size=64M", "--bind-address=" + HOST, f"--port={dbport}"]
+    sp.run(daemon + ["--initialize-insecure"], cwd=tmp, env=env, check=True, timeout=100)
+    init = tmp / "init.sql"
+    init.write_text(f"ALTER USER 'root'@'localhost' IDENTIFIED BY '{password}';\n"
+                    f"CREATE DATABASE {dbname} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n"
+                    f"CREATE USER 'pilot'@'127.0.0.1' IDENTIFIED BY '{password}';\n"
+                    f"GRANT SELECT, INSERT, UPDATE, DELETE ON {dbname}.* TO 'pilot'@'127.0.0.1';\n")
+    with server(daemon + ["--init-file=" + str(init)], tmp, env, dbport, tmp / "mysql.log") as db:
+        admin = dict(env, MYSQL_PWD=password)
+        try:
+            schema = (ROOT / "database/schema.sql").read_bytes()
+            schedule = (ROOT / "database/migrations/2027_01_12_lead_schedule.sql").read_text(encoding="utf8").strip()
+            base = schema.decode("utf8").replace("\r\n", "\n")
+            assert base.count(schedule) == 1
+            schema = base.replace(schedule, "").encode("utf8")
+            if "pilot" in scenario:
+                migration = (ROOT / "database/migrations/2027_01_11_service_support.sql").read_text(encoding="utf8").strip()
+                base = schema.decode("utf8").replace("\r\n", "\n")
+                assert base.count(migration) == 1
+                schema = (base.replace(migration, "") + "\n" + migration).encode("utf8")
+            if "settlement" in scenario:
+                migration = (ROOT / "database/migrations/2027_01_10_finance_settlements.sql").read_text(encoding="utf8").strip()
+                base = schema.decode("utf8").replace("\r\n", "\n")
+                assert base.count(migration) == 1
+                schema = (base.replace(migration, "") + "\n" + migration).encode("utf8")
+            if "payments" in scenario:
+                migration = (ROOT / "database/migrations/2027_01_09_paytr_amounts.sql").read_text(encoding="utf8").strip()
+                base = schema.decode("utf8").replace("\r\n", "\n")
+                assert base.count(migration) == 1
+                schema = (base.replace(migration, "") + "\n" + migration).encode("utf8")
+            if "appointment" in scenario:
+                schema = b"\n".join(line for line in schema.splitlines() if not line.startswith(b"  visit_"))
+                schema += b"\n" + (ROOT / "database/migrations/2027_01_06_paid_visits.sql").read_bytes()
+                schema += b"\n" + (ROOT / "database/migrations/2027_01_07_early_start.sql").read_bytes()
+            if "job_completion" in scenario:
+                # Exercise the upgrade path on the previous schema, in the disposable DB only.
+                schema = schema.replace(b"  review_requested_at DATETIME NULL,", b"")
+                schema += b"\n" + (ROOT / "database/migrations/2027_01_05_delivery_review.sql").read_bytes()
+            schema += b"\n" + schedule.encode("utf8")
+            sp.run(mysql + [dbname], input=schema, cwd=tmp, env=admin, check=True, timeout=60)
+            print("PASS isolated MySQL schema", flush=True)
+            if export:
+                # CLI only. Use an empty disposable DB, no real merchant keys, network clients or HTTP server.
+                import base64
+                fixture = dict(env, DB_HOST=HOST, DB_PORT=str(dbport), DB_NAME=dbname, DB_USER="pilot",
+                               DB_PASS=password, USTANOMI_UPLOAD_ROOT=str(app / "uploads"), USTANOMI_ENV="production",
+                               USTANOMI_PAYMENT_PROVIDER="paytr", PAYTR_TEST_MODE="0", USTANOMI_SMS_PROVIDER="fake",
+                               USTANOMI_PAYOUT_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
+                cli = [str(php), "-d", "allow_url_fopen=0", "-d", "zend.exception_ignore_args=1",
+                       "-d", "disable_functions=curl_exec,curl_multi_exec,mail,fsockopen,pfsockopen,stream_socket_client",
+                       "tests/e2e/payout_export.php"]
+                for sample in ("eligible", "missing"):
+                    sp.run(cli + [sample], cwd=app, env=fixture, check=True, timeout=20)
+                return
+            for test in scenario:
+                port = free_port()
+                phones = ",".join(f"+90555000{n:04}" for n in range(101, 105))
+                otp = str(100000 + secrets.randbelow(900000))
+                cfg = dict(env, DB_HOST=HOST, DB_PORT=str(dbport), DB_NAME=dbname, DB_USER="pilot",
+                           DB_PASS=password, USTANOMI_UPLOAD_ROOT=str(app / "uploads"),
+                           E2E_BASE=f"http://{HOST}:{port}", E2E_TMP=str(tmp),
+                           E2E_PHONES=phones, E2E_OTP=otp, USTANOMI_REVIEW_PHONES=phones,
+                           USTANOMI_REVIEW_OTP=otp, USTANOMI_PAYMENT_PROVIDER="fake", ALLOW_FAKE_GATEWAY="1",
+                           USTANOMI_SMS_PROVIDER="fake", USTANOMI_SMS_FALLBACK="0", USTANOMI_ENV="test")
+                cmd = [str(php), "-d", 'session.save_path="' + tmp.as_posix() + '"',
+                       "-d", 'upload_tmp_dir="' + tmp.as_posix() + '"',
+                       "-d", "zend.exception_ignore_args=1", "-d", "display_errors=0"]
+                modules = sp.check_output([str(php), "-m"], cwd=app, env=cfg, text=True).splitlines()
+                if "fileinfo" not in modules:
+                    cmd.extend(["-d", "extension=fileinfo"])
+                # Disable external HTTP clients on the API process only. The test client needs loopback curl.
+                api = cmd + ["-d", "disable_functions=curl_exec,curl_multi_exec,mail", "-d", "allow_url_fopen=0",
+                             "-S", f"{HOST}:{port}", "-t", ".", "scripts/dev-router.php"]
+                with ExitStack() as stack:
+                    stack.enter_context(server(api, app, cfg, port, tmp / "http.log"))
+                    if test in ("appointment", "pilot"):
+                        extra = free_port()
+                        second = [f"{HOST}:{extra}" if arg == f"{HOST}:{port}" else arg for arg in api]
+                        stack.enter_context(server(second, app, cfg, extra, tmp / "second.log"))
+                        cfg["E2E_SECOND"] = f"http://{HOST}:{extra}"
+                    sp.run(cmd + ["tests/e2e/" + test + "_http.php"], cwd=app, env=cfg, check=True, timeout=90)
+        finally:
+            if db.poll() is None:
+                sp.run(mysql + ["-e", "SHUTDOWN"], env=admin, cwd=tmp, timeout=15, check=True)
+                db.wait(timeout=20)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mysql-bin", required=True, type=Path)
+    parser.add_argument("--php", required=True, type=Path)
+    parser.add_argument("--scenario", choices=["pilot", "job_completion", "appointment", "payments", "settlement", "payout_export"], default="pilot")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="ustanomi-test-") as work:
+        run(Path(work), args.php.resolve(), args.mysql_bin.resolve(), [args.scenario])

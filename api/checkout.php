@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/escrow-jobs.php';
+require_once __DIR__ . '/../includes/lead-schedule.php';
 require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/consent.php';
 require_once __DIR__ . '/../includes/payout.php';
@@ -40,6 +41,7 @@ if ($consentErrors !== []) {
 $consentIp = consent_client_ip($_SERVER);
 
 $pdo = db();
+$pdo->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
 $pdo->beginTransaction();
 
 try {
@@ -67,7 +69,7 @@ try {
 
     // 2. Lock lead and verify ownership & OPEN_FOR_OFFERS state
     $leadStmt = $pdo->prepare(
-        'SELECT id, owner_customer_id, state, service_title, category, city, details, expires_at
+        'SELECT id, owner_customer_id, state, service_title, category, city, district, slot_start, slot_end, details, expires_at
          FROM leads
          WHERE id = :lead_id
          LIMIT 1
@@ -105,21 +107,28 @@ try {
     if (!$offer || (string)$offer['state'] !== 'PENDING') {
         throw new RuntimeException('Seçilen uzman teklifi artık geçerli değil.');
     }
+    if (offer_warranty_label($offer) === null) {
+        throw new RuntimeException('Garanti koşulları güncel değil. Ustadan yeni teklif isteyin.');
+    }
     // The client's subMerchantId must be the offer's own, and the pro must
     // still be able to take work (not suspended, still verified).
     if (!hash_equals((string)$offer['sub_merchant_id'], $subMerchantId)) {
         throw new RuntimeException('Seçilen uzman teklifi artık geçerli değil.');
     }
-    $proOk = $pdo->prepare("SELECT 1 FROM users WHERE id = :id AND role = 'MASTER' AND is_active = 1 AND is_suspended = 0 AND is_verified_master = 1");
+    $proOk = $pdo->prepare("SELECT 1 FROM users WHERE id = :id AND role = 'MASTER' AND is_active = 1 AND is_suspended = 0 AND is_verified_master = 1 FOR UPDATE");
     $proOk->execute([':id' => (int)$offer['pro_user_id']]);
     if (!$proOk->fetchColumn()) {
         throw new RuntimeException('Bu uzman şu an iş alamıyor.');
     }
+    if (!lead_matches_pro($pdo, $leadId, (int)$offer['pro_user_id'])) {
+        throw new RuntimeException('Usta artık bu bölge veya saat aralığı için uygun değil.');
+    }
     // The payout profile may have changed since the bid: without a ready one
     // the released money would have nowhere to go (payout batches skip it).
-    $payoutStmt = $pdo->prepare('SELECT provider, sub_merchant_key, status FROM pro_payout_profiles WHERE user_id = :id LIMIT 1');
+    $payoutStmt = $pdo->prepare('SELECT user_id, provider, sub_merchant_key, status, provider_acceptance_ref, provider_accepted_at, transfer_method FROM pro_payout_profiles WHERE user_id = :id LIMIT 1 FOR UPDATE');
     $payoutStmt->execute([':id' => (int)$offer['pro_user_id']]);
-    if (!payout_ready($payoutStmt->fetch() ?: null)) {
+    $profile = $payoutStmt->fetch() ?: null;
+    if (!payout_eligible($profile, (string)$offer['sub_merchant_id'])) {
         throw new RuntimeException('Bu uzmanın ödeme bilgileri güncelleniyor; teklif şu an kabul edilemiyor. Biraz sonra tekrar deneyin veya başka bir teklif seçin.');
     }
 
@@ -180,8 +189,8 @@ try {
     $job = checkout_job_row($lead, $offer, $totalKurus, $assignedJobId);
     $job['escrow_status'] = checkout_escrow_status_for_intent($intent->requiresAction);
     $jobStmt = $pdo->prepare(
-        'INSERT INTO service_requests (request_code, customer_id, master_id, category, city, district, title, description, agreed_amount_cents, escrow_status, created_at)
-         VALUES (:request_code, :customer_id, :master_id, :category, :city, :district, :title, :description, :amount, :status, NOW())'
+        'INSERT INTO service_requests (request_code, customer_id, master_id, category, city, district, title, description, agreed_amount_cents, escrow_status, visit_at, visit_end_at, created_at)
+         VALUES (:request_code, :customer_id, :master_id, :category, :city, :district, :title, :description, :amount, :status, :start, :end, NOW())'
     );
     $jobStmt->execute([
         ':request_code' => $job['request_code'],
@@ -190,6 +199,8 @@ try {
         ':category'     => $job['category'],
         ':city'         => $job['city'],
         ':district'     => $job['district'],
+        ':start'        => $lead['slot_start'],
+        ':end'          => $lead['slot_end'],
         ':title'        => $job['title'],
         ':description'  => $job['description'],
         ':amount'       => $job['agreed_amount_cents'],
@@ -204,6 +215,11 @@ try {
         $lead, $offer, (int)$user['id'], (string)($user['full_name'] ?? ''), $totalKurus, $split,
         USTANOMI_TERMS_VERSION, gmdate('Y-m-d H:i:s')
     ), $consentIp);
+
+    // Pilot service checkouts: do not infer an early start from the payment checkboxes.
+    $pdo->prepare('UPDATE service_requests r JOIN checkout_agreements a ON a.service_request_id = r.id
+        SET r.visit_early_until = DATE_ADD(a.accepted_at, INTERVAL 14 DAY), r.payout_binding = ? WHERE r.id = ?')
+        ->execute([payout_test_mode() ? null : payout_live_binding($profile), $jobId]);
 
     if ($intent->requiresAction) {
         // 3DS required (PayTR): a PENDING escrow row links the provider's

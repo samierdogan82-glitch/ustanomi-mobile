@@ -50,6 +50,11 @@ if ($doc !== '') {
         $l = $pdo->prepare('SELECT owner_customer_id, assigned_pro_user_id, target_pro_user_id, state FROM leads WHERE id = :id');
         $l->execute([':id' => (int)$row['lead_id']]);
         $lead = $l->fetch() ?: null;
+        if ($lead && $role === 'MASTER' && $viewer !== (int)$lead['owner_customer_id']
+            && $viewer !== (int)$lead['assigned_pro_user_id']
+            && !lead_matches_pro($pdo, (int)$row['lead_id'], $viewer)) {
+            media_not_found();
+        }
     }
     if ($row['doc_category'] === 'DAMAGE_REPORT' && $row['service_request_id'] !== null) {
         $j = $pdo->prepare('SELECT customer_id, master_id FROM service_requests WHERE id = :id');

@@ -59,6 +59,31 @@ describe("admin live data mappers", () => {
 		});
 		assert.equal(e.totalKurus, 150000);
 		assert.equal(e.masterId, null);
+		assert.equal(e.reviewRequestedAt, null);
+		assert.equal(e.visitLabel, null);
+		assert.equal(e.collectedKurus, null);
+		const pending = mapEscrow({
+			tx_status: "AMOUNT_REVIEW",
+			amount_source: "UNEXPLAINED_EXCESS",
+			collected_kurus: "50001",
+		});
+		assert.equal(pending.amountReview, true);
+		assert.equal(pending.collectedKurus, 50001);
+		assert.equal(pending.amountLabel, "Doğrulanamayan fazla");
+		assert.equal(pending.installmentFeeKurus, null);
+		assert.equal(
+			mapEscrow({ installment_fee_kurus: 0 }).installmentFeeKurus,
+			0,
+		);
+		assert.equal(
+			mapEscrow({ visit_issue: "PRO_ABSENT" }).visitLabel,
+			"Usta gelmedi · tam iade",
+		);
+		assert.equal(
+			mapEscrow({ review_requested_at: "2026-12-15 10:00:00" })
+				.reviewRequestedAt,
+			"2026-12-15 10:00:00",
+		);
 		const s = mapStream({
 			id: 9,
 			stream_code: "LV-9",
@@ -282,6 +307,7 @@ describe("loadLiveData", () => {
 
 	it("covers all 13 data modules of the console", () => {
 		assert.equal(LIVE_SOURCES.length, 13); // escrow and live each fill two keys; + crashes, feed stats
-		assert.equal(Object.keys(EMPTY_LIVE_DATA).length, 21); // + finance batches, crashes, feedStats
+		assert.equal(Object.keys(EMPTY_LIVE_DATA).length, 22);
+		assert.deepEqual(EMPTY_LIVE_DATA.openChargebacks, []);
 	});
 });

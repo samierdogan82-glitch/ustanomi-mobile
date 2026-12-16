@@ -137,10 +137,16 @@ okunamaz, bu dosyanın bir kopyasını yedeklerden ayrı (şifre yöneticisi) sa
    "restore ok" görünce tatbikat veritabanını ve klasörü silin. Canlıya geri dönmek ayrı ve onaylı
    bir adımdır: geri yüklenen veritabanını `DB_NAME` ile gösterin, eskisini kontrol bitene kadar silmeyin.
 
-## Otomatik ödeme serbest bırakma (iş bitti, müşteri yanıt vermedi)
-Usta "İşi bitirdim" dedikten 7 gün sonra (`ESCROW_AUTO_RELEASE_DAYS`) müşteri onaylamamış veya itiraz
-etmemişse ödeme ustaya geçer. İtirazlı işlere ve yönetici onayı bekleyen işlere dokunmaz.
-Migration: `database/migrations/2026_12_17_job_completion.sql`. Önce `--dry-run` ile bakın:
+## Yanıtsız teslimi incelemeye alma
+Usta teslimi bildirdikten 7 gün sonra (`ESCROW_REVIEW_AFTER_DAYS`) müşteri yanıt vermediyse
+iş incelemeye alınır ve müşteriye bir kez hatırlatma gönderilir. Ödeme bekler.
+İtirazlı işler ve ikinci yönetici onayı bekleyen işler bu işlemin dışında kalır.
+
+Eski görev adı uyumluluk için korundu. Dağıtım sırasında otomatik aktarım yapan eski
+betiğin zamanlamasını durdurun. `2026_12_17_job_completion.sql` sonrasında
+`2027_01_05_delivery_review.sql` geçişini uygulayın ve yeni betiği doğrulayın.
+Geri dönüşte eski otomatik aktarım betiğini etkinleştirmeyin. Önce aşağıdaki
+denemede yalnız inceleme adaylarının listelendiğini kontrol edin.
 ```
 php /home/ustanomi.com/public_html/scripts/escrow-auto-release.php --dry-run
 ```

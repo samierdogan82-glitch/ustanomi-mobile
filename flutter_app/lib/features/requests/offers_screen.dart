@@ -451,6 +451,11 @@ class _OfferCard extends StatelessWidget {
                           icon: Icons.verified_user_outlined,
                           text: offer.warrantyLabel),
                   ]),
+                  if (selected) ...<Widget>[
+                    const SizedBox(height: 8),
+                    Text(warrantyDetails(offer.warrantyLabel),
+                        style: TextStyle(color: context.colors.textMuted, fontSize: 13)),
+                  ],
                   if (offer.proposalNote.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 10),
                     Container(
@@ -580,6 +585,8 @@ class _CheckoutConsentSheetState extends State<CheckoutConsentSheet> {
                   style:
                       TextStyle(color: context.colors.textMuted, fontSize: 13)),
               const SizedBox(height: 16),
+              Text(warrantyDetails(offer.warrantyLabel)),
+              const SizedBox(height: 12),
               _Row(label: 'Toplam', value: _tl(s.totalKurus), strong: true),
               _Row(
                   label: 'Uzmana aktarılacak (%88)',
@@ -589,12 +596,13 @@ class _CheckoutConsentSheetState extends State<CheckoutConsentSheet> {
                   value: _tl(s.platformFeeKurus)),
               const SizedBox(height: 12),
               Text(
-                'Ödeme güvenli havuzda tutulur; iş bitip onaylayana kadar uzmana geçmez. '
-                'Uzman işe başlamazsa İşlerim\'den itiraz açabilirsiniz; inceleme sonrası iade edilir.',
+                'Teslimi onaylayana kadar ödeme bekler. Yanıt vermezsen teslim incelemeye alınır. '
+                'İş başlamadan İşlerim üzerinden tam iadeyle iptal edebilirsin. Erken başlama için ayrı onayın gerekir.',
                 style: TextStyle(color: context.colors.textMuted, fontSize: 13),
               ),
               const SizedBox(height: 12),
               _ConsentTick(
+                offer: offer,
                 checkboxKey: const Key('consent-pre-info'),
                 value: _preInfo,
                 onChanged: (bool v) => setState(() => _preInfo = v),
@@ -603,6 +611,7 @@ class _CheckoutConsentSheetState extends State<CheckoutConsentSheet> {
                 tail: 'okudum, onaylıyorum',
               ),
               _ConsentTick(
+                offer: offer,
                 checkboxKey: const Key('consent-contract'),
                 value: _contract,
                 onChanged: (bool v) => setState(() => _contract = v),
@@ -638,6 +647,7 @@ class _CheckoutConsentSheetState extends State<CheckoutConsentSheet> {
 /// navigator, tapping the rest of the text toggles the box.
 class _ConsentTick extends StatelessWidget {
   const _ConsentTick({
+    required this.offer,
     required this.checkboxKey,
     required this.value,
     required this.onChanged,
@@ -646,6 +656,7 @@ class _ConsentTick extends StatelessWidget {
     required this.tail,
   });
 
+  final Offer offer;
   final Key checkboxKey;
   final bool value;
   final ValueChanged<bool> onChanged;
@@ -687,7 +698,7 @@ class _ConsentTick extends StatelessWidget {
                     link: true,
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: () => context.push('/legal/$slug'),
+                      onTap: () => context.push('/legal/$slug', extra: offer),
                       child: Text(linkLabel, style: link),
                     ),
                   ),

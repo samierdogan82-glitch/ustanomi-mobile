@@ -156,11 +156,31 @@ $row = [
     'status'         => 'READY',
     'updated_at'     => '2026-11-30 10:00:00',
 ];
+putenv('USTANOMI_ENV=test');
+putenv('USTANOMI_PAYMENT_PROVIDER=fake');
+putenv('ALLOW_FAKE_GATEWAY=1');
 $p = payout_profile_payload($row);
 check('payload is masked only', !isset($p['iban']) && !isset($p['ibanEncrypted']) && !isset($p['taxIdHash']) && !isset($p['taxId']));
 check('payload fields', $p['ibanMasked'] === 'TR33******************1326' && $p['ibanLast4'] === '1326'
     && $p['legalName'] === 'Mehmet &lt;Usta&gt;' && $p['status'] === 'READY' && $p['ready'] === true && $p['provider'] === 'NONE');
 check('payload never leaks the iban', !str_contains(json_encode($p, JSON_THROW_ON_ERROR), GOOD_IBAN));
+check('placeholder for explicit fake testing only', payout_eligible($row, 'IYZ-SM-7'));
+putenv('USTANOMI_ENV=production');
+putenv('USTANOMI_PAYMENT_PROVIDER=paytr');
+putenv('PAYTR_TEST_MODE=0');
+putenv('ALLOW_FAKE_GATEWAY=0');
+check('no provider blocks real checkout and mobile ready flag', !payout_eligible($row) && !payout_profile_payload($row)['ready']);
+$accepted = ['provider' => 'PAYTR', 'status' => 'ACTIVE', 'sub_merchant_key' => 'merchant-7', 'transfer_method' => 'BANK_FILE',
+    'provider_acceptance_ref' => 'synthetic-approval', 'provider_accepted_at' => '2020-01-01 12:00:00'] + $row;
+check('matching accepted provider and route', payout_eligible($accepted,'merchant-7'));
+check('changed offer binding blocks checkout', !payout_eligible($accepted,'old-merchant'));
+foreach (['provider' => 'IYZICO', 'status' => 'READY', 'sub_merchant_key' => 'IYZ-SM-7', 'transfer_method' => null,
+    'provider_acceptance_ref' => '', 'provider_accepted_at' => null] as $field => $value) {
+    check("requires $field", !payout_eligible([$field => $value] + $accepted));
+}
+check('renewed acceptance changes binding', payout_live_binding($accepted) !== payout_live_binding(['provider_acceptance_ref'=>'new'] + $accepted));
+check('no acceptance reference or merchant key in mobile profile', !str_contains(json_encode(payout_profile_payload($accepted)), 'synthetic-approval')
+    && !str_contains(json_encode(payout_profile_payload($accepted)), 'merchant-7'));
 
 echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);

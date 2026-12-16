@@ -545,6 +545,24 @@ button {
 	margin-bottom: 4px;
 }
 
+.settlement-list {
+	display: grid;
+	grid-template-columns: 1fr minmax(0, 1fr);
+	gap: 8px 14px;
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
+}
+.settlement-list dt {
+	color: var(--muted);
+}
+.settlement-list dd {
+	text-align: right;
+	overflow-wrap: anywhere;
+	margin: 0;
+}
+.settlement-list + form {
+	margin-top: 18px;
+}
 .feedback {
 	font-size: 13px;
 	font-weight: 600;

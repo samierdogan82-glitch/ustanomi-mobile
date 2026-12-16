@@ -89,7 +89,7 @@ if (extension_loaded('pdo_sqlite')) {
     $late = $pdo->query('SELECT status, late_paid_amount_cents, webhook_verified FROM escrow_transactions WHERE id = 1')->fetch();
     check('late success kept as LATE_PAID with the charged amount', $late['status'] === 'LATE_PAID' && (int)$late['late_paid_amount_cents'] === 171000 && (int)$late['webhook_verified'] === 1);
     paytr_mark_late_paid($pdo, $row, 100);
-    check('refund amount never below the order price', (int)$pdo->query('SELECT late_paid_amount_cents FROM escrow_transactions WHERE id = 1')->fetchColumn() === 165000);
+    check('late charge is recorded at the actual amount, never inflated', (int)$pdo->query('SELECT late_paid_amount_cents FROM escrow_transactions WHERE id = 1')->fetchColumn() === 100);
     check('the job stays failed: no money enters the pool', $pdo->query('SELECT escrow_status FROM service_requests WHERE id = 1')->fetchColumn() === 'PAYMENT_FAILED');
 } else {
     echo "SKIPPED: pdo_sqlite not loaded (expiry flow)\n";

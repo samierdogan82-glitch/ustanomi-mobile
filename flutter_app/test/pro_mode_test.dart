@@ -44,14 +44,14 @@ void main() {
         leadId: 0,
         priceKurus: 0,
         estimatedDuration: '1 İş Günü',
-        warrantyLabel: '6 Ay',
+        warrantyLabel: '6 ay usta işçilik garantisi',
         proposalNote: 'kısa');
     expect(bad.validate().keys, containsAll(<String>['lead', 'price', 'note']));
     const OfferDraft ok = OfferDraft(
         leadId: 5,
         priceKurus: 150050,
         estimatedDuration: '1 İş Günü',
-        warrantyLabel: '12 Ay Ustanomi İşçilik Garantisi',
+        warrantyLabel: 'Ek garanti yok',
         proposalNote: '  Malzeme dahil.  ');
     expect(ok.validate(), isEmpty);
     final Map<String, Object?> j = ok.toJson();
@@ -94,7 +94,7 @@ void main() {
         leadId: 101,
         priceKurus: 120000,
         estimatedDuration: 'Bugün',
-        warrantyLabel: '6 Ay İşçilik Garantisi',
+        warrantyLabel: '6 ay usta işçilik garantisi',
         proposalNote: 'Hemen gelirim.'));
     expect(o.state, 'PENDING');
     expect((await repo.myOffersFor(101)).single.priceKurus, 120000);
@@ -168,7 +168,7 @@ void main() {
         leadId: 101,
         priceKurus: 120000,
         estimatedDuration: 'Bugün',
-        warrantyLabel: '6 Ay',
+        warrantyLabel: '6 ay usta işçilik garantisi',
         proposalNote: 'Hemen gelirim.');
     final Offer first = await repo.submit(d);
     await expectLater(
@@ -207,7 +207,7 @@ void main() {
             leadId: 101,
             priceKurus: 99900,
             estimatedDuration: 'Bugün',
-            warrantyLabel: '6 Ay',
+            warrantyLabel: '6 ay usta işçilik garantisi',
             proposalNote: 'Hemen gelirim.')));
     await tester.pumpWidget(UncontrolledProviderScope(
         container: c, child: const MaterialApp(home: RequestsScreen())));

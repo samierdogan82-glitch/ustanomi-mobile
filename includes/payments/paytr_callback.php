@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/payment_gateway.php';
+require_once __DIR__ . '/paytr_gateway.php';
 require_once __DIR__ . '/checkout_intent.php';
 require_once __DIR__ . '/../pdo-security-bootstrap.php'; // can_transition_escrow(), log_security_audit()
 require_once __DIR__ . '/../notifications.php';
@@ -68,24 +69,26 @@ function pending_escrow_transaction_row(string $provider, string $providerRefere
  *
  * @return 'HOLD'|'FAIL'|'DUPLICATE'|'UNKNOWN_ORDER'|'AMOUNT_MISMATCH'|'STATE_CONFLICT'|'UNKNOWN_STATUS'|'LATE_SUCCESS'
  */
-function paytr_callback_action(?string $escrowStatus, string $jobStatus, string $callbackStatus, int $totalAmountKurus, int $expectedKurus): string
+function paytr_callback_action(?string $escrowStatus, string $jobStatus, string $callbackStatus, int $totalAmountKurus, int $expectedKurus, ?int $verifiedCount = null): string
 {
     if ($escrowStatus === null) {
         return 'UNKNOWN_ORDER';
     }
-    if ($escrowStatus === 'EXPIRED') {
+    if (in_array($escrowStatus, ['EXPIRED','FAILED'], true)) {
         return $callbackStatus === 'success' ? 'LATE_SUCCESS' : 'DUPLICATE';
     }
     if ($escrowStatus !== 'PENDING') {
         return 'DUPLICATE';
     }
     if ($callbackStatus === 'success') {
-        // total_amount may exceed the price (installment surcharge), never be below it.
-        if ($totalAmountKurus < $expectedKurus) {
+        if (!can_transition_escrow($jobStatus, 'FUNDS_HELD_IN_POOL')) {
+            return 'LATE_SUCCESS';
+        }
+        if ($expectedKurus <= 0 || $totalAmountKurus < $expectedKurus ||
+            ($totalAmountKurus > $expectedKurus && ($verifiedCount === null || $verifiedCount < 2 || $verifiedCount > 12))) {
             return 'AMOUNT_MISMATCH';
         }
-        // Charged, but the job can no longer take the money: refund, never drop it.
-        return can_transition_escrow($jobStatus, 'FUNDS_HELD_IN_POOL') ? 'HOLD' : 'LATE_SUCCESS';
+        return 'HOLD';
     }
     if ($callbackStatus === 'failed') {
         return can_transition_escrow($jobStatus, 'PAYMENT_FAILED') ? 'FAIL' : 'STATE_CONFLICT';
@@ -104,11 +107,28 @@ function failed_job_request_code(int $jobId): string
  * taken (see paytr_callback_action()). Throws only on a database error, in
  * which case the caller must NOT answer OK so PayTR retries.
  */
-function paytr_apply_callback(PDO $pdo, array $post): string
+function paytr_apply_callback(PDO $pdo, array $post, ?PaytrGateway $gateway = null): string
 {
     $oid    = (string)($post['merchant_oid'] ?? '');
     $status = (string)($post['status'] ?? '');
     $total  = (int)($post['total_amount'] ?? 0);
+    $count = null;
+    $quoted = null;
+    // Do not hold row locks during the provider call. The locked read below
+    // rechecks the same reference, order price and state before using the reply.
+    if ($status === 'success' && $gateway !== null) {
+        $pre = $pdo->prepare("SELECT amount_cents FROM escrow_transactions
+            WHERE provider='PAYTR' AND provider_reference=? AND status='PENDING'");
+        $pre->execute([$oid]);
+        $quoted = (int)$pre->fetchColumn();
+        if ($quoted > 0 && $total > $quoted) {
+            try {
+                $count = $gateway->verifiedInstallments($oid, $quoted, $total);
+            } catch (Throwable) {
+                $count = null; // no proof: park the charge, never assume a fee
+            }
+        }
+    }
 
     $pdo->beginTransaction();
     try {
@@ -132,7 +152,14 @@ function paytr_apply_callback(PDO $pdo, array $post): string
             $status,
             $total,
             (int)($tx['amount_cents'] ?? 0),
+            $quoted === (int)($tx['amount_cents'] ?? 0) ? $count : null,
         );
+        if ($action === 'HOLD' && (int)$job['agreed_amount_cents'] !== (int)$tx['amount_cents']) {
+            $action = 'PRICE_CONFLICT';
+        }
+        if (in_array($action, ['HOLD','AMOUNT_MISMATCH','PRICE_CONFLICT','LATE_SUCCESS'], true)) {
+            paytr_record_amount($pdo, $tx, $total, $count, $action);
+        }
 
         $lead = null;
         if ($action === 'HOLD' || $action === 'FAIL') {
@@ -256,7 +283,7 @@ function paytr_mark_late_paid(PDO $pdo, array $tx, int $totalKurus): void
     $pdo->prepare(
         "UPDATE escrow_transactions SET status = 'LATE_PAID', webhook_verified = 1,
                 late_paid_amount_cents = :amt, late_paid_at = :at WHERE id = :id"
-    )->execute([':amt' => max($totalKurus, (int)$tx['amount_cents']), ':at' => gmdate('Y-m-d H:i:s'), ':id' => (int)$tx['id']]);
+    )->execute([':amt' => $totalKurus, ':at' => gmdate('Y-m-d H:i:s'), ':id' => (int)$tx['id']]);
 }
 
 /** A PENDING payment older than this had no callback: the customer left the page. */

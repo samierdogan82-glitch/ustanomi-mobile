@@ -5,7 +5,7 @@ OfferDraft _draft(int kurus) => OfferDraft(
     leadId: 1,
     priceKurus: kurus,
     estimatedDuration: '1 İş Günü',
-    warrantyLabel: '6 Ay',
+    warrantyLabel: '6 ay usta işçilik garantisi',
     proposalNote: 'Malzeme dahil.');
 
 void main() {

@@ -36,6 +36,8 @@ import {
 	mapBusiness,
 	mapSealedBid,
 } from "./admin-live-data.js";
+import { bindFinanceJob, readTl } from "./admin-settlement.js";
+import { bindSupport } from "./admin-support.js";
 
 const POLICY = await fetch("../includes/admin-rbac-policy.json").then((r) =>
 	r.json(),
@@ -1067,24 +1069,44 @@ function renderEscrow() {
 		const ms = milestonesKurus(r.totalKurus);
 		return {
 			...r,
+			reviewLabel:
+				r.visitLabel ?? (r.reviewRequestedAt ? "İnceleme bekliyor" : "—"),
+			collectionLabel: r.amountReview
+				? `İncele · ${r.amountLabel ?? "Tahsilat farkı"}`
+				: (r.amountLabel ?? "—"),
+			collectedFmt: r.collectedKurus == null ? "—" : formatTl(r.collectedKurus),
+			installmentFmt:
+				r.installmentFeeKurus == null ? "—" : formatTl(r.installmentFeeKurus),
 			totalFmt: formatTl(r.totalKurus),
 			proNetFmt: formatTl(s.netKurus),
 			milestonesFmt: `${r.releasedMilestones}/3 (${ms.map(formatTl).join(" / ")})`,
 		};
 	});
 	makeTable("table-escrow", rows, [
+		{ title: "İş no", field: "id", width: 82 },
 		{ title: "Kod", field: "requestCode", width: 130 },
 		{ title: "İş Başlığı", field: "title", minWidth: 160 },
-		{ title: "Toplam", field: "totalFmt", width: 110 },
-		{ title: "Usta Net (%88)", field: "proNetFmt", width: 120 },
+		{ title: "İş bedeli", field: "totalFmt", width: 110 },
+		{ title: "Tahsilat", field: "collectedFmt", width: 115 },
+		{ title: "Taksit farkı", field: "installmentFmt", width: 115 },
+		{ title: "Tutar kontrolü", field: "collectionLabel", width: 240 },
+		{ title: "Usta payı (%88)", field: "proNetFmt", width: 140 },
 		{ title: "Etap (%30/%40/%30)", field: "milestonesFmt", minWidth: 180 },
 		{ title: "Durum", field: "escrowStatus", width: 230, tooltip: true },
+		{ title: "Randevu / teslim", field: "reviewLabel", width: 205 },
+		{ title: "Randevu işlemi (UTC)", field: "visitChangedAt", width: 175 },
 		{
 			title: "Çift İmza Talebi",
 			headerSort: false,
 			width: 150,
-			formatter: () =>
-				'<button class="btn btn-sm" data-e="ESCROW_RELEASE">Çöz</button> <button class="btn btn-sm" data-e="ESCROW_REFUND">İade</button>',
+			formatter: (cell) => {
+				const { escrowStatus } = cell.getRow().getData();
+				const refund =
+					'<button class="btn btn-sm" data-e="ESCROW_REFUND">İade</button>';
+				if (escrowStatus === "FUNDS_HELD_IN_POOL") return refund;
+				if (escrowStatus !== "WORK_IN_PROGRESS") return "—";
+				return `<button class="btn btn-sm" data-e="ESCROW_RELEASE">Çöz</button> ${refund}`;
+			},
 			cellClick: (e, cell) => {
 				if (!hasPerm("escrow.request"))
 					return toast("Yalnızca FINANCE manuel havuz talebi açabilir (403).");
@@ -1632,6 +1654,12 @@ async function loadAll() {
 }
 
 function renderAll() {
+	bindSupport({
+		api: adminApi,
+		preview: isPreview,
+		allowed: hasPerm("support.resolve"),
+		toast,
+	});
 	renderDashboard();
 	renderUsers();
 	renderKyc();
@@ -1836,7 +1864,37 @@ function downloadCsv(filename, rows) {
 	a.click();
 }
 
+function showFinanceJob(id) {
+	return bindFinanceJob({
+		api: adminApi,
+		open: openModal,
+		close: closeModal,
+		toast,
+		escape: esc,
+		submit: performAdminAction,
+		canEdit: hasPerm("finance.payout_create"),
+		adminId: state.admin.id,
+		preview: isPreview,
+	})(id);
+}
+document
+	.getElementById("finance-job-form")
+	.addEventListener("submit", (event) => {
+		event.preventDefault();
+		showFinanceJob(Number(document.getElementById("finance-job-id").value));
+	});
+
 function renderFinance() {
+	const openCases = document.getElementById("open-chargebacks");
+	openCases.replaceChildren();
+	for (const item of state.data.openChargebacks ?? []) {
+		const link = document.createElement("button");
+		link.type = "button";
+		link.className = "btn btn-sm";
+		link.textContent = `Kart itirazı · İş #${item.job_id} · ${formatTl(item.claimed_kurus)} · Sorumlu #${item.owner_id}`;
+		link.onclick = () => showFinanceJob(Number(item.job_id));
+		openCases.append(link);
+	}
 	makeTable(
 		"table-finance-payable",
 		state.data.payable.map((p) => ({
@@ -1844,6 +1902,10 @@ function renderFinance() {
 			grossFmt: formatTl(p.grossKurus),
 			netFmt: formatTl(p.proNetKurus),
 			feeFmt: formatTl(p.platformFeeKurus),
+			bankFmt:
+				p.bankNetKurus == null ? "Belge bekliyor" : formatTl(p.bankNetKurus),
+			taxFmt: p.withheldKurus == null ? "—" : formatTl(p.withheldKurus),
+			costFmt: p.providerFeeKurus == null ? "—" : formatTl(p.providerFeeKurus),
 		})),
 		[
 			{
@@ -1856,8 +1918,18 @@ function renderFinance() {
 			{ title: "İş Kodu", field: "requestCode", width: 130 },
 			{ title: "Usta", field: "masterName", minWidth: 140 },
 			{ title: "Brüt", field: "grossFmt", width: 110 },
-			{ title: "Net Hak Ediş", field: "netFmt", width: 120 },
-			{ title: "Platform Payı", field: "feeFmt", width: 120 },
+			{ title: "Usta payı", field: "netFmt", width: 120 },
+			{ title: "Komisyon", field: "feeFmt", width: 120 },
+			{ title: "Tevkifat", field: "taxFmt", width: 110 },
+			{ title: "Masraf", field: "costFmt", width: 110 },
+			{ title: "Banka neti", field: "bankFmt", width: 140 },
+			{
+				title: "Mutabakat",
+				width: 120,
+				headerSort: false,
+				formatter: () => '<button class="btn btn-sm">İncele</button>',
+				cellClick: (_, cell) => showFinanceJob(cell.getRow().getData().jobId),
+			},
 		],
 		{ selectableRows: true },
 	);
@@ -1905,6 +1977,38 @@ document
 		downloadCsv("ustanomi-komisyon.csv", aggregateGiftSplit(state.data.gifts));
 	});
 
+const reportDay = document.getElementById("paytr-report-day");
+reportDay.value = new Intl.DateTimeFormat("sv-SE", {
+	timeZone: "Europe/Istanbul",
+}).format(new Date());
+document
+	.getElementById("export-paytr-btn")
+	.addEventListener("click", async () => {
+		if (isPreview) return toast("Önizlemede PayTR raporu oluşturulmaz.");
+		if (!hasPerm("finance.export")) return toast("Rapor indirme yetkiniz yok.");
+		const day = reportDay.value;
+		if (!day) return toast("Rapor günü seçin.");
+		try {
+			const response = await fetch(
+				`../api/admin/finance.php?action=export&report=paytr&day=${encodeURIComponent(day)}`,
+			);
+			if (
+				!response.ok ||
+				!response.headers.get("Content-Type")?.includes("text/csv")
+			)
+				return toast("PayTR raporu alınamadı.");
+			const file = await response.blob();
+			if (file.size <= 3) return toast("Bu gün için tahsilat kaydı yok.");
+			const a = document.createElement("a");
+			a.href = URL.createObjectURL(file);
+			a.download = `ustanomi-paytr-${day}.csv`;
+			a.click();
+			URL.revokeObjectURL(a.href);
+		} catch {
+			toast("PayTR raporu alınamadı.");
+		}
+	});
+
 // --- Payout batches: create -> approve (four eyes) -> bank file -> paid ---
 
 const PAYOUT_STATUS_LABEL = {
@@ -1916,24 +2020,25 @@ const PAYOUT_STATUS_LABEL = {
 
 function renderPayoutBatches() {
 	const batches = state.data.batches ?? [];
-	const sum = (status) =>
-		batches
-			.filter((b) => b.status === status)
-			.reduce((t, b) => t + b.proNetKurus, 0);
+	const sum = (status) => {
+		const entries = batches.filter((b) => b.status === status);
+		if (entries.some((b) => b.bankNetKurus == null)) return "Eski kayıt var";
+		return formatTl(entries.reduce((t, b) => t + b.bankNetKurus, 0));
+	};
 	document.getElementById("payout-batches-summary").textContent =
-		`Ödenen: ${formatTl(sum("PAID"))} · Onaylı, ödenecek: ${formatTl(sum("APPROVED"))} · Onay bekleyen: ${formatTl(sum("PENDING_APPROVAL"))}`;
+		`Ödenen ${sum("PAID")} · Onaylı ${sum("APPROVED")} · Onay bekleyen ${sum("PENDING_APPROVAL")}`;
 	makeTable(
 		"table-payout-batches",
 		batches.map((b) => ({
 			...b,
 			statusLabel: PAYOUT_STATUS_LABEL[b.status] ?? b.status,
-			netFmt: formatTl(b.proNetKurus),
+			netFmt: b.bankNetKurus == null ? "Eski kayıt" : formatTl(b.bankNetKurus),
 		})),
 		[
 			{ title: "Paket", field: "batchCode", minWidth: 150 },
 			{ title: "Durum", field: "statusLabel", width: 135 },
 			{ title: "Kalem", field: "itemsCount", width: 60 },
-			{ title: "Net Hak Ediş", field: "netFmt", width: 110 },
+			{ title: "Banka neti", field: "netFmt", width: 110 },
 			{ title: "Onaylayan", field: "approvedBy", width: 100 },
 			{ title: "Ödeme", field: "paidAt", width: 115 },
 			{ title: "Banka Ref.", field: "bankReference", width: 105 },
@@ -2014,6 +2119,8 @@ function markPayoutBatchPaid(b) {
 		`${b.batchCode}: ödendi olarak işaretle`,
 		`<div class="field"><label>Banka referansı (dekont / EFT no)</label>
 		<input id="m-bank-ref" class="input" placeholder="EFT-2026-0001"></div>
+		<div class="field"><label>Bankanın ödediği toplam (TL)</label>
+		<input id="m-bank-paid" class="input" inputmode="decimal" placeholder="Ödenen toplamı girin"></div>
 		<div class="field"><label>Bankanın geri çevirdiği kalemler (işlem no, virgülle; yoksa boş)</label>
 		<input id="m-failed-tx" class="input" placeholder="örn. 801, 802"></div>
 		<button type="button" class="btn btn-primary" id="m-paid-next">Devam</button>`,
@@ -2022,6 +2129,12 @@ function markPayoutBatchPaid(b) {
 				const ref = body.querySelector("#m-bank-ref").value.trim();
 				if (!/^[A-Za-z0-9._/-]{4,64}$/.test(ref))
 					return toast("Geçerli bir banka referansı yazın (4-64 karakter).");
+				let paid;
+				try {
+					paid = readTl(body.querySelector("#m-bank-paid").value);
+				} catch (err) {
+					return toast(err.message);
+				}
 				const failed = body
 					.querySelector("#m-failed-tx")
 					.value.split(",")
@@ -2039,6 +2152,7 @@ function markPayoutBatchPaid(b) {
 						action: "payout_mark_paid",
 						batch_id: b.id,
 						bank_reference: ref,
+						bank_paid_kurus: paid,
 						failed_tx_ids: failed,
 					},
 					reasonTitle: `${b.batchCode}: ödeme gerekçesi`,
@@ -2049,7 +2163,7 @@ function markPayoutBatchPaid(b) {
 						x.bankReference = ref;
 					},
 					success: failed.length
-						? `${b.batchCode} ödendi; ${failed.length} kalem tekrar ödenecekler listesine döndü.`
+						? `${b.batchCode} banka sonucu kaydedildi. ${failed.length} kalem yeniden ödeme bekliyor.`
 						: `${b.batchCode} ödendi olarak işaretlendi.`,
 				});
 			});
@@ -2066,6 +2180,8 @@ document
 			state.tables["table-finance-payable"]?.getSelectedData() ?? [];
 		if (!selected.length)
 			return toast("Önce ödenecekler listesinden kalem seçin.");
+		if (!isPreview && selected.some((r) => r.bankNetKurus == null))
+			return toast("Önce seçili işlerin mutabakat kayıtlarını tamamlayın.");
 		const ids = selected.map((r) => r.txId);
 		performAdminAction({
 			module: "finance",

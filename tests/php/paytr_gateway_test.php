@@ -36,6 +36,11 @@ $cbHash = 'f3w5Gn3QvpXnhotNYTS5f97ObRd+Nkd32SZksXmRTug=';
 check('callback hash matches reference', paytr_callback_hash(OID, 'success', '165000', S, K) === $cbHash);
 $post = ['merchant_oid' => OID, 'status' => 'success', 'total_amount' => '165000', 'hash' => $cbHash];
 check('callback verifies', paytr_verify_callback($post, S, K));
+foreach (['1.00', '-1', '2e3', '123garbage', '10000000000000000'] as $bad) {
+    $badForm = ['total_amount'=>$bad, 'hash'=>paytr_callback_hash(OID, 'success', $bad, S, K)] + $post;
+    check('malformed signed callback amount rejected', !paytr_verify_callback($badForm, S, K));
+}
+check('array field rejected', !paytr_verify_callback(['total_amount'=>['100']] + $post, S, K));
 check('tampered amount rejected', !paytr_verify_callback(['total_amount' => '1'] + $post, S, K));
 check('tampered status rejected', !paytr_verify_callback(['status' => 'failed'] + $post, S, K));
 check('missing hash rejected', !paytr_verify_callback(['hash' => ''] + $post, S, K));

@@ -150,7 +150,7 @@ class _LeadCard extends ConsumerWidget {
                       icon: open ? Icons.hourglass_top_rounded : null),
                 ]),
                 const SizedBox(height: 4),
-                Text('${lead.category} · ${lead.city} · ${lead.urgency}',
+                Text(lead.summary,
                     style: TextStyle(
                         color: context.colors.amberText, fontSize: 12)),
                 if (lead.isTargeted && ownerActions) ...<Widget>[

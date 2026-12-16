@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/payment_gateway.php';
+require_once __DIR__ . '/paytr_amounts.php';
 
 /**
  * PayTR iFrame API (https://dev.paytr.com/iframe-api). Hosted payment page:
@@ -50,7 +51,17 @@ function paytr_callback_hash(string $merchantOid, string $status, string $totalA
 /** Verifies a callback's form fields (merchant_oid, status, total_amount, hash). */
 function paytr_verify_callback(array $post, string $salt, string $key): bool
 {
-    $hash = (string)($post['hash'] ?? '');
+    foreach (['hash', 'merchant_oid', 'status', 'total_amount'] as $field) {
+        if (!is_string($post[$field] ?? null)) {
+            return false;
+        }
+    }
+    if (!preg_match('/\A[A-Za-z0-9]{1,64}\z/', $post['merchant_oid'])
+        || !preg_match('/\A[0-9]{1,16}\z/', $post['total_amount'])
+        || !in_array($post['status'], ['success','failed'], true)) {
+        return false;
+    }
+    $hash = $post['hash'];
     if ($hash === '' || $key === '' || $salt === '') {
         return false;
     }
@@ -79,7 +90,7 @@ function paytr_http_post_form(string $url, array $fields): ?string
         CURLOPT_TIMEOUT        => 20,
     ]);
     $result = curl_exec($ch);
-    $failed = $result === false || curl_errno($ch) !== 0;
+    $failed = $result === false || curl_errno($ch) !== 0 || curl_getinfo($ch, CURLINFO_RESPONSE_CODE) !== 200;
     curl_close($ch);
     return $failed ? null : (string)$result;
 }
@@ -164,14 +175,24 @@ final class PaytrGateway implements PaymentGateway
         return CheckoutIntent::requiresAction($oid, PAYTR_IFRAME_URL . rawurlencode($res['token']));
     }
 
-    /** 'HELD' when PayTR has a successful payment, null when it has none (err_no 004), 'ERROR' otherwise. */
-    public function retrieveStatus(string $providerReference): ?string
+    /** @return array<string,mixed> Status API response for this order only. */
+    private function queryOrder(string $providerReference): array
     {
-        $res = $this->decode(($this->post)(PAYTR_STATUS_URL, [
+        return $this->decode(($this->post)(PAYTR_STATUS_URL, [
             'merchant_id'  => $this->merchantId,
             'merchant_oid' => $providerReference,
             'paytr_token'  => paytr_sign($this->merchantId . $providerReference, $this->merchantSalt, $this->merchantKey),
         ]));
+    }
+
+    public function verifiedInstallments(string $reference, int $price, int $paid): ?int
+    {
+        return paytr_verified_installments($this->queryOrder($reference), $reference, $price, $paid, $this->testMode);
+    }
+
+    public function retrieveStatus(string $providerReference): ?string
+    {
+        $res = $this->queryOrder($providerReference);
         if (($res['status'] ?? '') === 'success') {
             return 'HELD';
         }

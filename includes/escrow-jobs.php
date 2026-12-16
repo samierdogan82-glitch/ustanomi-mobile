@@ -30,7 +30,7 @@ function checkout_job_row(array $lead, array $offer, int $totalKurus, string $jo
         'master_id'           => (int)($offer['pro_user_id'] ?? 0),
         'category'            => mb_substr((string)($lead['category'] ?? 'Genel'), 0, 80),
         'city'                => mb_substr((string)($lead['city'] ?? ''), 0, 80),
-        'district'            => '',
+        'district'            => (string)($lead['district'] ?? ''),
         'title'               => mb_substr($title === '' ? 'Hizmet' : $title, 0, 180),
         'description'         => mb_substr($details === '' ? $title : $details, 0, 2500),
         'agreed_amount_cents' => $totalKurus,
@@ -108,8 +108,8 @@ const DISPUTE_DESCRIPTION_MIN = 20;
 const DISPUTE_TEXT_MAX = 2000; // dispute_cases.description / pro_reply VARCHAR(2000)
 const DISPUTE_EVIDENCE_MAX = 5;
 
-/** Days after "işi bitirdim" before an unanswered job is released automatically. */
-const ESCROW_AUTO_RELEASE_DAYS = 7;
+/** An unanswered delivery is queued for review. Only explicit approval can release funds. */
+const ESCROW_REVIEW_AFTER_DAYS = 7;
 
 /** Turkish label of a reason code; unknown codes fall back to "Diğer". */
 function dispute_reason_label(string $code): string

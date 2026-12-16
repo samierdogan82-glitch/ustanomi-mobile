@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/service-warranty.php';
 
 /**
  * 18+ gate and terms/KVKK consent.
@@ -16,7 +17,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/rate-limit.php';
 
 /** Bump together with kLegalVersion in the app whenever a legal text changes. */
-const USTANOMI_TERMS_VERSION = '2026-11-29';
+const USTANOMI_TERMS_VERSION = '2026-12-15.2';
 
 /** Documents a sign-in accepts in one go (slugs of /legal/:slug). */
 const USTANOMI_CONSENT_DOCS = ['kullanim-kosullari', 'kvkk'];
@@ -209,8 +210,8 @@ function record_checkout_consent(PDO $pdo, int $userId, string $ip, int $service
 }
 
 /** Cancellation and refund terms as shown on the checkout sheet. */
-const USTANOMI_CHECKOUT_TERMS_TEXT = 'Ödeme güvenli havuzda tutulur; iş bitip müşteri onaylayana kadar uzmana geçmez. '
-    . "Uzman işe başlamazsa İşlerim'den itiraz açılabilir; inceleme sonrası iade edilir.";
+const USTANOMI_CHECKOUT_TERMS_TEXT = 'Teslimi onaylayana kadar ödeme bekler. Yanıt vermezsen teslim incelemeye alınır. '
+    . 'İş başlamadan İşlerim üzerinden tam iadeyle iptal edebilirsin. Erken başlama için ayrı onayın gerekir.';
 
 /**
  * The filled-in particulars of one checkout, as the customer saw them on the
@@ -242,6 +243,7 @@ function checkout_agreement_snapshot(array $lead, array $offer, int $customerId,
             'offerId'           => (int)$offer['id'],
             'estimatedDuration' => (string)($offer['estimated_duration'] ?? ''),
             'warranty'          => (string)($offer['warranty_label'] ?? ''),
+            'warrantyTerms'     => SERVICE_WARRANTIES[$offer['warranty_label'] ?? ''] ?? null,
             'note'              => mb_substr((string)($offer['proposal_note'] ?? ''), 0, 500),
         ],
         'price'         => [

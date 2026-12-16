@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../legal/legal_texts.dart' show kLegalVersion, kWarrantyTerms;
 import 'job_models.dart';
 import 'receipt.dart';
 
@@ -21,6 +22,9 @@ abstract interface class JobsRepository {
 
   /// The assigned pro says the work is finished (`mark_done`).
   Future<void> markDone(int jobId);
+
+  Future<void> changeVisit(EscrowJob job, VisitAction action,
+      {required bool isPro, DateTime? date});
 
   /// Customer moves the job to DISPUTED with a reason and a description
   /// (>= [kDisputeDescriptionMin] chars); returns the stored status.
@@ -70,6 +74,21 @@ class ApiJobsRepository implements JobsRepository {
         'action': 'transition_escrow',
         'request_id': jobId,
         'next_status': nextStatus,
+      });
+
+  @override
+  Future<void> changeVisit(EscrowJob job, VisitAction action,
+          {required bool isPro, DateTime? date}) =>
+      _api.post(kEscrowJobsPath, <String, Object?>{
+        'action': 'visit',
+        'request_id': job.id,
+        'operation': action.code,
+        'revision': job.visit.revision,
+        if (action == VisitAction.earlyStart) ...<String, Object?>{
+          'text': job.visit.earlyText,
+          'version': job.visit.earlyVersion,
+        },
+        if (date != null) 'timestamp': date.millisecondsSinceEpoch ~/ 1000,
       });
 
   @override
@@ -204,12 +223,13 @@ class DemoJobsRepository implements JobsRepository {
       agreementHash:
           '9f2c1e7a4b3d5f60a1c2e3b4d5f6a7b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e',
       agreement: <String, Object?>{
-        'termsVersion': '2026-11-29',
+        'termsVersion': kLegalVersion,
         'pro': <String, Object?>{'name': job.proName ?? 'Uzman Demo'},
         'customer': <String, Object?>{'name': job.customerName ?? 'Siz'},
         'offer': <String, Object?>{
           'estimatedDuration': '1 İş Günü',
-          'warranty': '12 Ay Ustanomi İşçilik Garantisi'
+          'warranty': 'Ek garanti yok',
+          'warrantyTerms': kWarrantyTerms['Ek garanti yok'],
         },
         'terms':
             'Ödeme güvenli havuzda tutulur; iş bitip müşteri onaylayana kadar uzmana geçmez.',
@@ -226,6 +246,34 @@ class DemoJobsRepository implements JobsRepository {
     final int i = _jobs.indexWhere((EscrowJob j) => j.id == jobId);
     if (i < 0) throw ApiException('İş kaydı bulunamadı.', statusCode: 403);
     return i;
+  }
+
+  @override
+  Future<void> changeVisit(EscrowJob job, VisitAction action,
+      {required bool isPro, DateTime? date}) async {
+    final int i = _index(job.id);
+    final PaidVisit old = _jobs[i].visit;
+    if (_jobs[i].escrowStatus != 'FUNDS_HELD_IN_POOL' ||
+        old.refundPending ||
+        old.revision != job.visit.revision) {
+      throw ApiException('İş değişti. Listeyi yenileyin.', statusCode: 409);
+    }
+    final bool propose = action == VisitAction.propose;
+    final bool accept = action == VisitAction.accept;
+    final PaidVisit visit = PaidVisit(
+        issue: switch (action) {
+          VisitAction.cancel ||
+          VisitAction.proAbsent ||
+          VisitAction.customerAbsent =>
+            action.code,
+          VisitAction.accept => null,
+          _ => old.issue,
+        },
+        at: accept ? old.offerAt : old.at,
+        offerAt: propose ? date : null,
+        offerBy: propose ? (isPro ? job.masterId : job.customerId) : null,
+        revision: old.revision + 1);
+    _jobs[i] = job.withStatus(job.escrowStatus, newVisit: visit);
   }
 
   @override
@@ -253,7 +301,9 @@ class DemoJobsRepository implements JobsRepository {
     final int i = _index(jobId);
     final List<String> next =
         allowed[_jobs[i].escrowStatus] ?? const <String>[];
-    if (!next.contains(nextStatus)) {
+    if (!next.contains(nextStatus) ||
+        _jobs[i].visit.refundPending ||
+        (nextStatus == 'WORK_IN_PROGRESS' && _jobs[i].visit.blocked)) {
       throw ApiException('Geçersiz Güvenli Havuz durum geçişi.',
           statusCode: 403);
     }

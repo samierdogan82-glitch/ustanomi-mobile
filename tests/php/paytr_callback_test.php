@@ -27,7 +27,17 @@ check('held funds cannot fail', !can_transition_escrow('FUNDS_HELD_IN_POOL', 'PA
 // --- Callback decision matrix ---
 $a = 'paytr_callback_action';
 check('success on pending -> HOLD', $a('PENDING', 'PENDING_PAYMENT', 'success', 165000, 165000) === 'HOLD');
-check('installment surcharge still HOLD', $a('PENDING', 'PENDING_PAYMENT', 'success', 171000, 165000) === 'HOLD');
+check('unverified excess blocked', $a('PENDING', 'PENDING_PAYMENT', 'success', 171000, 165000) === 'AMOUNT_MISMATCH');
+check('confirmed surcharge accepted', $a('PENDING', 'PENDING_PAYMENT', 'success', 171000, 165000, 3) === 'HOLD');
+check('one kurus excess blocked', $a('PENDING','PENDING_PAYMENT','success',2,1) === 'AMOUNT_MISMATCH');
+check('tiny amounts stay exact', paytr_decimal_kurus('0,01') === 1 && paytr_decimal_kurus('0.1') === 10
+    && paytr_decimal_kurus('0.001') === null && paytr_decimal_kurus(0.1) === null && paytr_decimal_kurus('1e3') === null);
+$proof = ['status'=>'success', 'currency'=>'TL', 'test_mode'=>'1', 'payment_amount'=>'1650', 'payment_total'=>'1710.00', 'taksit'=>'3'];
+check('exact query result matches', paytr_verified_installments($proof,'OID',165000,171000,true) === 3);
+foreach (['test_mode'=>'0','merchant_oid'=>'OTHER','currency'=>'USD','payment_total'=>'1710.01','payment_amount'=>'1649.99',
+    'taksit'=>'0','returns'=>[['refund'=>'1.00']],'status'=>'error'] as $field=>$value) {
+    check('reject inconsistent ' . $field, paytr_verified_installments([$field=>$value]+$proof,'OID',165000,171000,true) === null);
+}
 check('less than price -> AMOUNT_MISMATCH', $a('PENDING', 'PENDING_PAYMENT', 'success', 100, 165000) === 'AMOUNT_MISMATCH');
 check('failed on pending -> FAIL', $a('PENDING', 'PENDING_PAYMENT', 'failed', 0, 165000) === 'FAIL');
 check('repeat success after HOLD -> DUPLICATE', $a('HELD', 'FUNDS_HELD_IN_POOL', 'success', 165000, 165000) === 'DUPLICATE');
