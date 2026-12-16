@@ -238,7 +238,7 @@ DateTime parseServerTime(Object? v) {
 
 /// Same rules as includes/messaging.php: warns the user before sending that
 /// contact details will be hidden until payment is held in escrow.
-const String kContactHidden = '[HAVUZ ONAYINDA AÇILIR]';
+const String kContactHidden = '[ÖDEME DOĞRULANDIĞINDA AÇILIR]';
 
 final List<RegExp> _contactPatterns = <RegExp>[
   RegExp(r'\bTR\s?\d{2}(?:\s?\d){22}\b', caseSensitive: false),

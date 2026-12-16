@@ -113,7 +113,7 @@ function visit_change(PDO $pdo, array $job, int $actor, array $payload): void
         $issue = $op;
         $offer = $by = null;
         $title = 'Müşteri adreste bulunamadı';
-        $body = 'Ödeme havuzda. Yeni bir tarih önerin veya destekle iletişime geçin.';
+        $body = 'Ödeme PayTR\'de bekliyor. Yeni bir tarih önerin veya destekle iletişime geçin.';
     } elseif ($op === 'PROPOSE' && $offer === null) {
         $stamp = $payload['timestamp'] ?? null;
         if (!is_int($stamp) || $stamp <= time() || $stamp > 253402300799) {
@@ -131,12 +131,12 @@ function visit_change(PDO $pdo, array $job, int $actor, array $payload): void
         $at = $offer;
         $offer = $by = $issue = null;
         $title = 'Yeni randevu onaylandı';
-        $body = 'İşlerim ekranında yeni saati görebilirsiniz. Ödeme havuzda kalır.';
+        $body = 'İşlerim ekranında yeni saati görebilirsiniz. Ödeme, iş onaylanana kadar PayTR\'de bekler.';
     } elseif ($offer !== null && ($op === 'DECLINE' || $op === 'WITHDRAW')
         && (($op === 'WITHDRAW') === ((int)$by === $actor))) {
         $offer = $by = null;
         $title = $op === 'WITHDRAW' ? 'Öneri geri çekildi' : 'Öneri reddedildi';
-        $body = 'Önceki randevu durumu korundu. Ödeme havuzda kalır.';
+        $body = 'Önceki randevu durumu korundu. Ödeme, iş onaylanana kadar PayTR\'de bekler.';
     } else {
         throw new VisitConflict('Bu işlem randevunun mevcut durumunda yapılamaz.');
     }

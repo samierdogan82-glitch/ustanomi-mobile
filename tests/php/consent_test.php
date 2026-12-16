@@ -22,6 +22,7 @@ check('version is a date with an optional revision', preg_match('/^\d{4}-\d{2}-\
 check('current version accepted', consent_version_is_current(USTANOMI_TERMS_VERSION));
 check('padded version accepted', consent_version_is_current(' ' . USTANOMI_TERMS_VERSION . ' '));
 check('older version rejected', !consent_version_is_current('2026-01-01'));
+check('previous legal revision requires new consent', !consent_version_is_current('2026-12-15.2'));
 check('null version rejected', !consent_version_is_current(null));
 check('empty version rejected', !consent_version_is_current(''));
 

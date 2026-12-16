@@ -8,7 +8,7 @@
 const String kLegalCompany = '[Şirket Unvanı]';
 const String kLegalAddress = '[Şirket Adresi]';
 const String kLegalEmail = '[kvkk@ustanomi.com]';
-const String kLegalUpdated = '15 Aralık 2026';
+const String kLegalUpdated = '17 Aralık 2026';
 
 /// [kLegalEmail] usable as an address (brackets stripped) for a "Destek"
 /// action (suspended_screen.dart, otp_login_screen.dart). Replace with a
@@ -19,7 +19,7 @@ final String kSupportEmail =
 /// Version of the legal texts the user accepts at sign-in. Must equal
 /// USTANOMI_TERMS_VERSION in includes/consent.php; bump both when a text
 /// changes so me.php answers needsConsent=true and the app asks again.
-const String kLegalVersion = '2026-12-15.2';
+const String kLegalVersion = '2026-12-17';
 
 const String kVisitTerms =
     'İş başlamadan önce İşlerim ekranında “İşi iptal et” seçeneğiyle cayma veya iptal bildirimi yapabilirsiniz. Usta gelmezse “Usta gelmedi” seçeneğiyle iptal edebilirsiniz. Her iki durumda da başlatma durdurulur ve bedelin tamamı kesintisiz iade edilir. İade talebi ve ödeme kuruluşunun doğruladığı sonuç iki tarafa ayrı ayrı bildirilir.\n\n'
@@ -104,11 +104,11 @@ const LegalDoc kTerms = LegalDoc(
       'Bu koşullar, $kLegalCompany tarafından işletilen Ustanomi Platformu\'nun kullanımını düzenler. Platform\'u kullanarak bu koşulları kabul etmiş olursunuz.',
   sections: <LegalSection>[
     LegalSection('Platformun rolü',
-        'Ustanomi, hizmet almak isteyen müşteriler ile bağımsız ustaları buluşturan bir aracı platformdur. Hizmet sözleşmesi müşteri ile usta arasında kurulur; Ustanomi hizmetin tarafı değildir. Ödemen iş onaylanana kadar PayTR\'de bekler.'),
+        'Ustanomi, hizmet almak isteyen müşteriler ile bağımsız ustaları buluşturan bir aracı platformdur. Hizmet sözleşmesi müşteri ile usta arasında kurulur; Ustanomi hizmetin tarafı değildir. Ödeme, iş onaylanana kadar PayTR\'de bekler.'),
     LegalSection('Hesap',
         'Hesap açmak için 18 yaşını doldurmuş olmanız ve doğru bilgi vermeniz gerekir. Hesabınızın güvenliğinden siz sorumlusunuz. Usta hesapları, belge doğrulaması tamamlanmadan teklif veremez.'),
     LegalSection('Ödeme ve ücretler',
-        'Ödemen iş onaylanana kadar PayTR\'de bekler. Müşteri işi onayladığında tutarın %88\'i ustaya aktarılır, %12\'si platform hizmet bedelidir. Anlaşmazlık hâlinde ödeme dondurulur ve destek ekibi inceler. Hizmet bedelleri kuruş hassasiyetiyle hesaplanır ve faturalandırılır.'),
+        'Ödeme, iş onaylanana kadar PayTR\'de bekler. Müşteri işi onayladığında tutarın %88\'i ustaya aktarılır, %12\'si platform hizmet bedelidir. Anlaşmazlık hâlinde ödeme dondurulur ve destek ekibi inceler. Hizmet bedelleri kuruş hassasiyetiyle hesaplanır ve faturalandırılır.'),
     LegalSection('İçerik kuralları',
         'Yüklediğiniz içeriklerden siz sorumlusunuz. Yanıltıcı, hakaret içeren, telif hakkı ihlali oluşturan, şiddet veya nefret içeren, yetişkin içerikli ya da yasa dışı içerikler yasaktır. Bu tür içerikler kaldırılır ve hesap askıya alınabilir. Şikâyet için uygulamadaki "Şikâyet et" seçeneğini kullanabilirsiniz.'),
     LegalSection('Yasaklı davranışlar',
@@ -162,11 +162,11 @@ const LegalDoc kPreInfoForm = LegalDoc(
       '6502 sayılı Tüketicinin Korunması Hakkında Kanun ve Mesafeli Sözleşmeler Yönetmeliği uyarınca, bir usta teklifini kabul etmenizden önce aşağıdaki bilgiler $kLegalCompany tarafından işletilen Ustanomi Platformu üzerinden size sunulur. Köşeli parantez içindeki alanlar kabul ettiğiniz teklife göre onay ekranında doldurulur.',
   sections: <LegalSection>[
     LegalSection('Taraflar',
-        'Hizmet sağlayıcı: $kPhUsta (bağımsız usta; Platform üzerinden kimliği ve ödeme bilgileri doğrulanmıştır).\n\nAlıcı: Talebi oluşturan ve teklifi kabul eden müşteri.\n\nAracı: $kLegalCompany, $kLegalAddress, $kLegalEmail. Ustanomi hizmetin tarafı değildir. Anlaşmazlık sürecini yürütür. Ödemen iş onaylanana kadar PayTR\'de bekler.'),
+        'Hizmet sağlayıcı: $kPhUsta (bağımsız usta; Platform üzerinden kimliği ve ödeme bilgileri doğrulanmıştır).\n\nAlıcı: Talebi oluşturan ve teklifi kabul eden müşteri.\n\nAracı: $kLegalCompany, $kLegalAddress, $kLegalEmail. Ustanomi hizmetin tarafı değildir. Anlaşmazlık sürecini yürütür. Ödeme, iş onaylanana kadar PayTR\'de bekler.'),
     LegalSection('Hizmetin temel nitelikleri',
         'Hizmet: $kPhHizmet.\n\nTahmini süre: $kPhSure.\n\n$kPhGaranti\n\nUstanın teklif notunda belirttiği kapsam (malzeme dâhil/hariç, keşif, fatura) hizmetin bir parçasıdır. Teklif dışındaki ek işler için yeni bir teklif ve onay gerekir.'),
     LegalSection('Fiyat ve ödeme',
-        'Toplam tutar: $kPhTutar (vergiler dâhil). Teklifi kabul ettiğinizde ödeme alınır. Ödemen iş onaylanana kadar PayTR\'de bekler.\n\nTutarın %88\'i ($kPhUstaPayi) ustaya aktarılır, %12\'si ($kPhPlatformPayi) Ustanomi hizmet bedelidir. Hesaplama kuruş hassasiyetiyle yapılır; iki pay toplamı daima toplam tutara eşittir.\n\nKart bilgileri Platform\'da saklanmaz; ödeme kuruluşunda kalır.'),
+        'Toplam tutar: $kPhTutar (vergiler dâhil). Teklif kabul edildiğinde ödeme alınır. Ödeme, iş onaylanana kadar PayTR\'de bekler.\n\nTutarın %88\'i ($kPhUstaPayi) ustaya aktarılır, %12\'si ($kPhPlatformPayi) Ustanomi hizmet bedelidir. Hesaplama kuruş hassasiyetiyle yapılır; iki pay toplamı daima toplam tutara eşittir.\n\nKart bilgileri Platform\'da saklanmaz; ödeme kuruluşunda kalır.'),
     LegalSection('İfa ve teslim',
         'Usta işe başladığında uygulamada "İş başladı" bildirimi görürsünüz. İş tamamlandığında ödemeyi serbest bırakır ya da 14 gün içinde itiraz edersiniz. Süresinde işlem yapılmazsa destek ekibi tarafları dinleyerek karar verir.'),
     LegalSection('Cayma ve iptal',
@@ -185,7 +185,7 @@ const LegalDoc kDistanceContract = LegalDoc(
     LegalSection('Konu',
         'Sözleşmenin konusu, Alıcı\'nın talebine Usta\'nın verdiği teklifte tanımlanan $kPhHizmet hizmetinin, teklifte belirtilen kapsam, süre ($kPhSure) ve onaylanan ek garanti koşullarıyla ifasıdır. Ön Bilgilendirme Formu bu sözleşmenin ayrılmaz parçasıdır.'),
     LegalSection('Bedel ve ödeme',
-        'Hizmet bedeli $kPhTutar\'dir. Alıcı bedeli teklifi kabul ettiğinde öder. Ödemen iş onaylanana kadar PayTR\'de bekler.\n\nAlıcı işi onayladığında bedelin %88\'i ($kPhUstaPayi) Usta\'ya aktarılır, %12\'si ($kPhPlatformPayi) Ustanomi\'nin aracılık hizmet bedeli olarak kesilir. Usta bu kesintiyi kabul eder ve Alıcı\'dan ayrıca ücret talep edemez.\n\nPlatform dışında ödeme istenmesi veya yapılması sözleşmeye aykırıdır.'),
+        'Hizmet bedeli $kPhTutar\'dir. Alıcı bedeli teklifi kabul ettiğinde öder. Ödeme, iş onaylanana kadar PayTR\'de bekler.\n\nAlıcı işi onayladığında bedelin %88\'i ($kPhUstaPayi) Usta\'ya aktarılır, %12\'si ($kPhPlatformPayi) Ustanomi\'nin aracılık hizmet bedeli olarak kesilir. Usta bu kesintiyi kabul eder ve Alıcı\'dan ayrıca ücret talep edemez.\n\nPlatform dışında ödeme istenmesi veya yapılması sözleşmeye aykırıdır.'),
     LegalSection('Tarafların yükümlülükleri',
         'Usta: Hizmeti teklifte belirtilen süre ve kalitede, mevzuata uygun şekilde ve kendi ekipmanıyla ifa eder; talep edilirse fatura/serbest meslek makbuzu düzenler; işin başladığını ve bittiğini uygulamadan bildirir.\n\nAlıcı: Hizmet yerine erişimi sağlar, teklifte belirtilen malzeme veya ön hazırlığı yerine getirir, iş bitince 14 gün içinde ödemeyi serbest bırakır ya da itiraz eder.'),
     LegalSection('Cayma hakkı ve iptal',

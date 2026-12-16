@@ -147,7 +147,7 @@ void main() {
     expect(find.byType(TextField), findsNothing);
     expect(find.byTooltip('Gönder'), findsNothing);
     expect(find.textContaining('hesabını sildi'), findsOneWidget);
-    expect(find.textContaining('ödeme havuza alınana kadar'), findsNothing);
+    expect(find.textContaining('ödeme doğrulanana kadar'), findsNothing);
     expect(repo.sendCalls, 0);
   });
 

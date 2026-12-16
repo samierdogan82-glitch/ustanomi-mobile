@@ -406,7 +406,7 @@ class _CustomerPanel extends ConsumerWidget {
                   title: 'İşlerim',
                   subtitle: active.isEmpty
                       ? 'Aktif iş yok'
-                      : '${active.length} aktif · ${_tl(held)} havuzda',
+                      : '${active.length} aktif · ${_tl(held)} PayTR\'de bekliyor',
                   onTap: () => context.push('/jobs'),
                 ),
               ),
@@ -475,7 +475,7 @@ class _ProPanel extends ConsumerWidget {
                 Expanded(
                   child: _Money(
                       key: const Key('earn-pending'),
-                      label: 'Havuzda bekleyen',
+                      label: 'Bekleyen ödeme',
                       value: _tl(pending),
                       icon: Icons.lock_outline_rounded,
                       color: UstanomiTokens.info),

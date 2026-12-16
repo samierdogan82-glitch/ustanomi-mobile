@@ -53,7 +53,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Mehmet Kaya'), findsOneWidget);
     expect(find.text('Malzeme dahil mi?'), findsOneWidget);
-    expect(find.textContaining('ödeme havuza alınana kadar'), findsOneWidget);
+    expect(find.textContaining('ödeme doğrulanana kadar'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'Numaram 0532 123 45 67');
     await tester.pump();

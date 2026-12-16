@@ -48,7 +48,7 @@ void main() {
         3);
     // Demo: two active jobs, 1.650 + 2.400 TL in the pool.
     expect(_subtitleOf(tester, const Key('profile-jobs')),
-        '2 aktif · 4.050,00 ₺ havuzda');
+        '2 aktif · 4.050,00 ₺ PayTR\'de bekliyor');
     expect(find.text('Yeni talep oluştur'), findsOneWidget);
     expect(find.text('Kazancım'), findsNothing);
   });
@@ -57,6 +57,7 @@ void main() {
       (WidgetTester tester) async {
     await _signedIn(tester, '5551234567');
     expect(find.text('Kazancım'), findsOneWidget);
+    expect(find.text('Bekleyen ödeme'), findsOneWidget);
     // 88% of 4.050 TL is still held; nothing released yet.
     expect(
         find.descendant(

@@ -47,7 +47,7 @@ void main() {
           d.intro + d.sections.map((LegalSection s) => s.body).join();
       expect(all, contains('Mesafeli Sözleşmeler Yönetmeliği m.15'));
       expect(all, isNot(contains('m.15/1')));
-      expect(all, contains("Ödemen iş onaylanana kadar PayTR'de bekler."));
+      expect(all, contains("Ödeme, iş onaylanana kadar PayTR'de bekler."));
       expect(all, isNot(contains('15/1-(ğ)')));
       expect(all, contains('Usta gelmedi'));
       // Placeholder-aware: the offer's values are filled in on the sheet.

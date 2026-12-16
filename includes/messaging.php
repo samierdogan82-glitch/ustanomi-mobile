@@ -19,7 +19,7 @@ if (!function_exists('e')) {
 const USTANOMI_DM_MAX_CHARS = 2000;
 
 /** Masked placeholder shown until money is held in escrow between the two users. */
-const USTANOMI_DM_HIDDEN = '[HAVUZ ONAYINDA AÇILIR]';
+const USTANOMI_DM_HIDDEN = '[ÖDEME DOĞRULANDIĞINDA AÇILIR]';
 
 /**
  * Escrow states in which customer and pro may see each other's contact details.

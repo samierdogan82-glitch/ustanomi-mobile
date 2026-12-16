@@ -109,7 +109,7 @@ if ($existing !== null) {
         if ((int)$inFlight->fetchColumn() > 0) {
             log_security_audit('PAYOUT_CHANGE_BLOCKED', 'USER', (string)$user['id'], ['iban_last4' => iban_last4($values['iban'])]);
             json_response(['status' => 'error', 'errorCode' => 'PAYOUT_CHANGE_LOCKED',
-                'message' => 'Havuzda veya ödeme sırasında paranız varken IBAN/vergi bilgisi değiştirilemez. Destek ile iletişime geçin.'], 409);
+                'message' => 'PayTR\'de bekleyen veya aktarım aşamasında olan bir ödeme varsa IBAN ve vergi bilgileri değiştirilemez. Destekle iletişime geçin.'], 409);
         }
         require_once __DIR__ . '/../includes/notifications.php';
         notify_user($pdo, (int)$user['id'], 'SYSTEM', 'Ödeme bilgin değiştirildi',

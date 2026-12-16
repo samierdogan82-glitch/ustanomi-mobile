@@ -54,12 +54,12 @@ class VisitControls extends StatelessWidget {
       VisitAction.proAbsent =>
         'İş iptal edilecek ve başlatılamayacak. ${UstanomiDomain.formatMoneyFromKurus(job.amountKurus)} tutarında kesintisiz iade için işlem açılacak. İade doğrulandığında iki tarafa da bildirim gelecek.',
       VisitAction.customerAbsent =>
-        'İşin başlaması durdurulacak. Müşteriye haber verilecek. Ödeme havuzda kalır. Yeni tarih önerebilirsiniz.',
+        'İşin başlaması durdurulacak. Müşteriye haber verilecek. Ödeme, iş onaylanana kadar PayTR\'de bekler. Yeni tarih önerebilirsiniz.',
       VisitAction.propose =>
         '${_localTime(proposal!)} için onay istenecek. Öneri sonuçlanana kadar iş başlatılamaz.',
       VisitAction.accept =>
-        'Yeni randevu ${_localTime(job.visit.offerAt!)} olarak kaydedilecek. Ödeme havuzda kalır.',
-      _ => 'Önceki randevu durumu korunacak. Ödeme havuzda kalır.',
+        'Yeni randevu ${_localTime(job.visit.offerAt!)} olarak kaydedilecek. Ödeme, iş onaylanana kadar PayTR\'de bekler.',
+      _ => 'Önceki randevu durumu korunacak. Ödeme, iş onaylanana kadar PayTR\'de bekler.',
     };
     final bool? confirmed = await showDialog<bool>(
         context: context,
@@ -110,7 +110,7 @@ class VisitControls extends StatelessWidget {
                 '${_localTime(visit.earlyUntil!)} öncesinde başlamak için müşteri onayı gerekir. Durum değiştiğinde listeyi yenileyin.'),
           if (visit.issue == 'CUSTOMER_ABSENT')
             const Text(
-                'Müşteri adreste bulunamadı. Ödeme havuzda. Yeni tarih önerin veya destekle iletişime geçin.'),
+                'Müşteri adreste bulunamadı. Ödeme PayTR\'de bekliyor. Yeni tarih önerin veya destekle iletişime geçin.'),
           if (visit.at != null)
             Text('Randevu · ${_localTime(visit.at!)}'
                 '${visit.endAt == null ? '' : ' – ${_localTime(visit.endAt!)}'} (yerel saat)'),

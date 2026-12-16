@@ -602,7 +602,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Güvenliğin için telefon ve IBAN, ödeme havuza alınana kadar gizlenir.',
+                  'Güvenliğin için telefon ve IBAN, ödeme doğrulanana kadar gizlenir.',
                   style:
                       TextStyle(fontSize: 12, color: context.colors.textMuted),
                 ),
