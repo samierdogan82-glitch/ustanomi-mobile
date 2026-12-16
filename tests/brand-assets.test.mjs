@@ -8,6 +8,88 @@ const root = path.resolve(import.meta.dirname, "..");
 const file = (...p) => path.join(root, ...p);
 
 describe("Ustanomi brand assets", () => {
+	it("uses the approved bubble in the iOS catalog and Android launcher", async () => {
+		const base = file("flutter_app");
+		const icons = path.join(
+			base,
+			"ios/Runner/Assets.xcassets/AppIcon.appiconset",
+		);
+		const { images } = JSON.parse(
+			fs.readFileSync(path.join(icons, "Contents.json"), "utf8"),
+		);
+		const check = async (src, px) => {
+			const { width, height, hasAlpha } = await sharp(src).metadata();
+			assert.deepEqual([width, height, hasAlpha], [px, px, false], src);
+			const rgb = await sharp(src).raw().toBuffer();
+			const sample = (x, y) => {
+				const i = (Math.floor(y * px) * px + Math.floor(x * px)) * 3;
+				return [...rgb.subarray(i, i + 3)];
+			};
+			assert.deepEqual(sample(0, 0), [28, 23, 16]);
+			assert.ok(sample(0.5, 0.32)[0] > 225);
+		};
+		for (const { filename, size, scale } of images) {
+			if (filename)
+				await check(
+					path.join(icons, filename),
+					Number.parseFloat(size) * Number.parseInt(scale, 10),
+				);
+		}
+		for (const [density, px] of Object.entries({
+			mdpi: 48,
+			hdpi: 72,
+			xhdpi: 96,
+			xxhdpi: 144,
+			xxxhdpi: 192,
+		})) {
+			await check(
+				path.join(
+					base,
+					`android/app/src/main/res/mipmap-${density}/ic_launcher.png`,
+				),
+				px,
+			);
+		}
+	});
+
+	it("keeps both dots and the check transparent in the themed icon", async () => {
+		const mono = await sharp(
+			file("flutter_app/assets/brand/icon_monochrome.png"),
+		)
+			.ensureAlpha()
+			.raw()
+			.toBuffer();
+		const alpha = (x, y) => mono[(y * 1024 + x) * 4 + 3];
+		assert.equal(alpha(512, 320), 255);
+		for (const [x, y] of [
+			[0, 0],
+			[273, 465],
+			[390, 457],
+			[596, 537],
+		])
+			assert.equal(alpha(x, y), 0);
+		for (let i = 0; i < mono.length; i += 4) {
+			if (mono[i + 3] === 255)
+				assert.ok(mono[i] === mono[i + 1] && mono[i + 1] === mono[i + 2]);
+		}
+	});
+
+	it("keeps the entire symbol inside the Android 12 mask", async () => {
+		const alpha = await sharp(
+			file("flutter_app/assets/brand/splash_android12.png"),
+		)
+			.extractChannel("alpha")
+			.raw()
+			.toBuffer();
+		assert.ok(alpha[455 * 1152 + 576] > 240);
+		for (let i = 0; i < alpha.length; i++) {
+			if (alpha[i] > 10)
+				assert.ok(
+					Math.hypot((i % 1152) - 576, Math.floor(i / 1152) - 576) < 384,
+				);
+		}
+	});
+
 	it("keeps the vector sources in sync with the single geometry definition", () => {
 		const builder = fs.readFileSync(file("scripts/build-brand.mjs"), "utf8");
 		assert.equal(builder.includes('const U_PATH = "M360 262V542'), true);

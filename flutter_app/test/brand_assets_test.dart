@@ -18,6 +18,7 @@ void main() {
   // before a store build does.
   test('brand source assets exist at the sizes the generators expect', () {
     expect(_pngSize(File('assets/brand/icon.png')), (1024, 1024));
+    expect(_pngSize(File('assets/brand/icon_monochrome.png')), (1024, 1024));
     expect(_pngSize(File('assets/brand/icon_foreground.png')), (1024, 1024));
     expect(_pngSize(File('assets/brand/splash.png')), (768, 768));
     expect(_pngSize(File('assets/brand/splash_android12.png')), (1152, 1152));

@@ -130,7 +130,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
                         if (p.icon == null)
-                          const UstanomiMark(size: 120, tile: true)
+                          const UstanomiWordmark()
                         else
                           Icon(p.icon,
                               size: 96, color: context.colors.accentAmber),

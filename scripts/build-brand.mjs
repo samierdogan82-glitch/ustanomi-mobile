@@ -87,27 +87,8 @@ for (const name of ["splash.png", "splash-dark.png"]) {
 
 // ---- 3. Store art (no alpha channel, as both stores require) ----------------
 const full = (size) => doc(mark(), { size, bg: INK });
-await opaque(full(512)).toFile(out("store-assets/google-play-icon-512.png"));
-await opaque(full(1024)).toFile(
-	out("store-assets/apple-app-store-icon-1024.png"),
-);
 
-// Feature graphic: mark + lowercase wordmark. Text is rasterised only here, so
-// no font file ever ships; if the host has no usable font it falls back to the
-// mark alone.
-const markForFeature = await png(doc(mark(), { size: 340 })).toBuffer();
-const wordmarkSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="520" height="160"><text x="0" y="108" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="118" font-weight="700" letter-spacing="-4" fill="${WHITE}">ustanomi</text></svg>`;
-const wordmark = await sharp(Buffer.from(wordmarkSvg)).png().toBuffer();
-await sharp({
-	create: { width: 1024, height: 500, channels: 3, background: INK },
-})
-	.composite([
-		{ input: markForFeature, left: 96, top: 80 },
-		{ input: wordmark, left: 450, top: 172 },
-	])
-	.removeAlpha()
-	.png({ compressionLevel: 9 })
-	.toFile(out("store-assets/google-play-feature-graphic-1024x500.png"));
+await import("./build-wordmark.mjs");
 
 // ---- 4. PWA / web icons -----------------------------------------------------
 for (const size of [192, 512]) {

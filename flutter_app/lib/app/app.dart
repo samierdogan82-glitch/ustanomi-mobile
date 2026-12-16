@@ -211,8 +211,8 @@ class _UstanomiAppState extends ConsumerState<UstanomiApp> {
         localizationsDelegates: kLocalizationsDelegates,
         home: const ColoredBox(
           key: Key('restore-splash'),
-          color: UstanomiTokens.bgPrimary,
-          child: Center(child: UstanomiMark(size: 96, tile: true)),
+          color: Color(0xFF1C1710),
+          child: Center(child: UstanomiLaunchBrand()),
         ),
       );
     }

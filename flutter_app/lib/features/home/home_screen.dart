@@ -142,14 +142,7 @@ class _HomeHeader extends StatelessWidget {
           height: height,
           child: Row(children: <Widget>[
             const SizedBox(width: UstanomiTokens.space4),
-            Semantics(
-              label: 'Ustanomi',
-              child: const SizedBox(
-                  width: 28,
-                  height: 28,
-                  child: CustomPaint(
-                      painter: UstanomiMarkPainter(highlight: false))),
-            ),
+            UstanomiWordmark(width: 88, onDark: overVideo ? true : null),
             Expanded(
               // Scales down on narrow phones instead of overflowing.
               child: FittedBox(

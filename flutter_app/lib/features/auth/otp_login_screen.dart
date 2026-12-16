@@ -201,43 +201,29 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen> {
   }
 }
 
-/// Glowing brand badge that springs in once; icon changes with the step.
+/// Keep the confirmation step visually distinct from the phone entry.
 class _BrandBadge extends StatelessWidget {
   const _BrandBadge({required this.codeStep});
   final bool codeStep;
 
   @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: Motion.reduced(context) ? 1 : 0.5, end: 1),
-      duration: Motion.of(context, const Duration(milliseconds: 900)),
-      curve: Curves.elasticOut,
-      builder: (BuildContext context, double scale, Widget? child) =>
-          Transform.scale(scale: scale, child: child),
-      child: Container(
-        width: 96,
-        height: 96,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: UstanomiTokens.brandGradient,
-          boxShadow: <BoxShadow>[
-            BoxShadow(
-              color: context.colors.accentCoral.withValues(alpha: 0.45),
-              blurRadius: 40,
-              spreadRadius: 4,
-            ),
-          ],
-        ),
-        child: AnimatedSwitcher(
-          duration: Motion.of(context, Motion.base),
-          transitionBuilder: (Widget child, Animation<double> a) =>
-              ScaleTransition(scale: a, child: child),
-          child: codeStep
-              ? const Icon(Icons.sms_rounded,
-                  key: ValueKey<bool>(true), size: 44, color: Colors.white)
-              : const UstanomiMark(
-                  key: ValueKey<bool>(false), size: 64, color: Colors.white),
-        ),
+    return SizedBox(
+      height: 96,
+      child: AnimatedSwitcher(
+        duration: Motion.of(context, Motion.base),
+        child: codeStep
+            ? const DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: UstanomiTokens.brandGradient,
+                ),
+                child: SizedBox.square(
+                  dimension: 88,
+                  child: Icon(Icons.sms_rounded, size: 44, color: Colors.white),
+                ),
+              )
+            : const UstanomiWordmark(),
       ),
     );
   }
