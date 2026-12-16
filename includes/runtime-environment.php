@@ -34,7 +34,7 @@ function validate_runtime_environment(): void
     $name = (string)getenv('DB_NAME');
     $provider = strtolower(trim((string)getenv('USTANOMI_PAYMENT_PROVIDER')));
     if (!local_environment()) {
-        if ($name === '' || preg_match('/^ustanomi_(dev|test|e2e|ci)(_|$)/i', $name)
+        if ($name === '' || strcasecmp($name, 'testu_ustanomi') === 0 || preg_match('/^ustanomi_(dev|test|e2e|ci)(_|$)/i', $name)
             || getenv('ALLOW_FAKE_GATEWAY') === '1' || $provider !== 'paytr'
             || getenv('PAYTR_TEST_MODE') !== '0') {
             throw new RuntimeException('PRODUCTION_PROFILE_MISMATCH');
@@ -42,7 +42,11 @@ function validate_runtime_environment(): void
         return;
     }
     $prefix = $mode === 'test' ? '(?:test|e2e)' : 'dev';
-    if (getenv('DB_HOST') !== '127.0.0.1' || !preg_match('/^ustanomi_' . $prefix . '(?:_[a-z0-9]+)*$/D', $name)
+    // CyberPanel assigns this exact name to the isolated G3 site.
+    $panelTest = $mode === 'test' && $name === 'testu_ustanomi'
+        && in_array(getenv('PUBLIC_BASE_URL'), ['https://test.ustanomi.com', 'https://test.ustanomi.com/'], true);
+    if (getenv('DB_HOST') !== '127.0.0.1'
+        || (!$panelTest && !preg_match('/^ustanomi_' . $prefix . '(?:_[a-z0-9]+)*$/D', $name))
         || $provider !== 'fake' || getenv('ALLOW_FAKE_GATEWAY') !== '1'
         || getenv('USTANOMI_SMS_PROVIDER') !== 'fake' || getenv('USTANOMI_SMS_FALLBACK') === '1'
         || getenv('USTANOMI_FCM_SERVICE_ACCOUNT') || getenv('PAYTR_MERCHANT_ID')
