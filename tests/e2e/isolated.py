@@ -98,7 +98,9 @@ def run(tmp, php, mysql_bin, scenario):
             schedule = (ROOT / "database/migrations/2027_01_12_lead_schedule.sql").read_text(encoding="utf8").strip()
             base = schema.decode("utf8").replace("\r\n", "\n")
             assert base.count(schedule) == 1
-            schema = base.replace(schedule, "").encode("utf8")
+            versions = (ROOT / "database/migrations/2027_01_13_offer_versions.sql").read_text(encoding="utf8").strip()
+            assert base.count(versions) == 1
+            schema = base.replace(schedule, "").replace(versions, "").encode("utf8")
             if "pilot" in scenario:
                 migration = (ROOT / "database/migrations/2027_01_11_service_support.sql").read_text(encoding="utf8").strip()
                 base = schema.decode("utf8").replace("\r\n", "\n")
@@ -122,7 +124,7 @@ def run(tmp, php, mysql_bin, scenario):
                 # Exercise the upgrade path on the previous schema, in the disposable DB only.
                 schema = schema.replace(b"  review_requested_at DATETIME NULL,", b"")
                 schema += b"\n" + (ROOT / "database/migrations/2027_01_05_delivery_review.sql").read_bytes()
-            schema += b"\n" + schedule.encode("utf8")
+            schema += b"\n" + schedule.encode("utf8") + b"\n" + versions.encode("utf8")
             sp.run(mysql + [dbname], input=schema, cwd=tmp, env=admin, check=True, timeout=60)
             print("PASS isolated MySQL schema", flush=True)
             if export:

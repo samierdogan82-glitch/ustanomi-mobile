@@ -5,6 +5,7 @@ require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/leads.php';
 require_once __DIR__ . '/../includes/payout.php';
 require_once __DIR__ . '/../includes/service-warranty.php';
+require_once __DIR__ . '/../includes/offer-versions.php';
 
 /**
  * What a customer weighs when comparing offers: the pro's handle, rating,
@@ -74,7 +75,7 @@ if ($method === 'GET' && ($_GET['mine'] ?? '') === '1') {
             'leadState'         => e(lead_effective_state(['state' => $row['lead_state'], 'expires_at' => $row['expires_at']], $nowUtc)),
         ];
     }
-    json_response(['status' => 'ok', 'offers' => $offers]);
+    json_response(['status' => 'ok', 'offers' => quote_attach(db(), $offers)]);
 }
 
 if ($method === 'GET') {
@@ -96,7 +97,7 @@ if ($method === 'GET') {
         json_response(['errorCode' => 'OWNERSHIP_FORBIDDEN', 'message' => 'Başka bir müşterinin tekliflerini görüntüleyemezsiniz.'], 403);
     }
 
-    if ($user['role'] === 'MASTER') {
+    if ($user['role'] === 'MASTER' && (int)$lead['owner_customer_id'] !== (int)$user['id']) {
         if ((int)$lead['assigned_pro_user_id'] !== (int)$user['id']
             && !lead_matches_pro(db(), $leadId, (int)$user['id'])) {
             json_response(['errorCode' => 'LEAD_NOT_FOUND', 'message' => 'Talep bulunamadı.'], 404);
@@ -147,7 +148,7 @@ if ($method === 'GET') {
         'status'    => 'ok',
         'leadId'    => $leadId,
         'leadState' => e($leadState),
-        'offers'    => $offers,
+        'offers'    => quote_attach(db(), $offers),
     ]);
 }
 
@@ -203,8 +204,16 @@ if (!payout_eligible($payoutRow)) {
 }
 
 $leadId            = (int)($payload['leadId'] ?? 0);
-$priceTl           = (float)($payload['priceTl'] ?? 0);
-$priceKurus        = (int)round($priceTl * 100);
+try {
+    $quote = quote_input($payload);
+} catch (InvalidArgumentException $ex) {
+    json_response(['errorCode'=>'INVALID_QUOTE','message'=>$ex->getMessage()],400);
+}
+$priceKurus = $quote['totalKurus'];
+$priceTl = $priceKurus / 100;
+if (array_key_exists('priceTl', $payload) && (!is_numeric($payload['priceTl']) || (float)$payload['priceTl'] !== (float)$priceTl)) {
+    json_response(['message'=>'Teklif tutarı kalemlerle eşleşmiyor.'],400);
+}
 $estimatedDuration = trim((string)($payload['estimatedDuration'] ?? '1-2 İş Günü'));
 $warrantyLabel     = warranty_input(array_key_exists('warrantyLabel', $payload) ? $payload['warrantyLabel'] : '');
 $proposalNote      = trim((string)($payload['proposalNote'] ?? ''));
@@ -305,6 +314,7 @@ $stmt->execute([
 ]);
 
 $offerId = (int)$pdo->lastInsertId();
+quote_store($pdo, $offerId, 1, $quote, $lead['expires_at']);
 $pdo->commit();
 log_security_audit('PRO_OFFER_SUBMITTED', 'PRO_OFFER', (string)$offerId, ['lead_id' => $leadId, 'price_kurus' => $priceKurus]);
 
@@ -318,7 +328,7 @@ notify_marketplace(db(), [(int)$lead['owner_customer_id']], (int)$user['id'], 'N
 
 json_response([
     'status' => 'ok',
-    'offer'  => [
+    'offer'  => quote_attach($pdo, [[
         'offerId'           => $offerId,
         'leadId'            => $leadId,
         'proUserId'         => (int)$user['id'],
@@ -330,5 +340,5 @@ json_response([
         'warrantyLabel'     => e($warrantyLabel),
         'proposalNote'      => e($proposalNote),
         'state'             => 'PENDING',
-    ],
+    ]])[0],
 ], 201);

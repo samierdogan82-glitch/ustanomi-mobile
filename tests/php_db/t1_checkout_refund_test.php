@@ -210,6 +210,9 @@ $pdo->prepare(
      VALUES (:lead, :pro, :merchant, 'Test Pro', 'Elektrik', 165000, '1 gün', 'Ek garanti yok', 'T1 test teklifi', 'PENDING')"
 )->execute([':lead' => $leadId, ':pro' => $proId, ':merchant' => $testMerchant]);
 $offerId = (int)$pdo->lastInsertId();
+require_once __DIR__ . '/../../includes/offer-versions.php';
+quote_store($pdo, $offerId, 1, ['kind'=>'FINAL','laborKurus'=>165000,'materialKurus'=>0,'travelKurus'=>0,
+    'taxKurus'=>0,'totalKurus'=>165000,'exclusions'=>'Yok','validHours'=>24], null);
 
 // ---------------------------------------------------------------------
 // T1 — checkout accepts the offer; must write exactly one escrow_transactions
@@ -217,6 +220,7 @@ $offerId = (int)$pdo->lastInsertId();
 // ---------------------------------------------------------------------
 $idemKey = 'chk_' . $leadId . '_' . $offerId;
 $checkoutBody = [
+    'offerVersion'=>1, 'totalKurus'=>165000,
     'leadId' => $leadId, 'offerId' => $offerId, 'subMerchantId' => $testMerchant, 'idempotencyKey' => $idemKey,
     'consents' => ['preInfoAccepted' => true, 'distanceContractAccepted' => true, 'termsVersion' => USTANOMI_TERMS_VERSION],
 ];
