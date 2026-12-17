@@ -17,7 +17,7 @@ require_once __DIR__ . '/service-warranty.php';
 require_once __DIR__ . '/rate-limit.php';
 
 /** Bump together with kLegalVersion in the app whenever a legal text changes. */
-const USTANOMI_TERMS_VERSION = '2026-12-17';
+const USTANOMI_TERMS_VERSION = '2026-12-17.2';
 
 /** Documents a sign-in accepts in one go (slugs of /legal/:slug). */
 const USTANOMI_CONSENT_DOCS = ['kullanim-kosullari', 'kvkk'];

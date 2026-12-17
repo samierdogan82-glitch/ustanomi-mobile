@@ -1,0 +1,10 @@
+# W07-YASAL · W04 adım 2 / W05-F3 · 17.12.2026
+- [Dart kaynağı](../../flutter_app/lib/features/legal/legal_texts.dart) ve [PHP onay sürümü](../../includes/consent.php) birlikte `2026-12-17.2` oldu. Eski onay kayıtları değişmedi. Önceki sürüm yeni onay için geçersiz.
+- [KVKK](../../legal/kvkk.html) yazılı başvuru, KEP, güvenli elektronik imza, mobil imza ve önceden bildirilen kayıtlı e-postayı kapsıyor. [Başvuru usulü](https://www.kvkk.gov.tr/Icerik/6938/Kurumumuza-Yapilan-Sikayetlerin-Usul-Sartlarina-Iliskin-Kamuoyu-Duyurusu) ve [30 günlük cevap süresi](https://www.kvkk.gov.tr/Icerik/2046/Ilgili-Kisiler-Tarafindan-Yapilan-Basvurularin-Cevaplanmasi-Yukumlulugu) kontrol edildi.
+- [Hesap silme](../../legal/hesap-silme.html) ve gizlilikte [VUK m. 253](https://gib.gov.tr/mevzuat/kanun/434/madde/7153) kapsamındaki 5 yıl ile [TTK m. 82](https://aydin.ticaret.gov.tr/data/5d91fe5b13b876a92027f370/6102%20Say%C4%B1l%C4%B1%20T%C3%BCrk%20Ticaret%20Kanunu.pdf#page=26) kapsamındaki 10 yıl ayrıldı. Saklanan belgeler aktif hesaptan ayrılır.
+- [Gizlilik](../../legal/gizlilik.html) açık ve gizli profil alanlarını, tam kullanıcı adıyla erişimi, dizine alınmama ve yayından kalkma koşullarını açıklıyor. Dört belgedeki “escrow” ifadeleri PayTR diliyle değişti.
+- [Üretici](../../flutter_app/tool/legal/gen_legal_html.dart) ile altı HTML yeniden üretildi. [Flutter testi](../../flutter_app/test/legal_test.dart) 6/6 belgeyi kaynakla birebir karşılaştırdı. Tarih ve sürüm var, eski terim ve iç dosya yolu yok.
+- Flutter hedefli 37/37 ve tam tur 768/768 geçti. SessionStore başlatma ve çevrimdışı bildirim kaydı uyarıları görüldü. Değişen üç Dart dosyasının statik analizinde sorun yok.
+- PHP 85/85 test dosyası geçti. Onay 49/49, ödeme onayı 26/26, ödeme dili 5/5 (263 dosya). Node 75/75 ve Biome 41 dosyada geçti.
+- Yerel dal `codex/w07-yasal`, taban `1952cc0`. Dağıtım, push ve PR yok. Metin taslak, şirket iletişim bilgileri ve hukukçu teyidi bekliyor.
+- Antigravity altı belgeyi web’e yeniden kopyalayıp taramayı yenileyecek. Ardından Claude F3 ve F10’u kontrol edecek.

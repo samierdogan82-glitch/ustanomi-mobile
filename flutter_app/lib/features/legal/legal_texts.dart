@@ -19,7 +19,12 @@ final String kSupportEmail =
 /// Version of the legal texts the user accepts at sign-in. Must equal
 /// USTANOMI_TERMS_VERSION in includes/consent.php; bump both when a text
 /// changes so me.php answers needsConsent=true and the app asks again.
-const String kLegalVersion = '2026-12-17';
+const String kLegalVersion = '2026-12-17.2';
+
+const String _paymentRetention =
+    'Vergi Usul Kanunu (VUK) m. 253 kapsamındaki belgeler için saklama süresi 5 yıldır. '
+    'Türk Ticaret Kanunu (TTK) m. 82 kapsamına da giren faturalar ve tamamlanmış ödeme '
+    'işlemlerine ait muhasebe belgeleri VUK ve TTK gereği 10 yıl saklanır.';
 
 const String kVisitTerms =
     'İş başlamadan önce İşlerim ekranında “İşi iptal et” seçeneğiyle cayma veya iptal bildirimi yapabilirsiniz. Usta gelmezse “Usta gelmedi” seçeneğiyle iptal edebilirsiniz. Her iki durumda da başlatma durdurulur ve bedelin tamamı kesintisiz iade edilir. İade talebi ve ödeme kuruluşunun doğruladığı sonuç iki tarafa ayrı ayrı bildirilir.\n\n'
@@ -63,10 +68,16 @@ const LegalDoc kPrivacyPolicy = LegalDoc(
         'Hesap verileri: telefon numarası, ad-soyad, kullanıcı adı, şehir, usta hesaplarında meslek ve belge bilgileri.\n\nİçerik: yüklediğiniz videolar, hikâyeler, yorumlar, beğeniler, talepler, teklifler ve mesajlar.\n\nİşlem verileri: ödeme işlemleri, ödeme referansları (kart bilgileri Platform\'da saklanmaz; ödeme kuruluşunda kalır).\n\nTeknik veriler: cihaz türü, uygulama sürümü, IP adresi, çökme ve hata kayıtları.'),
     LegalSection('Verileri ne için kullanırız',
         'Hesabınızı oluşturmak ve SMS ile doğrulamak; müşteri ile usta arasında talep, teklif ve ödeme akışını yürütmek; içerikleri göstermek ve sıralamak; dolandırıcılık, spam ve kötüye kullanımı önlemek; yasal yükümlülükleri (fatura, vergi, kolluk talepleri) yerine getirmek; size hizmet bildirimleri göndermek.'),
+    LegalSection('Açık usta profilleri (/pro)',
+        'Bir ustanın herkese açık profili yalnızca tam kullanıcı adıyla açılır. '
+        'Profilde görünen ad (pilotta kullanıcı adı), kullanıcı adı, meslek başlığı, '
+        'il ve ilçe, çalışma saatleri, onay rozeti, ortalama yanıt süresi ve vitrin fiyat listesi yer alır.\n\n'
+        'Telefon numarası, tam adres, IBAN, kimlik ve belge bilgileri gösterilmez. '
+        'Profil arama motorlarına kapalıdır. Hesap silindiğinde veya askıya alındığında profil yayından kalkar.'),
     LegalSection('Paylaşım',
-        'Verileriniz yalnızca hizmetin gerektirdiği ölçüde paylaşılır: ödeme kuruluşu (ödeme ve escrow), SMS sağlayıcısı (doğrulama kodu), barındırma sağlayıcısı (sunucu) ve yasal zorunluluk hâlinde yetkili kurumlar. Verileriniz reklam amacıyla üçüncü kişilere satılmaz.'),
+        'Ödeme işlemleri için PayTR ile, doğrulama kodları için SMS sağlayıcısıyla ve barındırma hizmeti için sunucu sağlayıcısıyla yalnızca gerekli verileri paylaşırız. Yasal zorunluluk hâlinde yetkili kurumlara bilgi veririz. Verileriniz reklam amacıyla üçüncü kişilere satılmaz.'),
     LegalSection('Saklama süresi',
-        'Hesap verileri hesabınız açık kaldığı sürece; işlem ve fatura kayıtları ilgili mevzuatın öngördüğü süre (ör. 10 yıl); güvenlik kayıtları en fazla 2 yıl saklanır. Hesabınızı sildiğinizde kişisel verileriniz yasal saklama yükümlülüğü olanlar dışında silinir veya anonim hâle getirilir.'),
+        'Hesap verilerini hesabınız açık kaldığı sürece, güvenlik kayıtlarını ise en fazla 2 yıl saklarız.\n\n$_paymentRetention\n\nHesabınızı sildiğinizde kişisel verileriniz yasal saklama yükümlülüğü olanlar dışında silinir veya anonim hâle getirilir.'),
     LegalSection('Çerezler ve benzeri teknolojiler',
         'Uygulama oturumunuzu sürdürmek için güvenli bir oturum çerezi kullanır. Üçüncü taraf reklam veya izleme çerezi kullanılmaz.'),
     LegalSection('Çocuklar',
@@ -83,7 +94,7 @@ const LegalDoc kKvkkNotice = LegalDoc(
       '6698 sayılı Kişisel Verilerin Korunması Kanunu ("KVKK") uyarınca veri sorumlusu sıfatıyla $kLegalCompany ($kLegalAddress) tarafından hazırlanmıştır.',
   sections: <LegalSection>[
     LegalSection('İşlenen kişisel veriler',
-        'Kimlik ve iletişim (ad-soyad, telefon, e-posta, şehir), kullanıcı işlem bilgileri (talep, teklif, mesaj, beğeni, yorum), finansal bilgiler (escrow işlem kayıtları, fatura bilgileri), görsel-işitsel kayıtlar (yüklediğiniz video ve fotoğraflar), usta hesaplarında mesleki yeterlilik belgeleri, işlem güvenliği bilgileri (IP, cihaz, log kayıtları).'),
+        'Kimlik ve iletişim (ad-soyad, telefon, e-posta, şehir), kullanıcı işlem bilgileri (talep, teklif, mesaj, beğeni, yorum), finansal bilgiler (PayTR üzerinden yapılan ödemelerin kayıtları, fatura bilgileri), görsel-işitsel kayıtlar (yüklediğiniz video ve fotoğraflar), usta hesaplarında mesleki yeterlilik belgeleri, işlem güvenliği bilgileri (IP, cihaz, log kayıtları).'),
     LegalSection('İşleme amaçları',
         'Üyelik ve kimlik doğrulama; hizmet talebi, teklif ve güvenli ödeme süreçlerinin yürütülmesi; iletişim faaliyetleri; bilgi güvenliği süreçlerinin yürütülmesi; hukuki yükümlülüklerin yerine getirilmesi; talep ve şikâyetlerin takibi; faaliyetlerin mevzuata uygun yürütülmesi.'),
     LegalSection('Hukuki sebepler',
@@ -93,7 +104,15 @@ const LegalDoc kKvkkNotice = LegalDoc(
     LegalSection('Toplama yöntemi',
         'Veriler uygulama ve web sitesi üzerinden, SMS doğrulaması, formlar, mesajlaşma ve otomatik log kayıtları yoluyla elektronik ortamda toplanır.'),
     LegalSection('KVKK m.11 kapsamındaki haklarınız',
-        'Kişisel verilerinizin işlenip işlenmediğini öğrenme; işlenmişse bilgi talep etme; amacını ve amacına uygun kullanılıp kullanılmadığını öğrenme; aktarıldığı üçüncü kişileri bilme; eksik veya yanlış işlenmişse düzeltilmesini isteme; silinmesini veya yok edilmesini isteme; bu işlemlerin aktarılan üçüncü kişilere bildirilmesini isteme; otomatik sistemlerle analiz sonucu aleyhinize bir sonuca itiraz etme; zarara uğramanız hâlinde tazminat talep etme.\n\nBaşvurularınızı $kLegalEmail adresine veya $kLegalAddress adresine yazılı olarak iletebilirsiniz. Başvurular en geç 30 gün içinde yanıtlanır.\n\nSon güncelleme: $kLegalUpdated'),
+        'Kişisel verilerinizin işlenip işlenmediğini öğrenme; işlenmişse bilgi talep etme; amacını ve amacına uygun kullanılıp kullanılmadığını öğrenme; aktarıldığı üçüncü kişileri bilme; eksik veya yanlış işlenmişse düzeltilmesini isteme; silinmesini veya yok edilmesini isteme; bu işlemlerin aktarılan üçüncü kişilere bildirilmesini isteme; verilerinizin yalnızca otomatik sistemlerle analiz edilmesi sonucu aleyhinize alınan kararlara itiraz etme; zarara uğramanız hâlinde tazminat talep etme.\n\n'
+        'Veri Sorumlusuna Başvuru Usul ve Esasları Hakkında Tebliğ uyarınca '
+        'imzalı başvurunuzu yazılı olarak $kLegalAddress adresine iletebilirsiniz. '
+        'Dilerseniz kayıtlı elektronik posta (KEP) yoluyla da başvurabilirsiniz.\n\n'
+        'Başvurunuzu güvenli elektronik imza veya mobil imza ile imzalayıp $kLegalEmail adresine gönderebilirsiniz. '
+        'Ayrıca bize daha önce bildirdiğiniz ve sistemimizde kayıtlı e-posta adresinizden aynı adrese başvurabilirsiniz.\n\n'
+        'Başvurunuzu en kısa sürede ve en geç 30 gün içinde ücretsiz olarak sonuçlandırırız. '
+        'İşlem ek bir maliyet gerektirirse yalnızca Tebliğdeki tarifeye göre ücret alınabilir.\n\n'
+        'Son güncelleme: $kLegalUpdated'),
   ],
 );
 
@@ -116,7 +135,7 @@ const LegalDoc kTerms = LegalDoc(
     LegalSection('Sorumluluğun sınırı',
         'Ustanomi, usta tarafından verilen hizmetin kalitesi, süresi veya sonucundan doğrudan sorumlu değildir; anlaşmazlık durumunda çözüm için taraflara destek verir. Platform "olduğu gibi" sunulur; kesintisiz çalışacağı garanti edilmez.'),
     LegalSection('Fesih',
-        'Hesabınızı dilediğiniz zaman uygulama içinden silebilirsiniz. Koşulları ihlal eden hesaplar bildirimle askıya alınabilir veya kapatılabilir. Askıya alma hâlinde devam eden escrow işlemleri tamamlanana kadar ilgili kayıtlar tutulur.'),
+        'Hesabınızı dilediğiniz zaman uygulama içinden silebilirsiniz. Koşulları ihlal eden hesaplar bildirimle askıya alınabilir veya kapatılabilir. Hesap askıya alınırsa PayTR üzerinden devam eden ödeme işlemleri sonuçlanana kadar ilgili kayıtlar saklanır.'),
     LegalSection('Uygulanacak hukuk',
         'Bu koşullar Türkiye Cumhuriyeti hukukuna tabidir. Uyuşmazlıklarda tüketici hakem heyetleri ve $kLegalAddress mahkemeleri ile icra daireleri yetkilidir.\n\nSon güncelleme: $kLegalUpdated'),
   ],
@@ -133,7 +152,12 @@ const LegalDoc kAccountDeletion = LegalDoc(
     LegalSection('Uygulamaya erişemiyorsanız',
         'Kayıtlı telefon numaranızla $kLegalEmail adresine "hesap silme" konulu bir e-posta gönderin. Kimlik doğrulaması sonrasında talebiniz en geç 30 gün içinde tamamlanır.'),
     LegalSection('Silinen ve saklanan veriler',
-        'Silinenler: profil bilgileri, videolar, hikâyeler, yorumlar, beğeniler, takipler, mesajlar ve bildirimler.\n\nYasal süre boyunca saklananlar: tamamlanmış escrow işlemleri ve fatura kayıtları (vergi mevzuatı gereği 10 yıl), güvenlik olay kayıtları (en fazla 2 yıl). Bu kayıtlar kimliğinizle ilişkilendirilmeden, yalnızca yasal yükümlülük için tutulur.\n\nDevam eden bir escrow işlemi varsa önce tamamlanması veya iptali gerekir.\n\nSon güncelleme: $kLegalUpdated'),
+        'Hesabınız silindiğinde profil bilgileriniz, videolarınız, hikâyeleriniz, yorumlarınız, '
+        'beğenileriniz, takipleriniz, mesajlarınız ve bildirimleriniz silinir.\n\n'
+        '$_paymentRetention Bu belgeler aktif hesabınızdan ayrılarak yalnızca yasal yükümlülüklerin '
+        'yerine getirilmesi için tutulur. Güvenlik olay kayıtları en fazla 2 yıl saklanır.\n\n'
+        'Hesabınızı silebilmeniz için PayTR üzerinden devam eden ödeme işlemlerinin '
+        'tamamlanması veya iptal edilmesi gerekir.\n\nSon güncelleme: $kLegalUpdated'),
   ],
 );
 

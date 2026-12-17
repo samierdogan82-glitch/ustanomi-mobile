@@ -43,9 +43,7 @@ String page(LegalDoc d) {
     }
   }
   b
-    ..writeln('<footer>Bu sayfa uygulamadaki metinden üretilir; '
-        'değişiklikler <code>flutter_app/lib/features/legal/legal_texts.dart</code> '
-        'üzerinden yapılır.</footer>')
+    ..writeln('<footer>Metin sürümü $kLegalVersion</footer>')
     ..writeln('</main>')
     ..writeln('</body>')
     ..writeln('</html>');
