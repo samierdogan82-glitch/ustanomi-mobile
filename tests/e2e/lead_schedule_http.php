@@ -41,7 +41,7 @@ $prepare = static function(AppClient $who, int $offset) use ($draft,$startAt,$pr
     $l = call_api($who,'leads',$new,201)['lead'];
     step('X08 optional budget', $l['budgetKurus'] === ($new['budgetKurus'] ?? null));
     $o = call_api($pro,'pro_offers',['leadId'=>$l['leadId']]+$bid,201)['offer'];
-    return ['leadId'=>$l['leadId'],'offerId'=>$o['offerId'],'subMerchantId'=>$o['subMerchantId'],
+    return ['offerVersion'=>1,'totalKurus'=>250000,'leadId'=>$l['leadId'],'offerId'=>$o['offerId'],'subMerchantId'=>$o['subMerchantId'],
         'idempotencyKey'=>bin2hex(random_bytes(12)),'consents'=>$checkout['consents']];
 };
 $a = $prepare($cust,0);

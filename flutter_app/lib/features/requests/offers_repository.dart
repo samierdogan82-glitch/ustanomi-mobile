@@ -10,7 +10,12 @@ const String kOffersPath = String.fromEnvironment('USTANOMI_OFFERS_PATH',
 const String kCheckoutPath = String.fromEnvironment('USTANOMI_CHECKOUT_PATH',
     defaultValue: '/api/checkout.php');
 
+const String kRevisionPath = String.fromEnvironment('USTANOMI_REVISION_PATH',
+    defaultValue: '/api/offer_revision.php');
+
 abstract interface class OffersRepository {
+  Future<void> propose(Offer offer, OfferDraft draft, {int? messageId});
+  Future<void> decide(Offer offer, {required bool approve});
   Future<List<Offer>> offersFor(int leadId);
 
   /// The signed-in pro's offers on [leadId] (the server filters by pro).
@@ -39,6 +44,42 @@ abstract interface class OffersRepository {
 class ApiOffersRepository implements OffersRepository {
   ApiOffersRepository(this._api);
   final ApiClient _api;
+
+  @override
+  Future<void> propose(Offer offer, OfferDraft draft, {int? messageId}) async {
+    if (!offer.canRevise ||
+        draft.kind != 'FINAL' ||
+        draft.leadId != offer.leadId ||
+        draft.validate().isNotEmpty ||
+        draft.proposalNote.trim().length > 500) {
+      throw ApiException('Teklifi ve değişiklik açıklamasını kontrol edin.');
+    }
+    await _api.post(kRevisionPath, <String, Object?>{
+      'action': 'propose',
+      'leadId': offer.leadId,
+      'offerId': offer.offerId,
+      'baseVersion': offer.quote!.version,
+      'version': offer.nextVersion,
+      ...draft.pricing,
+      'changeNote': draft.proposalNote.trim(),
+      if (messageId != null) 'messageId': messageId,
+    });
+  }
+
+  @override
+  Future<void> decide(Offer offer, {required bool approve}) async {
+    if (!offer.isOpen || !offer.awaitingDecision) {
+      throw ApiException('Teklifleri yenileyin.');
+    }
+    await _api.post(kRevisionPath, <String, Object?>{
+      'action': approve ? 'approve' : 'decline',
+      'leadId': offer.leadId,
+      'offerId': offer.offerId,
+      'baseVersion': offer.quote!.version,
+      'version': offer.proposal!.version,
+      'totalKurus': offer.proposal!.totalKurus,
+    });
+  }
 
   @override
   Future<List<Offer>> offersFor(int leadId) async {
@@ -92,11 +133,18 @@ class ApiOffersRepository implements OffersRepository {
   @override
   Future<CheckoutResult> accept(Offer offer,
       {CheckoutConsent consent = CheckoutConsent.accepted}) async {
+    if (!offer.isAcceptable) {
+      throw ApiException('Güncel kesin fiyatı kontrol edin.', statusCode: 409);
+    }
+    final OfferQuote quote = offer.quote!;
     final Object? r = await _api.post(kCheckoutPath, <String, Object?>{
       'leadId': offer.leadId,
       'offerId': offer.offerId,
       'subMerchantId': offer.subMerchantId,
-      'idempotencyKey': 'chk_${offer.leadId}_${offer.offerId}',
+      'offerVersion': quote.version,
+      'totalKurus': quote.totalKurus,
+      'idempotencyKey':
+          'chk_${offer.leadId}_${offer.offerId}_v${quote.version}',
       'consents': consent.toJson(),
     });
     if (r is! Map) throw ApiException('Ödeme başlatılamadı.');
@@ -111,7 +159,54 @@ class DemoOffersRepository implements OffersRepository {
       : _payoutReady = payoutReady;
 
   final bool Function()? _payoutReady;
-  final Set<int> _accepted = <int>{};
+  final Map<int, int> _accepted = <int, int>{};
+
+  int _index(Offer offer) {
+    final int i = _submitted.indexWhere(
+        (o) => o.offerId == offer.offerId && o.leadId == offer.leadId);
+    if (i < 0 ||
+        _accepted.containsKey(offer.leadId) ||
+        !_submitted[i].isOpen ||
+        _submitted[i].nextVersion != offer.nextVersion ||
+        _submitted[i].quote?.version != offer.quote?.version ||
+        _submitted[i].proposal?.version != offer.proposal?.version) {
+      throw ApiException('Teklifleri yenileyin.', statusCode: 409);
+    }
+    return i;
+  }
+
+  @override
+  Future<void> propose(Offer offer, OfferDraft draft, {int? messageId}) async {
+    final int i = _index(offer);
+    if (!offer.canRevise ||
+        draft.kind != 'FINAL' ||
+        draft.leadId != offer.leadId ||
+        draft.validate().isNotEmpty ||
+        draft.proposalNote.trim().length > 500) {
+      throw ApiException('Değişiklik geçersiz.');
+    }
+    _submitted[i] = offer.copyWith(history: <OfferQuote>[
+      for (final q in offer.versions)
+        q.status == 'PROPOSED' ? q.withStatus('EXPIRED') : q,
+      draft.demoQuote(offer.nextVersion, base: offer.quote!.version),
+    ]);
+  }
+
+  @override
+  Future<void> decide(Offer offer, {required bool approve}) async {
+    final int i = _index(offer);
+    if (!offer.awaitingDecision) throw ApiException('Teklifleri yenileyin.');
+    _submitted[i] = offer.copyWith(history: <OfferQuote>[
+      for (final q in offer.versions)
+        if (q.status == 'PROPOSED')
+          q.withStatus(approve ? 'CURRENT' : 'DECLINED')
+        else if (approve && q.status == 'CURRENT')
+          q.withStatus('REPLACED')
+        else
+          q,
+    ]);
+  }
+
   final List<Offer> _submitted = <Offer>[];
   static const int demoProUserId = 2;
 
@@ -165,7 +260,11 @@ class DemoOffersRepository implements OffersRepository {
           statusCode: 409,
           errorCode: kErrorPayoutProfileRequired);
     }
+    final OfferQuote first = draft.demoQuote(1);
     final Offer offer = Offer(
+      quote: first,
+      versions: <OfferQuote>[first],
+      customerId: 1,
       offerId: 1000 + _submitted.length + 1,
       leadId: draft.leadId,
       proUserId: demoProUserId,
@@ -201,10 +300,21 @@ class DemoOffersRepository implements OffersRepository {
           proDisplayName: name,
           category: 'Elektrik',
           priceKurus: tl * 100,
+          quote: OfferDraft(
+                  leadId: leadId,
+                  priceKurus: tl * 100,
+                  estimatedDuration: dur,
+                  warrantyLabel: warranty,
+                  proposalNote: note)
+              .demoQuote(1),
           estimatedDuration: dur,
           warrantyLabel: warranty,
           proposalNote: note,
-          state: _accepted.contains(leadId * 10 + id) ? 'ACCEPTED' : 'PENDING',
+          state: _accepted[leadId] == leadId * 10 + id
+              ? 'ACCEPTED'
+              : _accepted.containsKey(leadId)
+                  ? 'REJECTED'
+                  : 'PENDING',
           proUserId: id + 1,
           proHandle: handle,
           proRating: rating,
@@ -244,7 +354,15 @@ class DemoOffersRepository implements OffersRepository {
       throw ApiException(errors.values.first,
           statusCode: 400, errorCode: 'CONSENT_REQUIRED');
     }
-    _accepted.add(offer.offerId);
+    if (!offer.isAcceptable || _accepted.containsKey(offer.leadId)) {
+      throw ApiException('Teklifleri yenileyin.', statusCode: 409);
+    }
+    if (_submitted
+        .any((o) => o.offerId == offer.offerId && o.leadId == offer.leadId)) {
+      final int i = _index(offer);
+      _submitted[i] = _submitted[i].copyWith(state: 'ACCEPTED');
+    }
+    _accepted[offer.leadId] = offer.offerId;
     final EscrowSplitResult s =
         UstanomiDomain.calculateEscrowSplitKurus(offer.priceKurus);
     return CheckoutResult(

@@ -13,6 +13,9 @@ import 'lead_photo_strip.dart';
 import 'leads_repository.dart';
 import 'offer_models.dart';
 import 'offers_repository.dart';
+import 'quote_panel.dart';
+import '../messages/messages_models.dart';
+import '../messages/messages_repository.dart';
 
 /// Pro side of a lead: details, the pro's earlier offers, and the offer form.
 class ProOfferScreen extends ConsumerStatefulWidget {
@@ -25,13 +28,89 @@ class ProOfferScreen extends ConsumerStatefulWidget {
 }
 
 class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
-  final TextEditingController _price = TextEditingController();
+  final List<TextEditingController> _prices =
+      List<TextEditingController>.generate(
+          4, (i) => TextEditingController(text: i == 0 ? '' : '0'));
+  final TextEditingController _hours = TextEditingController(text: '24');
+  final TextEditingController _exclusions = TextEditingController(text: 'Yok');
+  String _kind = 'FINAL';
+  Offer? _editing;
+  ChatMessage? _source;
+
+  void _edit(Offer? offer) {
+    final OfferQuote? q = offer?.quote;
+    final amounts = <int>[
+      q?.laborKurus ?? 0,
+      q?.materialKurus ?? 0,
+      q?.travelKurus ?? 0,
+      q?.taxKurus ?? 0
+    ];
+    for (int i = 0; i < _prices.length; i++) {
+      final int k = amounts[i];
+      _prices[i].text = i == 0 && q == null
+          ? ''
+          : '${k ~/ 100},${(k % 100).toString().padLeft(2, '0')}';
+    }
+    _hours.text = '24';
+    _exclusions.text = q?.exclusions ?? 'Yok';
+    _note.clear();
+    setState(() {
+      _kind = 'FINAL';
+      _editing = offer;
+      _source = null;
+      _errors = const <String, String>{};
+    });
+  }
+
+  Future<void> _chooseMessage() async {
+    final Offer? offer = _editing;
+    if (offer == null) return;
+    try {
+      final MessagesRepository repo = ref.read(messagesRepositoryProvider);
+      final ChatThread? thread = (await repo.inbox())
+          .threads
+          .where((t) => t.other.userId == offer.customerId && !t.isRequest)
+          .firstOrNull;
+      final List<ChatMessage> messages = thread == null
+          ? <ChatMessage>[]
+          : (await repo.thread(thread.threadCode))
+              .messages
+              .reversed
+              .where((m) => !m.pending && !m.isPhoto && m.body.isNotEmpty)
+              .toList();
+      if (!mounted || _editing != offer) return;
+      if (messages.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Bu müşteriyle seçilebilir mesaj yok.')));
+        return;
+      }
+      final ChatMessage? selected = await showModalBottomSheet<ChatMessage>(
+          context: context,
+          builder: (ctx) => ListView(children: <Widget>[
+                const ListTile(
+                    title: Text('Değişikliğe kaynak olan mesajı seçin')),
+                for (final m in messages)
+                  ListTile(
+                      title: Text(m.body), onTap: () => Navigator.pop(ctx, m)),
+              ]));
+      if (mounted && _editing == offer && selected != null) {
+        setState(() => _source = selected);
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
+
   final TextEditingController _note = TextEditingController();
   String _duration = kOfferDurations[1];
   String _warranty = kOfferWarranties.first;
   Map<String, String> _errors = const <String, String>{};
   bool _sending = false;
-  int _priceKurus = 0;
+  int _amount(int i) => parseOfferMoney(_prices[i].text) ?? 0;
+  int get _priceKurus => _amount(0) + _amount(1) + _amount(2) + _amount(3);
 
   /// Set when the server says the lead is closed (opened from an old
   /// notification): the form gives way to this notice.
@@ -39,7 +118,11 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
 
   @override
   void dispose() {
-    _price.dispose();
+    for (final c in _prices) {
+      c.dispose();
+    }
+    _hours.dispose();
+    _exclusions.dispose();
     _note.dispose();
     super.dispose();
   }
@@ -56,27 +139,53 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
   OfferDraft _draft() => OfferDraft(
         leadId: widget.leadId,
         priceKurus: _priceKurus,
-        estimatedDuration: _duration,
-        warrantyLabel: _warranty,
+        materialKurus: _amount(1),
+        travelKurus: _amount(2),
+        taxKurus: _amount(3),
+        kind: _kind,
+        exclusions: _exclusions.text,
+        validHours: int.tryParse(_hours.text) ?? 0,
+        estimatedDuration: _editing?.estimatedDuration ?? _duration,
+        warrantyLabel: _editing?.warrantyLabel ?? _warranty,
         proposalNote: _note.text,
       );
 
   Future<void> _submit() async {
     final OfferDraft draft = _draft();
     final Map<String, String> errors = draft.validate();
+    for (int i = 0; i < _prices.length; i++) {
+      if (parseOfferMoney(_prices[i].text) == null) {
+        errors['part$i'] = 'Geçerli bir fiyat girin.';
+        errors.remove('price');
+      }
+    }
     setState(() => _errors = errors);
     if (errors.isNotEmpty) return;
     setState(() => _sending = true);
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     try {
-      await ref.read(offersRepositoryProvider).submit(draft);
+      final OffersRepository repo = ref.read(offersRepositoryProvider);
+      final Offer? editing = _editing;
+      if (editing == null) {
+        await repo.submit(draft);
+      } else {
+        await repo.propose(editing, draft, messageId: _source?.id);
+      }
+      if (!mounted) return;
       ref.invalidate(myOffersProvider(widget.leadId));
-      _price.clear();
-      _note.clear();
-      _priceKurus = 0;
-      messenger.showSnackBar(
-          const SnackBar(content: Text('Teklifiniz gönderildi.')));
+      ref.invalidate(myAllOffersProvider);
+      ref.invalidate(offersProvider(widget.leadId));
+      _edit(null);
+      messenger.showSnackBar(SnackBar(
+          content: Text(editing == null
+              ? 'Teklifiniz gönderildi.'
+              : 'Yeni fiyat müşteri onayına gönderildi.')));
     } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.statusCode == 409) {
+        ref.invalidate(myOffersProvider(widget.leadId));
+        if (_editing != null) _edit(null);
+      }
       if (e.errorCode == kErrorPayoutProfileRequired) {
         // 409 from pro_offers.php: no READY/ACTIVE payout profile yet.
         if (mounted) await showPayoutRequiredSheet(context);
@@ -113,6 +222,7 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
     final bool open = _closedNotice == null &&
         (lead?.isOpen ??
             (knownState == null || knownState == 'OPEN_FOR_OFFERS'));
+    final Offer? pending = mine.value?.where((o) => o.isPending).firstOrNull;
     return Scaffold(
       appBar: AppBar(
         leading: backOrHome(context),
@@ -136,12 +246,19 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
                           style: TextStyle(color: context.colors.textMuted))
                     ]
                   : <Widget>[
-                      for (final Offer o in value)
+                      for (final Offer o in value) ...<Widget>[
                         _MyOfferTile(
                             offer: o,
-                            onWithdraw: o.isPending
-                                ? () => _withdraw(context, ref, o)
-                                : null),
+                            onWithdraw:
+                                o.isPending && _editing == null && !_sending
+                                    ? () => _withdraw(context, ref, o)
+                                    : null),
+                        QuotePanel(offer: o),
+                        if (open && o.canRevise && _editing == null)
+                          OutlinedButton(
+                              onPressed: () => _edit(o),
+                              child: const Text('Yeni fiyat öner')),
+                      ],
                     ],
             AsyncValue<List<Offer>>(hasError: true, :final error) => <Widget>[
                 Text(userMessage(error),
@@ -154,19 +271,26 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
             _Banner(
                 text: _closedNotice ??
                     'Bu talep yeni tekliflere kapalı (${lead?.stateLabel ?? 'kapalı'}).')
-          else
+          else if (pending == null || _editing != null)
             _OfferForm(
-              price: _price,
+              prices: _prices,
+              hours: _hours,
+              exclusions: _exclusions,
+              kind: _kind,
+              editing: _editing,
+              source: _source,
+              onKind: (v) => setState(() => _kind = v),
+              onCancel: () => _edit(null),
+              onMessage: _source == null
+                  ? _chooseMessage
+                  : () => setState(() => _source = null),
               note: _note,
               duration: _duration,
               warranty: _warranty,
               errors: _errors,
               sending: _sending,
               priceKurus: _priceKurus,
-              onPrice: (String v) {
-                final double? tl = double.tryParse(v.replaceAll(',', '.'));
-                setState(() => _priceKurus = ((tl ?? 0) * 100).round());
-              },
+              onPrice: (_) => setState(() {}),
               onDuration: (String v) => setState(() => _duration = v),
               onWarranty: (String v) => setState(() => _warranty = v),
               onSubmit: _submit,
@@ -309,7 +433,15 @@ class _Banner extends StatelessWidget {
 
 class _OfferForm extends StatelessWidget {
   const _OfferForm({
-    required this.price,
+    required this.prices,
+    required this.hours,
+    required this.exclusions,
+    required this.kind,
+    required this.onKind,
+    required this.editing,
+    required this.onCancel,
+    required this.onMessage,
+    required this.source,
     required this.note,
     required this.duration,
     required this.warranty,
@@ -322,7 +454,13 @@ class _OfferForm extends StatelessWidget {
     required this.onSubmit,
   });
 
-  final TextEditingController price;
+  final List<TextEditingController> prices;
+  final TextEditingController hours, exclusions;
+  final String kind;
+  final ValueChanged<String> onKind;
+  final Offer? editing;
+  final VoidCallback onCancel, onMessage;
+  final ChatMessage? source;
   final TextEditingController note;
   final String duration;
   final String warranty;
@@ -342,23 +480,58 @@ class _OfferForm extends StatelessWidget {
     return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          const Text('Teklif ver',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          Text(editing == null ? 'Teklif ver' : 'Kesin fiyat değişikliği',
+              style:
+                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           const SizedBox(height: 8),
+          if (editing == null)
+            SegmentedButton<String>(segments: const <ButtonSegment<String>>[
+              ButtonSegment(value: 'FINAL', label: Text('Kesin fiyat')),
+              ButtonSegment(value: 'ESTIMATE', label: Text('Tahmini fiyat')),
+            ], selected: <String>{
+              kind
+            }, onSelectionChanged: (s) => onKind(s.first)),
+          for (int i = 0; i < 4; i++)
+            Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: TextField(
+                    controller: prices[i],
+                    onChanged: onPrice,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                        labelText: const [
+                          'İşçilik (TL)',
+                          'Malzeme (TL)',
+                          'Yol (TL)',
+                          'Vergi (TL)'
+                        ][i],
+                        errorText: errors['part$i'] ??
+                            (i == 0 ? errors['price'] : null)))),
+          const SizedBox(height: 10),
+          Text(
+              'Toplam ${UstanomiDomain.formatMoneyFromKurus(priceKurus)} · Teklif vermek ücretsiz'),
+          if (editing != null)
+            Text(
+                'Önceki tutar ${UstanomiDomain.formatMoneyFromKurus(editing!.priceKurus)} · Müşteri onayına kadar değişmez.'),
           TextField(
-            controller: price,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            onChanged: onPrice,
-            decoration: InputDecoration(
-                labelText: 'Fiyat (TL)',
-                hintText: '1500',
-                errorText: errors['price']),
-          ),
+              controller: hours,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                  labelText: 'Fiyat geçerliliği (saat)',
+                  helperText: 'En fazla 336 saat, talep kapanana kadar',
+                  errorText: errors['hours'])),
+          TextField(
+              controller: exclusions,
+              maxLength: 500,
+              decoration: InputDecoration(
+                  labelText: 'Kapsam dışı işler',
+                  errorText: errors['exclusions'])),
           if (split != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                  'Emanet (escrow): size geçecek '
+                  'Ödeme sonrası size geçecek '
                   '${UstanomiDomain.formatMoneyFromKurus(split.proPayoutKurus)}, '
                   'platform payı '
                   '${UstanomiDomain.formatMoneyFromKurus(split.platformFeeKurus)}',
@@ -366,39 +539,54 @@ class _OfferForm extends StatelessWidget {
                       TextStyle(color: context.colors.textMuted, fontSize: 12)),
             ),
           const SizedBox(height: 12),
-          DropdownMenu<String>(
-            initialSelection: duration,
-            label: const Text('Süre'),
-            expandedInsets: EdgeInsets.zero,
-            onSelected: (String? v) => v == null ? null : onDuration(v),
-            dropdownMenuEntries: <DropdownMenuEntry<String>>[
-              for (final String d in kOfferDurations)
-                DropdownMenuEntry<String>(value: d, label: d),
-            ],
-          ),
-          const SizedBox(height: 12),
-          DropdownMenu<String>(
-            initialSelection: warranty,
-            label: const Text('Ek garanti'),
-            errorText: errors['warranty'],
-            expandedInsets: EdgeInsets.zero,
-            onSelected: (String? v) => v == null ? null : onWarranty(v),
-            dropdownMenuEntries: <DropdownMenuEntry<String>>[
-              for (final String w in kOfferWarranties)
-                DropdownMenuEntry<String>(value: w, label: w),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(warrantyDetails(warranty),
-              style: TextStyle(color: context.colors.textMuted, fontSize: 13)),
-          const SizedBox(height: 12),
+          if (editing == null) ...<Widget>[
+            DropdownMenu<String>(
+              initialSelection: duration,
+              label: const Text('Süre'),
+              expandedInsets: EdgeInsets.zero,
+              onSelected: (String? v) => v == null ? null : onDuration(v),
+              dropdownMenuEntries: <DropdownMenuEntry<String>>[
+                for (final String d in kOfferDurations)
+                  DropdownMenuEntry<String>(value: d, label: d),
+              ],
+            ),
+            const SizedBox(height: 12),
+            DropdownMenu<String>(
+              initialSelection: warranty,
+              label: const Text('Ek garanti'),
+              errorText: errors['warranty'],
+              expandedInsets: EdgeInsets.zero,
+              onSelected: (String? v) => v == null ? null : onWarranty(v),
+              dropdownMenuEntries: <DropdownMenuEntry<String>>[
+                for (final String w in kOfferWarranties)
+                  DropdownMenuEntry<String>(value: w, label: w),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(warrantyDetails(warranty),
+                style:
+                    TextStyle(color: context.colors.textMuted, fontSize: 13)),
+            const SizedBox(height: 12),
+          ] else ...<Widget>[
+            TextButton(
+                onPressed: sending ? null : onMessage,
+                child: Text(source == null
+                    ? 'Sohbetten mesaj seç'
+                    : 'Seçilen mesajı kaldır')),
+            if (source != null)
+              Text(source!.body, maxLines: 2, overflow: TextOverflow.ellipsis),
+            TextButton(
+                onPressed: sending ? null : onCancel,
+                child: const Text('Vazgeç')),
+          ],
           TextField(
             controller: note,
             minLines: 3,
             maxLines: 6,
-            maxLength: OfferDraft.maxNote,
+            maxLength: editing == null ? OfferDraft.maxNote : 500,
             decoration: InputDecoration(
-                labelText: 'Teklif açıklaması',
+                labelText:
+                    editing == null ? 'Teklif açıklaması' : 'Değişiklik nedeni',
                 hintText: 'Malzeme, keşif, ödeme koşulları…',
                 errorText: errors['note']),
           ),
@@ -411,7 +599,7 @@ class _OfferForm extends StatelessWidget {
                     height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.send),
-            label: const Text('Teklif gönder'),
+            label: Text(editing == null ? 'Teklif gönder' : 'Onaya gönder'),
           ),
         ]);
   }

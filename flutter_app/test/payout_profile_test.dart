@@ -210,9 +210,11 @@ void main() {
     await _settle(tester, 300);
 
     await tester.enterText(
-        find.widgetWithText(TextField, 'Fiyat (TL)'), '1500');
+        find.widgetWithText(TextField, 'İşçilik (TL)'), '1500');
     await tester.enterText(
         find.widgetWithText(TextField, 'Teklif açıklaması'), 'Malzeme dahil.');
+    await tester.ensureVisible(find.text('Teklif gönder'));
+    await tester.pump();
     await tester.tap(find.text('Teklif gönder'));
     await _settle(tester);
     await _settle(tester);
@@ -231,6 +233,8 @@ void main() {
         c.read(payoutProfileRepositoryProvider);
     await tester.runAsync(() => repo.save(const PayoutProfileDraft(
         legalName: 'Mehmet Usta', taxId: _tckn, iban: _iban)));
+    await tester.ensureVisible(find.text('Teklif gönder'));
+    await tester.pump();
     await tester.tap(find.text('Teklif gönder'));
     await _settle(tester);
     await _settle(tester);

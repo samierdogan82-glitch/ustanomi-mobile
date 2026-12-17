@@ -147,7 +147,7 @@ void main() {
     expect(find.text('Geçerli bir fiyat girin.'), findsOneWidget);
 
     await tester.enterText(
-        find.widgetWithText(TextField, 'Fiyat (TL)'), '1500');
+        find.widgetWithText(TextField, 'İşçilik (TL)'), '1500');
     await tester.pump();
     expect(find.textContaining('size geçecek 1.320,00'), findsOneWidget,
         reason: '88% escrow preview');

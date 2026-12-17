@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/escrow-jobs.php';
 require_once __DIR__ . '/../includes/lead-schedule.php';
+require_once __DIR__ . '/../includes/offer-versions.php';
 require_once __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/consent.php';
 require_once __DIR__ . '/../includes/payout.php';
@@ -47,7 +48,8 @@ $pdo->beginTransaction();
 try {
     // 1. Check idempotency to prevent double-charge
     $idemStmt = $pdo->prepare(
-        'SELECT transaction_id, total_amount_kurus, sub_merchant_share_kurus, platform_commission_kurus, escrow_status
+        'SELECT transaction_id, lead_id, offer_id, total_amount_kurus, sub_merchant_share_kurus, platform_commission_kurus, escrow_status,
+            (SELECT revision FROM offer_versions v WHERE v.offer_id=ledger_transactions.offer_id AND v.status="CURRENT") AS revision
          FROM ledger_transactions
          WHERE idempotency_key = :idem
          LIMIT 1'
@@ -56,10 +58,17 @@ try {
     $existingTx = $idemStmt->fetch();
 
     if ($existingTx) {
+        if ((int)$existingTx['offer_id'] !== $offerId || (int)$existingTx['lead_id'] !== $leadId
+            || !$existingTx['revision'] || (int)$existingTx['revision'] !== ($payload['offerVersion'] ?? null)
+            || (int)$existingTx['total_amount_kurus'] !== ($payload['totalKurus'] ?? null)) {
+            throw new DomainException('Ödeme anahtarı bu teklif sürümüne ait değil.');
+        }
         $pdo->commit();
         json_response([
             'status'             => 'ok',
             'transactionId'      => e((string)$existingTx['transaction_id']),
+            'offerVersion'       => (int)$existingTx['revision'],
+            'totalKurus'         => (int)$existingTx['total_amount_kurus'],
             'totalAmount'        => round(((int)$existingTx['total_amount_kurus']) / 100, 2),
             'subMerchantShare'   => round(((int)$existingTx['sub_merchant_share_kurus']) / 100, 2),
             'platformCommission' => round(((int)$existingTx['platform_commission_kurus']) / 100, 2),
@@ -132,6 +141,12 @@ try {
         throw new RuntimeException('Bu uzmanın ödeme bilgileri güncelleniyor; teklif şu an kabul edilemiyor. Biraz sonra tekrar deneyin veya başka bir teklif seçin.');
     }
 
+    // The early idempotency read may predate a concurrent decision under REPEATABLE READ.
+    $priced = quote_attach($pdo, [['offerId'=>$offerId] + $offer], true)[0];
+    $offer['quote'] = quote_for_payment($priced, $payload, time());
+    $offer['approvedChanges'] = array_values(array_filter($priced['versions'],
+        static fn(array $v): bool => $v['decidedAt'] !== null && in_array($v['status'], ['CURRENT','REPLACED'], true)));
+
     // 4. Kuruş-exact 88% Sub-Merchant / 12% Platform Commission Split-Payment calculation
     $totalKurus      = (int)$offer['price_kurus'];
     $split           = checkout_split($totalKurus);
@@ -160,6 +175,9 @@ try {
     $buyerRow = ($buyerStmt->fetch() ?: $user) + ['city' => (string)($lead['city'] ?? '')]; // address: the job's city
     $publicBase = (string)(getenv('USTANOMI_PUBLIC_BASE_URL') ?: ('https://' . (string)($_SERVER['HTTP_HOST'] ?? 'ustanomi.com')));
     $buyer = checkout_buyer_for($buyerRow, $consentIp, (string)($lead['service_title'] ?? ''), $publicBase);
+    if ($offer['quote']['validUntil'] <= time()) {
+        throw new DomainException('Teklifin geçerlilik süresi doldu.');
+    }
     $intent  = $gateway->initializeCheckout($transactionId, $totalKurus, $buyer);
     if (!$intent->ok) {
         throw new RuntimeException('Ödeme başlatılamadı: ' . ($intent->error ?? 'bilinmeyen hata'));
@@ -248,6 +266,8 @@ try {
             'status'         => 'ok',
             'escrowStatus'   => 'PENDING_PAYMENT',
             'requiresAction' => true,
+            'offerVersion'   => $offer['quote']['version'],
+            'totalKurus'     => $totalKurus,
             // A URL for the webview, not HTML: never entity-escape it.
             'paymentUrl'     => (string)$intent->paymentUrl,
             'jobId'          => $jobId,
@@ -328,6 +348,8 @@ try {
     json_response([
         'status'             => 'ok',
         'transactionId'      => e($transactionId),
+        'offerVersion'       => $offer['quote']['version'],
+        'totalKurus'         => $totalKurus,
         'totalAmount'        => round($totalKurus / 100, 2),
         'subMerchantShare'   => round($masterKurus / 100, 2),
         'platformCommission' => round($commissionKurus / 100, 2),
@@ -340,5 +362,6 @@ try {
     if ($pdo->inTransaction()) {
         $pdo->rollBack();
     }
-    json_response(['status' => 'error', 'message' => e($e->getMessage())], 409);
+    json_response(['status' => 'error', 'message' => $e instanceof DomainException || get_class($e) === RuntimeException::class
+        ? e($e->getMessage()) : 'Ödeme başlatılamadı.'], 409);
 }

@@ -1,4 +1,6 @@
 import '../legal/legal_texts.dart';
+import 'offer_quote.dart';
+export 'offer_quote.dart';
 
 /// A pro's offer on a lead (`api/pro_offers.php`).
 class Offer {
@@ -14,6 +16,10 @@ class Offer {
     required this.proposalNote,
     required this.state,
     this.proUserId = 0,
+    this.customerId = 0,
+    this.quote,
+    this.proposal,
+    this.versions = const <OfferQuote>[],
     this.leadTitle,
     this.leadState,
     this.proHandle,
@@ -25,6 +31,21 @@ class Offer {
 
   final int offerId;
   final int proUserId;
+  final int customerId;
+  final OfferQuote? quote, proposal;
+  final List<OfferQuote> versions;
+  int get nextVersion =>
+      versions.fold<int>(quote?.version ?? 0,
+          (int n, OfferQuote q) => q.version > n ? q.version : n) +
+      1;
+  bool get awaitingDecision => proposal != null && !proposal!.expired;
+  bool get isOpen =>
+      isPending && (leadState == null || leadState == 'OPEN_FOR_OFFERS');
+  bool get canRevise =>
+      isOpen &&
+      quote?.status == 'CURRENT' &&
+      kWarrantyTerms.containsKey(warrantyLabel) &&
+      !awaitingDecision;
   final int leadId;
   final String subMerchantId;
   final String proDisplayName;
@@ -54,30 +75,43 @@ class Offer {
 
   /// The customer may still accept: the offer waits and the lead is open.
   bool get isAcceptable =>
-      kWarrantyTerms.containsKey(warrantyLabel) &&
-      isPending &&
-      (leadState == null || leadState == 'OPEN_FOR_OFFERS');
+      canRevise &&
+      quote!.valid &&
+      !quote!.expired &&
+      quote!.kind == 'FINAL' &&
+      quote!.totalKurus == priceKurus;
 
-  Offer copyWith({String? state}) => Offer(
-        offerId: offerId,
-        leadId: leadId,
-        subMerchantId: subMerchantId,
-        proDisplayName: proDisplayName,
-        category: category,
-        priceKurus: priceKurus,
-        estimatedDuration: estimatedDuration,
-        warrantyLabel: warrantyLabel,
-        proposalNote: proposalNote,
-        state: state ?? this.state,
-        proUserId: proUserId,
-        leadTitle: leadTitle,
-        leadState: leadState,
-        proHandle: proHandle,
-        proRating: proRating,
-        proRatingCount: proRatingCount,
-        proVerified: proVerified,
-        proCompletedJobs: proCompletedJobs,
-      );
+  Offer copyWith({String? state, List<OfferQuote>? history}) {
+    final OfferQuote? current = history == null
+        ? quote
+        : history.where((q) => q.status == 'CURRENT').firstOrNull;
+    return Offer(
+      quote: current,
+      versions: history ?? versions,
+      customerId: customerId,
+      proposal: history == null
+          ? proposal
+          : history.where((q) => q.status == 'PROPOSED').firstOrNull,
+      offerId: offerId,
+      leadId: leadId,
+      subMerchantId: subMerchantId,
+      proDisplayName: proDisplayName,
+      category: category,
+      priceKurus: current?.totalKurus ?? priceKurus,
+      estimatedDuration: estimatedDuration,
+      warrantyLabel: warrantyLabel,
+      proposalNote: proposalNote,
+      state: state ?? this.state,
+      proUserId: proUserId,
+      leadTitle: leadTitle,
+      leadState: leadState,
+      proHandle: proHandle,
+      proRating: proRating,
+      proRatingCount: proRatingCount,
+      proVerified: proVerified,
+      proCompletedJobs: proCompletedJobs,
+    );
+  }
 
   String get stateLabel => switch (state) {
         'ACCEPTED' => 'Kabul edildi',
@@ -88,34 +122,58 @@ class Offer {
         _ => 'Bekliyor',
       };
 
-  /// Backend sends `priceTl` as a decimal; keep money in integer kuruş.
-  factory Offer.fromJson(Map<String, Object?> j) => Offer(
-        offerId: int.tryParse('${j['offerId'] ?? 0}') ?? 0,
-        leadId: int.tryParse('${j['leadId'] ?? 0}') ?? 0,
-        subMerchantId: '${j['subMerchantId'] ?? ''}',
-        proDisplayName: '${j['proDisplayName'] ?? 'Uzman'}',
-        category: '${j['category'] ?? ''}',
-        priceKurus:
-            ((double.tryParse('${j['priceTl'] ?? 0}') ?? 0) * 100).round(),
-        estimatedDuration: '${j['estimatedDuration'] ?? ''}',
-        warrantyLabel: '${j['warrantyLabel'] ?? ''}',
-        proposalNote: '${j['proposalNote'] ?? ''}',
-        state: '${j['state'] ?? 'PENDING'}',
-        proUserId: int.tryParse('${j['proUserId'] ?? 0}') ?? 0,
-        leadTitle: j['leadTitle'] is String ? j['leadTitle'] as String : null,
-        leadState: j['leadState'] is String && '${j['leadState']}'.isNotEmpty
-            ? j['leadState'] as String
-            : null,
-        proHandle: j['proHandle'] is String && '${j['proHandle']}'.isNotEmpty
-            ? j['proHandle'] as String
-            : null,
-        proRating: j['proRating'] == null
-            ? null
-            : double.tryParse('${j['proRating']}'),
-        proRatingCount: int.tryParse('${j['proRatingCount'] ?? 0}') ?? 0,
-        proVerified: j['proVerified'] == true || '${j['proVerified']}' == '1',
-        proCompletedJobs: int.tryParse('${j['proCompletedJobs'] ?? 0}') ?? 0,
-      );
+  /// Legacy prices can be displayed but never authorize a payment.
+  factory Offer.fromJson(Map<String, Object?> j) {
+    final OfferQuote? current = OfferQuote.parse(j['quote']);
+    final OfferQuote? pending = OfferQuote.parse(j['proposal']);
+    final bool inconsistent = (j.containsKey('offerVersion') &&
+            (j['offerVersion'] is! int ||
+                j['offerVersion'] != current?.version)) ||
+        (j.containsKey('totalKurus') &&
+            (j['totalKurus'] is! int ||
+                j['totalKurus'] != current?.totalKurus)) ||
+        j['proposal'] != null &&
+            (pending == null ||
+                pending.status != 'PROPOSED' ||
+                pending.baseVersion != current?.version ||
+                pending.kind != 'FINAL' ||
+                pending.version <= pending.baseVersion);
+    return Offer(
+      customerId: int.tryParse('${j['customerId']}') ?? 0,
+      quote: inconsistent ? null : current,
+      proposal: inconsistent ? null : pending,
+      versions: j['versions'] is List
+          ? (j['versions'] as List)
+              .map(OfferQuote.parse)
+              .whereType<OfferQuote>()
+              .toList(growable: false)
+          : const <OfferQuote>[],
+      offerId: int.tryParse('${j['offerId'] ?? 0}') ?? 0,
+      leadId: int.tryParse('${j['leadId'] ?? 0}') ?? 0,
+      subMerchantId: '${j['subMerchantId'] ?? ''}',
+      proDisplayName: '${j['proDisplayName'] ?? 'Uzman'}',
+      category: '${j['category'] ?? ''}',
+      priceKurus: current?.totalKurus ??
+          ((double.tryParse('${j['priceTl'] ?? 0}') ?? 0) * 100).round(),
+      estimatedDuration: '${j['estimatedDuration'] ?? ''}',
+      warrantyLabel: '${j['warrantyLabel'] ?? ''}',
+      proposalNote: '${j['proposalNote'] ?? ''}',
+      state: '${j['state'] ?? 'PENDING'}',
+      proUserId: int.tryParse('${j['proUserId'] ?? 0}') ?? 0,
+      leadTitle: j['leadTitle'] is String ? j['leadTitle'] as String : null,
+      leadState: j['leadState'] is String && '${j['leadState']}'.isNotEmpty
+          ? j['leadState'] as String
+          : null,
+      proHandle: j['proHandle'] is String && '${j['proHandle']}'.isNotEmpty
+          ? j['proHandle'] as String
+          : null,
+      proRating:
+          j['proRating'] == null ? null : double.tryParse('${j['proRating']}'),
+      proRatingCount: int.tryParse('${j['proRatingCount'] ?? 0}') ?? 0,
+      proVerified: j['proVerified'] == true || '${j['proVerified']}' == '1',
+      proCompletedJobs: int.tryParse('${j['proCompletedJobs'] ?? 0}') ?? 0,
+    );
+  }
 
   /// First number in the warranty label ("12 Ay ..." -> 12); 0 when none.
   int get warrantyMonths =>
@@ -136,7 +194,39 @@ class OfferDraft {
     required this.estimatedDuration,
     required this.warrantyLabel,
     required this.proposalNote,
+    this.materialKurus = 0,
+    this.travelKurus = 0,
+    this.taxKurus = 0,
+    this.kind = 'FINAL',
+    this.validHours = 24,
+    this.exclusions = 'Yok',
   });
+
+  final int materialKurus, travelKurus, taxKurus, validHours;
+  final String kind, exclusions;
+  int get laborKurus => priceKurus - materialKurus - travelKurus - taxKurus;
+
+  Map<String, Object?> get pricing => <String, Object?>{
+        'laborKurus': laborKurus,
+        'materialKurus': materialKurus,
+        'travelKurus': travelKurus,
+        'taxKurus': taxKurus,
+        'totalKurus': priceKurus,
+        'kind': kind,
+        'validHours': validHours,
+        'exclusions': exclusions.trim(),
+      };
+
+  OfferQuote demoQuote(int version, {int base = 0}) =>
+      OfferQuote.parse(<String, Object?>{
+        ...pricing,
+        'version': version,
+        'baseVersion': base,
+        'status': base == 0 ? 'CURRENT' : 'PROPOSED',
+        'validUntil':
+            DateTime.now().millisecondsSinceEpoch ~/ 1000 + validHours * 3600,
+        'changeNote': base == 0 ? '' : proposalNote.trim(),
+      })!;
 
   final int leadId;
   final int priceKurus;
@@ -154,10 +244,22 @@ class OfferDraft {
           'price': 'Geçerli bir fiyat girin.'
         else if (priceKurus < kMinOfferKurus)
           'price': 'Teklif en az 10 TL olmalı.',
+        if (priceKurus > 1000000000 ||
+            laborKurus < 0 ||
+            materialKurus < 0 ||
+            taxKurus < 0 ||
+            travelKurus < 0)
+          'price': 'Fiyat kalemlerini kontrol edin.',
+        if (validHours < 1 || validHours > 336) 'hours': '1–336 saat girin.',
+        if (kind != 'FINAL' && kind != 'ESTIMATE')
+          'kind': 'Fiyat türünü seçin.',
+        if (exclusions.trim().isEmpty || exclusions.trim().length > 500)
+          'exclusions': 'Kapsam dışı işleri yazın. Yoksa Yok yazın.',
         if (!kOfferWarranties.contains(warrantyLabel))
           'warranty': 'Geçerli bir ek garanti seçin.',
-        if (RegExp('garant[iİıI]|güvence|warranty|guarantee', caseSensitive: false)
-            .hasMatch('$estimatedDuration $proposalNote'))
+        if (RegExp('garant[iİıI]|güvence|warranty|guarantee',
+                caseSensitive: false)
+            .hasMatch('$estimatedDuration $proposalNote $exclusions'))
           'note': 'Garanti koşullarını yalnızca ek garanti alanından seçin.'
         else if (proposalNote.trim().length < minNote)
           'note': 'Teklif açıklaması en az $minNote karakter olmalı.',
@@ -167,6 +269,7 @@ class OfferDraft {
 
   Map<String, Object?> toJson() => <String, Object?>{
         'leadId': leadId,
+        ...pricing,
         'priceTl': priceKurus / 100,
         'estimatedDuration': estimatedDuration,
         'warrantyLabel': warrantyLabel,
@@ -262,7 +365,9 @@ class CheckoutResult {
 
   factory CheckoutResult.fromJson(Map<String, Object?> j) => CheckoutResult(
         transactionId: '${j['transactionId'] ?? ''}',
-        totalKurus: _kurus(j['totalAmount']),
+        totalKurus: j['totalKurus'] is int
+            ? j['totalKurus'] as int
+            : _kurus(j['totalAmount']),
         proShareKurus: _kurus(j['subMerchantShare']),
         platformFeeKurus: _kurus(j['platformCommission']),
         escrowStatus: '${j['escrowStatus'] ?? ''}',

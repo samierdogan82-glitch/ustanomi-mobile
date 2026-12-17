@@ -1,5 +1,6 @@
 """Run the local HTTP scenarios in disposable, loopback-only MySQL and PHP processes."""
 import argparse
+import base64
 import os
 from pathlib import Path
 import secrets
@@ -98,7 +99,9 @@ def run(tmp, php, mysql_bin, scenario):
             schedule = (ROOT / "database/migrations/2027_01_12_lead_schedule.sql").read_text(encoding="utf8").strip()
             base = schema.decode("utf8").replace("\r\n", "\n")
             assert base.count(schedule) == 1
-            schema = base.replace(schedule, "").encode("utf8")
+            versions = (ROOT / "database/migrations/2027_01_13_offer_versions.sql").read_text(encoding="utf8").strip()
+            assert base.count(versions) == 1
+            schema = base.replace(schedule, "").replace(versions, "").encode("utf8")
             if "pilot" in scenario:
                 migration = (ROOT / "database/migrations/2027_01_11_service_support.sql").read_text(encoding="utf8").strip()
                 base = schema.decode("utf8").replace("\r\n", "\n")
@@ -122,12 +125,11 @@ def run(tmp, php, mysql_bin, scenario):
                 # Exercise the upgrade path on the previous schema, in the disposable DB only.
                 schema = schema.replace(b"  review_requested_at DATETIME NULL,", b"")
                 schema += b"\n" + (ROOT / "database/migrations/2027_01_05_delivery_review.sql").read_bytes()
-            schema += b"\n" + schedule.encode("utf8")
+            schema += b"\n" + schedule.encode("utf8") + b"\n" + versions.encode("utf8")
             sp.run(mysql + [dbname], input=schema, cwd=tmp, env=admin, check=True, timeout=60)
             print("PASS isolated MySQL schema", flush=True)
             if export:
                 # CLI only. Use an empty disposable DB, no real merchant keys, network clients or HTTP server.
-                import base64
                 fixture = dict(env, DB_HOST=HOST, DB_PORT=str(dbport), DB_NAME=dbname, DB_USER="pilot",
                                DB_PASS=password, USTANOMI_UPLOAD_ROOT=str(app / "uploads"), USTANOMI_ENV="production",
                                USTANOMI_PAYMENT_PROVIDER="paytr", PAYTR_TEST_MODE="0", USTANOMI_SMS_PROVIDER="fake",
@@ -148,6 +150,13 @@ def run(tmp, php, mysql_bin, scenario):
                            E2E_PHONES=phones, E2E_OTP=otp, USTANOMI_REVIEW_PHONES=phones,
                            USTANOMI_REVIEW_OTP=otp, USTANOMI_PAYMENT_PROVIDER="fake", ALLOW_FAKE_GATEWAY="1",
                            USTANOMI_SMS_PROVIDER="fake", USTANOMI_SMS_FALLBACK="0", USTANOMI_ENV="test")
+                script = "tests/e2e/" + test + "_http.php"
+                if test == "checkout_refund":
+                    script = "tests/php_db/t1_checkout_refund_test.php"
+                    (app / "tests/php_db").mkdir()
+                    shutil.copy(ROOT / script, app / script)
+                    cfg.update(T1_BASE_URL=cfg["E2E_BASE"], USTANOMI_REVIEW_PHONES="+905559999999",
+                               ADMIN_TOTP_KEY=base64.b64encode(secrets.token_bytes(32)).decode("ascii"))
                 cmd = [str(php), "-d", 'session.save_path="' + tmp.as_posix() + '"',
                        "-d", 'upload_tmp_dir="' + tmp.as_posix() + '"',
                        "-d", "zend.exception_ignore_args=1", "-d", "display_errors=0"]
@@ -164,7 +173,7 @@ def run(tmp, php, mysql_bin, scenario):
                         second = [f"{HOST}:{extra}" if arg == f"{HOST}:{port}" else arg for arg in api]
                         stack.enter_context(server(second, app, cfg, extra, tmp / "second.log"))
                         cfg["E2E_SECOND"] = f"http://{HOST}:{extra}"
-                    sp.run(cmd + ["tests/e2e/" + test + "_http.php"], cwd=app, env=cfg, check=True, timeout=90)
+                    sp.run(cmd + [script], cwd=app, env=cfg, check=True, timeout=90)
         finally:
             if db.poll() is None:
                 sp.run(mysql + ["-e", "SHUTDOWN"], env=admin, cwd=tmp, timeout=15, check=True)
@@ -175,7 +184,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--mysql-bin", required=True, type=Path)
     parser.add_argument("--php", required=True, type=Path)
-    parser.add_argument("--scenario", choices=["pilot", "job_completion", "appointment", "payments", "settlement", "payout_export"], default="pilot")
+    parser.add_argument("--scenario", choices=["pilot", "job_completion", "appointment", "checkout_refund", "payments", "settlement", "payout_export"], default="pilot")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ustanomi-test-") as work:
         run(Path(work), args.php.resolve(), args.mysql_bin.resolve(), [args.scenario])

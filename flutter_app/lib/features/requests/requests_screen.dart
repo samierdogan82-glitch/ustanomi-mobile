@@ -462,7 +462,7 @@ class _MyOffersList extends ConsumerWidget {
                 separatorBuilder: (_, __) => const SizedBox(height: 10),
                 itemBuilder: (BuildContext context, int i) {
                   final Offer o = list[i];
-                  final bool live = o.isAcceptable;
+                  final bool live = o.isOpen;
                   return EntranceAnimation(
                     index: i,
                     child: Card(
@@ -475,7 +475,11 @@ class _MyOffersList extends ConsumerWidget {
                             '${UstanomiDomain.formatMoneyFromKurus(o.priceKurus)} · ${o.estimatedDuration}'),
                         trailing: Text(
                             live
-                                ? o.stateLabel
+                                ? (o.awaitingDecision
+                                    ? 'Onay bekliyor'
+                                    : o.quote?.expired == true
+                                        ? 'Süresi doldu'
+                                        : o.stateLabel)
                                 : (o.isPending && o.leadState != null
                                     ? 'Talep kapandı'
                                     : o.stateLabel),

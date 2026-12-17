@@ -102,6 +102,8 @@ void main() {
     expect(find.text('Onay'), findsOneWidget);
     expect(find.text('Uzmana aktarılacak (%88)'), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const Key('checkout-confirm')));
+    await tester.pumpAndSettle();
     // Both legal ticks are required before the pay button wakes up.
     await tester.tap(find.byKey(const Key('consent-pre-info')));
     await tester.tap(find.byKey(const Key('consent-contract')));

@@ -26,11 +26,13 @@ require_once __DIR__ . '/../../includes/payout.php';
 
 load_env_file();
 $host = getenv('DB_HOST') ?: '';
+$isolated = getenv('USTANOMI_ENV') === 'test' && preg_match('/^ustanomi_e2e_[a-f0-9]{10}$/D', (string)getenv('DB_NAME'));
+$reviewCode = $isolated ? (string)getenv('E2E_OTP') : '246810';
 // The customer signs in through the app-review bypass with this phone and
 // code, and pays through the fake gateway (refused unless allowed).
 if (in_array($host, ['127.0.0.1', 'localhost', '::1'], true)
     && (!in_array('+905559999999', array_map('trim', explode(',', (string)getenv('USTANOMI_REVIEW_PHONES'))), true)
-        || (string)getenv('USTANOMI_REVIEW_OTP') !== '246810' || getenv('ALLOW_FAKE_GATEWAY') !== '1')) {
+        || !preg_match('/^[0-9]{6}$/D', $reviewCode) || getenv('USTANOMI_REVIEW_OTP') !== $reviewCode || getenv('ALLOW_FAKE_GATEWAY') !== '1')) {
     echo "SKIPPED: needs USTANOMI_REVIEW_PHONES=+905559999999, USTANOMI_REVIEW_OTP=246810 and ALLOW_FAKE_GATEWAY=1 on the test and the server.\n";
     exit(0);
 }
@@ -127,7 +129,7 @@ if (getenv('T1_PRE_FAKE_ENUM') === '1') {
 $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
 foreach ([
     'escrow_transactions', 'ledger_transactions', 'user_consents', 'admin_dual_approvals',
-    'admin_sessions', 'admin_users', 'service_requests', 'pro_offers', 'leads', 'users',
+    'admin_sessions', 'admin_users', 'service_requests', 'offer_versions', 'pro_offers', 'leads', 'users',
 ] as $t) {
     $pdo->exec("DELETE FROM $t");
 }
@@ -193,7 +195,7 @@ $send = httpJson($custJar, 'POST', "$baseUrl/api/send_otp.php", ['phone' => '+90
 check('customer: send_otp ok (review bypass)', ($send['body']['status'] ?? '') === 'ok');
 
 $verify = httpJson($custJar, 'POST', "$baseUrl/api/verify_otp.php", [
-    'phone' => '+905559999999', 'otp' => '246810', 'serviceTitle' => 'T1 test işi',
+    'phone' => '+905559999999', 'otp' => $reviewCode, 'serviceTitle' => 'T1 test işi',
     'ageConfirmed' => true, 'termsVersion' => USTANOMI_TERMS_VERSION,
 ], $custHeaders);
 check('customer: verify_otp logs in and creates a lead', ($verify['body']['verified'] ?? false) === true);
@@ -210,6 +212,9 @@ $pdo->prepare(
      VALUES (:lead, :pro, :merchant, 'Test Pro', 'Elektrik', 165000, '1 gün', 'Ek garanti yok', 'T1 test teklifi', 'PENDING')"
 )->execute([':lead' => $leadId, ':pro' => $proId, ':merchant' => $testMerchant]);
 $offerId = (int)$pdo->lastInsertId();
+require_once __DIR__ . '/../../includes/offer-versions.php';
+quote_store($pdo, $offerId, 1, ['kind'=>'FINAL','laborKurus'=>165000,'materialKurus'=>0,'travelKurus'=>0,
+    'taxKurus'=>0,'totalKurus'=>165000,'exclusions'=>'Yok','validHours'=>24], null);
 
 // ---------------------------------------------------------------------
 // T1 — checkout accepts the offer; must write exactly one escrow_transactions
@@ -217,6 +222,7 @@ $offerId = (int)$pdo->lastInsertId();
 // ---------------------------------------------------------------------
 $idemKey = 'chk_' . $leadId . '_' . $offerId;
 $checkoutBody = [
+    'offerVersion'=>1, 'totalKurus'=>165000,
     'leadId' => $leadId, 'offerId' => $offerId, 'subMerchantId' => $testMerchant, 'idempotencyKey' => $idemKey,
     'consents' => ['preInfoAccepted' => true, 'distanceContractAccepted' => true, 'termsVersion' => USTANOMI_TERMS_VERSION],
 ];
@@ -224,6 +230,8 @@ $checkout1 = httpJson($custJar, 'POST', "$baseUrl/api/checkout.php", $checkoutBo
 if (($checkout1['body']['status'] ?? '') !== 'ok') {
     fwrite(STDERR, 'checkout HTTP ' . $checkout1['status'] . PHP_EOL);
 }
+check('T1: exact quote in response', ($checkout1['body']['offerVersion'] ?? null) === 1
+    && ($checkout1['body']['totalKurus'] ?? null) === 165000);
 check('T1: checkout succeeds', ($checkout1['body']['status'] ?? '') === 'ok');
 $jobId = (int)($checkout1['body']['jobId'] ?? 0);
 check('T1: checkout returns a jobId', $jobId > 0);

@@ -15,6 +15,7 @@ import '../payments/three_d_secure_screen.dart';
 import 'leads_repository.dart';
 import 'offer_models.dart';
 import 'offers_repository.dart';
+import 'quote_panel.dart';
 
 String _tl(int kurus) => UstanomiDomain.formatMoneyFromKurus(kurus);
 
@@ -36,6 +37,12 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
   int? _selectedId;
 
   Future<void> _confirmAndAccept(Offer offer) async {
+    if (!offer.isAcceptable) {
+      ref.invalidate(offersProvider(widget.leadId));
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Güncel fiyatı kontrol edin.')));
+      return;
+    }
     final CheckoutConsent? consent =
         await showCheckoutConsentSheet(context, offer);
     if (consent == null || !mounted) return;
@@ -89,6 +96,9 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
             }),
       ));
     } on ApiException catch (e) {
+      if (mounted && e.statusCode == 409) {
+        ref.invalidate(offersProvider(widget.leadId));
+      }
       messenger.showSnackBar(
           SnackBar(content: Text(e.message), backgroundColor: errorColor));
     }
@@ -158,6 +168,18 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                   children: <Widget>[
+                    if (list.first.leadState == 'EXPIRED' ||
+                        list.first.leadState == 'CANCELLED')
+                      ListTile(
+                        title: Text(list.first.leadState == 'EXPIRED'
+                            ? 'Talebin süresi doldu.'
+                            : 'Talep iptal edildi.'),
+                        subtitle: const Text(
+                            'Yeni fiyat almak için talep oluşturun.'),
+                        trailing: TextButton(
+                            onPressed: () => context.push('/requests/new'),
+                            child: const Text('Yeni talep')),
+                      ),
                     _OffersSummary(
                       count: list.length,
                       cheapest: cheapest,
@@ -193,8 +215,9 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
                           index: sorted.indexOf(o),
                           child: _OfferCard(
                             offer: o,
-                            isCheapest:
-                                o.priceKurus == cheapest && list.length > 1,
+                            isCheapest: o.isAcceptable &&
+                                o.priceKurus == cheapest &&
+                                list.length > 1,
                             isTopRated: list.length > 1 &&
                                 o.hasRating &&
                                 o.proRating == bestRating,
@@ -454,8 +477,10 @@ class _OfferCard extends StatelessWidget {
                   if (selected) ...<Widget>[
                     const SizedBox(height: 8),
                     Text(warrantyDetails(offer.warrantyLabel),
-                        style: TextStyle(color: context.colors.textMuted, fontSize: 13)),
+                        style: TextStyle(
+                            color: context.colors.textMuted, fontSize: 13)),
                   ],
+                  QuotePanel(offer: offer, customer: true),
                   if (offer.proposalNote.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 10),
                     Container(
@@ -586,6 +611,7 @@ class _CheckoutConsentSheetState extends State<CheckoutConsentSheet> {
                       TextStyle(color: context.colors.textMuted, fontSize: 13)),
               const SizedBox(height: 16),
               Text(warrantyDetails(offer.warrantyLabel)),
+              QuotePanel(offer: offer, checkout: true),
               const SizedBox(height: 12),
               _Row(label: 'Toplam', value: _tl(s.totalKurus), strong: true),
               _Row(

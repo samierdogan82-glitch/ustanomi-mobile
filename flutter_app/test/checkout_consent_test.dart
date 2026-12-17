@@ -47,7 +47,20 @@ class _CheckoutServer implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-const Offer _offer = Offer(
+const Map<String, Object?> _quote = <String, Object?>{
+  'version': 3,
+  'status': 'CURRENT',
+  'validUntil': 4102444800,
+  'kind': 'FINAL',
+  'laborKurus': 150000,
+  'materialKurus': 10000,
+  'travelKurus': 4000,
+  'taxKurus': 1000,
+  'totalKurus': 165000,
+  'exclusions': 'Boya',
+};
+final Offer _offer = Offer(
+  quote: OfferQuote.parse(_quote),
   offerId: 11,
   leadId: 1,
   subMerchantId: 'sm_1',
@@ -103,12 +116,46 @@ void main() {
       final Map<String, Object?> body = server.bodies.single;
       expect(body['leadId'], 1);
       expect(body['offerId'], 11);
+      expect(body['offerVersion'], 3);
+      expect(body['totalKurus'], 165000);
+      expect(body['idempotencyKey'], 'chk_1_11_v3');
       expect(body['consents'], <String, Object?>{
         'preInfoAccepted': true,
         'distanceContractAccepted': true,
         'termsVersion': kLegalVersion,
       });
       expect(r.totalKurus, 165000);
+    });
+
+    test('revision and decision refer to distinct base and proposed versions',
+        () async {
+      final server = _CheckoutServer();
+      final repo = ApiOffersRepository(ApiClient(
+          Dio(BaseOptions(baseUrl: 'https://example.invalid'))
+            ..httpClientAdapter = server,
+          store: MemorySessionStore()));
+      const change = OfferDraft(
+          leadId: 1,
+          priceKurus: 215000,
+          materialKurus: 50000,
+          estimatedDuration: '1 İş Günü',
+          warrantyLabel: 'Ek garanti yok',
+          proposalNote: 'Ek raf montajı');
+      await repo.propose(_offer, change, messageId: 42);
+      expect(server.paths.last, kRevisionPath);
+      expect(server.bodies.single, containsPair('messageId', 42));
+      expect(server.bodies.single['version'], 4);
+      expect(server.bodies.single['baseVersion'], 3);
+      expect(server.bodies.single['totalKurus'], 215000);
+      expect(server.bodies.single['laborKurus'], 165000);
+      final pending = _offer
+          .copyWith(history: [_offer.quote!, change.demoQuote(4, base: 3)]);
+      await expectLater(repo.accept(pending), throwsA(isA<ApiException>()));
+      await repo.decide(pending, approve: true);
+      expect(server.bodies.last['action'], 'approve');
+      expect(server.bodies.last['version'], 4);
+      expect(server.bodies.last['totalKurus'], 215000);
+      expect(server.bodies.length, 2);
     });
 
     test('DemoOffersRepository refuses an incomplete consent', () async {
@@ -156,6 +203,10 @@ void main() {
       FilledButton button() => tester
           .widget<FilledButton>(find.byKey(const Key('checkout-confirm')));
       expect(button().onPressed, isNull);
+      expect(find.textContaining('Sürüm 3'), findsOneWidget);
+      expect(find.textContaining('Kapsam dışı işler: Boya'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('checkout-confirm')));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('consent-pre-info')));
       await tester.pumpAndSettle();
@@ -169,6 +220,10 @@ void main() {
       await tester.tap(find.byKey(const Key('consent-pre-info')));
       await tester.pumpAndSettle();
       expect(button().onPressed, isNull);
+      expect(find.textContaining('Sürüm 3'), findsOneWidget);
+      expect(find.textContaining('Kapsam dışı işler: Boya'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('checkout-confirm')));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('consent-pre-info')));
       await tester.pumpAndSettle();
@@ -232,10 +287,16 @@ void main() {
 
     final Map<String, Object?> body = server.bodies.single;
     expect(body['offerId'], 11);
+    expect(body['offerVersion'], 3);
+    expect(body['totalKurus'], 165000);
+    expect(body['idempotencyKey'], 'chk_1_11_v3');
     expect((body['consents'] as Map)['preInfoAccepted'], isTrue);
     expect((body['consents'] as Map)['distanceContractAccepted'], isTrue);
     expect((body['consents'] as Map)['termsVersion'], kLegalVersion);
-    expect(find.textContaining("ödeme alındı. Ödemen iş onaylanana kadar PayTR'de bekler."), findsOneWidget);
+    expect(
+        find.textContaining(
+            "ödeme alındı. Ödemen iş onaylanana kadar PayTR'de bekler."),
+        findsOneWidget);
   });
 }
 
@@ -258,6 +319,7 @@ class _OffersAndCheckoutServer implements HttpClientAdapter {
             'proDisplayName': 'Mehmet Kaya',
             'category': 'Elektrik',
             'priceTl': 1650,
+            'quote': _quote,
             'estimatedDuration': '1 İş Günü',
             'warrantyLabel': 'Ek garanti yok',
             'proposalNote': '',

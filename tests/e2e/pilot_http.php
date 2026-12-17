@@ -63,7 +63,9 @@ $draft = ['district'=>'Selçuklu','slotStart'=>$startAt,'slotEnd'=>$startAt + 36
 $lead = call_api($cust, 'leads', $draft + ['targetProUserId' => $video['proUserId'],
     'sourceTalentPostId' => $video['id']], 201)['lead'];
 step('T07 target and source preserved', $lead['targetProUserId'] === $pro->id && $lead['sourceTalentPostId'] === $postId);
-$bid = ['priceTl' => 2500, 'estimatedDuration' => '1 Gün', 'warrantyLabel' => WARRANTY_PRO,
+$bid = ['laborKurus'=>235000, 'materialKurus'=>0, 'travelKurus'=>15000, 'taxKurus'=>0,
+    'totalKurus'=>250000, 'validHours'=>24, 'kind'=>'FINAL', 'exclusions'=>'Malzeme müşteriden.',
+    'priceTl' => 2500, 'estimatedDuration' => '1 Gün', 'warrantyLabel' => WARRANTY_PRO,
     'proposalNote' => 'Montaj ve yol dahil'];
 step('X08 address absent from lead response', !isset($lead['privateAddress']) && !str_contains(json_encode($lead), 'Daire'));
 step('X08 district budget start end', $lead['district'] === 'Selçuklu' && $lead['budgetKurus'] === 260000
@@ -79,7 +81,7 @@ foreach (['12 Ay Ustanomi İşçilik Garantisi', '24 Ay Ustanomi İşçilik Gara
 call_api($pro, 'pro_offers', ['proposalNote' => 'Ustanomi garantisi dahildir'] + $privateBid, 400);
 $offer = call_api($pro, 'pro_offers', $privateBid, 201)['offer'];
 step('X07 explicit pro warranty', $offer['warrantyLabel'] === WARRANTY_PRO);
-$checkout = ['leadId' => $lead['leadId'], 'offerId' => $offer['offerId'], 'subMerchantId' => $offer['subMerchantId'],
+$checkout = ['offerVersion'=>1,'totalKurus'=>250000,'leadId' => $lead['leadId'], 'offerId' => $offer['offerId'], 'subMerchantId' => $offer['subMerchantId'],
     'idempotencyKey' => bin2hex(random_bytes(12)), 'consents' => ['termsVersion' => USTANOMI_TERMS_VERSION,
     'preInfoAccepted' => true, 'distanceContractAccepted' => true]];
 $change = $pdo->prepare('UPDATE pro_offers SET warranty_label=? WHERE id=?');
@@ -174,4 +176,5 @@ try {
     $pdo->rollBack();
 }
 require __DIR__ . '/lead_schedule_http.php';
+require __DIR__ . '/offer_versions_http.php';
 echo "PASS A02 API flow\n";
