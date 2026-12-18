@@ -35,9 +35,8 @@ if ($method === 'GET') {
 
         $proformas = [];
         foreach ($bStmt->fetchAll() as $row) {
-            // Anti-IDOR Sealed Bid Privacy: Only the tender buyer, the bidding supplier, or ADMIN can view the private price breakdown
-            $canSeePrice = ($user['role'] === 'ADMIN')
-                || ((int)$tender['buyer_user_id'] === (int)$user['id'])
+            // Anti-IDOR Sealed Bid Privacy: Only the tender buyer or the bidding supplier can view the private price breakdown (O9 / BD-2)
+            $canSeePrice = ((int)$tender['buyer_user_id'] === (int)$user['id'])
                 || ((int)$row['supplier_user_id'] === (int)$user['id']);
 
             $item = [
@@ -161,7 +160,7 @@ if ($action === 'create_tender') {
 // POST 2: Submit a Sealed Private Proforma Invoice & Fixed-Price Escrow Contract
 // ----------------------------------------------------------------------------
 if ($action === 'submit_sealed_proforma') {
-    if ($user['role'] !== 'MASTER' && $user['role'] !== 'ADMIN') {
+    if ($user['role'] !== 'MASTER') {
         json_response(['status' => 'error', 'message' => 'Yalnızca doğrulanmış sanayici, servis ve tedarikçi hesapları proforma teklif verebilir.'], 403);
     }
 

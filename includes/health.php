@@ -79,14 +79,14 @@ function health_status(bool $dbOk, array $pending): string
 }
 
 /**
- * Checks for an executable binary via env override or PATH scan without
- * spawning a shell process (safe for unauthenticated /api/health.php).
+ * Locates an executable binary via env override or PATH scan without
+ * spawning a shell process (shared by /api/health.php and media uploads, BD-3).
  */
-function health_find_binary(string $envVar, string $name, ?string $pathOverride = null): bool
+function health_locate_binary(string $envVar, string $name, ?string $pathOverride = null): ?string
 {
     $env = trim((string)(getenv($envVar) ?: ''));
     if ($env !== '') {
-        return is_file($env) && is_executable($env);
+        return is_file($env) && (DIRECTORY_SEPARATOR === '\\' || is_executable($env)) ? $env : null;
     }
     $path = $pathOverride ?? (string)(getenv('PATH') ?: '');
     if ($path === '') {
@@ -101,11 +101,17 @@ function health_find_binary(string $envVar, string $name, ?string $pathOverride 
         foreach ($candidates as $file) {
             $full = $dir . DIRECTORY_SEPARATOR . $file;
             if (@is_file($full) && (DIRECTORY_SEPARATOR === '\\' || @is_executable($full))) {
-                return true;
+                return $full;
             }
         }
     }
-    return false;
+    return null;
+}
+
+/** Boolean wrapper over health_locate_binary(). */
+function health_find_binary(string $envVar, string $name, ?string $pathOverride = null): bool
+{
+    return health_locate_binary($envVar, $name, $pathOverride) !== null;
 }
 
 /**

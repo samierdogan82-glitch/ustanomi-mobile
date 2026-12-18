@@ -102,14 +102,12 @@ try {
     unlink($tmp);
 }
 
-// M-4 + R-7: O9 — no app-role ADMIN ownership bypass on checkout, lead cancel, document upload, escrow_jobs, or reviews.
-foreach ([
-    'api/checkout.php'        => "owner_customer_id",
-    'api/leads.php'           => "action === 'cancel'",
-    'api/upload_document.php' => 'LEAD_PHOTO',
-    'api/escrow_jobs.php'     => 'dispute_job_for',
-    'api/reviews.php'         => 'canReview',
-] as $rel => $needle) {
-    $src = (string)file_get_contents(__DIR__ . '/../../' . $rel);
-    check("O9 no ADMIN role bypass in $rel", !preg_match("/\\\$user\\['role'\\]\\s*(?:===|!==)\\s*'ADMIN'/", $src));
+// M-4 + R-7 + BD-2: O9 — scan every api/*.php endpoint for app-role ADMIN ownership bypasses.
+$adminBypassFiles = [];
+foreach (glob(__DIR__ . '/../../api/*.php') ?: [] as $apiFile) {
+    $src = (string)file_get_contents($apiFile);
+    if (preg_match("/\\\$user\\['role'\\]\\s*(?:===|!==)\\s*'ADMIN'/", $src) === 1) {
+        $adminBypassFiles[] = basename($apiFile);
+    }
 }
+check('O9/BD-2 no app-role ADMIN bypass in any api/*.php', $adminBypassFiles === []);

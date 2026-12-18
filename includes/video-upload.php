@@ -220,20 +220,13 @@ function showcase_poster_url(?string $storedFilename): ?string
     return uploads_public_base() . '/uploads/posters/' . $storedFilename;
 }
 
-/** ffmpeg binary: USTANOMI_FFMPEG from the env file, else the first on PATH; null when absent. */
+/** ffmpeg binary: shared pure-PHP lookup with /api/health.php (BD-3). */
 function ffmpeg_binary(): ?string
 {
-    $env = trim((string)(getenv('USTANOMI_FFMPEG') ?: ''));
-    if ($env !== '') {
-        return is_file($env) && is_executable($env) ? $env : null;
+    if (!function_exists('health_locate_binary')) {
+        require_once __DIR__ . '/health.php';
     }
-    if (!function_exists('exec') || DIRECTORY_SEPARATOR === '\\') {
-        return null;
-    }
-    $out = [];
-    @exec('command -v ffmpeg 2>/dev/null', $out);
-    $bin = trim((string)($out[0] ?? ''));
-    return $bin !== '' && is_executable($bin) ? $bin : null;
+    return health_locate_binary('USTANOMI_FFMPEG', 'ffmpeg');
 }
 
 /** The exact command used for a poster: one frame at [$atMs], scaled to [$width]px wide. */
@@ -354,24 +347,22 @@ const USTANOMI_VIDEO_OK_ACODECS = ['aac', 'mp3', ''];
 /** ffprobe: USTANOMI_FFPROBE, else next to ffmpeg, else the first on PATH. */
 function ffprobe_binary(): ?string
 {
-    $env = trim((string)(getenv('USTANOMI_FFPROBE') ?: ''));
-    if ($env !== '') {
-        return is_file($env) && is_executable($env) ? $env : null;
+    if (!function_exists('health_locate_binary')) {
+        require_once __DIR__ . '/health.php';
+    }
+    $explicit = health_locate_binary('USTANOMI_FFPROBE', 'ffprobe');
+    if ($explicit !== null) {
+        return $explicit;
     }
     $ffmpeg = ffmpeg_binary();
     if ($ffmpeg !== null) {
-        $sibling = dirname($ffmpeg) . '/ffprobe';
-        if (is_file($sibling) && is_executable($sibling)) {
+        $ext = DIRECTORY_SEPARATOR === '\\' ? '.exe' : '';
+        $sibling = dirname($ffmpeg) . DIRECTORY_SEPARATOR . 'ffprobe' . $ext;
+        if (is_file($sibling) && (DIRECTORY_SEPARATOR === '\\' || is_executable($sibling))) {
             return $sibling;
         }
     }
-    if (!function_exists('exec') || DIRECTORY_SEPARATOR === '\\') {
-        return null;
-    }
-    $out = [];
-    @exec('command -v ffprobe 2>/dev/null', $out);
-    $bin = trim((string)($out[0] ?? ''));
-    return $bin !== '' && is_executable($bin) ? $bin : null;
+    return health_locate_binary('USTANOMI_FFPROBE', 'ffprobe');
 }
 
 /** Wraps a shell command in coreutils `timeout` (kills after $seconds); as is when the tool is missing. */

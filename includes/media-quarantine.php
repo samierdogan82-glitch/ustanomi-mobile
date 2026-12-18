@@ -29,6 +29,20 @@ function quarantine_uploads(array $relPaths, ?string $uploadsRoot = null): int
             continue;
         }
         if (!file_exists($to) && !is_link(dirname($to)) && @rename($from, $to)) {
+            // Stamp quarantine time so S-4 retention measures 30 days from removal, not original upload (SD-5).
+            $now = time();
+            @touch($to, $now);
+            if ($hls && is_dir($to)) {
+                foreach (@scandir($to) ?: [] as $entry) {
+                    if ($entry === '.' || $entry === '..') {
+                        continue;
+                    }
+                    $child = $to . '/' . $entry;
+                    if (!is_link($child) && is_file($child)) {
+                        @touch($child, $now);
+                    }
+                }
+            }
             $moved++;
         }
     }

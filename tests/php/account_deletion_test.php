@@ -78,7 +78,8 @@ check('table order', $tables === [
     'user_blocks',
     'password_reset_tokens',
     'dm_media_uploads',
-    'lead_addresses',     // unpaid leads only
+    'lead_addresses',     // Class A(a): all customer's lead addresses
+    'lead_addresses',     // Class A(b): pro's copied WORKSHOP addresses
     'leads',              // phone number (all)
     'leads',              // details (unpaid leads only)
     'user_identities',
@@ -196,18 +197,26 @@ if (extension_loaded('pdo_sqlite')) {
     }
     check('account_delete_now refuses before touching anything', $threw === 'ACTIVE_ESCROW_BLOCKS_DELETION');
 
-    // S-3 Class A behavioral verification: unpaid lead details, lead_addresses, unpaid LEAD_PHOTO, MEB_MYK_CERTIFICATE deleted;
-    // paid lead details, paid lead_addresses, and paid LEAD_PHOTO preserved.
+    // S-3 / SD-3 Class A behavioral verification: customer deletes ALL own lead_addresses (paid + unpaid),
+    // scrubs unpaid details & unpaid LEAD_PHOTO, deletes MEB_MYK_CERTIFICATE; pro deletes copied WORKSHOP address.
     $s3 = new PDO('sqlite::memory:');
     $s3->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-    $s3->exec('CREATE TABLE leads (id INTEGER PRIMARY KEY, owner_customer_id INT, phone TEXT, details TEXT, assigned_job_id TEXT NULL)');
+    $s3->exec('CREATE TABLE leads (id INTEGER PRIMARY KEY, owner_customer_id INT, assigned_pro_user_id INT NULL, service_location TEXT, phone TEXT, details TEXT, assigned_job_id TEXT NULL)');
     $s3->exec('CREATE TABLE lead_addresses (lead_id INTEGER PRIMARY KEY, private_address TEXT)');
     $s3->exec('CREATE TABLE uploaded_documents (id INTEGER PRIMARY KEY, uploader_user_id INT, service_request_id INT NULL, lead_id INT NULL, doc_category TEXT, stored_filename TEXT)');
     $s3->exec('CREATE TABLE talent_posts (id INTEGER PRIMARY KEY, author_user_id INT, moderation_state TEXT)');
     $s3->exec('CREATE TABLE pro_stories (id INTEGER PRIMARY KEY, author_user_id INT, moderation_state TEXT)');
     $s3->exec('CREATE TABLE dm_messages (sender_user_id INT, media_filename TEXT)');
-    $s3->exec("INSERT INTO leads VALUES (101, 42, '+905551112233', 'Ödenmemiş talep detayı', NULL), (102, 42, '+905551112233', 'Ödenmiş iş sözleşmesi detayı', '1')");
-    $s3->exec("INSERT INTO lead_addresses VALUES (101, 'Gizli unpaid adres'), (102, 'Ödenmiş iş adresi')");
+    $s3->exec("INSERT INTO leads VALUES
+        (101, 42, NULL, 'CUSTOMER', '+905551112233', 'Ödenmemiş talep detayı', NULL),
+        (102, 42, 77,   'CUSTOMER', '+905551112233', 'Ödenmiş iş sözleşmesi detayı', '1'),
+        (103, 99, 42,   'WORKSHOP', '+905559998877', 'Atölye işi detayı', '2'),
+        (104, 99, 42,   'CUSTOMER', '+905559998877', 'Başka müşterinin adresi', '3')");
+    $s3->exec("INSERT INTO lead_addresses VALUES
+        (101, 'Gizli unpaid adres'),
+        (102, 'Ödenmiş iş adresi'),
+        (103, 'Ustanın atölye adresi'),
+        (104, 'Başka müşterinin ev adresi')");
     $s3->exec("INSERT INTO uploaded_documents VALUES
         (1, 42, NULL, NULL, 'MEB_MYK_CERTIFICATE', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pdf'),
         (2, 42, NULL, 101,  'LEAD_PHOTO',          'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg'),
@@ -225,15 +234,17 @@ if (extension_loaded('pdo_sqlite')) {
             $s3->prepare($sql)->execute($params);
         }
     }
-    check('S-3 deletes unpaid lead_addresses/photos/MEB cert and scrubs only unpaid lead details',
-        (int)$s3->query('SELECT COUNT(*) FROM lead_addresses WHERE lead_id = 101')->fetchColumn() === 0
-        && (int)$s3->query('SELECT COUNT(*) FROM lead_addresses WHERE lead_id = 102')->fetchColumn() === 1
+    check('S-3/SD-3 deletes Class A(a) all customer addresses, A(b) pro WORKSHOP address, A(c) unpaid details/photo, A(d) MEB cert; preserves paid details & other customer address',
+        (int)$s3->query('SELECT COUNT(*) FROM lead_addresses WHERE lead_id IN (101, 102, 103)')->fetchColumn() === 0
+        && (int)$s3->query('SELECT COUNT(*) FROM lead_addresses WHERE lead_id = 104')->fetchColumn() === 1
         && (int)$s3->query('SELECT COUNT(*) FROM uploaded_documents WHERE id IN (1, 2)')->fetchColumn() === 0
         && (int)$s3->query('SELECT COUNT(*) FROM uploaded_documents WHERE id = 3')->fetchColumn() === 1
         && $s3->query('SELECT details FROM leads WHERE id = 101')->fetchColumn() === ''
         && $s3->query('SELECT details FROM leads WHERE id = 102')->fetchColumn() === 'Ödenmiş iş sözleşmesi detayı'
+        && $s3->query('SELECT details FROM leads WHERE id = 103')->fetchColumn() === 'Atölye işi detayı'
         && $s3->query('SELECT phone FROM leads WHERE id = 101')->fetchColumn() === $phone
-        && $s3->query('SELECT phone FROM leads WHERE id = 102')->fetchColumn() === $phone);
+        && $s3->query('SELECT phone FROM leads WHERE id = 102')->fetchColumn() === $phone
+        && $s3->query('SELECT phone FROM leads WHERE id = 104')->fetchColumn() === '+905559998877');
 } else {
     echo "SKIPPED: pdo_sqlite not loaded (deletion blocker)\n";
 }

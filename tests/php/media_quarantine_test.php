@@ -19,9 +19,11 @@ $root = sys_get_temp_dir() . '/ust_q_' . bin2hex(random_bytes(4));
 mkdir("$root/videos", 0777, true);
 $f = str_repeat('a', 32) . '.mp4';
 file_put_contents("$root/videos/$f", 'x');
+touch("$root/videos/$f", time() - (60 * 86400));
 check('moved one file', quarantine_uploads(["videos/$f", '../etc/passwd', 'videos/evil.php', "videos/$f"], $root) === 1);
 check('gone from the public folder', !is_file("$root/videos/$f"));
 check('kept under _removed', is_file("$root/_removed/videos/$f"));
+check('SD-5 quarantine stamps fresh mtime on move', (int)filemtime("$root/_removed/videos/$f") >= time() - 5);
 check('path traversal ignored', quarantine_uploads(['../../x/' . str_repeat('b', 32) . '.jpg'], $root) === 0);
 
 $dir = str_repeat('b', 32);

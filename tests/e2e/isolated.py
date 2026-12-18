@@ -196,8 +196,10 @@ def run(tmp, php, mysql_bin, scenario):
                            USTANOMI_SMS_PROVIDER="fake", USTANOMI_SMS_FALLBACK="0", USTANOMI_ENV="test",
                            USTANOMI_ID_HASH_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
                 script = "tests/e2e/" + test + "_http.php"
-                if test in ("n03_auth", "pilot"):
+                if test in ("n03_auth", "n03_saklama", "pilot"):
                     cfg["ADMIN_TOTP_KEY"] = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
+                if test == "n03_saklama":
+                    cfg["USTANOMI_PAYOUT_KEY"] = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
                 if test == "checkout_refund":
                     script = "tests/php_db/t1_checkout_refund_test.php"
                     (app / "tests/php_db").mkdir()
@@ -243,7 +245,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--mysql-bin", required=True, type=Path)
     parser.add_argument("--php", required=True, type=Path)
-    parser.add_argument("--scenario", choices=["pilot", "story_highlights", "n03_auth", "job_completion", "appointment", "checkout_refund", "payments", "settlement", "payout_export"], default="pilot")
+    parser.add_argument("--scenario", choices=["pilot", "story_highlights", "n03_auth", "n03_saklama", "job_completion", "appointment", "checkout_refund", "payments", "settlement", "payout_export"], default="pilot")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ustanomi-test-") as work:
         run(Path(work), args.php.resolve(), args.mysql_bin.resolve(), [args.scenario])

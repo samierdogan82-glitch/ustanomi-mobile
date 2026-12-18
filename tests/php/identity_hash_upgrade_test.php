@@ -40,15 +40,24 @@ $keyB = random_bytes(32);
 while ($keyB === $keyA) {
     $keyB = random_bytes(32);
 }
-check('keyed hash differs from legacy sha256 and rotates with key',
+check('SD-2 chained HMAC over v1 sha256 matches direct identity_hash and rotates with key',
     identity_hash('626 018 159 64', $keyA) === identity_hash('62601815964', $keyA)
-    && identity_hash('62601815964', $keyA) !== identity_legacy_hash('62601815964')
+    && identity_hash('62601815964', $keyA) === identity_hash_upgrade(identity_hash_v1('62601815964'), $keyA)
+    && identity_hash('62601815964', $keyA) !== identity_hash_v1('62601815964')
     && identity_hash('62601815964', $keyA) !== identity_hash('62601815964', $keyB));
+
+$badV1 = false;
+try {
+    identity_hash_upgrade('not-a-hex-digest', $keyA);
+} catch (InvalidArgumentException) {
+    $badV1 = true;
+}
+check('identity_hash_upgrade rejects non-hex input', $badV1);
 
 if (extension_loaded('pdo_sqlite')) {
     $db = new PDO('sqlite::memory:');
     $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-    $db->exec('CREATE TABLE user_kyc_identities (id INTEGER PRIMARY KEY, user_id INT, tckn_sha256 TEXT, tckn_hash_v INT)');
+    $db->exec('CREATE TABLE user_kyc_identities (id INTEGER PRIMARY KEY, user_id INT, tckn_sha256 TEXT UNIQUE, tckn_hash_v INT)');
     $db->exec('CREATE TABLE pro_payout_profiles (user_id INTEGER PRIMARY KEY, tax_id_hash TEXT, tax_id_hash_v INT)');
 
     $t1 = '62601815964';
@@ -56,32 +65,39 @@ if (extension_loaded('pdo_sqlite')) {
     $t3 = '10000000146';
 
     $db->prepare('INSERT INTO user_kyc_identities VALUES (1, 10, ?, 1), (2, 11, ?, 1), (3, 12, ?, 2)')
-        ->execute([identity_legacy_hash($t1), identity_legacy_hash($t2), identity_hash($t3, $keyA)]);
+        ->execute([identity_hash_v1($t1), identity_hash_v1($t2), identity_hash($t3, $keyA)]);
     $db->prepare('INSERT INTO pro_payout_profiles VALUES (10, ?, 1), (12, ?, 2)')
-        ->execute([identity_legacy_hash($t1), identity_hash($t3, $keyA)]);
+        ->execute([identity_hash_v1($t1), identity_hash($t3, $keyA)]);
 
-    $dry = identity_upgrade_v1_rows($db, [10 => $t1], $keyA, false);
+    $dry = identity_upgrade_v1_rows($db, $keyA, false);
     check('dry-run counts v1 rows without mutating',
-        !$dry['apply'] && $dry['kyc_v1'] === 2 && $dry['payout_v1'] === 1
-        && $dry['kyc_upgraded'] === 0 && $dry['payout_upgraded'] === 0
+        $dry['ok'] && !$dry['apply'] && $dry['kyc_v1'] === 2 && $dry['payout_v1'] === 1
+        && $dry['kyc_upgraded'] === 0 && $dry['payout_upgraded'] === 0 && $dry['remaining_v1'] === 3
         && (int)$db->query('SELECT tckn_hash_v FROM user_kyc_identities WHERE user_id = 10')->fetchColumn() === 1);
 
-    // Mismatched raw number for uid 11 is rejected; missing raw skips safely; matching uid 10 upgrades both tables.
-    $app = identity_upgrade_v1_rows($db, [10 => ' 626 018 159 64 ', 11 => '99999999999'], $keyA, true);
-    check('apply upgrades matching v1 rows and rejects mismatch',
-        $app['kyc_upgraded'] === 1 && $app['payout_upgraded'] === 1
-        && $app['mismatches'] === 1
+    $app = identity_upgrade_v1_rows($db, $keyA, true);
+    check('SD-2 apply upgrades all v1 rows in-place with zero plaintext',
+        $app['ok'] && $app['kyc_upgraded'] === 2 && $app['payout_upgraded'] === 1 && $app['remaining_v1'] === 0
         && (int)$db->query('SELECT tckn_hash_v FROM user_kyc_identities WHERE user_id = 10')->fetchColumn() === 2
         && $db->query('SELECT tckn_sha256 FROM user_kyc_identities WHERE user_id = 10')->fetchColumn() === identity_hash($t1, $keyA)
+        && $db->query('SELECT tckn_sha256 FROM user_kyc_identities WHERE user_id = 11')->fetchColumn() === identity_hash($t2, $keyA)
         && (int)$db->query('SELECT tax_id_hash_v FROM pro_payout_profiles WHERE user_id = 10')->fetchColumn() === 2
         && $db->query('SELECT tax_id_hash FROM pro_payout_profiles WHERE user_id = 10')->fetchColumn() === identity_hash($t1, $keyA)
-        && (int)$db->query('SELECT tckn_hash_v FROM user_kyc_identities WHERE user_id = 11')->fetchColumn() === 1
         && $db->query('SELECT tckn_sha256 FROM user_kyc_identities WHERE user_id = 12')->fetchColumn() === identity_hash($t3, $keyA));
 
-    // Re-running with uid 10 (now v2) is idempotent.
-    $again = identity_upgrade_v1_rows($db, [10 => $t1, 11 => $t2], $keyA, true);
-    check('re-run only upgrades remaining v1 row and keeps v2 unchanged',
-        $again['kyc_v1'] === 1 && $again['payout_v1'] === 0 && $again['kyc_upgraded'] === 1 && $again['payout_upgraded'] === 0);
+    $again = identity_upgrade_v1_rows($db, $keyA, true);
+    check('re-run is idempotent with 0 remaining v1 rows',
+        $again['ok'] && $again['kyc_v1'] === 0 && $again['payout_v1'] === 0
+        && $again['kyc_upgraded'] === 0 && $again['payout_upgraded'] === 0 && $again['remaining_v1'] === 0);
+
+    // Collision detection: a v1 row whose upgraded HMAC collides with an existing v2 row aborts cleanly.
+    $db->prepare('INSERT INTO user_kyc_identities VALUES (4, 13, ?, 1)')->execute([identity_hash_v1($t3)]);
+    $col = identity_upgrade_v1_rows($db, $keyA, true);
+    check('UNIQUE collision aborts without mutating and reports internal user IDs only',
+        !$col['ok']
+        && in_array(12, $col['collision_user_ids'], true)
+        && in_array(13, $col['collision_user_ids'], true)
+        && (int)$db->query('SELECT tckn_hash_v FROM user_kyc_identities WHERE user_id = 13')->fetchColumn() === 1);
 } else {
     echo "SKIPPED: pdo_sqlite not loaded\n";
 }

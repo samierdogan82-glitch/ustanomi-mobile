@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# Daily backup of Ustanomi: database dump + uploads/, run ON THE SERVER
+# Daily encrypted backup of Ustanomi: database dump + uploads/, run ON THE SERVER
 # (cron, as root or the site user):
 #   bash scripts/backup.sh
 #
+# Always encrypted via `age` public key (SD-6 / O7): fails closed with exit 1
+# and writes NO files if BACKUP_AGE_RECIPIENT / BACKUP_AGE_RECIPIENT_FILE or
+# the `age` binary is missing. No plaintext dump or upload tarball ever lands
+# on disk.
+#
 # Writes $BACKUP_DIR/ustanomi-YYYYmmdd-HHMMSS/ with
-#   db.sql.gz.age (or db.sql.gz)           mysqldump --single-transaction
-#   uploads.tar.gz.age (or uploads.tar.gz) user uploads (videos, posters, docs)
-#   manifest.txt                           tables and exact row counts
-#   SHA256SUMS                             checksums of archive files + manifest
-# When BACKUP_AGE_RECIPIENT or BACKUP_AGE_RECIPIENT_FILE is set (recommended
-# and REQUIRED whenever BACKUP_OFFSITE is configured), streams directly through
-# `age` so no plaintext dump or upload tarball ever lands on disk.
+#   db.sql.gz.age       mysqldump --single-transaction | gzip | age
+#   uploads.tar.gz.age  tar -czf - uploads | age
+#   manifest.txt        tables and exact row counts (no personal data)
+#   SHA256SUMS          checksums of the files above
 #
 # NOT included: ustanomi.env nor the `age` private key (identity).
 # ustanomi.env holds USTANOMI_PAYOUT_KEY, USTANOMI_ID_HASH_KEY, and
@@ -47,35 +49,27 @@ env_get() {
   value="$(printf '%s' "$value" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/")"
   printf '%s' "$value"
 }
+
+AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-$(env_get BACKUP_AGE_RECIPIENT)}"
+AGE_RECIPIENT_FILE="${BACKUP_AGE_RECIPIENT_FILE:-$(env_get BACKUP_AGE_RECIPIENT_FILE)}"
+AGE_ARGS=()
+if [ -n "$AGE_RECIPIENT" ]; then
+  [[ "$AGE_RECIPIENT" =~ ^age1[0-9a-z]{20,}$ ]] || die "BACKUP_AGE_RECIPIENT must be a valid age1... public key"
+  AGE_ARGS+=(-r "$AGE_RECIPIENT")
+elif [ -n "$AGE_RECIPIENT_FILE" ]; then
+  [ -r "$AGE_RECIPIENT_FILE" ] || die "BACKUP_AGE_RECIPIENT_FILE missing or unreadable: $AGE_RECIPIENT_FILE"
+  AGE_ARGS+=(-R "$AGE_RECIPIENT_FILE")
+else
+  die "BACKUP_AGE_RECIPIENT or BACKUP_AGE_RECIPIENT_FILE is required (fail-closed: refusing to write unencrypted backups)"
+fi
+command -v "$AGE" >/dev/null 2>&1 || die "age binary ($AGE) not found; refusing to write unencrypted backups"
+
 DB_HOST="$(env_get DB_HOST)"; DB_HOST="${DB_HOST:-127.0.0.1}"
 DB_PORT="$(env_get DB_PORT)"; DB_PORT="${DB_PORT:-3306}"
 DB_NAME="$(env_get DB_NAME)"
 DB_USER="$(env_get DB_USER)"
 DB_PASS="$(env_get DB_PASS)"
 [ -n "$DB_NAME" ] && [ -n "$DB_USER" ] || die "DB_NAME / DB_USER not set in $ENV_FILE"
-
-OFFSITE="${BACKUP_OFFSITE:-$(env_get BACKUP_OFFSITE)}"
-AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-$(env_get BACKUP_AGE_RECIPIENT)}"
-AGE_RECIPIENT_FILE="${BACKUP_AGE_RECIPIENT_FILE:-$(env_get BACKUP_AGE_RECIPIENT_FILE)}"
-ALLOW_PLAINTEXT="${BACKUP_ALLOW_PLAINTEXT:-$(env_get BACKUP_ALLOW_PLAINTEXT)}"
-
-AGE_ARGS=()
-USE_AGE=0
-if [ -n "$AGE_RECIPIENT" ]; then
-  [[ "$AGE_RECIPIENT" =~ ^age1[0-9a-z]{20,}$ ]] || die "BACKUP_AGE_RECIPIENT must be a valid age1... public key"
-  AGE_ARGS+=(-r "$AGE_RECIPIENT")
-  USE_AGE=1
-elif [ -n "$AGE_RECIPIENT_FILE" ]; then
-  [ -r "$AGE_RECIPIENT_FILE" ] || die "BACKUP_AGE_RECIPIENT_FILE missing or unreadable: $AGE_RECIPIENT_FILE"
-  AGE_ARGS+=(-R "$AGE_RECIPIENT_FILE")
-  USE_AGE=1
-fi
-
-if [ "$USE_AGE" = 1 ]; then
-  command -v "$AGE" >/dev/null 2>&1 || die "age binary ($AGE) not found; refusing unencrypted fallback"
-elif [ -n "$OFFSITE" ] && [ "$ALLOW_PLAINTEXT" != "1" ]; then
-  die "BACKUP_OFFSITE requires BACKUP_AGE_RECIPIENT or BACKUP_AGE_RECIPIENT_FILE (fail-closed against plaintext off-site backups)"
-fi
 
 mkdir -p "$BACKUP_DIR"
 if command -v flock >/dev/null 2>&1; then
@@ -93,25 +87,15 @@ PASS_ESC="${DB_PASS//\\/\\\\}"; PASS_ESC="${PASS_ESC//\"/\\\"}"
 printf '[client]\nhost=%s\nport=%s\nuser=%s\npassword="%s"\n' "$DB_HOST" "$DB_PORT" "$DB_USER" "$PASS_ESC" > "$CNF"
 mkdir "$WORK"
 
-echo "== backup $DB_NAME -> $OUT"
+echo "== backup $DB_NAME -> $OUT (age-encrypted)"
 # --hex-blob: VARBINARY (encrypted IBANs, TOTP secrets) survive byte-exact.
 # --no-tablespaces: no PROCESS privilege needed (MySQL 8 / MariaDB).
-if [ "$USE_AGE" = 1 ]; then
-  DB_ARTIFACT="db.sql.gz.age"
-  UPLOADS_ARTIFACT="uploads.tar.gz.age"
-  "$MYSQLDUMP" --defaults-extra-file="$CNF" --single-transaction --quick \
-    --routines --triggers --hex-blob --no-tablespaces \
-    --default-character-set=utf8mb4 "$DB_NAME" | gzip -6 | "$AGE" "${AGE_ARGS[@]}" > "$WORK/$DB_ARTIFACT"
-  [ -s "$WORK/$DB_ARTIFACT" ] || die "$DB_ARTIFACT is empty"
-else
-  DB_ARTIFACT="db.sql.gz"
-  UPLOADS_ARTIFACT="uploads.tar.gz"
-  "$MYSQLDUMP" --defaults-extra-file="$CNF" --single-transaction --quick \
-    --routines --triggers --hex-blob --no-tablespaces \
-    --default-character-set=utf8mb4 "$DB_NAME" | gzip -6 > "$WORK/$DB_ARTIFACT"
-  gzip -t "$WORK/$DB_ARTIFACT" || die "$DB_ARTIFACT is corrupt"
-  gzip -dc "$WORK/$DB_ARTIFACT" | tail -n 1 | grep -q "Dump completed" || die "dump did not complete"
-fi
+DB_ARTIFACT="db.sql.gz.age"
+UPLOADS_ARTIFACT="uploads.tar.gz.age"
+"$MYSQLDUMP" --defaults-extra-file="$CNF" --single-transaction --quick \
+  --routines --triggers --hex-blob --no-tablespaces \
+  --default-character-set=utf8mb4 "$DB_NAME" | gzip -6 | "$AGE" "${AGE_ARGS[@]}" > "$WORK/$DB_ARTIFACT"
+[ -s "$WORK/$DB_ARTIFACT" ] || die "$DB_ARTIFACT is empty"
 
 # Exact row counts (information_schema estimates are not exact on InnoDB).
 {
@@ -129,32 +113,24 @@ fi
 } > "$WORK/manifest.txt"
 grep -q '^rows ' "$WORK/manifest.txt" || die "no tables found in $DB_NAME"
 
-if [ "$USE_AGE" = 1 ]; then
-  if [ -d "$WEBROOT/uploads" ]; then
-    tar -C "$WEBROOT" -czf - uploads | "$AGE" "${AGE_ARGS[@]}" > "$WORK/$UPLOADS_ARTIFACT"
-  else
-    tar -czf - -T /dev/null | "$AGE" "${AGE_ARGS[@]}" > "$WORK/$UPLOADS_ARTIFACT"
-    echo "   (no $WEBROOT/uploads, empty archive)"
-  fi
-  [ -s "$WORK/$UPLOADS_ARTIFACT" ] || die "$UPLOADS_ARTIFACT is empty"
+if [ -d "$WEBROOT/uploads" ]; then
+  tar -C "$WEBROOT" -czf - uploads | "$AGE" "${AGE_ARGS[@]}" > "$WORK/$UPLOADS_ARTIFACT"
 else
-  if [ -d "$WEBROOT/uploads" ]; then
-    tar -C "$WEBROOT" -czf "$WORK/$UPLOADS_ARTIFACT" uploads
-  else
-    tar -czf "$WORK/$UPLOADS_ARTIFACT" -T /dev/null
-    echo "   (no $WEBROOT/uploads, empty archive)"
-  fi
+  tar -czf - -T /dev/null | "$AGE" "${AGE_ARGS[@]}" > "$WORK/$UPLOADS_ARTIFACT"
+  echo "   (no $WEBROOT/uploads, empty archive)"
 fi
+[ -s "$WORK/$UPLOADS_ARTIFACT" ] || die "$UPLOADS_ARTIFACT is empty"
 
 ( cd "$WORK" && sha256sum "$DB_ARTIFACT" "$UPLOADS_ARTIFACT" manifest.txt > SHA256SUMS )
 mv "$WORK" "$OUT"
-echo "   ok: $(du -sh "$OUT" | cut -f1), $(grep -c '^rows ' "$OUT/manifest.txt") tables (age=$USE_AGE)"
+echo "   ok: $(du -sh "$OUT" | cut -f1), $(grep -c '^rows ' "$OUT/manifest.txt") tables (encrypted)"
 
 # Retention: only our own folders, only older than KEEP_DAYS.
 find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name 'ustanomi-*' ! -name '*.partial' -mtime +"$KEEP_DAYS" -print -exec rm -rf {} + |
   sed 's/^/   removed old: /'
 
 # --- Off-site copy -----------------------------------------------------------
+OFFSITE="${BACKUP_OFFSITE:-$(env_get BACKUP_OFFSITE)}"
 [ -n "$OFFSITE" ] || { echo "   off-site: not configured (BACKUP_OFFSITE)"; exit 0; }
 # user@host:/abs/path with safe characters only; never "/" or a top-level dir.
 [[ "$OFFSITE" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:(/[A-Za-z0-9._-]+){2,}$ ]] ||

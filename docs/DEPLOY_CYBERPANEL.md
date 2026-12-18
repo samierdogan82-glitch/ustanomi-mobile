@@ -34,6 +34,10 @@ Yayılma 5 dk – 24 sa. Kontrol: `nslookup ustanomi.com 1.1.1.1`.
    # Üretmek için: php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'  (ya da: openssl rand -base64 32)
    # Anahtarı değiştirmek eski kayıtları okunamaz yapar; yedekleyin.
    USTANOMI_PAYOUT_KEY=base64-32-bayt-anahtar
+   # TCKN/VKN anahtarlı HMAC-SHA256 özeti (zorunlu; USTANOMI_PAYOUT_KEY'den AYRI olmalı).
+   # Yoksa usta başvurusu ve ödeme profili kaydı 503 döner. Anahtar döndürme desteklenmez;
+   # kaybolursa mevcut eşleşme denetimleri çalışmaz, yedeklerden ayrı çevrimdışı saklayın.
+   USTANOMI_ID_HASH_KEY=base64-32-bayt-kimlik-anahtari
    # Ters proxy (Cloudflare / yük dengeleyici) arkasında X-Forwarded-For ve X-Forwarded-Proto başlıklarına güvenmek için:
    # TRUST_PROXY=1
    # Uygulama oturumunun sunucuda saklanma süresi, saniye (varsayılan 30 gün; en az 1 saat).
@@ -114,9 +118,10 @@ ve `ADMIN_TOTP_KEY` olmadan şifreli IBAN'lar, TCKN/VKN karma özetleri ve denet
 okunamaz/doğrulanamaz; bu dosyanın ve `age` gizli anahtarının bir kopyasını yedeklerden ayrı
 (şifre yöneticisi / çevrimdışı kasa) saklayın.
 
-1. **`age` şifrelemesi (`BACKUP_AGE_RECIPIENT`).** Uzak kopya (`BACKUP_OFFSITE`) açıkken
-   şifresiz yedek göndermeyi reddeder (`fail-closed`). Çevrimdışı ürettiğiniz açık
-   anahtarı `ustanomi.env`'e ekleyin (gizli anahtarı sunucuya **koymayın**):
+1. **`age` şifrelemesi (`BACKUP_AGE_RECIPIENT`).** `scripts/backup.sh` açık anahtar veya
+   `age` ikilisi yoksa **hiçbir dosya yazmadan hata ile durur (`fail-closed`)**. Çevrimdışı
+   ürettiğiniz açık anahtarı `ustanomi.env`'e ekleyin (gizli anahtarı sunucuya **koymayın**;
+   gizli anahtar kaybolursa şifreli yedekler açılamaz):
    ```
    BACKUP_AGE_RECIPIENT=age1...
    ```
@@ -136,10 +141,12 @@ okunamaz/doğrulanamaz; bu dosyanın ve `age` gizli anahtarının bir kopyasın�
    ```
    Uzaktaki kopyalar 30 gün tutulur (`BACKUP_OFFSITE_KEEP_DAYS`). Hedef sunucuda `rsync` kurulu olmalı.
    Yedekler kişisel veri içerir: hedef klasörü yalnız bu kullanıcı okuyabilmeli (`chmod 700`).
-3. **Zamanlama** (root crontab: gece 02:30 saklama imhası, 03:15 yedek; önce `--dry-run` doğrulayın):
+3. **Zamanlama** (root crontab: gece 03:15 yedek, 04:15 saklama imhası — yedekten SONRA;
+   `--apply` satırı ancak G3 üzerinde `--dry-run` çıktısı onaylandıktan sonra etkinleştirilir):
    ```
-   30 2 * * * /usr/local/lsws/lsphp83/bin/php /home/ustanomi.com/public_html/scripts/retention-purge.php --apply >> /home/ustanomi.com/logs/retention.log 2>&1
    15 3 * * * bash /home/ustanomi.com/public_html/scripts/backup.sh >> /home/ustanomi.com/backups/backup.log 2>&1
+   # Onay sonrası etkinleştirilecek (önce --dry-run çıktısını doğrulayın):
+   # 15 4 * * * /usr/local/lsws/lsphp83/bin/php /home/ustanomi.com/public_html/scripts/retention-purge.php --apply >> /home/ustanomi.com/logs/retention.log 2>&1
    ```
 4. **Geri dönüş tatbikatı** (ayda bir; canlı veritabanına dokunmaz):
    ```

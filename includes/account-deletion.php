@@ -104,8 +104,10 @@ function account_deletion_statements(int $userId, string $anonEmail, string $ano
         ['DELETE FROM user_blocks WHERE blocker_user_id = :uid OR blocked_user_id = :uid2', [':uid' => $userId, ':uid2' => $userId]],
         ['DELETE FROM password_reset_tokens WHERE user_id = :uid', $u],
         ['DELETE FROM dm_media_uploads WHERE uploader_user_id = :uid', $u],
-        ['DELETE FROM lead_addresses WHERE lead_id IN (SELECT id FROM leads WHERE owner_customer_id = :uid AND assigned_job_id IS NULL)', $u],
-        // Paid requests stay (jobs/escrow reference them) without phone; unpaid lead descriptions are also scrubbed.
+        // Class A(a) & A(b): remove addresses on all owned leads and copied WORKSHOP addresses on pro's leads.
+        ['DELETE FROM lead_addresses WHERE lead_id IN (SELECT id FROM leads WHERE owner_customer_id = :uid)', $u],
+        ['DELETE FROM lead_addresses WHERE lead_id IN (SELECT id FROM leads WHERE assigned_pro_user_id = :uid AND service_location = "WORKSHOP")', $u],
+        // Paid requests keep their row/details (until Class B retention); unpaid lead details are scrubbed immediately.
         ['UPDATE leads SET phone = :lphone WHERE owner_customer_id = :uid', [':lphone' => $anonPhone, ':uid' => $userId]],
         ['UPDATE leads SET details = "" WHERE owner_customer_id = :uid AND assigned_job_id IS NULL', $u],
         // Apple/Google sign-in links: a leftover row would log the person

@@ -44,8 +44,12 @@ $kycHash = tckn_hash('626 018 159 64');
 check('hash is keyed HMAC-SHA256 of the digits (not raw SHA-256)',
     strlen($kycHash) === 64
     && $kycHash === tckn_hash('62601815964')
+    && $kycHash === identity_hash_upgrade(identity_hash_v1('62601815964'))
     && $kycHash !== hash('sha256', '62601815964')
     && $kycHash !== tckn_hash('62601815964', str_repeat("\x38", 32)));
+require_once __DIR__ . '/../../includes/payout.php';
+check('tckn_hash matches tax_id_hash for same input and key',
+    tckn_hash('62601815964') === tax_id_hash('62601815964'));
 $prevKycIdKey === false ? putenv(IDENTITY_HASH_KEY_ENV) : putenv(IDENTITY_HASH_KEY_ENV . '=' . $prevKycIdKey);
 
 $good = [

@@ -15,18 +15,40 @@ function check(string $name, bool $ok): void
     }
 }
 
+check('SD-4 retention durations match §2.5 specification exactly', RETENTION_DAYS === [
+    'security_audit_logs'   => 730,
+    'admin_sessions'        => 30,
+    'auth_sessions'         => 60,
+    'password_reset_tokens' => 30,
+    'rate_limits'           => 1,
+    'crash_reports'         => 90,
+    'dm_media_orphans'      => 1,
+    'quarantine_media'      => 30,
+    'lead_addresses'        => 30,
+    'deleted_job_records'   => 1095,
+]);
+
 $src = (string)file_get_contents(__DIR__ . '/../../includes/retention.php');
 foreach (RETENTION_PROTECTED_TABLES as $prot) {
     check("retention never deletes from $prot",
         preg_match('/DELETE\s+FROM\s+' . preg_quote($prot, '/') . '\b/i', $src) !== 1);
 }
 $cli = (string)file_get_contents(__DIR__ . '/../../scripts/retention-purge.php');
-check('retention CLI requires CLI SAPI and supports --apply',
-    str_contains($cli, "PHP_SAPI !== 'cli'") && str_contains($cli, '--apply') && str_contains($cli, 'RETENTION_PURGE'));
+check('SD-1 retention CLI calls defined retention_uploads_root() and requires CLI SAPI',
+    str_contains($cli, "PHP_SAPI !== 'cli'")
+    && str_contains($cli, 'retention_uploads_root()')
+    && !str_contains($cli, 'upload_root_dir(')
+    && str_contains($cli, '--apply')
+    && str_contains($cli, 'RETENTION_PURGE'));
 
 if (extension_loaded('pdo_sqlite')) {
     $db = new PDO('sqlite::memory:');
     $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $db->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, deleted_at TEXT NULL)');
+    $db->exec('CREATE TABLE leads (id INTEGER PRIMARY KEY, state TEXT, updated_at TEXT, assigned_job_id TEXT NULL, details TEXT)');
+    $db->exec('CREATE TABLE lead_addresses (lead_id INTEGER PRIMARY KEY, private_address TEXT)');
+    $db->exec('CREATE TABLE service_requests (id INTEGER PRIMARY KEY, request_code TEXT, customer_id INT, master_id INT NULL, title TEXT, description TEXT, agreed_amount_cents INT, escrow_status TEXT, updated_at TEXT)');
+    $db->exec('CREATE TABLE uploaded_documents (id INTEGER PRIMARY KEY, service_request_id INT NULL, lead_id INT NULL, doc_category TEXT, stored_filename TEXT)');
     $db->exec('CREATE TABLE rate_limits (bucket TEXT, subject TEXT, window_start TEXT, hits INT, PRIMARY KEY (bucket, subject, window_start))');
     $db->exec('CREATE TABLE password_reset_tokens (id INTEGER PRIMARY KEY, expires_at TEXT, used_at TEXT NULL)');
     $db->exec('CREATE TABLE auth_sessions (id INTEGER PRIMARY KEY, expires_at TEXT, revoked_at TEXT NULL)');
@@ -37,27 +59,45 @@ if (extension_loaded('pdo_sqlite')) {
     $db->exec('CREATE TABLE ledger_transactions (id INTEGER PRIMARY KEY)');
     $db->exec('INSERT INTO ledger_transactions VALUES (1), (2)');
 
-    $now = strtotime('2026-12-18 12:00:00 UTC');
+    $now = strtotime('2026-12-19 00:00:00 UTC');
     $ts = static fn(int $daysAgo): string => gmdate('Y-m-d H:i:s', $now - ($daysAgo * 86400));
 
-    // Seed expired vs fresh rows in every class (+ multi-row batch test on rate_limits)
     $db->prepare('INSERT INTO rate_limits VALUES (?,?,?,1),(?,?,?,1),(?,?,?,1)')
-        ->execute(['otp', 's1', $ts(8), 'otp', 's2', $ts(9), 'otp', 'fresh', $ts(2)]);
+        ->execute(['otp', 's1', $ts(2), 'otp', 's2', $ts(3), 'otp', 'fresh', $ts(0)]);
     $db->prepare('INSERT INTO password_reset_tokens VALUES (1, ?, NULL), (2, ?, ?), (3, ?, NULL)')
         ->execute([$ts(31), $ts(-1), $ts(35), $ts(5)]);
     $db->prepare('INSERT INTO auth_sessions VALUES (1, ?, NULL), (2, ?, ?), (3, ?, NULL)')
-        ->execute([$ts(91), $ts(-10), $ts(95), $ts(-10)]);
+        ->execute([$ts(61), $ts(-10), $ts(65), $ts(-10)]);
     $db->prepare('INSERT INTO admin_sessions VALUES (1, ?, NULL), (2, ?, NULL)')
-        ->execute([$ts(91), $ts(-5)]);
+        ->execute([$ts(31), $ts(-5)]);
     $db->prepare('INSERT INTO crash_reports VALUES (1, ?), (2, ?)')
         ->execute([$ts(91), $ts(20)]);
     $db->prepare('INSERT INTO security_audit_logs VALUES (1, ?), (2, ?)')
         ->execute([$ts(731), $ts(100)]);
 
+    // SD-4: lead_addresses (30d on CANCELLED/EXPIRED) + Class B deleted_job_records (1095d)
+    $db->prepare('INSERT INTO users VALUES (1, ?), (2, NULL)')->execute([$ts(1200)]);
+    $db->prepare('INSERT INTO leads VALUES (10, "CANCELLED", ?, NULL, ""), (11, "OPEN_FOR_OFFERS", ?, NULL, ""), (12, "COMPLETED", ?, "JOB-OLD", "Eski talep metni"), (13, "COMPLETED", ?, "JOB-NEW", "Yeni talep metni")')
+        ->execute([$ts(35), $ts(60), $ts(1100), $ts(100)]);
+    $db->exec('INSERT INTO lead_addresses VALUES (10, "Eski iptal adresi"), (11, "Açık talep adresi")');
+    $db->prepare('INSERT INTO service_requests VALUES
+        (100, "JOB-OLD", 1, 2, "Eski İş", "Eski açıklama", 50000, "CUSTOMER_APPROVED_RELEASED", ?),
+        (101, "JOB-NEW", 1, 2, "Taze İş", "Taze açıklama", 60000, "CUSTOMER_APPROVED_RELEASED", ?),
+        (102, "JOB-LIVE", 2, NULL, "Canlı Kullanıcı", "Kalsın", 70000, "CUSTOMER_APPROVED_RELEASED", ?)')
+        ->execute([$ts(1100), $ts(100), $ts(1200)]);
+
     $tmp = sys_get_temp_dir() . '/ustanomi_ret_' . bin2hex(random_bytes(6));
     mkdir($tmp . '/dm', 0750, true);
+    mkdir($tmp . '/documents', 0750, true);
     mkdir($tmp . '/' . USTANOMI_REMOVED_DIR . '/stories', 0750, true);
     mkdir($tmp . '/outside', 0750, true);
+
+    $oldDocFn = str_repeat('d', 32) . '.jpg';
+    $freshDocFn = str_repeat('e', 32) . '.jpg';
+    file_put_contents($tmp . '/documents/' . $oldDocFn, 'old-evidence');
+    file_put_contents($tmp . '/documents/' . $freshDocFn, 'fresh-evidence');
+    $db->prepare('INSERT INTO uploaded_documents VALUES (1, 100, 12, "AFTER_PHOTO", ?), (2, 101, 13, "AFTER_PHOTO", ?)')
+        ->execute([$oldDocFn, $freshDocFn]);
 
     $orphanOldFn = str_repeat('a', 32) . '.jpg';
     $orphanFreshFn = str_repeat('b', 32) . '.jpg';
@@ -66,7 +106,7 @@ if (extension_loaded('pdo_sqlite')) {
     file_put_contents($tmp . '/dm/' . $orphanFreshFn, 'fresh');
     file_put_contents($tmp . '/dm/' . $attachedOldFn, 'attached');
     $db->prepare('INSERT INTO dm_media_uploads VALUES (?, NULL, ?), (?, NULL, ?), (?, 99, ?)')
-        ->execute([$orphanOldFn, $ts(8), $orphanFreshFn, $ts(2), $attachedOldFn, $ts(100)]);
+        ->execute([$orphanOldFn, $ts(2), $orphanFreshFn, $ts(0), $attachedOldFn, $ts(100)]);
 
     $quarOld = $tmp . '/' . USTANOMI_REMOVED_DIR . '/stories/old.mp4';
     $quarFresh = $tmp . '/' . USTANOMI_REMOVED_DIR . '/keep.jpg';
@@ -82,29 +122,43 @@ if (extension_loaded('pdo_sqlite')) {
     $symlinkCreated = @symlink($tmp . '/outside', $symPath);
 
     try {
-        // Dry-run leaves everything intact
         $dry = retention_purge($db, $tmp, false, $now, 1);
-        check('dry-run counts all expired items without deleting',
+        check('dry-run counts all 10 expired classes without deleting',
             !$dry['apply']
             && $dry['counts'] === [
-                'rate_limits'           => 2,
-                'password_reset_tokens' => 2,
-                'auth_sessions'         => 2,
+                'security_audit_logs'   => 1,
                 'admin_sessions'        => 1,
+                'auth_sessions'         => 2,
+                'password_reset_tokens' => 2,
+                'rate_limits'           => 2,
                 'crash_reports'         => 1,
                 'dm_media_orphans'      => 1,
-                'security_audit_logs'   => 1,
                 'quarantine_media'      => 1,
+                'lead_addresses'        => 1,
+                'deleted_job_records'   => 1,
             ]
-            && $dry['total'] === 11
-            && (int)$db->query('SELECT COUNT(*) FROM rate_limits')->fetchColumn() === 3
-            && file_exists($tmp . '/dm/' . $orphanOldFn)
-            && file_exists($quarOld));
+            && $dry['total'] === 13
+            && file_exists($tmp . '/documents/' . $oldDocFn)
+            && (int)$db->query('SELECT COUNT(*) FROM lead_addresses')->fetchColumn() === 2);
 
-        // Apply deletes only expired records/files, batch=1 exercises loop cleanly
         $app = retention_purge($db, $tmp, true, $now, 1);
         check('apply deletes exact expired counts across batches',
-            $app['apply'] && $app['counts'] === $dry['counts'] && $app['total'] === 11);
+            $app['apply'] && $app['counts'] === $dry['counts'] && $app['total'] === 13);
+
+        check('SD-4 lead_addresses purged only on aged CANCELLED/EXPIRED lead',
+            (int)$db->query('SELECT COUNT(*) FROM lead_addresses WHERE lead_id = 10')->fetchColumn() === 0
+            && (int)$db->query('SELECT COUNT(*) FROM lead_addresses WHERE lead_id = 11')->fetchColumn() === 1);
+
+        check('SD-4 Class B blanks text & removes evidence file while preserving service_requests row and amounts',
+            (int)$db->query('SELECT COUNT(*) FROM service_requests WHERE id = 100')->fetchColumn() === 1
+            && (int)$db->query('SELECT agreed_amount_cents FROM service_requests WHERE id = 100')->fetchColumn() === 50000
+            && $db->query('SELECT title FROM service_requests WHERE id = 100')->fetchColumn() === ''
+            && $db->query('SELECT description FROM service_requests WHERE id = 100')->fetchColumn() === ''
+            && $db->query('SELECT details FROM leads WHERE id = 12')->fetchColumn() === ''
+            && !file_exists($tmp . '/documents/' . $oldDocFn)
+            && $db->query('SELECT title FROM service_requests WHERE id = 101')->fetchColumn() === 'Taze İş'
+            && file_exists($tmp . '/documents/' . $freshDocFn)
+            && $db->query('SELECT title FROM service_requests WHERE id = 102')->fetchColumn() === 'Canlı Kullanıcı');
 
         check('fresh DB rows and protected tables preserved',
             (int)$db->query('SELECT COUNT(*) FROM rate_limits')->fetchColumn() === 1
@@ -133,7 +187,6 @@ if (extension_loaded('pdo_sqlite')) {
             check('symlink inside quarantine was not followed', file_exists($outsideTarget) && is_link($symPath));
         }
 
-        // Second apply run must be a no-op
         $again = retention_purge($db, $tmp, true, $now, 1);
         check('second retention run is idempotent', $again['total'] === 0);
     } finally {
