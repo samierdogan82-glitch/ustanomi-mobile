@@ -38,7 +38,7 @@ foreach ([$phones[0]=>1062, '05550000101'=>3819, '+12125550123'=>3819] as $numbe
 }
 
 $count = (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
-foreach (['register_kyc','forgot_password_request','forgot_password_reset'] as $action) {
+foreach (['login','register_kyc','forgot_password_request','forgot_password_reset'] as $action) {
     [$status, $result] = $cust->req('POST','/api/auth_kyc.php', ['action'=>$action,'phone'=>$phones[0]]);
     n03($action . ' disabled', $status === 403 && $result['errorCode'] === 'PILOT_OTP_ONLY');
 }
@@ -65,22 +65,22 @@ foreach (glob(getenv('E2E_TMP') . '/sess_*') ?: [] as $session) {
 }
 n03('L5 session files checked', count(glob(getenv('E2E_TMP') . '/sess_*') ?: []) > 0);
 
-// A legacy reset might have assigned a known password to an OTP-only account.
+// N03-PAROLA: legacy password login is closed on auth_kyc.php (403 PILOT_OTP_ONLY);
+// admin/auth.php stays open and enforces pseudonymized per-email rate limits.
 $syntheticPassword = bin2hex(random_bytes(16));
 $pdo->prepare('UPDATE users SET password_hash=? WHERE id=?')
     ->execute([password_hash($syntheticPassword, PASSWORD_DEFAULT), $cust->id]);
-[$code] = $cust->req('POST','/api/auth_kyc.php',['action'=>'login','email'=>'905550000101@phone.ustanomi.invalid',
+[$code, $loginRes] = $cust->req('POST','/api/auth_kyc.php',['action'=>'login','email'=>'905550000101@phone.ustanomi.invalid',
     'password'=>$syntheticPassword]);
-n03('OTP account cannot use an old password', $code === 401);
+n03('OTP account cannot use password login', $code === 403 && ($loginRes['errorCode'] ?? '') === 'PILOT_OTP_ONLY');
 $email = 'audit-user@example.invalid';
-foreach (['auth_kyc','admin/auth'] as $path) {
-    [$code] = $cust->req('POST','/api/' . $path . '.php',['action'=>'login','email'=>$email,'password'=>bin2hex(random_bytes(16))]);
-    n03('failed login recorded', $code === 401);
-}
+[$appCode, $appRes] = $cust->req('POST','/api/auth_kyc.php',['action'=>'login','email'=>$email,'password'=>bin2hex(random_bytes(16))]);
+n03('legacy password login closed for email accounts too', $appCode === 403 && ($appRes['errorCode'] ?? '') === 'PILOT_OTP_ONLY');
+[$code] = $cust->req('POST','/api/admin/auth.php',['action'=>'login','email'=>$email,'password'=>bin2hex(random_bytes(16))]);
+n03('admin failed login recorded', $code === 401);
 $target = $pdo->query("SELECT target_id FROM admin_audit_log WHERE action='ADMIN_LOGIN_FAILED' ORDER BY id DESC LIMIT 1")->fetchColumn();
 n03('admin login pseudonym', $target !== $email && $target === admin_login_target(strtoupper($email)));
-n03('no user email in audit', $pdo->query("SELECT COUNT(*) FROM security_audit_logs WHERE action='LOGIN_FAILED'
-    AND target_id IS NULL")->fetchColumn() == 2);
+n03('no user email in audit', (int)$pdo->query("SELECT COUNT(*) FROM security_audit_logs WHERE action='LOGIN_FAILED'")->fetchColumn() === 0);
 for ($i=0; $i<4; ++$i) {
     admin_audit(null, 'ADMIN_TOTP_FAILED', 'ADMIN_EMAIL', $target, null, null, '');
 }

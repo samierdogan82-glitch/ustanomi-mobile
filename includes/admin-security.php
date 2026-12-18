@@ -290,14 +290,21 @@ function admin_audit(?array $admin, string $action, string $targetType, ?string 
 }
 
 /** Pseudonymous audit key, shared by login, TOTP and the abuse counter.
- * Derive a separate keyed digest from the existing admin secret. */
-function admin_login_target(string $email): ?string {
+ * Always returns a non-null 64-char hex digest so per-email rate limiting
+ * continues to function even if ADMIN_TOTP_KEY is unset. */
+function admin_login_target(string $email): string {
+    $normalized = mb_strtolower(trim($email));
     $secret = (string)getenv('ADMIN_TOTP_KEY');
-    if ($secret === '') {
-        return null;
+    if ($secret !== '') {
+        $key = hash_hkdf('sha256', $secret, 32, 'ustanomi/admin-login-audit/v1');
+        return hash_hmac('sha256', $normalized, $key);
     }
-    $key = hash_hkdf('sha256', $secret, 32, 'ustanomi/admin-login-audit/v1');
-    return hash_hmac('sha256', mb_strtolower(trim($email)), $key);
+    $fallbackSecret = (string)(getenv('APP_KEY') ?: getenv('DB_PASS') ?: '');
+    if ($fallbackSecret !== '') {
+        $key = hash_hkdf('sha256', $fallbackSecret, 32, 'ustanomi/admin-login-audit-fallback/v1');
+        return hash_hmac('sha256', $normalized, $key);
+    }
+    return hash('sha256', 'ustanomi/admin-login-audit-unkeyed/v1:' . $normalized);
 }
 
 /** True when 5+ failed logins came from this IP or for this e-mail in the last 15 minutes. */

@@ -40,7 +40,13 @@ check('admin target opaque and stable', strlen((string)$tag) === 64 && $tag === 
 putenv('ADMIN_TOTP_KEY=' . base64_encode(random_bytes(32)));
 check('rotation changes pseudonym', $tag !== admin_login_target('test@example.invalid'));
 putenv('ADMIN_TOTP_KEY');
-check('no plaintext fallback', admin_login_target('test@example.invalid') === null);
+$unkeyedTag = admin_login_target(' Test@EXAMPLE.invalid ');
+check('no plaintext fallback and counter stays active without ADMIN_TOTP_KEY',
+    strlen($unkeyedTag) === 64
+    && preg_match('/^[a-f0-9]{64}$/', $unkeyedTag) === 1
+    && !str_contains($unkeyedTag, 'example')
+    && $unkeyedTag === admin_login_target('test@example.invalid')
+    && $unkeyedTag !== $tag);
 
 $api = __DIR__ . '/../../api/';
 foreach (['me','stories','upload_document','apple_login','send_otp','client_log'] as $name) {
@@ -48,8 +54,9 @@ foreach (['me','stories','upload_document','apple_login','send_otp','client_log'
     check("safe audit and log calls $name", !preg_match('/(?:log_security_audit|error_log)\([^;]*(?:getMessage\(|->error\b)/s', $src));
 }
 $auth = file_get_contents($api . 'auth_kyc.php');
-check('no registration or reset write path', !str_contains($auth, 'INSERT INTO users')
-    && !str_contains($auth, 'password_reset_tokens') && !str_contains($auth, 'UPDATE users SET password_hash'));
+check('no registration, password login or reset write path', !str_contains($auth, 'INSERT INTO users')
+    && !str_contains($auth, 'password_reset_tokens') && !str_contains($auth, 'UPDATE users SET password_hash')
+    && !str_contains($auth, 'password_verify(') && str_contains($auth, "'login'"));
 $verify = file_get_contents($api . 'verify_otp.php');
 check('no plaintext OTP session field or oldest account selection', !str_contains($verify, '_otp_verified_phone')
     && !str_contains($verify, 'ORDER BY id ASC') && str_contains($verify, 'PHONE_REVIEW_REQUIRED'));
