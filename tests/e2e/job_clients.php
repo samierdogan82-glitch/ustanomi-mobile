@@ -58,7 +58,7 @@ final class AppClient
         if ($this->csrf !== null) {
             $h[] = 'X-CSRF-Token: ' . $this->csrf;
         }
-        if (($json['video'] ?? null) instanceof CURLStringFile) {
+        if (($json['video'] ?? $json['media'] ?? $json['document'] ?? null) instanceof CURLStringFile) {
             curl_setopt($ch, CURLOPT_POSTFIELDS, $json);
         } elseif ($json !== null) {
             $h[] = 'Content-Type: application/json';

@@ -52,8 +52,7 @@ check('H.264 main + AAC stereo', str_contains($cmd, '-c:v libx264') && str_conta
 check('bitrate, peak and buffer follow the rendition', str_contains($cmd, '-b:v 2500k') && str_contains($cmd, '-maxrate 3000k') && str_contains($cmd, '-bufsize 5000k') && str_contains($cmd, '-b:a 128k'));
 check('a keyframe at every segment start', str_contains($cmd, '-sc_threshold 0') && str_contains($cmd, 'n_forced*' . HLS_SEGMENT_SECONDS));
 check('VOD playlist with 4 s segments', str_contains($cmd, '-hls_time 4') && str_contains($cmd, '-hls_playlist_type vod'));
-// PHP on Windows turns % into a space inside escapeshellarg(); the server is Linux.
-check('segment and playlist paths carry the rendition name', preg_match('#/out/dir/720p_.03d[.]ts#', $cmd) === 1 && str_contains($cmd, '720p.m3u8'));
+check('segment and playlist paths carry the rendition name', preg_match('#/out/dir/720p_%03d[.]ts#', $cmd) === 1 && str_contains($cmd, '720p.m3u8'));
 check('paths are shell-quoted', str_contains($cmd, escapeshellarg('/v/in put.mp4')));
 check('audio is optional (silent clips still convert)', str_contains($cmd, '-map 0:a:0?'));
 check('a hostile rendition name cannot leave the folder', !str_contains(ffmpeg_hls_command('ffmpeg', 'in', '/out', ['name' => '../x; rm', 'height' => 480, 'video_kbps' => 1, 'audio_kbps' => 1]), '..'));

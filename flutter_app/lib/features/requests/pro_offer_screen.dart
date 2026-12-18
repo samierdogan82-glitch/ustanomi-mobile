@@ -67,17 +67,31 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
     if (offer == null) return;
     try {
       final MessagesRepository repo = ref.read(messagesRepositoryProvider);
-      final ChatThread? thread = (await repo.inbox())
-          .threads
-          .where((t) => t.other.userId == offer.customerId && !t.isRequest)
-          .firstOrNull;
-      final List<ChatMessage> messages = thread == null
-          ? <ChatMessage>[]
-          : (await repo.thread(thread.threadCode))
-              .messages
-              .reversed
-              .where((m) => !m.pending && !m.isPhoto && m.body.isNotEmpty)
-              .toList();
+      // Only accepted conversations. The API verifies the message belongs
+      // to both parties of this offer before accepting the revision.
+      final threads =
+          (await repo.inbox()).threads.where((t) => !t.isRequest).toList();
+      if (!mounted || _editing != offer) return;
+      if (threads.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Seçilebilir bir sohbet yok.')));
+        return;
+      }
+      final thread = await showModalBottomSheet<ChatThread>(
+        context: context,
+        builder: (ctx) => ListView(children: [
+          const ListTile(title: Text('Bu işe ait müşteri sohbetini seçin')),
+          for (final t in threads)
+            ListTile(
+                title: Text(t.other.name), onTap: () => Navigator.pop(ctx, t)),
+        ]),
+      );
+      if (thread == null || !mounted || _editing != offer) return;
+      final List<ChatMessage> messages = (await repo.thread(thread.threadCode))
+          .messages
+          .reversed
+          .where((m) => !m.pending && !m.isPhoto && m.body.isNotEmpty)
+          .toList();
       if (!mounted || _editing != offer) return;
       if (messages.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(

@@ -298,13 +298,13 @@ if ($action === 'create_request') {
     // Retired: jobs are created only by checkout.php from an accepted offer
     // (server-computed amount, assigned pro). A free-form job with a client
     // amount and no pro was a way to fake "held" work.
-    require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
+    require_authenticated_user(['CUSTOMER', 'MASTER']);
     json_response(['success' => false, 'message' => 'İşler yalnız teklif kabulüyle oluşturulur.'], 410);
 }
 
 // Notify the customer once. The scheduled review never releases money.
 if ($action === 'mark_done') {
-    $user      = require_authenticated_user(['MASTER', 'ADMIN']);
+    $user      = require_authenticated_user(['MASTER']);
     $requestId = (int)($payload['request_id'] ?? 0);
     enforce_waf_rate_limit('escrow_mark_done', 20, 3600);
     $pdo = db();
@@ -332,7 +332,7 @@ if ($action === 'mark_done') {
 }
 
 if ($action === 'transition_escrow' || $action === 'visit') {
-    $user      = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
+    $user      = require_authenticated_user(['CUSTOMER', 'MASTER']);
     $requestId = (int)($payload['request_id'] ?? 0);
     $nextState = $action === 'visit' ? 'VISIT' : trim((string)($payload['next_status'] ?? ''));
 

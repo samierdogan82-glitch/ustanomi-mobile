@@ -24,6 +24,13 @@ check('gone from the public folder', !is_file("$root/videos/$f"));
 check('kept under _removed', is_file("$root/_removed/videos/$f"));
 check('path traversal ignored', quarantine_uploads(['../../x/' . str_repeat('b', 32) . '.jpg'], $root) === 0);
 
+$dir = str_repeat('b', 32);
+mkdir("$root/hls/$dir", 0750, true);
+file_put_contents("$root/hls/$dir/master.m3u8", 'test');
+file_put_contents("$root/hls/$dir/480p_000.ts", 'test');
+check('only a complete HLS directory can move', quarantine_uploads(["hls/$dir/480p_000.ts", "hls/$dir/..", 'hls/..', "hls/$dir\n"], $root) === 0);
+check('HLS directory moved once', quarantine_uploads(["hls/$dir", "hls/$dir"], $root) === 1
+    && !is_dir("$root/hls/$dir") && is_file("$root/_removed/hls/$dir/480p_000.ts"));
 $api = (string)file_get_contents(__DIR__ . '/../../api/social.php');
 check('post delete quarantines its files', str_contains($api, 'quarantine_uploads(post_media_paths($pdo, (int)$postId))'));
 $st = (string)file_get_contents(__DIR__ . '/../../api/stories.php');

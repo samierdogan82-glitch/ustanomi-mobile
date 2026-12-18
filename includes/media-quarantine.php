@@ -16,18 +16,19 @@ function quarantine_uploads(array $relPaths, ?string $uploadsRoot = null): int
     $root = $uploadsRoot ?? dirname(__DIR__) . '/uploads';
     $moved = 0;
     foreach ($relPaths as $rel) {
-        if (!is_string($rel) || preg_match('#^[a-z_]+/[a-f0-9]{32}\.[a-z0-9]{2,4}$#', $rel) !== 1) {
+        $hls = is_string($rel) && preg_match('#^hls/[a-f0-9]{32}$#D', $rel);
+        if (!$hls && (!is_string($rel) || !preg_match('#^[a-z_]+/[a-f0-9]{32}\.[a-z0-9]{2,4}$#D', $rel))) {
             continue;
         }
         $from = $root . '/' . $rel;
-        if (!is_file($from)) {
+        if (is_link($from) || is_link(dirname($from)) || ($hls ? !is_dir($from) : !is_file($from))) {
             continue;
         }
         $to = $root . '/' . USTANOMI_REMOVED_DIR . '/' . $rel;
         if (!is_dir(dirname($to)) && !@mkdir(dirname($to), 0750, true) && !is_dir(dirname($to))) {
             continue;
         }
-        if (@rename($from, $to)) {
+        if (!file_exists($to) && !is_link(dirname($to)) && @rename($from, $to)) {
             $moved++;
         }
     }
@@ -37,10 +38,13 @@ function quarantine_uploads(array $relPaths, ?string $uploadsRoot = null): int
 /** Upload paths of one post: video, poster, photos. @return list<string> */
 function post_media_paths(PDO $pdo, int $postId): array
 {
-    $q = $pdo->prepare('SELECT video_filename, poster_filename FROM talent_posts WHERE id = :id');
+    $q = $pdo->prepare('SELECT video_filename, poster_filename, hls_dir FROM talent_posts WHERE id = :id');
     $q->execute([':id' => $postId]);
     $row = $q->fetch() ?: [];
     $out = [];
+    if (preg_match('/^[a-f0-9]{32}$/D', (string)($row['hls_dir'] ?? ''))) {
+        $out[] = 'hls/' . $row['hls_dir'];
+    }
     if (!empty($row['video_filename'])) {
         $out[] = 'videos/' . $row['video_filename'];
     }

@@ -32,7 +32,7 @@ check('access sql rejects bad placeholders', (static function (): bool {
     }
 })());
 check('private media goes through the endpoint', str_contains((string)story_media_url_for(7, 'CLOSE_FRIENDS', str_repeat('a', 32) . '.jpg'), '/api/story_media.php?id=7'));
-check('public media stays a file URL', str_contains((string)story_media_url_for(7, 'PUBLIC', str_repeat('a', 32) . '.jpg'), '/uploads/stories/'));
+check('public media also checks visibility', str_contains((string)story_media_url_for(7, 'PUBLIC', str_repeat('a', 32) . '.jpg'), '/api/story_media.php?id=7'));
 check('private media URL carries no file name', !str_contains((string)story_media_url_for(7, 'CLOSE_FRIENDS', str_repeat('a', 32) . '.jpg'), str_repeat('a', 32)));
 
 // Byte ranges

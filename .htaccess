@@ -24,7 +24,9 @@ ServerSignature Off
     # Uploaded files are data, never code (works on Apache and OpenLiteSpeed).
     RewriteRule ^uploads/.*\.(?i:php|phtml|phar|pl|py|cgi|sh)$ - [F,L]
 
-    # Close-friends story media: only through api/story_media.php (access-checked).
+    # Revocable media must pass through the visibility checks even for existing files.
+    RewriteRule ^uploads/(videos|posters|photos|hls)(/|$) api/post_media.php [L,NC]
+    RewriteRule ^uploads/stories(/|$) - [F,L,NC]
     RewriteRule ^uploads/stories_private(/|$) - [F,L,NC]
     # KYC documents, lead photos, dispute evidence and chat photos: only
     # through api/media.php (access-checked).

@@ -110,6 +110,11 @@ try {
     $allowPdf = in_array($docCategory, ['MEB_MYK_CERTIFICATE', 'CERTIFICATE', 'ID_CARD'], true);
     $verified = validate_uploaded_file_magic($_FILES['document'], $allowPdf, $maxBytes);
 
+    if ($verified['mime'] !== 'application/pdf') {
+        require_once __DIR__ . '/../includes/safe-image.php';
+        $verified = sanitize_upload_image($_FILES['document']['tmp_name'], $verified, $maxBytes);
+    }
+
     $uploadDir = dirname(__DIR__) . '/uploads/documents';
     if (!is_dir($uploadDir) && !mkdir($uploadDir, 0750, true) && !is_dir($uploadDir)) {
         throw new RuntimeException('Yükleme dizini oluşturulamadı.');

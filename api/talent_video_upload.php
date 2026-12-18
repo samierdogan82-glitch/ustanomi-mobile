@@ -91,6 +91,8 @@ $poster = null;
 if (!empty($_FILES['poster']) && is_array($_FILES['poster']) && (int)($_FILES['poster']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
     try {
         $poster = validate_uploaded_poster($_FILES['poster']);
+        require_once __DIR__ . '/../includes/safe-image.php';
+        $poster = sanitize_upload_image($_FILES['poster']['tmp_name'], $poster, USTANOMI_POSTER_MAX_BYTES);
     } catch (RuntimeException $ex) {
         json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
     }
@@ -145,8 +147,7 @@ if ($trim !== null) {
 }
 
 // The server measures the clip itself (ffprobe); the device's number is only
-// a fallback where ffmpeg is not installed. Then the file is made playable on
-// every phone and browser (H.264/AAC MP4, faststart).
+// a preliminary duration check. Publishing requires a sanitized H.264/AAC MP4.
 try {
     $measured = trusted_video_duration($destPath, is_int($durationMs) ? $durationMs : null,
         $maxDurationMs, 'Video en fazla 10 dakika olabilir.');
@@ -162,8 +163,10 @@ if ($delivered !== null) {
     $video['stored_filename'] = $delivered['stored_filename'];
     $video['mime']            = $delivered['mime'];
     $video['size']            = $delivered['size'];
-} elseif (ffmpeg_binary() !== null) {
+} else {
+    @unlink($destPath);
     log_security_audit('VIDEO_DELIVERY_FAILED', 'TALENT_POST', null, ['mime' => $video['mime']]);
+    json_response(['status' => 'error', 'message' => 'Video güvenli biçimde işlenemedi.'], 503);
 }
 
 // Poster: the one the app sent, else a frame extracted with ffmpeg (if installed).

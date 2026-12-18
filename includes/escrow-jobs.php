@@ -46,17 +46,7 @@ function checkout_job_row(array $lead, array $offer, int $totalKurus, string $jo
  */
 function escrow_actions_for(string $status, string $role): array
 {
-    // Money states (FUNDS_HELD_IN_POOL, REFUNDED) never move from the app:
-    // paid only by a verified webhook, refunded only by the admin panel
-    // (four-eyes + provider refund). An app-side ADMIN gets the party moves.
-    if ($role === 'ADMIN') {
-        return match ($status) {
-            'FUNDS_HELD_IN_POOL' => ['WORK_IN_PROGRESS', 'DISPUTED'],
-            'WORK_IN_PROGRESS'   => ['CUSTOMER_APPROVED_RELEASED', 'DISPUTED'],
-            'DISPUTED'           => ['CUSTOMER_APPROVED_RELEASED'],
-            default              => [],
-        };
-    }
+    // No app-side ADMIN moves. Dispute decisions require the admin panel.
     if ($role === 'MASTER') {
         return $status === 'FUNDS_HELD_IN_POOL' ? ['WORK_IN_PROGRESS'] : [];
     }
@@ -84,12 +74,14 @@ function escrow_transition_denied(array $req, string $role, int $userId, string 
     if (in_array($next, ['FUNDS_HELD_IN_POOL', 'REFUNDED', 'PENDING_PAYMENT'], true)) {
         return 'NOT_FROM_APP';
     }
+    if (!in_array($role, ['MASTER', 'CUSTOMER'], true)) {
+        return 'NOT_FROM_APP';
+    }
     // What the user is ON THIS JOB decides, not the account role: a customer
     // who later became a pro still releases/disputes the jobs they ordered.
     $party = match (true) {
         (int)$req['customer_id'] === $userId          => 'CUSTOMER',
         (int)($req['master_id'] ?? 0) === $userId     => 'MASTER',
-        $role === 'ADMIN'                             => 'ADMIN',
         default                                       => null,
     };
     if ($party === null) {

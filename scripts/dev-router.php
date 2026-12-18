@@ -21,7 +21,7 @@ $root = dirname(__DIR__);
 $web  = rtrim((string)(getenv('USTANOMI_WEB_DIR') ?: $root . '/web_preview_local'), '/\\');
 $path = rawurldecode((string)(parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?? '/'));
 
-if (str_contains($path, '..') || str_contains($path, "\0")) {
+if (str_contains($path, '\\') || preg_match('#//|/\.(?:/|$)#', $path) || str_contains($path, '..') || str_contains($path, "\0")) {
     http_response_code(400);
     return true;
 }
@@ -38,7 +38,7 @@ if ($path === '/includes/admin-rbac-policy.json') {
 // Same denies as .htaccess: private story media, code in uploads, private dirs.
 // Case-insensitive: the Windows file system would otherwise serve
 // /uploads/STORIES_PRIVATE/... straight from disk.
-if (preg_match('#^/uploads/(stories_private|documents|dm|_removed)(/|$)#i', $path) === 1
+if (preg_match('#^/uploads/(stories|stories_private|documents|dm|_removed)(/|$)#i', $path) === 1
     || preg_match('#^/uploads/.*\.(php|phtml|phar|pl|py|cgi|sh)$#i', $path) === 1
     || preg_match('#^/(includes|database|scripts|tests|vendor|docs|\.git|\.claude)(/|$)#i', $path) === 1
     || preg_match('#\.(env|sql|md|log|lock)$#i', $path) === 1) {
@@ -51,6 +51,11 @@ if (preg_match('#^/api/[A-Za-z0-9_/-]+\.php$#', $path) === 1 && is_file($root . 
     $_SERVER['SCRIPT_FILENAME'] = $root . $path;
     chdir(dirname($root . $path));
     require $root . $path;
+    return true;
+}
+
+if (preg_match('#^/uploads/(videos|posters|photos|hls)(/|$)#i', $path)) {
+    require $root . '/api/post_media.php';
     return true;
 }
 

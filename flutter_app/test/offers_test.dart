@@ -49,10 +49,16 @@ void main() {
     final CheckoutResult r = CheckoutResult.fromJson(<String, Object?>{
       'escrowStatus': 'PENDING_PAYMENT',
       'requiresAction': true,
-      'paymentUrl': 'https://provider.example/3ds/abc',
+      'paymentUrl': 'https://www.paytr.com/odeme/guvenli/abc',
     });
     expect(r.requiresAction, isTrue);
-    expect(r.paymentUrl, 'https://provider.example/3ds/abc');
+    expect(r.paymentUrl, 'https://www.paytr.com/odeme/guvenli/abc');
+    for (final bad in <Object?>[null, 7, 'https://provider.example/3ds']) {
+      final blocked =
+          CheckoutResult.fromJson({'requiresAction': true, 'paymentUrl': bad});
+      expect(blocked.requiresAction, isTrue);
+      expect(blocked.paymentUrl, isNull);
+    }
   });
 
   group('sortOffers', () {

@@ -15,14 +15,14 @@ const USTANOMI_STORY_IMAGE_MAX_B   = 5_242_880;
 const USTANOMI_STORY_CAPTION_MAX   = 200;
 const USTANOMI_STORY_PER_DAY       = 30;
 
-/** Public URL for a stored story file; only names we generate pass. */
-function story_media_url(?string $storedFilename): ?string
+/** Both audiences use the same expiry and moderation checks. */
+function story_media_url_for(int $storyId, string $audience, ?string $storedFilename): ?string
 {
-    if ($storedFilename === null
+    if ($storyId < 1 || !in_array($audience, ['PUBLIC', 'CLOSE_FRIENDS'], true) || $storedFilename === null
         || preg_match('/^[a-f0-9]{32}\.(jpg|png|webp|mp4|mov|3gp)$/', $storedFilename) !== 1) {
         return null;
     }
-    return uploads_public_base() . '/uploads/stories/' . $storedFilename;
+    return uploads_public_base() . '/api/story_media.php?id=' . $storyId;
 }
 
 /** Caption: single line, trimmed, capped. */
@@ -248,16 +248,6 @@ function story_access_sql(string $s, string $ownerParam, string $memberParam): s
         SELECT 1 FROM story_audience sa
         JOIN close_friends cf ON cf.owner_user_id = $s.author_user_id AND cf.friend_user_id = sa.user_id
         WHERE sa.story_id = $s.id AND sa.user_id = $memberParam))";
-}
-
-/** Media URL of a story: public file, or the access-checked endpoint. */
-function story_media_url_for(int $storyId, string $audience, ?string $storedFilename): ?string
-{
-    if ($audience !== 'CLOSE_FRIENDS') {
-        return story_media_url($storedFilename);
-    }
-    require_once __DIR__ . '/video-upload.php';
-    return uploads_public_base() . '/api/story_media.php?id=' . $storyId;
 }
 
 /**

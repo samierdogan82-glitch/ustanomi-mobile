@@ -17,7 +17,7 @@ declare(strict_types=1);
  * `audience` (PUBLIC | CLOSE_FRIENDS) and `clientRequestId` (retry key).
  * GET  ?action=close_friends            -> my list (owner only)
  * POST JSON {action: close_friend, userId, on}     -> add / remove
- * Close-friends media is served only by api/story_media.php.
+ * Story media is served only by api/story_media.php.
  * Highlights (collections kept past 24 hours):
  * GET  ?action=highlights&userId=N      -> that profile's highlights I may see
  * GET  ?action=highlight&id=N           -> its stories I may see (404 if none)
@@ -605,6 +605,8 @@ try {
         $shownMs   = is_int($durationMs) && $durationMs > 0 ? $durationMs : USTANOMI_STORY_VIDEO_MAX_MS;
     } else {
         $media     = validate_uploaded_file_magic($_FILES['media'], false, USTANOMI_STORY_IMAGE_MAX_B);
+        require_once __DIR__ . '/../includes/safe-image.php';
+        $media = sanitize_upload_image($_FILES['media']['tmp_name'], $media, USTANOMI_STORY_IMAGE_MAX_B);
         $mediaType = 'IMAGE';
         $shownMs   = USTANOMI_STORY_IMAGE_MS;
     }
@@ -637,6 +639,9 @@ if ($mediaType === 'VIDEO') {
     if ($delivered !== null) {
         $dest  = $dir . '/' . $delivered['stored_filename'];
         $media = ['stored_filename' => $delivered['stored_filename'], 'mime' => $delivered['mime'], 'size' => $delivered['size']] + $media;
+    } else {
+        @unlink($dest);
+        json_response(['status' => 'error', 'message' => 'Video güvenli biçimde işlenemedi.'], 503);
     }
 }
 

@@ -14,8 +14,8 @@ $search = static function (AppClient $who, int $lead, string $extra=''): array {
 foreach ([['district'=>'Kadıköy'],['slotStart'=>$startAt+3600],['slotEnd'=>time()-1],
           ['budgetKurus'=>-1],['budgetKurus'=>15.5],['privateAddress'=>''],
           ['details'=>'İş için ' . $draft['privateAddress']]] as $invalid) {
-    $fail = call_api($cust,'leads',$invalid+$draft,400);
-    step('X08 invalid schedule rejected',$fail['errorCode']==='INVALID_SCHEDULE');
+    $invalidResponse = call_api($cust,'leads',$invalid+$draft,400);
+    step('X08 invalid schedule rejected',$invalidResponse['errorCode']==='INVALID_SCHEDULE');
 }
 $retry = ['clientRequestId'=>'X08-retry-' . bin2hex(random_bytes(6))] + $draft;
 $initial = call_api($cust, 'leads', $retry, 201)['lead'];
@@ -73,6 +73,7 @@ step('X08 two concurrent checkouts return 200 and 409', $codes === [200,409]);
 $win = (int)$won['jobId'];
 $pdo->exec("UPDATE users SET role='ADMIN' WHERE id=$other->id");
 step('X08 admin list excludes address', array_column(call_api($other,'escrow_jobs',null)['requests'],'private_address','id')[$win] === null);
+call_api($other, 'escrow_jobs', ['action'=>'transition_escrow','request_id'=>$win,'next_status'=>'WORK_IN_PROGRESS'], 403);
 $pdo->exec("UPDATE users SET role='MASTER' WHERE id=$other->id");
 $pdo->exec("UPDATE escrow_transactions SET provider='PAYTR',webhook_verified=0 WHERE service_request_id=$win");
 step('X08 unverified provider hides address', array_column(call_api($pro,'escrow_jobs',null)['requests'],'private_address','id')[$win] === null);

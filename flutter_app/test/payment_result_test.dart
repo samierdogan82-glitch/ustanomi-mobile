@@ -55,7 +55,8 @@ void main() {
 
   // ThreeDSecureScreen / OffersScreen need a webview platform, so the wiring
   // is checked statically (same approach as payment_return_test.dart).
-  test('3DS screen pops the parsed result, offers screen only marks paid on ok',
+  test(
+      '3DS screen pops the parsed result, offers screen refreshes server state',
       () {
     final String screen =
         File('lib/features/payments/three_d_secure_screen.dart')
@@ -64,6 +65,9 @@ void main() {
     final String offers =
         File('lib/features/requests/offers_screen.dart').readAsStringSync();
     expect(offers.contains('MaterialPageRoute<PaymentReturnResult>'), isTrue);
-    expect(offers.contains('if (paid) {'), isTrue);
+    expect(offers.contains('ref.invalidate(leadsProvider)'), isTrue);
+    expect(screen.contains('request.isMainFrame'), isTrue);
+    expect(screen.indexOf('await controller.setNavigationDelegate'),
+        lessThan(screen.indexOf('await controller.loadRequest')));
   });
 }

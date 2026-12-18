@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/leads.php';
 require_once __DIR__ . '/../includes/offer-versions.php';
+require_once __DIR__ . '/../includes/notifications.php';
 
 init_secure_session();
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
@@ -91,6 +92,19 @@ try {
             WHERE offer_id=? AND revision=?')->execute([$action==='approve'?'CURRENT':'DECLINED',$uid,$id,$number]);
     }
     $pdo->commit();
+    log_security_audit('OFFER_REVISION_' . strtoupper($action), 'PRO_OFFER', (string)$id, [
+        'leadId' => $leadId, 'baseVersion' => $body['baseVersion'], 'version' => $number,
+        'totalKurus' => $propose ? $data['totalKurus'] : $pending['totalKurus'],
+    ]);
+    // Only the other party needs the decision. A revision is not a job award.
+    if ($propose) {
+        notify_user($pdo, (int)$lead['owner_customer_id'], 'NEW_OFFER', 'Fiyat değişikliği önerildi',
+            'Yeni tutarı inceleyip onaylayabilir veya reddedebilirsiniz.', "/requests/$leadId/offers");
+    } else {
+        notify_user($pdo, (int)$offer['pro_user_id'], 'SYSTEM',
+            $action === 'approve' ? 'Fiyat değişikliği onaylandı' : 'Fiyat değişikliği reddedildi',
+            'Teklifin güncel tutarını görüntüleyebilirsiniz.', "/requests/$leadId/offer");
+    }
     json_response(['status'=>'ok','version'=>$number]);
 } catch (Throwable $ex) {
     if ($pdo->inTransaction()) {

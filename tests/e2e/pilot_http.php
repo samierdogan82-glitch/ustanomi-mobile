@@ -54,7 +54,10 @@ step('video belongs to pro A', $video && $video['proUserId'] === $pro->id);
 step('video is on the local server', str_starts_with((string)$video['videoUrl'], $base . '/uploads/videos/'));
 $media = curl_init($video['videoUrl']);
 curl_setopt_array($media, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10]);
-step('feed serves the original MP4', curl_exec($media) === $clip);
+$served = curl_exec($media);
+step('N03 MP4 strips metadata and remains playable', str_contains($clip, 'N03_TEST_LOCATION')
+    && curl_getinfo($media, CURLINFO_RESPONSE_CODE) === 200 && substr($served, 4, 4) === 'ftyp'
+    && !str_contains($served, 'N03_TEST_LOCATION'));
 $startAt = strtotime('tomorrow 08:00 UTC');
 $draft = ['district'=>'Selçuklu','slotStart'=>$startAt,'slotEnd'=>$startAt + 3600,
     'budgetKurus'=>260000,'privateAddress'=>'Örnek Sokak No 15 Daire 6',
@@ -199,4 +202,5 @@ $legacy = $search($pro,$publicId)[0];
 step('N03 historical lead and bid masked on read', $status === 200 && $legacy['details'] === $maskedText
     && $legacy['serviceTitle'] === $maskedText && $list['offers'][0]['proposalNote'] === $maskedText
     && $list['offers'][0]['leadTitle'] === $maskedText);
+require __DIR__ . '/n03_media_http.php';
 echo "PASS A02 API flow\n";

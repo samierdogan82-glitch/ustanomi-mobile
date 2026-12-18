@@ -10,13 +10,15 @@ declare(strict_types=1);
  *   DB_NAME=ustanomi_e2e php tests/e2e/story_highlights_http.php
  *
  * The server must run with the same USTANOMI_REVIEW_PHONES/OTP. Refuses to
- * run unless the database is 127.0.0.1:3307 and its name starts ustanomi_e2e.
+ * run unless the database is on loopback (3307 or isolated.py disposable profile).
  */
 
 require_once __DIR__ . '/../../includes/pdo-security-bootstrap.php';
 load_env_file(getenv('USTANOMI_ENV_FILE') ?: null);
 
-if (getenv('DB_HOST') !== '127.0.0.1' || getenv('DB_PORT') !== '3307'
+$isolated = getenv('USTANOMI_ENV') === 'test' && getenv('DB_USER') === 'pilot'
+    && preg_match('/^ustanomi_e2e_[a-f0-9]{10}$/D', (string)getenv('DB_NAME'));
+if (getenv('DB_HOST') !== '127.0.0.1' || (!$isolated && getenv('DB_PORT') !== '3307')
     || !str_starts_with((string)getenv('DB_NAME'), 'ustanomi_e2e')) {
     fwrite(STDERR, "refuse: only the isolated local e2e database\n");
     exit(2);
@@ -84,13 +86,14 @@ final class Client
         [, $j] = $this->req('GET', '/api/csrf.php');
         $this->csrf = (string)($j['csrf_token'] ?? '');
         [$c1] = $this->req('POST', '/api/send_otp.php', ['phone' => $phone, 'purpose' => 'login']);
-        [$c2, $v, $raw] = $this->req('POST', '/api/verify_otp.php', [
+        [$c2, $v] = $this->req('POST', '/api/verify_otp.php', [
             'phone' => $phone, 'otp' => $otp, 'ageConfirmed' => true, 'termsVersion' => USTANOMI_TERMS_VERSION,
         ]);
         if ($c1 !== 200 || $c2 !== 200 || empty($v['verified'])) {
-            throw new RuntimeException("login failed ($c1/$c2): " . substr($raw, 0, 200));
+            throw new RuntimeException("login failed ($c1/$c2)");
         }
-        $this->csrf = (string)($v['csrfToken'] ?? $v['csrf_token'] ?? $this->csrf);
+        [, $fresh] = $this->req('GET', '/api/csrf.php');
+        $this->csrf = (string)$fresh['csrf_token'];
         [, $me] = $this->req('GET', '/api/me.php');
         $this->id = (int)($me['user']['id'] ?? $me['id'] ?? 0);
         if ($this->id <= 0) {
@@ -234,7 +237,8 @@ foreach ($feed['groups'] ?? [] as $g) {
 check('expired story left the 24h feed', !$inFeed);
 check('expired story still plays from the highlight', opened($C, $h1) === [$s1] && opened($B, $h1) === [$s1, $s2]);
 $file = $pdo->query("SELECT media_filename FROM pro_stories WHERE id = $s1")->fetchColumn();
-check('expired public media file still served', $C->req('GET', '/uploads/stories/' . $file)[0] === 200);
+check('highlight plays via gate only', $C->req('GET', '/uploads/stories/' . $file)[0] === 403
+    && media_status($C, $s1) === 200);
 check('expired private media served only to the member', media_status($B, $s2) === 200 && media_status($C, $s2) === 404);
 [, $arch] = $A->stories('archive');
 $expired = array_column(array_filter($arch['stories'] ?? [], static fn($s) => (int)$s['id'] === $s1), 'expired');

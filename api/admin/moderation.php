@@ -63,6 +63,8 @@ try {
         $pdo->rollBack();
         json_response(['success' => false, 'error' => 'REPORT_NOT_OPEN'], 409);
     }
+    $files = [];
+    require_once __DIR__ . '/../../includes/media-quarantine.php';
     $targetId = (int)$rep['target_id'];
     if ($decision === 'hide' || $decision === 'delete') {
         $state = $decision === 'hide' ? 'HIDDEN' : 'DELETED';
@@ -70,6 +72,7 @@ try {
         if ($rep['target_type'] === 'TALENT_POST') {
             $u = $pdo->prepare('UPDATE talent_posts SET moderation_state = :s WHERE id = :id');
             $u->execute([':s' => $state, ':id' => $targetId]);
+            $files = post_media_paths($pdo, $targetId);
         } elseif ($rep['target_type'] === 'COMMENT') {
             // Drop the comment from the post's count only on its first removal.
             $u = $pdo->prepare('UPDATE talent_comments SET moderation_state = :s WHERE id = :id AND moderation_state = "VISIBLE"');
@@ -82,6 +85,7 @@ try {
         } elseif ($rep['target_type'] === 'STORY') {
             $u = $pdo->prepare('UPDATE pro_stories SET moderation_state = :s WHERE id = :id');
             $u->execute([':s' => $state, ':id' => $targetId]);
+            $files = array_filter([story_media_path($pdo, $targetId)]);
         } elseif ($rep['target_type'] === 'DM_MESSAGE') {
             $u = $pdo->prepare('UPDATE dm_messages SET moderation_state = :s WHERE id = :id');
             $u->execute([':s' => $state, ':id' => $targetId]);
@@ -112,4 +116,6 @@ try {
     }
     throw $e;
 }
+// Only move after commit. The HTTP gate already rejects the removed rows.
+quarantine_uploads($files);
 json_response(['success' => true, 'status' => $statusMap[$decision]]);

@@ -105,9 +105,13 @@ function hls_renditions_for(int $sourceWidth, int $sourceHeight): array
 function ffmpeg_hls_command(string $bin, string $in, string $outDir, array $r): string
 {
     $name = preg_replace('/[^a-z0-9]/', '', strtolower((string)$r['name']));
+    // Windows escapeshellarg replaces percent signs. Append only the fixed
+    // ffmpeg sequence pattern inside the closing quote of the escaped path.
+    $prefix = escapeshellarg($outDir . '/' . $name . '_');
+    $segments = substr_replace($prefix, '%03d.ts', -1, 0);
     $gop  = HLS_SEGMENT_SECONDS * 30; // also forced by time below, for other frame rates
     return escapeshellarg($bin) . ' -hide_banner -loglevel error -y -i ' . escapeshellarg($in)
-        . ' -map 0:v:0 -map 0:a:0?'
+        . ' -map 0:v:0 -map 0:a:0? -map_metadata -1 -map_metadata:s -1 -map_chapters -1'
         . ' -vf ' . escapeshellarg('scale=-2:' . (int)$r['height'])
         . ' -c:v libx264 -preset veryfast -profile:v main -pix_fmt yuv420p'
         . ' -b:v ' . (int)$r['video_kbps'] . 'k -maxrate ' . (int)round($r['video_kbps'] * 1.2) . 'k -bufsize ' . (int)$r['video_kbps'] * 2 . 'k'
@@ -115,7 +119,7 @@ function ffmpeg_hls_command(string $bin, string $in, string $outDir, array $r): 
         . ' -force_key_frames ' . escapeshellarg('expr:gte(t,n_forced*' . HLS_SEGMENT_SECONDS . ')')
         . ' -c:a aac -b:a ' . (int)$r['audio_kbps'] . 'k -ac 2'
         . ' -f hls -hls_time ' . HLS_SEGMENT_SECONDS . ' -hls_playlist_type vod -hls_flags independent_segments'
-        . ' -hls_segment_filename ' . escapeshellarg($outDir . '/' . $name . '_%03d.ts')
+        . ' -hls_segment_filename ' . $segments
         . ' ' . escapeshellarg($outDir . '/' . $name . '.m3u8');
 }
 
@@ -237,7 +241,7 @@ function hls_transcode_post(PDO $pdo, array $post, string $videoDir, string $hls
     // Only if the post is still waiting: it may have been deleted or re-queued meanwhile.
     $upd = $pdo->prepare(
         'UPDATE talent_posts SET hls_state = "READY", hls_dir = :d, hls_updated_at = NOW()
-         WHERE id = :id AND hls_state = "PENDING" AND video_filename = :f'
+         WHERE id = :id AND moderation_state = "VISIBLE" AND hls_state = "PENDING" AND video_filename = :f'
     );
     $upd->execute([':d' => $dir, ':id' => $id, ':f' => $file]);
     if ($upd->rowCount() !== 1) {

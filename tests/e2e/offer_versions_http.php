@@ -27,6 +27,10 @@ $readOffer = static function () use ($cust, $lid, $id): array {
 };
 $view = $readOffer();
 $initialQuote = $view['quote'];
+[$mineCode, $mine] = $pro->req('GET', '/api/pro_offers.php?mine=1');
+$mineView = array_column($mine['offers'], null, 'offerId')[$id];
+step('X09-4 offer projections omit customer identity', $mineCode === 200 && is_array($mineView)
+    && !array_intersect(['customerId', 'direct'], array_keys($mineView + $view)));
 step('X09 version and integer total match the list response', $view['offerVersion'] === $pay['offerVersion']
     && $view['totalKurus'] === $pay['totalKurus']);
 step('T09 exact breakdown and validity', $initialQuote['version'] === 1 && $initialQuote['totalKurus'] === 250000
@@ -56,7 +60,7 @@ foreach ([1,2] as $visit) {
 step('T11 chat alone does not change price', $readOffer()['quote']['totalKurus'] === 250000);
 $revision = ['leadId'=>$lid, 'offerId'=>$id, 'baseVersion'=>1, 'version'=>2, 'totalKurus'=>300000];
 $proposal = ['action'=>'propose', 'materialKurus'=>40000, 'taxKurus'=>10000,
-    'exclusions'=>'Boya', 'changeNote'=>'Ek raf ve montaj', 'messageId'=>(int)$msg['messageId']] + $revision + $bid;
+    'exclusions'=>'Boya 05321234567', 'changeNote'=>'Ek raf ve montaj 05321234567', 'messageId'=>(int)$msg['messageId']] + $revision + $bid;
 unset($proposal['priceTl']);
 call_api($other, 'offer_revision', $proposal, 404);
 call_api($pro, 'offer_revision', ['messageId'=>-1] + $proposal, 400);
@@ -68,6 +72,11 @@ call_api($pro, 'offer_revision', $approve, 404);
 call_api($cust, 'offer_revision', ['totalKurus'=>250000] + $approve, 409);
 call_api($cust, 'checkout', $pay, 409);
 $pending = $readOffer();
+$stored = $pdo->query("SELECT exclusions, change_note FROM offer_versions WHERE offer_id=$id AND revision=2")->fetch();
+step('X09-3 both revision fields masked in DB and JSON', $stored['exclusions'] === 'Boya 0532123****'
+    && $stored['change_note'] === 'Ek raf ve montaj 0532123****'
+    && $pending['proposal']['exclusions'] === $stored['exclusions']
+    && $pending['proposal']['changeNote'] === $stored['change_note']);
 step('T11 pending difference shown separately', $pending['quote']['totalKurus'] === 250000
     && $pending['proposal']['totalKurus'] - $pending['quote']['totalKurus'] === 50000);
 call_api($cust, 'offer_revision', ['action'=>'decline'] + $revision);
@@ -79,6 +88,16 @@ call_api($pro, 'offer_revision', ['version'=>3] + $proposal);
 call_api($cust, 'offer_revision', $approve, 409);
 call_api($cust, 'offer_revision', ['version'=>3] + $approve);
 $approved = $readOffer();
+$events = $pdo->query("SELECT action,metadata_json FROM security_audit_logs
+    WHERE target_type='PRO_OFFER' AND target_id='$id' AND action LIKE 'OFFER_REVISION_%' ORDER BY id")->fetchAll();
+step('X09-2 audit covers committed decisions only, without text', array_column($events,'action') === [
+    'OFFER_REVISION_PROPOSE','OFFER_REVISION_DECLINE','OFFER_REVISION_PROPOSE','OFFER_REVISION_APPROVE']
+    && !str_contains(json_encode($events), 'Ek raf') && json_decode($events[3]['metadata_json'],true)['version'] === 3);
+$notices = $pdo->query("SELECT user_id FROM user_notifications
+    WHERE deep_link IN ('/requests/$lid/offers','/requests/$lid/offer') AND title LIKE 'Fiyat değişikliği %' ORDER BY id")
+    ->fetchAll(PDO::FETCH_COLUMN);
+step('X09-2 only counterpart notified once per revision event',
+    array_map('intval', $notices) === [$cust->id, $pro->id, $cust->id, $pro->id]);
 step('T11 approval sets 3000 TL and preserves original', $approved['quote']['version'] === 3
     && $approved['quote']['totalKurus'] === 300000 && $approved['versions'][0]['status'] === 'REPLACED'
     && $approved['versions'][0]['totalKurus'] === 250000);

@@ -264,7 +264,6 @@ class DemoOffersRepository implements OffersRepository {
     final Offer offer = Offer(
       quote: first,
       versions: <OfferQuote>[first],
-      customerId: 1,
       offerId: 1000 + _submitted.length + 1,
       leadId: draft.leadId,
       proUserId: demoProUserId,

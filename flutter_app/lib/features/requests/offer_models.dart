@@ -1,4 +1,5 @@
 import '../legal/legal_texts.dart';
+import '../payments/payment_return.dart';
 import 'offer_quote.dart';
 export 'offer_quote.dart';
 
@@ -16,7 +17,6 @@ class Offer {
     required this.proposalNote,
     required this.state,
     this.proUserId = 0,
-    this.customerId = 0,
     this.quote,
     this.proposal,
     this.versions = const <OfferQuote>[],
@@ -31,7 +31,6 @@ class Offer {
 
   final int offerId;
   final int proUserId;
-  final int customerId;
   final OfferQuote? quote, proposal;
   final List<OfferQuote> versions;
   int get nextVersion =>
@@ -88,7 +87,6 @@ class Offer {
     return Offer(
       quote: current,
       versions: history ?? versions,
-      customerId: customerId,
       proposal: history == null
           ? proposal
           : history.where((q) => q.status == 'PROPOSED').firstOrNull,
@@ -139,7 +137,6 @@ class Offer {
                 pending.kind != 'FINAL' ||
                 pending.version <= pending.baseVersion);
     return Offer(
-      customerId: int.tryParse('${j['customerId']}') ?? 0,
       quote: inconsistent ? null : current,
       proposal: inconsistent ? null : pending,
       versions: j['versions'] is List
@@ -372,9 +369,10 @@ class CheckoutResult {
         platformFeeKurus: _kurus(j['platformCommission']),
         escrowStatus: '${j['escrowStatus'] ?? ''}',
         requiresAction: j['requiresAction'] == true,
-        paymentUrl: (j['paymentUrl'] as String?)?.isNotEmpty == true
-            ? j['paymentUrl'] as String
-            : null,
+        paymentUrl:
+            j['requiresAction'] == true && isPaymentStartUrl(j['paymentUrl'])
+                ? j['paymentUrl'] as String
+                : null,
       );
 }
 

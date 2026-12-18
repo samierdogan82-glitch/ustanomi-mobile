@@ -47,7 +47,7 @@ function quote_store(PDO $pdo, int $id, int $number, array $data, ?string $leadE
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')->execute([
         $id,$number,$base,$base === null ? 'CURRENT' : 'PROPOSED',$data['kind'],
         $data['laborKurus'],$data['materialKurus'],$data['travelKurus'],$data['taxKurus'],
-        $data['totalKurus'],$data['exclusions'],$note,$source,$until
+        $data['totalKurus'],mask_phone_numbers($data['exclusions']),mask_phone_numbers($note),$source,$until
     ]);
 }
 
@@ -75,7 +75,7 @@ function quote_attach(PDO $pdo, array $offers, bool $lock = false): array
     }
     $ids = array_column($offers,'offerId');
     $marks = implode(',', array_fill(0,count($ids),'?'));
-    $q = $pdo->prepare("SELECT v.*, l.slot_start,l.slot_end,l.target_pro_user_id,l.owner_customer_id
+    $q = $pdo->prepare("SELECT v.*, l.slot_start,l.slot_end
         FROM offer_versions v JOIN pro_offers o ON o.id=v.offer_id JOIN leads l ON l.id=o.lead_id
         WHERE v.offer_id IN ($marks) ORDER BY v.offer_id,v.revision" . ($lock ? ' FOR UPDATE' : ''));
     $q->execute($ids);
@@ -84,8 +84,6 @@ function quote_attach(PDO $pdo, array $offers, bool $lock = false): array
         $id = (int)$row['offer_id'];
         $version = quote_view($row);
         $all[$id]['versions'][] = $version;
-        $all[$id]['direct'] = $row['target_pro_user_id'] !== null;
-        $all[$id]['customerId'] = (int)$row['owner_customer_id'];
         if ($row['status'] === 'CURRENT') {
             $all[$id]['quote'] = $version;
         } elseif ($row['status'] === 'PROPOSED') {

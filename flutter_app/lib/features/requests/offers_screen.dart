@@ -56,7 +56,10 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
       // 3DS required (PayTR): the server callback
       // (api/payment_webhook_paytr.php) holds the money or, on failure,
       // reopens the lead. The return URL only tells us what to say.
-      if (r.requiresAction && r.paymentUrl != null) {
+      if (r.requiresAction) {
+        if (!isPaymentStartUrl(r.paymentUrl)) {
+          throw ApiException('Güvenli ödeme bağlantısı alınamadı.');
+        }
         if (!mounted) return;
         final PaymentReturnResult? result =
             await Navigator.of(context, rootNavigator: true)
@@ -65,15 +68,12 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
         ));
         if (!mounted) return;
         ref.invalidate(offersProvider(widget.leadId));
-        final bool paid = result == PaymentReturnResult.ok;
-        if (paid) {
-          HapticFeedback.mediumImpact();
-          ref.read(leadsProvider.notifier).markOfferAccepted(widget.leadId);
-        }
+        ref.invalidate(leadsProvider);
+        final bool verifying = result == PaymentReturnResult.ok;
         messenger.showSnackBar(SnackBar(
           content: Text(paymentReturnMessage(result)),
-          backgroundColor: paid ? null : context.colors.accentCoral,
-          action: paid
+          backgroundColor: verifying ? null : context.colors.accentCoral,
+          action: verifying
               ? SnackBarAction(
                   label: 'İşlerim',
                   onPressed: () {

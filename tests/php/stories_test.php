@@ -18,10 +18,10 @@ function check(string $name, bool $ok): void
 
 putenv('PUBLIC_BASE_URL=https://cdn.example.com');
 $img = str_repeat('a', 32) . '.jpg';
-check('image url', story_media_url($img) === 'https://cdn.example.com/uploads/stories/' . $img);
-check('video url', story_media_url(str_repeat('b', 32) . '.mp4') !== null);
-check('rejects php name', story_media_url(str_repeat('a', 32) . '.php') === null);
-check('rejects traversal', story_media_url('../x.jpg') === null);
+check('image url', story_media_url_for(7, 'PUBLIC', $img) === 'https://cdn.example.com/api/story_media.php?id=7');
+check('video url', story_media_url_for(7, 'PUBLIC', str_repeat('b', 32) . '.mp4') !== null);
+check('rejects php name', story_media_url_for(7, 'PUBLIC', str_repeat('a', 32) . '.php') === null);
+check('rejects traversal', story_media_url_for(7, 'PUBLIC', '../x.jpg') === null);
 
 check('caption collapses whitespace', normalize_story_caption("  Bugün \n\n pano  ") === 'Bugün pano');
 check('caption capped', mb_strlen(normalize_story_caption(str_repeat('ş', 300))) === 200);

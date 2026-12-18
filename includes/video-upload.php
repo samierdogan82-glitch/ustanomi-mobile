@@ -245,7 +245,7 @@ function ffmpeg_poster_command(string $bin, string $videoPath, string $posterPat
         . ' -hide_banner -loglevel error -nostdin -y'
         . ' -ss ' . $seconds
         . ' -i ' . escapeshellarg($videoPath)
-        . ' -frames:v 1 -an'
+        . ' -map 0:v:0 -map_metadata -1 -map_metadata:s -1 -map_chapters -1 -frames:v 1 -an'
         . ' -vf ' . escapeshellarg('scale=' . $width . ':-2')
         . ' -q:v 4 ' . escapeshellarg($posterPath);
 }
@@ -309,6 +309,7 @@ function ffmpeg_trim_command(string $bin, string $in, string $out, int $startMs,
         . ' -ss ' . $sec($startMs)
         . ' -to ' . $sec($endMs)
         . ' -i ' . escapeshellarg($in)
+        . ' -map 0:v:0 -map 0:a:0? -map_metadata -1 -map_metadata:s -1 -map_chapters -1'
         . ' -c copy -movflags +faststart -avoid_negative_ts make_zero '
         . escapeshellarg($out);
 }
@@ -320,7 +321,7 @@ function ffmpeg_trim_command(string $bin, string $in, string $out, int $startMs,
 function trim_video_file(string $path, int $startMs, int $endMs): bool
 {
     $bin = ffmpeg_binary();
-    if ($bin === null || !is_file($path)) {
+    if ($bin === null || !function_exists('exec') || !is_file($path)) {
         return false;
     }
     $ext = pathinfo($path, PATHINFO_EXTENSION);
@@ -340,7 +341,7 @@ function trim_video_file(string $path, int $startMs, int $endMs): bool
 // Delivery: every stored video is measured with ffprobe and made playable
 // everywhere. iPhone HEVC/.mov and 3GP are re-encoded to H.264/AAC MP4; MP4
 // that is already H.264 is only remuxed with faststart so playback starts
-// before the whole file is down. Without ffmpeg the original is kept (logged).
+// before the whole file is down. Upload handlers discard the original if delivery fails.
 // ---------------------------------------------------------------------------
 
 /** Longest an ffmpeg/ffprobe run may take; a stuck process never holds a worker. */
@@ -442,12 +443,12 @@ function parse_ffprobe_output(string $json): ?array
 function probe_video(string $path): ?array
 {
     $bin = ffprobe_binary();
-    if ($bin === null || !is_file($path)) {
+    if ($bin === null || !function_exists('exec') || !is_file($path)) {
         return null;
     }
     $out = [];
     $code = 1;
-    @exec(with_timeout(ffprobe_command($bin, $path), 30) . ' 2>/dev/null', $out, $code);
+    @exec(with_timeout(ffprobe_command($bin, $path), 30) . ' 2>&1', $out, $code);
     return $code === 0 ? parse_ffprobe_output(implode("\n", $out)) : null;
 }
 
@@ -474,6 +475,7 @@ function ffmpeg_delivery_command(string $bin, string $in, string $out, string $p
     return escapeshellarg($bin)
         . ' -hide_banner -loglevel error -nostdin -y'
         . ' -i ' . escapeshellarg($in)
+        . ' -map 0:v:0 -map 0:a:0? -map_metadata -1 -map_metadata:s -1 -map_chapters -1'
         . $codec
         . ' -movflags +faststart -f mp4 '
         . escapeshellarg($out);
@@ -489,7 +491,7 @@ function ffmpeg_delivery_command(string $bin, string $in, string $out, string $p
 function make_video_streamable(string $path, ?array $probe = null): ?array
 {
     $bin = ffmpeg_binary();
-    if ($bin === null || !is_file($path)) {
+    if ($bin === null || !function_exists('exec') || !is_file($path)) {
         return null;
     }
     $probe ??= probe_video($path);

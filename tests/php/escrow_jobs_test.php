@@ -64,6 +64,13 @@ check('no one refunds from the app (panel only)', !in_array('REFUNDED', escrow_a
 $job = ['customer_id' => 7, 'master_id' => 12];
 check('K1: stranger cannot mark paid', escrow_transition_denied($job, 'CUSTOMER', 99, 'PENDING_PAYMENT', 'FUNDS_HELD_IN_POOL') === 'NOT_FROM_APP');
 check('K1: even the owner cannot mark paid', escrow_transition_denied($job, 'CUSTOMER', 7, 'PENDING_PAYMENT', 'FUNDS_HELD_IN_POOL') === 'NOT_FROM_APP');
+foreach (['FUNDS_HELD_IN_POOL', 'WORK_IN_PROGRESS', 'DISPUTED'] as $state) {
+    check("O9: ADMIN has no moves for $state", escrow_actions_for($state, 'ADMIN') === []);
+    foreach ([1, 7, 12] as $actor) {
+        check("O9: even an ADMIN party cannot release $state",
+            escrow_transition_denied($job, 'ADMIN', $actor, $state, 'CUSTOMER_APPROVED_RELEASED') === 'NOT_FROM_APP');
+    }
+}
 check('K1: app admin cannot mark paid', escrow_transition_denied($job, 'ADMIN', 1, 'PENDING_PAYMENT', 'FUNDS_HELD_IN_POOL') === 'NOT_FROM_APP');
 check('K1: no refund from the app', escrow_transition_denied($job, 'MASTER', 12, 'FUNDS_HELD_IN_POOL', 'REFUNDED') === 'NOT_FROM_APP');
 check('assigned pro starts work', escrow_transition_denied($job, 'MASTER', 12, 'FUNDS_HELD_IN_POOL', 'WORK_IN_PROGRESS') === null);

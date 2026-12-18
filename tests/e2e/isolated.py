@@ -191,7 +191,7 @@ def run(tmp, php, mysql_bin, scenario):
                            USTANOMI_REVIEW_OTP=otp, USTANOMI_PAYMENT_PROVIDER="fake", ALLOW_FAKE_GATEWAY="1",
                            USTANOMI_SMS_PROVIDER="fake", USTANOMI_SMS_FALLBACK="0", USTANOMI_ENV="test")
                 script = "tests/e2e/" + test + "_http.php"
-                if test == "n03_auth":
+                if test in ("n03_auth", "pilot"):
                     cfg["ADMIN_TOTP_KEY"] = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
                 if test == "checkout_refund":
                     script = "tests/php_db/t1_checkout_refund_test.php"
@@ -203,8 +203,20 @@ def run(tmp, php, mysql_bin, scenario):
                        "-d", 'upload_tmp_dir="' + tmp.as_posix() + '"',
                        "-d", "zend.exception_ignore_args=1", "-d", "display_errors=0"]
                 modules = sp.check_output([str(php), "-m"], cwd=app, env=cfg, text=True).splitlines()
-                if "fileinfo" not in modules:
-                    cmd.extend(["-d", "extension=fileinfo"])
+                for module in ("fileinfo", "gd") if test in ("pilot", "story_highlights") else ("fileinfo",):
+                    if module not in modules:
+                        cmd.extend(["-d", "extension=" + module])
+                if test == "pilot":
+                    for tool in ("ffmpeg", "ffprobe"):
+                        key = "USTANOMI_" + tool.upper()
+                        binary = os.environ.get(key) or shutil.which(tool)
+                        if not binary:
+                            raise RuntimeError("Pilot requires " + tool)
+                        cfg[key] = str(Path(binary).resolve(strict=True))
+                    # Tag only the disposable fixture and verify removal over HTTP.
+                    sp.run([cfg["USTANOMI_FFMPEG"], "-v", "error", "-y", "-i", str(ROOT / "tests/e2e/pilot.mp4"),
+                            "-c", "copy", "-metadata", "title=N03_TEST_LOCATION",
+                            str(app / "tests/e2e/pilot.mp4")], env=cfg, check=True, timeout=15)
                 # Disable external HTTP clients on the API process only. The test client needs loopback curl.
                 api = cmd + ["-d", "disable_functions=curl_exec,curl_multi_exec,mail", "-d", "allow_url_fopen=0",
                              "-S", f"{HOST}:{port}", "-t", ".", "scripts/dev-router.php"]
@@ -226,7 +238,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--mysql-bin", required=True, type=Path)
     parser.add_argument("--php", required=True, type=Path)
-    parser.add_argument("--scenario", choices=["pilot", "n03_auth", "job_completion", "appointment", "checkout_refund", "payments", "settlement", "payout_export"], default="pilot")
+    parser.add_argument("--scenario", choices=["pilot", "story_highlights", "n03_auth", "job_completion", "appointment", "checkout_refund", "payments", "settlement", "payout_export"], default="pilot")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ustanomi-test-") as work:
         run(Path(work), args.php.resolve(), args.mysql_bin.resolve(), [args.scenario])
