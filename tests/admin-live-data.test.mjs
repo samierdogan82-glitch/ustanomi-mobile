@@ -25,6 +25,7 @@ describe("admin live data mappers", () => {
 			email: "a***@x.com",
 			phone: "+90 5** *** ** 12",
 			role: "MASTER",
+			phone_otp_verified: 1,
 			verified_badge: 1,
 			efatura_badge: false,
 			is_active: "1",
@@ -33,6 +34,7 @@ describe("admin live data mappers", () => {
 		});
 		assert.equal(u.id, 7);
 		assert.equal(u.fullName, "Ali Usta");
+		assert.equal(u.phoneOtpVerified, true);
 		assert.equal(u.verified, true);
 		assert.equal(u.efatura, false);
 		assert.equal(u.isSuspended, false);

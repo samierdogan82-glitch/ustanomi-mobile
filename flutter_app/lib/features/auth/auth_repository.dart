@@ -392,9 +392,13 @@ class ApiAuthRepository implements AuthRepository {
       if (birthDate != null) 'birthDate': birthDate,
     });
     if (r is! Map || r['verified'] == false) {
-      throw ApiException(r is Map && r['message'] is String
-          ? r['message'] as String
-          : 'Kod doğrulanamadı.');
+      throw ApiException(
+        r is Map && r['message'] is String
+            ? r['message'] as String
+            : 'Kod doğrulanamadı.',
+        errorCode:
+            r is Map && r['errorCode'] is String ? r['errorCode'] as String : null,
+      );
     }
     return OtpVerification(
       leadId: int.tryParse('${r['leadId'] ?? r['lead_id'] ?? 0}') ?? 0,

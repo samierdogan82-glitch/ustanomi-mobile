@@ -44,9 +44,9 @@ class AuthState {
   final int? leadId;
   final DateTime? resendAvailableAt;
 
-  /// Set when the server answered `OTP_PHONE_LOCKED`/`OTP_LOCKED`: [error]
-  /// already has the message, this just tells the screen to also offer the
-  /// "Destek" action instead of another retry.
+  /// Set when the server answered `OTP_PHONE_LOCKED`, `OTP_LOCKED` or
+  /// `PHONE_REVIEW_REQUIRED`: [error] already has the message, this just tells
+  /// the screen to also offer the "Destek" action instead of another retry.
   final bool supportNeeded;
 
   /// Account details once signed in.
@@ -351,7 +351,7 @@ class AuthController extends Notifier<AuthState> {
       );
     } on ApiException catch (e) {
       state = state.copyWith(
-          busy: false, error: e.message, supportNeeded: e.isOtpLocked);
+          busy: false, error: e.message, supportNeeded: e.needsOtpSupport);
     }
   }
 
@@ -399,7 +399,7 @@ class AuthController extends Notifier<AuthState> {
           info: v.message);
     } on ApiException catch (e) {
       state = state.copyWith(
-          busy: false, error: e.message, supportNeeded: e.isOtpLocked);
+          busy: false, error: e.message, supportNeeded: e.needsOtpSupport);
     }
   }
 

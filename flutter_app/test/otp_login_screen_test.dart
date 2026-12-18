@@ -9,8 +9,12 @@ import 'package:ustanomi_flutter/features/legal/legal_texts.dart';
 import 'package:ustanomi_flutter/features/pro_onboarding/pro_application.dart';
 
 /// Lets the OTP send succeed (so the screen reaches the code step) but
-/// refuses every verify with OTP_LOCKED, to drive the "Destek" link.
-class _VerifyLockedAuthRepository implements AuthRepository {
+/// refuses every verify with the configured [errorCode] (429/409) to drive
+/// the "Destek" link.
+class _VerifyErrorAuthRepository implements AuthRepository {
+  _VerifyErrorAuthRepository(this.error);
+  final ApiException error;
+
   @override
   Future<String> sendOtp(
           {required String phone,
@@ -27,8 +31,7 @@ class _VerifyLockedAuthRepository implements AuthRepository {
     String termsVersion = '',
     String? birthDate,
   }) =>
-      Future.error(ApiException('Çok fazla hatalı deneme.',
-          errorCode: kErrorOtpLocked, statusCode: 429));
+      Future.error(error);
 
   @override
   Future<AuthUser> acceptTerms({String termsVersion = ''}) =>
@@ -101,7 +104,9 @@ void main() {
   testWidgets('OTP_LOCKED shows the Destek link', (WidgetTester tester) async {
     await tester.pumpWidget(ProviderScope(
       overrides: [
-        authRepositoryProvider.overrideWithValue(_VerifyLockedAuthRepository()),
+        authRepositoryProvider.overrideWithValue(_VerifyErrorAuthRepository(
+            ApiException('Çok fazla hatalı deneme.',
+                errorCode: kErrorOtpLocked, statusCode: 429))),
         sessionStoreProvider.overrideWithValue(MemorySessionStore()),
       ],
       child:
@@ -120,6 +125,35 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(); // verification result
 
+    expect(find.textContaining('Destek: $kSupportEmail', skipOffstage: false),
+        findsOneWidget);
+  });
+
+  testWidgets('PHONE_REVIEW_REQUIRED shows the Destek link',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(_VerifyErrorAuthRepository(
+            ApiException('Bu numara için destek ekibiyle iletişime geçin.',
+                errorCode: kErrorPhoneReviewRequired, statusCode: 409))),
+        sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+      ],
+      child:
+          const MaterialApp(home: OtpLoginScreen(initialServiceTitle: 'Boya')),
+    ));
+    await tester.enterText(find.byType(TextField).at(1), '532 123 45 67');
+    await tester.tap(find.text('Kod gönder'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('consent-checkbox')));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+
+    expect(find.textContaining('destek ekibiyle', skipOffstage: false),
+        findsOneWidget);
     expect(find.textContaining('Destek: $kSupportEmail', skipOffstage: false),
         findsOneWidget);
   });

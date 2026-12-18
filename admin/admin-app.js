@@ -910,7 +910,23 @@ function renderUsers() {
 						row.fullName,
 						`
 						<p><b>E-posta:</b> ${esc(row.maskedEmail)} · <b>Tel:</b> ${esc(row.maskedPhone)}</p>
+						<p><b>SMS OTP Onayı:</b> ${row.phoneOtpVerified ? "Doğrulandı" : "İnceleme gerekli"}</p>
 						<p><b>Havuz Durumları:</b> ${esc(row.escrowStates.join(", ") || "Yok")}</p>
+						${
+							hasPerm("users.suspend") &&
+							row.phone &&
+							(!row.phoneOtpVerified || !row.isActive)
+								? `<hr><p class="muted">Telefon doğrulama incelemesi (PHONE_REVIEW_REQUIRED): sahiplik doğrulandıktan sonra onaylayın veya numarayı hesaptan serbest bırakın.</p>
+						<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+							${
+								row.isActive && !row.phoneOtpVerified
+									? `<button type="button" class="btn btn-sm" id="m-phone-verify">Numarayı hesaba onayla (OTP)</button>`
+									: ""
+							}
+							<button type="button" class="btn btn-sm btn-danger" id="m-phone-release">Numarayı hesaptan serbest bırak</button>
+						</div>`
+								: ""
+						}
 						<div class="field"><label>Yönetici Notu</label><input id="m-user-note" class="input" placeholder="Not yazın..."></div>
 						<button type="button" class="btn btn-primary" id="m-save-note">Notu Kaydet</button>
 						${
@@ -921,6 +937,49 @@ function renderUsers() {
 						}
 					`,
 						(b) => {
+							b.querySelector("#m-phone-verify")?.addEventListener(
+								"click",
+								() => {
+									closeModal();
+									performAdminAction({
+										module: "users",
+										body: {
+											action: "resolve_phone_review",
+											user_id: row.id,
+											resolution: "verify_owner",
+										},
+										reasonTitle: `${row.fullName}: SMS sahiplik doğrulama kanıtı (ticket/arama)`,
+										preview: () => {
+											const u = state.data.users.find((x) => x.id === row.id);
+											if (u) u.phoneOtpVerified = true;
+										},
+										success: "Numara hesaba OTP doğrulamalı olarak onaylandı.",
+									});
+								},
+							);
+							b.querySelector("#m-phone-release")?.addEventListener(
+								"click",
+								() => {
+									closeModal();
+									performAdminAction({
+										module: "users",
+										body: {
+											action: "resolve_phone_review",
+											user_id: row.id,
+											resolution: "release_phone",
+										},
+										reasonTitle: `${row.fullName}: doğrulanmamış telefon kaydını serbest bırakma gerekçesi`,
+										preview: () => {
+											const u = state.data.users.find((x) => x.id === row.id);
+											if (u) {
+												u.phone = "";
+												u.phoneOtpVerified = false;
+											}
+										},
+										success: "Numara hesaptan serbest bırakıldı.",
+									});
+								},
+							);
 							b.querySelector("#m-record-deletion")?.addEventListener(
 								"click",
 								() => {

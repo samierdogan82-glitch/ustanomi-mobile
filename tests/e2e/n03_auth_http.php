@@ -87,3 +87,66 @@ for ($i=0; $i<4; ++$i) {
 $_SERVER['REMOTE_ADDR'] = '192.0.2.1';
 n03('shared admin email counter across IPs', admin_login_rate_limited($email)
     && !admin_login_rate_limited('another@example.invalid'));
+
+// N03-DESTEK: admin queue + verify_owner / release_phone + OTP recovery
+$pdo->prepare("INSERT INTO admin_users (email,password_hash,full_name,role,is_active)
+    VALUES ('mod-phone-review@example.invalid','disabled','Phone Mod','MODERATOR',1)")->execute();
+$modId = (int)$pdo->lastInsertId();
+$modTok = bin2hex(random_bytes(32));
+$modCsrf = bin2hex(random_bytes(32));
+$pdo->prepare("INSERT INTO admin_sessions (admin_user_id,session_token_sha256,csrf_token,totp_verified,ip_address,user_agent,created_at,last_activity_at,expires_at)
+    VALUES (?,?,?,1,'127.0.0.1','e2e',NOW(),NOW(),NOW()+INTERVAL 12 HOUR)")
+    ->execute([$modId, hash('sha256', $modTok), $modCsrf]);
+
+$adminCall = static function (string $method, string $qs, ?array $body = null) use ($base, $modTok, $modCsrf): array {
+    $ch = curl_init($base . '/api/admin/users.php' . $qs);
+    $headers = ['Content-Type: application/json', 'X-Admin-CSRF: ' . $modCsrf];
+    curl_setopt_array($ch, [
+        CURLOPT_CUSTOMREQUEST  => $method,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_COOKIE         => 'ust_admin=' . $modTok,
+        CURLOPT_HTTPHEADER     => $headers,
+        CURLOPT_TIMEOUT        => 10,
+    ]);
+    if ($body !== null) {
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_THROW_ON_ERROR));
+    }
+    $raw = (string)curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    return [$code, json_decode($raw, true)];
+};
+
+[$qCode, $queue] = $adminCall('GET', '?action=phone_review_queue');
+$qIds = array_map(static fn(array $r): int => (int)$r['id'], $queue['rows'] ?? []);
+n03('admin phone_review_queue lists unverified row', $qCode === 200 && in_array(2, $qIds, true));
+
+// Release unproven phone on user 2 so real OTP owner ($phones[3]) can sign in cleanly.
+[$rCode, $rBody] = $adminCall('POST', '', [
+    'action'     => 'resolve_phone_review',
+    'user_id'    => 2,
+    'resolution' => 'release_phone',
+    'reason'     => 'Kullanıcı doğrulandı; eski kayıt numarası serbest bırakıldı.',
+]);
+n03('admin resolve_phone_review release_phone succeeds', $rCode === 200 && !empty($rBody['success'])
+    && $pdo->query('SELECT phone FROM users WHERE id=2')->fetchColumn() === '');
+
+$releasedClient = new AppClient($base);
+$releasedClient->login($phones[3], $otp);
+n03('real OTP owner signs in cleanly after phone release', $releasedClient->id > 2
+    && (int)$pdo->query('SELECT phone_otp_verified FROM users WHERE id=' . $releasedClient->id)->fetchColumn() === 1);
+
+// verify_owner repairs an active OTP account whose phone_otp_verified stayed 0.
+$pdo->prepare("INSERT INTO users (email,phone,phone_otp_verified,password_hash,full_name,role,is_active,created_at)
+    VALUES ('905550000199@phone.ustanomi.invalid','+905550000199',0,'!','Repair Target','CUSTOMER',1,NOW())")->execute();
+$repairId = (int)$pdo->lastInsertId();
+[$vCode, $vBody] = $adminCall('POST', '', [
+    'action'     => 'resolve_phone_review',
+    'user_id'    => $repairId,
+    'resolution' => 'verify_owner',
+    'reason'     => 'Destek görüşmesinde sahiplik doğrulandı; audit onarımı.',
+]);
+n03('admin resolve_phone_review verify_owner verifies account and writes audit', $vCode === 200 && !empty($vBody['success'])
+    && (int)$pdo->query("SELECT phone_otp_verified FROM users WHERE id=$repairId")->fetchColumn() === 1
+    && (int)$pdo->query("SELECT COUNT(*) FROM admin_audit_log WHERE action='USER_PHONE_REVIEW_VERIFIED' AND target_id='$repairId'")->fetchColumn() === 1
+    && (int)$pdo->query("SELECT COUNT(*) FROM security_audit_logs WHERE action='OTP_USER_CREATED' AND target_id='$repairId'")->fetchColumn() >= 1);

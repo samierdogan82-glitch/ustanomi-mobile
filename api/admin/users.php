@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../includes/admin-security.php';
 require_once __DIR__ . '/../../includes/auth-sessions.php';
 require_once __DIR__ . '/../../includes/account-deletion.php';
+require_once __DIR__ . '/../../includes/otp-login.php';
 
 admin_endpoint_headers();
 $method  = admin_method();
@@ -12,7 +13,7 @@ $pdo     = db();
 
 function admin_load_user(PDO $pdo, int $userId): array {
     $stmt = $pdo->prepare(
-        'SELECT id, email, phone, full_name, role, is_verified_master, is_active, is_suspended, suspended_reason,
+        'SELECT id, email, phone, phone_otp_verified, full_name, role, is_verified_master, is_active, is_suspended, suspended_reason,
                 efatura_badge, deletion_requested_at, created_at
          FROM users WHERE id = :id LIMIT 1'
     );
@@ -29,6 +30,7 @@ function admin_public_user(array $row): array {
         'id'                    => (int)$row['id'],
         'email'                 => admin_mask_email((string)$row['email']),
         'phone'                 => admin_mask_phone((string)$row['phone']),
+        'phone_otp_verified'    => (int)($row['phone_otp_verified'] ?? 0) === 1,
         'full_name'             => (string)$row['full_name'],
         'role'                  => (string)$row['role'],
         'verified_badge'        => (int)$row['is_verified_master'] === 1,
@@ -66,10 +68,12 @@ if ($method === 'GET') {
             $where[] = 'is_suspended = 1';
         } elseif ($status === 'active') {
             $where[] = 'is_suspended = 0 AND is_active = 1';
+        } elseif ($status === 'phone_review') {
+            $where[] = "phone LIKE '+905%' AND (phone_otp_verified = 0 OR is_active = 0)";
         }
         // Reach of each account for moderation decisions: followers (pros only
         // have a social profile) and visible posts.
-        $sql = 'SELECT id, email, phone, full_name, role, is_verified_master, is_active, is_suspended, suspended_reason,
+        $sql = 'SELECT id, email, phone, phone_otp_verified, full_name, role, is_verified_master, is_active, is_suspended, suspended_reason,
                        efatura_badge, deletion_requested_at, created_at,
                        COALESCE((SELECT sp.followers_count FROM pro_social_profiles sp WHERE sp.user_id = users.id), 0) AS followers_count,
                        (SELECT COUNT(*) FROM talent_posts tp WHERE tp.author_user_id = users.id AND tp.moderation_state = "VISIBLE") AS posts_count
@@ -106,7 +110,7 @@ if ($method === 'GET') {
     if ($action === 'deletion_queue') {
         require_admin_permission('users.view');
         $stmt = $pdo->prepare(
-            'SELECT id, email, phone, full_name, role, is_verified_master, is_active, is_suspended, suspended_reason,
+            'SELECT id, email, phone, phone_otp_verified, full_name, role, is_verified_master, is_active, is_suspended, suspended_reason,
                     efatura_badge, deletion_requested_at, created_at
              FROM users WHERE deletion_requested_at IS NOT NULL AND is_active = 1 ORDER BY deletion_requested_at ASC LIMIT 200'
         );
@@ -118,6 +122,33 @@ if ($method === 'GET') {
             $block = account_deletion_blocker($pdo, (int)$r['id']);
             $pub['blocked_by_escrow'] = $block !== null;
             $pub['blocked_reason'] = $block['code'] ?? null;
+            $rows[] = $pub;
+        }
+        json_response(['success' => true, 'rows' => $rows]);
+    }
+
+    if ($action === 'phone_review_queue') {
+        require_admin_permission('users.view');
+        $stmt = $pdo->prepare(
+            "SELECT u.id, u.email, u.phone, u.phone_otp_verified, u.full_name, u.role,
+                    u.is_verified_master, u.is_active, u.is_suspended, u.suspended_reason,
+                    u.efatura_badge, u.deletion_requested_at, u.created_at,
+                    EXISTS (
+                        SELECT 1 FROM security_audit_logs a
+                        WHERE a.target_type = 'USER'
+                          AND a.target_id = CAST(u.id AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci
+                          AND a.action IN ('OTP_USER_CREATED', 'OTP_LOGIN')
+                    ) AS has_otp_audit
+             FROM users u
+             WHERE u.phone LIKE '+905%' AND (u.phone_otp_verified = 0 OR u.is_active = 0)
+             ORDER BY u.id ASC LIMIT 200"
+        );
+        $stmt->execute();
+        $rows = [];
+        foreach ($stmt->fetchAll() as $r) {
+            $pub = admin_public_user($r);
+            $pub['is_phone_placeholder'] = str_ends_with(strtolower((string)$r['email']), '@' . USTANOMI_PHONE_EMAIL_DOMAIN);
+            $pub['has_otp_audit'] = !empty($r['has_otp_audit']);
             $rows[] = $pub;
         }
         json_response(['success' => true, 'rows' => $rows]);
@@ -274,6 +305,96 @@ if ($action === 'process_deletion') {
     }
     account_deletion_finish($done);
     json_response(['success' => true]);
+}
+
+// Resolves a PHONE_REVIEW_REQUIRED conflict after manual verification:
+//   verify_owner  -> marks the active account's +905XXXXXXXXX phone as OTP-verified
+//   release_phone -> clears the unverified phone so the real OTP owner can sign in cleanly
+if ($action === 'resolve_phone_review') {
+    $admin = require_admin_permission('users.suspend');
+    require_admin_csrf($admin);
+    $reason = require_admin_reason($payload);
+    $resolution = (string)($payload['resolution'] ?? '');
+    if (!in_array($resolution, ['verify_owner', 'release_phone'], true)) {
+        json_response(['success' => false, 'error' => 'INVALID_RESOLUTION'], 422);
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $lock = $pdo->prepare(
+            'SELECT id, email, phone, is_active, is_suspended, phone_otp_verified
+             FROM users WHERE id = :id FOR UPDATE'
+        );
+        $lock->execute([':id' => $userId]);
+        $row = $lock->fetch();
+        if (!$row) {
+            $pdo->rollBack();
+            json_response(['success' => false, 'error' => 'USER_NOT_FOUND'], 404);
+        }
+
+        if ($resolution === 'verify_owner') {
+            if ((int)$row['is_active'] !== 1) {
+                $pdo->rollBack();
+                json_response(['success' => false, 'error' => 'USER_INACTIVE'], 409);
+            }
+            if (preg_match('/^\+905[0-9]{9}$/', (string)$row['phone']) !== 1) {
+                $pdo->rollBack();
+                json_response(['success' => false, 'error' => 'INVALID_PHONE'], 422);
+            }
+            if ((int)$row['phone_otp_verified'] === 1) {
+                $pdo->rollBack();
+                json_response(['success' => false, 'error' => 'ALREADY_VERIFIED'], 409);
+            }
+            $pdo->prepare('UPDATE users SET phone_otp_verified = 1 WHERE id = :id')
+                ->execute([':id' => $userId]);
+            auth_sessions_revoke_user($pdo, $userId, 'PHONE_REVIEW_VERIFIED');
+            admin_audit(
+                $admin,
+                'USER_PHONE_REVIEW_VERIFIED',
+                'USER',
+                (string)$userId,
+                ['phone_otp_verified' => 0],
+                ['phone_otp_verified' => 1],
+                $reason
+            );
+        } else {
+            $phone = (string)$row['phone'];
+            if ($phone === '' || str_starts_with($phone, 'del_')) {
+                $pdo->rollBack();
+                json_response(['success' => false, 'error' => 'NO_PHONE_TO_RELEASE'], 409);
+            }
+            if ((int)$row['phone_otp_verified'] === 1 && (int)$row['is_active'] === 1) {
+                $pdo->rollBack();
+                json_response(['success' => false, 'error' => 'PHONE_ALREADY_VERIFIED'], 409);
+            }
+            $pdo->prepare("UPDATE users SET phone = '', phone_otp_verified = 0 WHERE id = :id")
+                ->execute([':id' => $userId]);
+            auth_sessions_revoke_user($pdo, $userId, 'PHONE_RELEASED');
+            admin_audit(
+                $admin,
+                'USER_PHONE_RELEASED',
+                'USER',
+                (string)$userId,
+                [
+                    'phone_masked' => admin_mask_phone($phone),
+                    'phone_otp_verified' => (int)$row['phone_otp_verified'],
+                ],
+                ['phone' => '', 'phone_otp_verified' => 0],
+                $reason
+            );
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+
+    if ($resolution === 'verify_owner') {
+        log_security_audit('OTP_USER_CREATED', 'USER', (string)$userId, ['repaired_by_admin' => (int)$admin['id']]);
+    }
+    json_response(['success' => true, 'resolution' => $resolution]);
 }
 
 json_response(['success' => false, 'error' => 'UNKNOWN_ACTION'], 400);

@@ -53,3 +53,12 @@ check('no registration or reset write path', !str_contains($auth, 'INSERT INTO u
 $verify = file_get_contents($api . 'verify_otp.php');
 check('no plaintext OTP session field or oldest account selection', !str_contains($verify, '_otp_verified_phone')
     && !str_contains($verify, 'ORDER BY id ASC') && str_contains($verify, 'PHONE_REVIEW_REQUIRED'));
+
+$usersAdmin = file_get_contents($api . 'admin/users.php');
+check('N03-DESTEK admin phone review queue and resolution', str_contains($usersAdmin, "action === 'phone_review_queue'")
+    && str_contains($usersAdmin, "action === 'resolve_phone_review'")
+    && str_contains($usersAdmin, 'USER_PHONE_REVIEW_VERIFIED')
+    && str_contains($usersAdmin, 'USER_PHONE_RELEASED'));
+$repair = file_get_contents(__DIR__ . '/../../scripts/repair-otp-verified.php');
+check('N03-DESTEK repair CLI is dry-run by default and audits repairs', str_contains($repair, 'PHP_SAPI !== \'cli\'')
+    && str_contains($repair, '--apply') && str_contains($repair, 'OTP_VERIFIED_REPAIRED'));
