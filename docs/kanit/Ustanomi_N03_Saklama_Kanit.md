@@ -22,3 +22,8 @@
   - Yalnızca ödenmemiş taleplere ait (`service_request_id IS NULL` ve `leads.assigned_job_id IS NULL`) `LEAD_PHOTO` kayıtları ve disk dosyaları, `lead_addresses` satırları ve `leads.details` metni silinir/temizlenir.
   - Ödenmiş işlere bağlı `leads` (`details`), `lead_addresses`, `LEAD_PHOTO`, `service_requests`, `escrow_transactions`, `ledger_transactions`, `user_consents` ve `users` anonim kimliği korunur.
 - `tests/php/account_deletion_test.php` sıra beklentisi ve SQLite davranış testiyle (ödenmiş vs ödenmemiş ayrımı) doğrulandı.
+
+## S-4 (`ag/n03-saklama-s4`) — Saklama Süresi & Periyodik İmha Motoru (`O5`)
+- `includes/retention.php`: 8 geçici sınıf için toplu (`LIMIT`) temizlik ve dry-run sayacı eklendi (`rate_limits` 7g, `password_reset_tokens` 30g, `auth_sessions` 90g, `admin_sessions` 90g, `crash_reports` 90g, sahipsiz `dm_media_uploads` + disk 7g, `security_audit_logs` 730g, `uploads/_removed/` 30g; symlink atlama ve boş alt dizin budama korumalı; defter/emanet/iş/kullanıcı/onay tablolarına dokunmaz).
+- `scripts/retention-purge.php`: CLI-only, varsayılan dry-run, `--apply --batch=500` ile PII sızdırmadan sınıf özetleri ve `RETENTION_PURGE` audit kaydı üretir.
+- `tests/php/retention_test.php`: SQLite + geçici disk üzerinde tüm 8 sınıf, dry-run/apply/idempotency ve korumalı tablo/symlink sınırları doğrulandı.
