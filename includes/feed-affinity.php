@@ -194,7 +194,7 @@ function feed_personal_opted_in(PDO $pdo, int $userId): bool
         $s->execute([':u' => $userId]);
         return (int)$s->fetchColumn() === 1;
     } catch (Throwable $e) {
-        error_log('feed_personal_opted_in: ' . $e->getMessage());
+        error_log('feed_personal_opted_in: ' . get_debug_type($e));
         return false;
     }
 }
@@ -267,7 +267,7 @@ function feed_affinity_for_viewer(PDO $pdo, int $userId): array
         }
         return ['clusters' => $clusters, 'city' => $cached['home_city'] !== null ? (string)$cached['home_city'] : null];
     } catch (Throwable $e) {
-        error_log('feed_affinity_for_viewer: ' . $e->getMessage());
+        error_log('feed_affinity_for_viewer: ' . get_debug_type($e));
         return $empty;
     }
 }

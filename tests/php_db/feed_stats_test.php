@@ -57,8 +57,8 @@ $admin = static function (string $email, string $role) use ($pdo, $secret, $pass
 };
 $admin('stat-test-admin@test.local', 'SUPER_ADMIN');
 $mk = static function (string $tag, string $role = 'CUSTOMER') use ($pdo): int {
-    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, '5550002020', 'x', 'Stat Test', :r)")
-        ->execute([':e' => "stat-test-$tag@test.local", ':r' => $role]);
+    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, :phone, 'x', 'Stat Test', :r)")
+        ->execute([':e' => "stat-test-$tag@test.local", ':phone' => $tag === 'viewer' ? '+905550002020' : '', ':r' => $role]);
     return (int)$pdo->lastInsertId();
 };
 $viewer = $mk('viewer');
@@ -80,8 +80,8 @@ $pdo->prepare('INSERT INTO talent_post_watches (talent_post_id, viewer_key, watc
 $pdo->prepare('INSERT INTO talent_likes (user_id, talent_post_id) VALUES (:u, :p)')->execute([':u' => $viewer, ':p' => $best]);
 $pdo->prepare('INSERT INTO talent_saves (user_id, talent_post_id) VALUES (:u, :p)')->execute([':u' => $viewer, ':p' => $best]);
 $pdo->prepare('INSERT INTO pro_follows (follower_user_id, target_user_id) VALUES (:f, :p)')->execute([':f' => $viewer, ':p' => $pro]);
-$pdo->prepare("INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details, target_pro_user_id) VALUES (:u, '5550002020', 'İş', 'Ev', 'Ankara', 'd', :p)")->execute([':u' => $viewer, ':p' => $pro]);
-$pdo->prepare("INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details) VALUES (:u, '5550002020', 'Açık talep', 'Ev', 'Ankara', 'd')")->execute([':u' => $viewer]);
+$pdo->prepare("INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details, target_pro_user_id) VALUES (:u, '+905550002020', 'İş', 'Ev', 'Ankara', 'd', :p)")->execute([':u' => $viewer, ':p' => $pro]);
+$pdo->prepare("INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details) VALUES (:u, '+905550002020', 'Açık talep', 'Ev', 'Ankara', 'd')")->execute([':u' => $viewer]);
 
 // --- Profile visits: others count, the owner does not. ---
 $guest = sys_get_temp_dir() . '/stat-test-guest.jar';

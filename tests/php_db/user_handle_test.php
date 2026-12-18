@@ -52,7 +52,7 @@ function sign_in(PDO $pdo, string $base, int $userId, string $name): array
 $pdo->exec("DELETE FROM users WHERE email LIKE 'uhandle-test-%@test.local'");
 $pdo->exec("DELETE FROM rate_limits WHERE bucket IN ('update_profile', 'session_refresh')");
 $mk = static function (string $tag, string $role) use ($pdo): int {
-    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, '5550006666', 'x', 'Handle Test', :r)")->execute([':e' => "uhandle-test-$tag@test.local", ':r' => $role]);
+    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, '', 'x', 'Handle Test', :r)")->execute([':e' => "uhandle-test-$tag@test.local", ':r' => $role]);
     return (int)$pdo->lastInsertId();
 };
 $col = static function (string $sql, array $p = []) use ($pdo) {

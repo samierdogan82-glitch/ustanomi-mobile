@@ -609,7 +609,7 @@ try {
         $shownMs   = USTANOMI_STORY_IMAGE_MS;
     }
 } catch (RuntimeException $ex) {
-    log_security_audit('STORY_UPLOAD_REJECTED', 'STORY', null, ['reason' => $ex->getMessage()]);
+    log_security_audit('STORY_UPLOAD_REJECTED', 'STORY', null, ['exception_type' => get_debug_type($ex)]);
     json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
 }
 
@@ -629,7 +629,7 @@ if ($mediaType === 'VIDEO') {
             USTANOMI_STORY_VIDEO_MAX_MS, 'Hikâye videosu en fazla ' . (USTANOMI_STORY_VIDEO_MAX_MS / 1000) . ' saniye olabilir.');
     } catch (RuntimeException $ex) {
         @unlink($dest);
-        log_security_audit('STORY_UPLOAD_REJECTED', 'STORY', null, ['reason' => $ex->getMessage()]);
+        log_security_audit('STORY_UPLOAD_REJECTED', 'STORY', null, ['exception_type' => get_debug_type($ex)]);
         json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
     }
     $shownMs   = $measured['duration_ms'];
@@ -680,7 +680,7 @@ try {
     if ($requestId !== null && $ex instanceof PDOException && (string)$ex->getCode() === '23000') {
         story_return_existing($pdo, $uid, $requestId);
     }
-    log_security_audit('STORY_DB_FAILED', 'STORY', null, ['reason' => $ex->getMessage()]);
+    log_security_audit('STORY_DB_FAILED', 'STORY', null, ['exception_type' => get_debug_type($ex)]);
     json_response(['status' => 'error', 'message' => 'Hikâye kaydedilemedi, lütfen tekrar deneyin.'], 500);
 }
 log_security_audit('STORY_SHARED', 'STORY', (string)$id, ['type' => $mediaType, 'audience' => $audience]);

@@ -43,7 +43,7 @@ $cleanup = static function () use ($pdo): void {
 };
 $cleanup();
 $mk = static function (string $tag, int $verified = 0) use ($pdo): int {
-    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role, is_verified_master) VALUES (:e, '5550006666', 'x', 'Rank Test', 'MASTER', :v)")
+    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role, is_verified_master) VALUES (:e, '', 'x', 'Rank Test', 'MASTER', :v)")
         ->execute([':e' => "rank-test-$tag@test.local", ':v' => $verified]);
     return (int)$pdo->lastInsertId();
 };

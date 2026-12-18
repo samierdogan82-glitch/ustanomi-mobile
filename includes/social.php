@@ -442,6 +442,6 @@ function after_post_created(PDO $pdo, int $postId, int $authorId, string $author
         sync_post_hashtags($pdo, $postId, $text);
         notify_mentions($pdo, $authorId, $authorName, $text, 'bir videoda', $handle !== '' ? '/pro/' . $handle : '');
     } catch (Throwable $ex) {
-        error_log('after_post_created: ' . $ex->getMessage());
+        error_log('after_post_created: ' . get_debug_type($ex));
     }
 }

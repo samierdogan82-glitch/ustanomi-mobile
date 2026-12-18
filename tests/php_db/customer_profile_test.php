@@ -52,7 +52,7 @@ function sign_in(PDO $pdo, string $base, int $userId, string $name): array
 $pdo->exec("DELETE FROM users WHERE email LIKE 'cprofile-test-%@test.local'");
 $pdo->exec("DELETE FROM rate_limits WHERE bucket IN ('social_toggle', 'session_refresh')");
 $mk = static function (string $tag, string $role, string $handle, string $city = '') use ($pdo): int {
-    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role, handle, city) VALUES (:e, '5550007777', 'x', :n, :r, :h, :c)")
+    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role, handle, city) VALUES (:e, '', 'x', :n, :r, :h, :c)")
         ->execute([':e' => "cprofile-test-$tag@test.local", ':n' => "Profil $tag", ':r' => $role, ':h' => $handle, ':c' => $city !== '' ? $city : null]);
     return (int)$pdo->lastInsertId();
 };

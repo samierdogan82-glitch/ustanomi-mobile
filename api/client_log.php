@@ -26,7 +26,7 @@ $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
 try {
     crash_report_save(db(), $check['row'], $userId > 0 ? $userId : null);
 } catch (Throwable $e) {
-    error_log('client_log save failed: ' . $e->getMessage());
+    error_log('client_log save failed: ' . get_debug_type($e));
     json_response(['success' => false, 'error' => 'NOT_STORED'], 503);
 }
 json_response(['success' => true]);

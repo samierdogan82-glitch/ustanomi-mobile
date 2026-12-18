@@ -21,7 +21,7 @@ try {
     $applied = db()->query('SELECT filename FROM schema_migrations')->fetchAll(PDO::FETCH_COLUMN);
     $dbOk = true;
 } catch (Throwable $e) {
-    error_log('health: ' . $e->getMessage());
+    error_log('health: ' . get_debug_type($e));
 }
 $state = health_schema_state($files, array_map('strval', $applied));
 $status = health_status($dbOk, $dbOk ? $state['pending'] : []);

@@ -63,7 +63,7 @@ class PushController {
         if (user != null) unawaited(_register(user, t).catchError((_) {}));
       });
     } on Object catch (e) {
-      debugPrint('Push registration failed: $e');
+      debugPrint('Push registration failed: ${e.runtimeType}');
     }
   }
 
@@ -105,7 +105,7 @@ class PushController {
     try {
       await transport.deleteToken();
     } on Object catch (e) {
-      debugPrint('Push token delete failed: $e');
+      debugPrint('Push token delete failed: ${e.runtimeType}');
     }
   }
 

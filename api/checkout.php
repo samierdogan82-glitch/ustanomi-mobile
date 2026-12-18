@@ -116,6 +116,13 @@ try {
     if (!$offer || (string)$offer['state'] !== 'PENDING') {
         throw new RuntimeException('Seçilen uzman teklifi artık geçerli değil.');
     }
+    // Historical rows can predate masking at submission.
+    foreach (['service_title', 'details', 'category', 'city'] as $field) {
+        $lead[$field] = mask_phone_numbers((string)$lead[$field]);
+    }
+    foreach (['proposal_note', 'estimated_duration'] as $field) {
+        $offer[$field] = mask_phone_numbers((string)$offer[$field]);
+    }
     if (offer_warranty_label($offer) === null) {
         throw new RuntimeException('Garanti koşulları güncel değil. Ustadan yeni teklif isteyin.');
     }

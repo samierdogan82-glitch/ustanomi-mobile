@@ -48,6 +48,43 @@ def server(command, cwd, env, port, log):
             proc.wait(timeout=15)
 
 
+def n03_upgrade(mysql, tmp, admin, schema):
+    """Prove upgrade behavior on synthetic rows inside the disposable DB."""
+    sql = (ROOT / "database/migrations/2027_01_14_n03_auth.sql").read_text(encoding="utf8")
+    ddl = sql[sql.index("-- N03. Multiple"):sql.index("START TRANSACTION;")].strip()
+    original = schema.decode("utf8").replace("\r\n", "\n")
+    assert original.count(ddl) == 1
+
+    def apply(source, *, blocked=False):
+        result = sp.run(mysql, input=source.encode("utf8"), cwd=tmp, env=admin, timeout=60,
+                        stdout=sp.PIPE, stderr=sp.PIPE, check=False)
+        if blocked:
+            assert result.returncode and b"3819" in result.stderr, "expected preflight rejection"
+        elif result.returncode:
+            raise RuntimeError(result.stderr.decode("utf8", errors="replace")[:300])
+
+    apply(original.replace(ddl, "") + """
+        INSERT INTO users(email,phone,password_hash,full_name) VALUES
+          ('905550000101@phone.ustanomi.invalid','0(555) 000-01-01','!','Legacy OTP'),
+          ('review@test.invalid','+905550000101','!','Unproven'),
+          ('a@test.invalid','','!','Apple A'), ('b@test.invalid','','!','Apple B'),
+          ('gone@test.invalid','del_5','!','Deleted');
+        INSERT INTO security_audit_logs(action,target_type,target_id,ip_address)
+          VALUES ('OTP_USER_CREATED','USER','1','127.0.0.1');
+        INSERT INTO password_reset_tokens(user_id,token_sha256,used_at,expires_at,request_ip)
+          VALUES (1,SHA2('old',256),UTC_TIMESTAMP(),NOW()+INTERVAL 1 DAY,'127.0.0.1'),
+                 (2,SHA2('pending',256),NULL,NOW()+INTERVAL 1 DAY,'127.0.0.1');
+        INSERT INTO auth_sessions(user_id,token_hash,expires_at) VALUES
+          (1,SHA2('first',256),NOW()+INTERVAL 1 DAY), (1,SHA2('second',256),NOW()+INTERVAL 1 DAY),
+          (2,SHA2('unrelated',256),NOW()+INTERVAL 1 DAY);
+    """)
+    apply(sql, blocked=True)
+    apply("UPDATE users SET phone='not-a-number' WHERE id=2")
+    apply(sql, blocked=True)
+    apply("UPDATE users SET phone='+905550000104' WHERE id=2;\n" + sql)
+    print("PASS N03 upgrade rejects collisions and invalid phones, then migrates", flush=True)
+
+
 def run(tmp, php, mysql_bin, scenario):
     # No inherited database, gateway, SMS, proxy or push credentials. Never load a host .env.
     env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "PATH", "COMSPEC", "SystemDrive")
@@ -126,7 +163,10 @@ def run(tmp, php, mysql_bin, scenario):
                 schema = schema.replace(b"  review_requested_at DATETIME NULL,", b"")
                 schema += b"\n" + (ROOT / "database/migrations/2027_01_05_delivery_review.sql").read_bytes()
             schema += b"\n" + schedule.encode("utf8") + b"\n" + versions.encode("utf8")
-            sp.run(mysql + [dbname], input=schema, cwd=tmp, env=admin, check=True, timeout=60)
+            if "n03_auth" in scenario:
+                n03_upgrade(mysql + [dbname], tmp, admin, schema)
+            else:
+                sp.run(mysql + [dbname], input=schema, cwd=tmp, env=admin, check=True, timeout=60)
             print("PASS isolated MySQL schema", flush=True)
             if export:
                 # CLI only. Use an empty disposable DB, no real merchant keys, network clients or HTTP server.
@@ -151,6 +191,8 @@ def run(tmp, php, mysql_bin, scenario):
                            USTANOMI_REVIEW_OTP=otp, USTANOMI_PAYMENT_PROVIDER="fake", ALLOW_FAKE_GATEWAY="1",
                            USTANOMI_SMS_PROVIDER="fake", USTANOMI_SMS_FALLBACK="0", USTANOMI_ENV="test")
                 script = "tests/e2e/" + test + "_http.php"
+                if test == "n03_auth":
+                    cfg["ADMIN_TOTP_KEY"] = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
                 if test == "checkout_refund":
                     script = "tests/php_db/t1_checkout_refund_test.php"
                     (app / "tests/php_db").mkdir()
@@ -184,7 +226,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--mysql-bin", required=True, type=Path)
     parser.add_argument("--php", required=True, type=Path)
-    parser.add_argument("--scenario", choices=["pilot", "job_completion", "appointment", "checkout_refund", "payments", "settlement", "payout_export"], default="pilot")
+    parser.add_argument("--scenario", choices=["pilot", "n03_auth", "job_completion", "appointment", "checkout_refund", "payments", "settlement", "payout_export"], default="pilot")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ustanomi-test-") as work:
         run(Path(work), args.php.resolve(), args.mysql_bin.resolve(), [args.scenario])

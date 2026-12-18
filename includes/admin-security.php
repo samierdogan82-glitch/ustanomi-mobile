@@ -289,6 +289,17 @@ function admin_audit(?array $admin, string $action, string $targetType, ?string 
     }
 }
 
+/** Pseudonymous audit key, shared by login, TOTP and the abuse counter.
+ * Derive a separate keyed digest from the existing admin secret. */
+function admin_login_target(string $email): ?string {
+    $secret = (string)getenv('ADMIN_TOTP_KEY');
+    if ($secret === '') {
+        return null;
+    }
+    $key = hash_hkdf('sha256', $secret, 32, 'ustanomi/admin-login-audit/v1');
+    return hash_hmac('sha256', mb_strtolower(trim($email)), $key);
+}
+
 /** True when 5+ failed logins came from this IP or for this e-mail in the last 15 minutes. */
 function admin_login_rate_limited(string $email): bool {
     $limit  = admin_policy()['loginRateLimit'];
@@ -302,7 +313,7 @@ function admin_login_rate_limited(string $email): bool {
          WHERE action IN ('ADMIN_LOGIN_FAILED', 'ADMIN_TOTP_FAILED')
            AND created_at >= (UTC_TIMESTAMP() - INTERVAL :win SECOND)"
     );
-    $stmt->execute([':ip' => admin_client_ip(), ':email' => mb_strtolower($email), ':win' => $window]);
+    $stmt->execute([':ip' => admin_client_ip(), ':email' => admin_login_target($email), ':win' => $window]);
     $row = $stmt->fetch() ?: ['by_ip' => 0, 'by_email' => 0];
     return (int)$row['by_ip'] >= $max || (int)$row['by_email'] >= $max;
 }

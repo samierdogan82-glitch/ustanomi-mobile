@@ -111,7 +111,7 @@ function audit_count(PDO $pdo, int $bizId): int
 $auditStart = (int)$pdo->query('SELECT COALESCE(MAX(id), 0) FROM admin_audit_log')->fetchColumn();
 $run = bin2hex(random_bytes(3));
 $pdo->prepare('INSERT INTO users (email, phone, password_hash, full_name, role, is_verified_master, is_active, created_at)
-    VALUES (:e, "+900000000000", :p, :n, "MASTER", 1, 1, UTC_TIMESTAMP())')
+    VALUES (:e, "", :p, :n, "MASTER", 1, 1, UTC_TIMESTAMP())')
     ->execute([':e' => "e2e-owner-$run@ustanomi.test", ':p' => password_hash(bin2hex(random_bytes(8)), PASSWORD_DEFAULT), ':n' => "E2E Sahip $run"]);
 $owner = (int)$pdo->lastInsertId();
 $handle = "e2ebiz$run";

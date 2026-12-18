@@ -112,7 +112,7 @@ class FirebasePushTransport implements PushTransport {
       await Firebase.initializeApp(options: options);
       return FirebasePushTransport._();
     } on Object catch (e) {
-      debugPrint('Push disabled: $e');
+      debugPrint('Push disabled: ${e.runtimeType}');
       return const NoPushTransport();
     }
   }

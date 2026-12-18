@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/service-warranty.php';
+require_once __DIR__ . '/contact-redaction.php';
 
 const QUOTE_PARTS = ['laborKurus', 'materialKurus', 'travelKurus', 'taxKurus'];
 
@@ -17,7 +18,7 @@ function quote_input(array $input): array
     $total = array_sum($parts);
     $hours = $input['validHours'] ?? null;
     $kind = $input['kind'] ?? null;
-    $excluded = is_string($input['exclusions'] ?? null) ? trim($input['exclusions']) : '';
+    $excluded = is_string($input['exclusions'] ?? null) ? mask_phone_numbers(trim($input['exclusions'])) : '';
     if ($total < 1000 || $total > 1000000000 || ($input['totalKurus'] ?? null) !== $total) {
         throw new InvalidArgumentException('Toplam fiyat, kalemlerin toplamına eşit ve 10–10.000.000 TL aralığında olmalı.');
     }
@@ -58,7 +59,7 @@ function quote_view(array $r): array
         'kind'=>$r['kind'], 'status'=>$r['status'], 'validUntil'=>$utc($r['valid_until']),
         'laborKurus'=>(int)$r['labor_kurus'], 'materialKurus'=>(int)$r['material_kurus'],
         'travelKurus'=>(int)$r['travel_kurus'], 'taxKurus'=>(int)$r['tax_kurus'],
-        'totalKurus'=>(int)$r['total_kurus'], 'exclusions'=>$r['exclusions'], 'changeNote'=>$r['change_note'],
+        'totalKurus'=>(int)$r['total_kurus'], 'exclusions'=>mask_phone_numbers($r['exclusions']), 'changeNote'=>mask_phone_numbers($r['change_note']),
         'decidedAt'=>$r['decided_at'] === null ? null : $utc($r['decided_at']),
         'slotStart'=>$r['slot_start'] === null ? null : $utc($r['slot_start']),
         'slotEnd'=>$r['slot_end'] === null ? null : $utc($r['slot_end']),

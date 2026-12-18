@@ -49,6 +49,6 @@ try {
     if ($e instanceof AccountDeletionBlocked) {
         json_response(['status' => 'error', 'errorCode' => $e->errorCode, 'message' => $e->getMessage()], 409);
     }
-    error_log('delete_account failed: ' . $e->getMessage());
+    error_log('delete_account failed: ' . get_debug_type($e));
     json_response(['status' => 'error', 'errorCode' => 'SERVER_ERROR', 'message' => 'Hesap şu an silinemedi. Lütfen daha sonra tekrar deneyin.'], 500);
 }

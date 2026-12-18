@@ -71,6 +71,19 @@ void main() {
     test('rejects landline and short numbers', () {
       expect(normalizeTrMobile('0212 123 45 67'), isNull);
       expect(normalizeTrMobile('53212'), isNull);
+      for (final raw in [
+        '+15551234567',
+        '+5321234567',
+        '+905321234567x',
+        '++905321234567',
+        '053212345678',
+        '5+321234567',
+        '+902121234567',
+        '+90 532 123 45 67\n'
+      ]) {
+        expect(normalizeTrMobile(raw), isNull, reason: raw);
+        expect(maskTrMobile(raw), '***');
+      }
     });
     test('masks for display',
         () => expect(maskTrMobile('+905321234567'), '+90 532 *** ** 67'));

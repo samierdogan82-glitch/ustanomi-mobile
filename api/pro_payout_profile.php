@@ -63,7 +63,7 @@ load_env_file();
 try {
     $key = payout_encryption_key();
 } catch (RuntimeException $ex) {
-    log_security_audit('PAYOUT_KEY_MISSING', 'USER', (string)$user['id'], ['reason' => $ex->getMessage()]);
+    log_security_audit('PAYOUT_KEY_MISSING', 'USER', (string)$user['id'], ['exception_type' => get_debug_type($ex)]);
     json_response([
         'status'    => 'error',
         'errorCode' => 'PAYOUT_KEY_MISSING',

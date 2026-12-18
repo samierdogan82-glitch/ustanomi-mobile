@@ -177,4 +177,26 @@ try {
 }
 require __DIR__ . '/lead_schedule_http.php';
 require __DIR__ . '/offer_versions_http.php';
+
+// L3: both the stored public copy and the projection of older records are safe.
+$rawText = 'Raf montajı 05321234567';
+$maskedText = 'Raf montajı 0532123****';
+$public = call_api($cust, 'leads', ['serviceTitle'=>$rawText, 'details'=>$rawText,
+    'slotStart'=>$startAt+3600, 'slotEnd'=>$startAt+7200] + $draft, 201)['lead'];
+$publicId = (int)$public['leadId'];
+step('N03 lead title and details masked on create', $public['serviceTitle'] === $maskedText
+    && $public['details'] === $maskedText
+    && $pdo->query("SELECT details FROM leads WHERE id=$publicId")->fetchColumn() === $maskedText);
+$maskedBid = call_api($pro,'pro_offers',['leadId'=>$publicId,'proposalNote'=>$rawText,
+    'exclusions'=>$rawText] + $bid,201)['offer'];
+step('N03 offer and exclusions masked on create', $maskedBid['proposalNote'] === $maskedText
+    && $maskedBid['quote']['exclusions'] === $maskedText
+    && $pdo->query("SELECT proposal_note FROM pro_offers WHERE lead_id=$publicId")->fetchColumn() === $maskedText);
+$pdo->prepare('UPDATE leads SET service_title=?, details=? WHERE id=?')->execute([$rawText,$rawText,$publicId]);
+$pdo->prepare('UPDATE pro_offers SET proposal_note=? WHERE lead_id=?')->execute([$rawText,$publicId]);
+$legacy = $search($pro,$publicId)[0];
+[$status, $list] = $cust->req('GET','/api/pro_offers.php?leadId=' . $publicId);
+step('N03 historical lead and bid masked on read', $status === 200 && $legacy['details'] === $maskedText
+    && $legacy['serviceTitle'] === $maskedText && $list['offers'][0]['proposalNote'] === $maskedText
+    && $list['offers'][0]['leadTitle'] === $maskedText);
 echo "PASS A02 API flow\n";

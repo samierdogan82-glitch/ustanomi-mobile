@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
 import '../legal/legal_texts.dart';
 import '../pro_onboarding/pro_application.dart';
+import 'phone.dart';
 
 const String kSendOtpPath = String.fromEnvironment('USTANOMI_SEND_OTP_PATH',
     defaultValue: '/api/send_otp.php');
@@ -327,6 +328,10 @@ abstract interface class AuthRepository {
 
 class ApiAuthRepository implements AuthRepository {
   ApiAuthRepository(this._api);
+  String _mobile(String input) =>
+      normalizeTrMobile(input) ??
+      (throw ApiException('Geçerli bir Türkiye cep telefonu numarası girin.',
+          errorCode: 'INVALID_PHONE'));
   final ApiClient _api;
 
   @override
@@ -336,7 +341,7 @@ class ApiAuthRepository implements AuthRepository {
       String? category}) async {
     // No title = plain sign-in: send_otp.php purpose=login, verify opens no lead.
     final Object? r = await _api.post(kSendOtpPath, <String, Object?>{
-      'phone': phone,
+      'phone': _mobile(phone),
       if (serviceTitle.isEmpty)
         'purpose': 'login'
       else
@@ -358,7 +363,7 @@ class ApiAuthRepository implements AuthRepository {
     String? birthDate,
   }) async {
     final Object? r = await _api.post(kVerifyOtpPath, <String, Object?>{
-      'phone': phone,
+      'phone': _mobile(phone),
       'otp': code,
       if (serviceTitle != null) 'serviceTitle': serviceTitle,
       'ageConfirmed': ageConfirmed,

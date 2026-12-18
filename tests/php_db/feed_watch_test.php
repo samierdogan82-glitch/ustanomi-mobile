@@ -53,7 +53,7 @@ $pdo->exec('DELETE FROM talent_posts');
 $pdo->exec("DELETE FROM users WHERE email LIKE 'watch-test-%@test.local'");
 $pdo->exec("DELETE FROM rate_limits WHERE bucket IN ('session_refresh', 'talent_watch')");
 $mk = static function (string $tag, string $role = 'CUSTOMER') use ($pdo): int {
-    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, '5550001010', 'x', 'Watch Test', :r)")
+    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, '', 'x', 'Watch Test', :r)")
         ->execute([':e' => "watch-test-$tag@test.local", ':r' => $role]);
     return (int)$pdo->lastInsertId();
 };

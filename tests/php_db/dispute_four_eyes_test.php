@@ -89,7 +89,7 @@ function finance_admin(PDO $pdo, string $base, string $tmp, string $email, strin
 // Fixture: a disputed job holding 1000,00 TL with a fake provider payment.
 $run = bin2hex(random_bytes(3));
 $mk = $pdo->prepare('INSERT INTO users (email, phone, password_hash, full_name, role, is_verified_master, is_active, created_at)
-    VALUES (:e, "+900000000077", "x", :n, :r, :v, 1, UTC_TIMESTAMP())');
+    VALUES (:e, "", "x", :n, :r, :v, 1, UTC_TIMESTAMP())');
 $mk->execute([':e' => "e2e-cust-$run@ustanomi.test", ':n' => "E2E Müşteri $run", ':r' => 'CUSTOMER', ':v' => 0]);
 $cust = (int)$pdo->lastInsertId();
 $mk->execute([':e' => "e2e-pro-$run@ustanomi.test", ':n' => "E2E Usta $run", ':r' => 'MASTER', ':v' => 1]);

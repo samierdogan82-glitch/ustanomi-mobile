@@ -36,7 +36,7 @@ mkdir($hlsRoot, 0700, true);
 
 $pdo->exec('DELETE FROM talent_posts');
 $pdo->exec("DELETE FROM users WHERE email LIKE 'hls-test-%@test.local'");
-$pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES ('hls-test-pro@test.local', '5550003030', 'x', 'Hls Test', 'MASTER')")->execute();
+$pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES ('hls-test-pro@test.local', '', 'x', 'Hls Test', 'MASTER')")->execute();
 $pro = (int)$pdo->lastInsertId();
 $post = static function (string $state, bool $withFile = true, string $media = 'VIDEO') use ($pdo, $pro, $videoDir): array {
     $file = $media === 'VIDEO' ? bin2hex(random_bytes(16)) . '.mp4' : null;

@@ -16,12 +16,16 @@ require_valid_csrf($payload);
 enforce_honeypot_trap($payload);
 enforce_waf_rate_limit('verify_otp', 8, 300);
 
-$phone        = preg_replace('/[^0-9+]/', '', (string)($payload['phone'] ?? ''));
+$phone = otp_mobile_e164($payload['phone'] ?? null);
+if ($phone === null) {
+    json_response(['status'=>'error', 'verified'=>false, 'errorCode'=>'INVALID_PHONE',
+        'message'=>'Geçerli bir Türkiye cep telefonu numarası (+90 5XX...) girin.'], 400);
+}
 $otp          = trim((string)($payload['otp'] ?? ''));
-$serviceTitle = trim((string)($payload['serviceTitle'] ?? ''));
+$serviceTitle = mask_phone_numbers(trim((string)($payload['serviceTitle'] ?? '')));
 
 $pending = $_SESSION['_pending_otp'] ?? null;
-if (!is_array($pending) || time() > (int)($pending['expires_at'] ?? 0)) {
+if (!is_array($pending) || time() >= (int)($pending['expires_at'] ?? 0)) {
     json_response([
         'leadId'   => 0,
         'verified' => false,
@@ -74,7 +78,6 @@ if (!hash_equals((string)($pending['phone_hash'] ?? ''), $phoneHash) || !$codeOk
 }
 
 unset($_SESSION['_pending_otp']);
-$_SESSION['_otp_verified_phone'] = $phone;
 
 // A verified phone IS the sign-in: find or create the customer that owns this
 // phone and open a session for them. A session that already belongs to that
@@ -83,18 +86,21 @@ $_SESSION['_otp_verified_phone'] = $phone;
 // account that proved the phone.
 $pdo = db();
 $refreshToken = null; // issued only when this request signs someone in
-$e164 = phone_e164($phone);
+$e164 = $phone;
 $sessionUser = (int)($_SESSION['user_id'] ?? 0);
-$sameUser = false;
-if ($sessionUser > 0) {
-    $own = $pdo->prepare('SELECT 1 FROM users WHERE id = :id AND phone = :p AND is_active = 1');
-    $own->execute([':id' => $sessionUser, ':p' => $e164]);
-    $sameUser = (bool)$own->fetchColumn();
+// No oldest-account fallback. An unproven legacy association must be
+// reviewed, even if the device already carries a cookie for that account.
+$find = $pdo->prepare('SELECT id, role, is_active, is_suspended, suspended_reason, phone_otp_verified
+    FROM users WHERE phone = :p LIMIT 2');
+$find->execute([':p' => $e164]);
+$matches = $find->fetchAll();
+$existing = $matches[0] ?? null;
+if (count($matches) > 1 || ($existing && (!(int)$existing['is_active'] || !(int)$existing['phone_otp_verified']))) {
+    json_response(['verified'=>false, 'errorCode'=>'PHONE_REVIEW_REQUIRED',
+        'message'=>'Bu numara için destek ekibiyle iletişime geçin.'], 409);
 }
+$sameUser = $existing && (int)$existing['id'] === $sessionUser;
 if (!$sameUser) {
-    $find = $pdo->prepare('SELECT id, role, is_suspended, suspended_reason FROM users WHERE phone = :p AND is_active = 1 ORDER BY id ASC LIMIT 1');
-    $find->execute([':p' => $e164]);
-    $existing = $find->fetch();
     if ($existing && user_is_suspended($existing)) {
         // A verified phone is not a sign-in for a suspended account.
         log_security_audit('OTP_LOGIN_SUSPENDED', 'USER', (string)$existing['id']);
@@ -104,15 +110,25 @@ if (!$sameUser) {
         $ownerId   = (int)$existing['id'];
         $ownerRole = (string)$existing['role'];
     } else {
-        $pdo->prepare(
-            'INSERT INTO users (email, phone, password_hash, full_name, role, is_verified_master, is_active, created_at)
-             VALUES (:email, :phone, :hash, :name, "CUSTOMER", 0, 1, NOW())'
-        )->execute([
-            ':email' => phone_placeholder_email($phone),
-            ':phone' => $e164,
-            ':hash'  => unusable_password_hash(),
-            ':name'  => phone_display_name($phone),
-        ]);
+        try {
+            $pdo->prepare(
+                'INSERT INTO users (email, phone, phone_otp_verified, password_hash, full_name, role, is_verified_master, is_active, created_at)
+                 VALUES (:email, :phone, 1, :hash, :name, "CUSTOMER", 0, 1, NOW())'
+            )->execute([
+                ':email' => phone_placeholder_email($phone),
+                ':phone' => $e164,
+                ':hash'  => unusable_password_hash(),
+                ':name'  => phone_display_name($phone),
+            ]);
+        } catch (PDOException $ex) {
+            if ((int)($ex->errorInfo[1] ?? 0) !== 1062) {
+                throw $ex;
+            }
+            // Concurrent sign-up or a reserved address collision. Never
+            // attach to another user on the strength of an email match.
+            json_response(['verified'=>false, 'errorCode'=>'PHONE_CONFLICT',
+                'message'=>'Giriş tamamlanamadı. Yeni kod isteyin veya destek ekibine ulaşın.'], 409);
+        }
         $ownerId   = (int)$pdo->lastInsertId();
         $ownerRole = 'CUSTOMER';
         log_security_audit('OTP_USER_CREATED', 'USER', (string)$ownerId);
@@ -121,7 +137,7 @@ if (!$sameUser) {
         log_security_audit('OTP_ACCOUNT_SWITCHED', 'USER', (string)$ownerId, ['from' => $sessionUser]);
     }
     session_regenerate_id(true);
-    $_SESSION = ['_session_initialized_at' => time(), '_otp_verified_phone' => $phone];
+    $_SESSION = ['_session_initialized_at' => time()];
     $_SESSION['user_id']   = $ownerId;
     $_SESSION['user_role'] = $ownerRole;
     log_security_audit('OTP_LOGIN', 'USER', (string)$ownerId);

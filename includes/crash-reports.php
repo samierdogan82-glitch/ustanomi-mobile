@@ -29,7 +29,7 @@ function crash_scrub(string $text): string
     $text = (string)preg_replace('/\b(Bearer|token|cookie|password|sifre|şifre)\b\s*[:=]?\s*\S+/iu', '$1 <secret>', $text);
     $text = (string)preg_replace('/\b[A-Za-z0-9+\/_\-]{32,}={0,2}/', '<secret>', $text);
     $text = (string)preg_replace('/\+?\d[\d \-()]{8,}\d/', '<number>', $text);
-    return $text;
+    return (string)preg_replace('/(?<![0-9])[0-9]{6}(?![0-9])/', '<code>', $text);
 }
 
 /** Collapses volatile parts (numbers, hex ids, quoted values) so repeats group together. */

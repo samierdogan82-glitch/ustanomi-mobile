@@ -18,7 +18,7 @@ $pdo = db();
 $pdo->beginTransaction();
 $makeUser = static function (string $role) use ($pdo): int {
     $pdo->prepare("INSERT INTO users (email,phone,password_hash,full_name,role)
-        VALUES (?, '5550000000', '!', 'Fixture', ?)")->execute([$role . '@fixture.invalid', $role]);
+        VALUES (?, '', '!', 'Fixture', ?)")->execute([$role . '@fixture.invalid', $role]);
     return (int)$pdo->lastInsertId();
 };
 $customer = $makeUser('CUSTOMER');

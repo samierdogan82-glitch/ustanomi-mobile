@@ -48,7 +48,7 @@ $password = bin2hex(random_bytes(16));
 $pdo->prepare("INSERT INTO admin_users (email, password_hash, full_name, role, totp_secret_enc, totp_enabled, is_active) VALUES ('cnt-test-admin@test.local', :h, 'Cnt Test', 'SUPER_ADMIN', :s, 1, 1)")
     ->execute([':h' => password_hash($password, PASSWORD_DEFAULT), ':s' => admin_encrypt_totp_secret($secret)]);
 $mk = static function (string $email, string $name, string $role) use ($pdo): int {
-    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, '5550004444', 'x', :n, :r)")->execute([':e' => $email, ':n' => $name, ':r' => $role]);
+    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, '', 'x', :n, :r)")->execute([':e' => $email, ':n' => $name, ':r' => $role]);
     return (int)$pdo->lastInsertId();
 };
 $pro = $mk('cnt-test-pro@test.local', 'CntTest Usta', 'MASTER');

@@ -70,7 +70,7 @@ if ($action === 'create') {
         throw $e;
     }
     $newId = (int)$pdo->lastInsertId();
-    admin_audit($admin, 'ADMIN_CREATED', 'ADMIN', (string)$newId, null, ['email' => $email, 'role' => $role, 'linked_user_id' => $linked], $reason);
+    admin_audit($admin, 'ADMIN_CREATED', 'ADMIN', (string)$newId, null, ['role' => $role, 'linked_user_id' => $linked], $reason);
     // The otpauth URI is returned exactly once so the new admin can scan it; it is never stored in plain text.
     $secret = admin_base32_encode($rawSecret);
     json_response([

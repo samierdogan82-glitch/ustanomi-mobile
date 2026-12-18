@@ -41,11 +41,21 @@ class CrashReporter {
 
   /// Builds the request body (pure; the server scrubs personal data again).
   Map<String, Object?> payload(String kind, Object error, StackTrace? stack) {
-    final String message = _cap(error.toString().trim(), 500);
+    // Do not serialize arbitrary error text, arguments, URLs or local paths.
+    // Keep only project source locations from actual Dart frames.
+    final RegExp frame = RegExp(
+      r'^#\d+\s+[^\n]*?\(package:ustanomi_flutter/([a-zA-Z0-9_/]+\.dart:\d{1,5}:\d{1,5})\)$',
+      multiLine: true,
+    );
+    final String locations = frame
+        .allMatches(stack?.toString() ?? '')
+        .take(20)
+        .map((m) => m[1]!)
+        .join('\n');
     return <String, Object?>{
       'kind': kind,
-      'message': message.isEmpty ? error.runtimeType.toString() : message,
-      'stack': _cap(stack?.toString() ?? '', 3000),
+      'message': _cap(error.runtimeType.toString(), 500),
+      'stack': _cap(locations, 3000),
       'appVersion': kAppBuild,
       'platform': _platform,
     };
@@ -100,11 +110,11 @@ CrashSend httpCrashSend({String apiBase = kApiBase}) {
 }
 
 /// Hooks Flutter framework errors and uncaught platform/async errors into
-/// [reporter]. Keeps the previous FlutterError handler (console output).
+/// [reporter]. Only local debug builds forward raw framework diagnostics.
 void installCrashHandlers(CrashReporter reporter) {
   final FlutterExceptionHandler? previous = FlutterError.onError;
   FlutterError.onError = (FlutterErrorDetails details) {
-    (previous ?? FlutterError.presentError)(details);
+    if (kDebugMode) (previous ?? FlutterError.presentError)(details);
     unawaited(reporter.report('flutter', details.exception, details.stack));
   };
   PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {

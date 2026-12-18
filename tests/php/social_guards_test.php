@@ -30,8 +30,8 @@ check('follow notification at most once a day per follower', str_contains($socia
 check('post owner may delete comments under their post', str_contains($social, "(int)\$row['author_user_id'] === \$uid"));
 
 $verify = (string)file_get_contents(__DIR__ . '/../../api/verify_otp.php');
-check('a verified phone signs in its owner even over another session', str_contains($verify, "'OTP_ACCOUNT_SWITCHED'") && str_contains($verify, '$sameUser = (bool)$own->fetchColumn();'));
-check('the old session data is dropped on switch', str_contains($verify, "\$_SESSION = ['_session_initialized_at' => time(), '_otp_verified_phone' => \$phone];"));
+check('a verified phone signs in its owner even over another session', str_contains($verify, "'OTP_ACCOUNT_SWITCHED'") && str_contains($verify, "\$sameUser = \$existing && (int)\$existing['id'] === \$sessionUser;"));
+check('the old session data is dropped on switch', str_contains($verify, "\$_SESSION = ['_session_initialized_at' => time()];") && !str_contains($verify, '_otp_verified_phone'));
 
 $send = (string)file_get_contents(__DIR__ . '/../../api/send_otp.php');
 check('phone rate limit fails closed', str_contains($send, "'OTP_TEMPORARILY_UNAVAILABLE'") && !str_contains($send, '$phoneHits = 1;'));

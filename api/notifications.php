@@ -35,7 +35,7 @@ if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'prefs') {
         $s->execute([':u' => $uid]);
         $smsFallback = (int)$s->fetchColumn() === 1;
     } catch (PDOException $e) {
-        error_log('prefs: sms_fallback unavailable: ' . $e->getMessage());
+        error_log('prefs: sms_fallback unavailable: ' . get_debug_type($e));
     }
     $feedPersonal = true; // column default; also the answer before the migration is applied
     try {
@@ -43,7 +43,7 @@ if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'prefs') {
         $f->execute([':u' => $uid]);
         $feedPersonal = (int)$f->fetchColumn() === 1;
     } catch (PDOException $e) {
-        error_log('prefs: feed_personal unavailable: ' . $e->getMessage());
+        error_log('prefs: feed_personal unavailable: ' . get_debug_type($e));
     }
     json_response(['status' => 'ok', 'muted' => notif_muted_parse(is_string($raw) ? $raw : null),
         'mutable' => USTANOMI_NOTIF_MUTABLE, 'smsFallback' => $smsFallback, 'feedPersonal' => $feedPersonal]);
@@ -112,14 +112,14 @@ if ($action === 'set_feed_personal') {
             ->execute([':v' => $payload['enabled'] ? 1 : 0, ':u' => $uid]);
     } catch (PDOException $e) {
         // Migration not applied yet: say so instead of a blank 500.
-        error_log('set_feed_personal: ' . $e->getMessage());
+        error_log('set_feed_personal: ' . get_debug_type($e));
         json_response(['status' => 'error', 'message' => 'Bu ayar henüz kullanılamıyor.'], 409);
     }
     if (!$payload['enabled']) {
         try {
             feed_affinity_forget($pdo, $uid);
         } catch (PDOException $e) {
-            error_log('set_feed_personal: forget failed: ' . $e->getMessage());
+            error_log('set_feed_personal: forget failed: ' . get_debug_type($e));
         }
     }
     unset($_SESSION['feed_snapshot']);

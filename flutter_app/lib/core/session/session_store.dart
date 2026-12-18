@@ -31,7 +31,7 @@ class SecureSessionStore implements SessionStore {
     try {
       return await _s.read(key: key);
     } on Object catch (e) {
-      debugPrint('SessionStore read failed: $e');
+      debugPrint('SessionStore read failed: ${e.runtimeType}');
       return null;
     }
   }
@@ -41,7 +41,7 @@ class SecureSessionStore implements SessionStore {
     try {
       await _s.write(key: key, value: value);
     } on Object catch (e) {
-      debugPrint('SessionStore write failed: $e');
+      debugPrint('SessionStore write failed: ${e.runtimeType}');
     }
   }
 
@@ -50,7 +50,7 @@ class SecureSessionStore implements SessionStore {
     try {
       await _s.delete(key: key);
     } on Object catch (e) {
-      debugPrint('SessionStore delete failed: $e');
+      debugPrint('SessionStore delete failed: ${e.runtimeType}');
     }
   }
 }

@@ -218,7 +218,7 @@ function feed_rank_refresh_if_stale(PDO $pdo, int $limit = 500): bool
         }
         return true;
     } catch (Throwable $e) {
-        error_log('feed_rank_refresh_if_stale: ' . $e->getMessage());
+        error_log('feed_rank_refresh_if_stale: ' . get_debug_type($e));
         return false;
     }
 }

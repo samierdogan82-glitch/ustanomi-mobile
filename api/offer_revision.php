@@ -61,7 +61,7 @@ try {
             throw new DomainException('Sürüm değişti veya müşteri yanıtı bekleniyor.');
         }
         $data = quote_input($body);
-        $note = is_string($body['changeNote'] ?? null) ? trim($body['changeNote']) : '';
+        $note = is_string($body['changeNote'] ?? null) ? mask_phone_numbers(trim($body['changeNote'])) : '';
         if ($data['kind'] !== 'FINAL' || mb_strlen($note)<5 || mb_strlen($note)>500 || offer_has_warranty_claim($note)) {
             throw new InvalidArgumentException('Değişikliği açıklayın ve kesin fiyat girin.');
         }

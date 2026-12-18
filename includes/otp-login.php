@@ -9,6 +9,20 @@ declare(strict_types=1);
 
 const USTANOMI_PHONE_EMAIL_DOMAIN = 'phone.ustanomi.invalid';
 
+/** Validate the input before stripping presentation separators or using
+ * the review allow-list, phone counter, session key or SMS provider. */
+function otp_mobile_e164(mixed $input): ?string
+{
+    if (!is_string($input) || strlen($input) > 40) {
+        return null;
+    }
+    $compact = str_replace([' ', '-', '(', ')', '.'], '', $input);
+    if (!preg_match('/\A(?:\+?90|0)?(5[0-9]{9})\z/', $compact, $matches)) {
+        return null;
+    }
+    return '+90' . $matches[1];
+}
+
 /** Digits only, e.g. "+90 532 123 45 67" -> "905321234567". */
 function phone_digits(string $phone): string
 {

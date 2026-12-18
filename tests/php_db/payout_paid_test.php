@@ -81,7 +81,7 @@ $adminA = $mkAdmin('pp-test-a@test.local');
 $adminB = $mkAdmin('pp-test-b@test.local');
 
 $mkUser = static function (string $email, string $role) use ($pdo): int {
-    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, '5550000000', 'x', :n, :r)")
+    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, '', 'x', :n, :r)")
         ->execute([':e' => $email, ':n' => $email, ':r' => $role]);
     return (int)$pdo->lastInsertId();
 };

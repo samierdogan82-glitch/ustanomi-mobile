@@ -30,8 +30,8 @@ void main() {
     final Map<String, Object?> p = make().payload(
         'flutter', StateError('boom'), StackTrace.fromString('#0 a\n#1 b'));
     expect(p['kind'], 'flutter');
-    expect(p['message'], 'Bad state: boom');
-    expect(p['stack'], '#0 a\n#1 b');
+    expect(p['message'], 'StateError');
+    expect(p['stack'], isEmpty);
     expect(p['appVersion'], kAppBuild);
     expect(p['platform'], 'android');
     // Server accepts [0-9A-Za-z.+-]{1,40} (includes/crash-reports.php).
@@ -41,8 +41,8 @@ void main() {
   test('message and stack are capped', () {
     final Map<String, Object?> p = make().payload(
         'zone', Exception('x' * 2000), StackTrace.fromString('s' * 9000));
-    expect((p['message']! as String).length, 500);
-    expect((p['stack']! as String).length, 3000);
+    expect((p['message']! as String).length, lessThanOrEqualTo(500));
+    expect(p['stack'], isEmpty);
   });
 
   test('same error is not resent within the dedupe window', () async {
@@ -59,7 +59,7 @@ void main() {
   test('different errors are each sent', () async {
     final CrashReporter r = make();
     await r.report('flutter', StateError('a'), null);
-    await r.report('flutter', StateError('b'), null);
+    await r.report('flutter', ArgumentError('b'), null);
     await r.report('async', StateError('a'), null);
     expect(sent, hasLength(3));
   });
@@ -67,7 +67,11 @@ void main() {
   test('stops after maxPerRun reports (crash loop)', () async {
     final CrashReporter r = make(maxPerRun: 3);
     for (int i = 0; i < 10; i++) {
-      await r.report('zone', StateError('e$i'), null);
+      await r.report(
+          'zone',
+          StateError('e$i'),
+          StackTrace.fromString(
+              '#0 run (package:ustanomi_flutter/screen_$i.dart:5:2)'));
     }
     expect(sent, hasLength(3));
   });
@@ -80,6 +84,31 @@ void main() {
   test('a failing sender never throws', () async {
     final CrashReporter r = make(send: (_) async => throw Exception('offline'));
     await expectLater(r.report('zone', StateError('x'), null), completes);
+  });
+
+  test('no raw error, phone, email, OTP, local path or URL reaches sender',
+      () async {
+    const private =
+        'name@example.invalid +905321234567 OTP 456789 Bearer abc123';
+    await make().report(
+        'zone',
+        StateError(private),
+        StackTrace.fromString(
+            '#0 build (package:ustanomi_flutter/features/login.dart:41:2)\n'
+            '#1 user (file:///home/private/test.dart:3:1)\n'
+            '#2 https://example.invalid/?sensitive=yes\n$private'));
+    expect(sent.single['message'], 'StateError');
+    expect(sent.single['stack'], 'features/login.dart:41:2');
+    for (final text in [
+      'example.invalid',
+      '532123',
+      '456789',
+      'private',
+      'abc123',
+      'sensitive'
+    ]) {
+      expect(sent.single.toString(), isNot(contains(text)));
+    }
   });
 
   test('platform names match the server list', () {
@@ -104,7 +133,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     FlutterError.onError = saved;
     expect(sent.single['kind'], 'flutter');
-    expect(sent.single['message'], 'Bad state: layout');
+    expect(sent.single['message'], 'StateError');
   });
 
   test('main.dart wires the reporter (guarded zone, release only)', () {

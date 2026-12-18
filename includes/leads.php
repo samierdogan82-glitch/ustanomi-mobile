@@ -319,6 +319,6 @@ function expire_open_leads(PDO $pdo, string $nowSql, ?int $ownerId): void
             }
         }
     } catch (Throwable $e) {
-        error_log('expire_open_leads failed: ' . $e->getMessage()); // read-side bookkeeping never blocks the list
+        error_log('expire_open_leads failed: ' . get_debug_type($e)); // read-side bookkeeping never blocks the list
     }
 }

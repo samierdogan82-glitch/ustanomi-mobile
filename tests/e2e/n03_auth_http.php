@@ -1,0 +1,89 @@
+<?php
+declare(strict_types=1);
+
+if (getenv('USTANOMI_ENV') !== 'test' || getenv('USTANOMI_SMS_PROVIDER') !== 'fake'
+    || !preg_match('/^ustanomi_e2e_[a-f0-9]{10}$/D', (string)getenv('DB_NAME'))) {
+    exit(2);
+}
+require_once __DIR__ . '/job_clients.php';
+require_once __DIR__ . '/../../includes/admin-security.php';
+
+function n03(string $label, bool $ok): void
+{
+    check('N03 ' . $label, $ok);
+    if (!$ok) {
+        exit(1);
+    }
+}
+
+n03('normalized legacy OTP account reused', $cust->id === 1
+    && $pdo->query('SELECT phone FROM users WHERE id=1')->fetchColumn() === $phones[0]);
+n03('phone-less identities and deletion marker preserved',
+    (int)$pdo->query("SELECT COUNT(*) FROM users WHERE phone=''")->fetchColumn() === 2
+    && $pdo->query("SELECT phone FROM users WHERE id=5")->fetchColumn() === 'del_5');
+n03('B7 all old reset sessions revoked, unrelated session untouched',
+    (int)$pdo->query("SELECT COUNT(*) FROM auth_sessions WHERE user_id=1 AND revoked_at IS NOT NULL
+        AND revoked_reason='PASSWORD_RESET'")->fetchColumn() === 2
+    && (int)$pdo->query('SELECT COUNT(*) FROM auth_sessions WHERE user_id=2 AND revoked_at IS NULL')->fetchColumn() === 1);
+n03('pending reset token invalidated', (int)$pdo->query('SELECT COUNT(*) FROM password_reset_tokens
+    WHERE used_at IS NULL AND expires_at>UTC_TIMESTAMP()')->fetchColumn() === 0);
+foreach ([$phones[0]=>1062, '05550000101'=>3819, '+12125550123'=>3819] as $number=>$expected) {
+    try {
+        $pdo->prepare("INSERT INTO users(email,phone,password_hash,full_name) VALUES('dup@test.invalid',?,'!','Test')")
+            ->execute([$number]);
+        n03('invalid or duplicate phone must fail', false);
+    } catch (PDOException $e) {
+        n03('database uniqueness or format enforced', (int)$e->errorInfo[1] === $expected);
+    }
+}
+
+$count = (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
+foreach (['register_kyc','forgot_password_request','forgot_password_reset'] as $action) {
+    [$status, $result] = $cust->req('POST','/api/auth_kyc.php', ['action'=>$action,'phone'=>$phones[0]]);
+    n03($action . ' disabled', $status === 403 && $result['errorCode'] === 'PILOT_OTP_ONLY');
+}
+n03('no new credentials or tokens', (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn() === $count
+    && (int)$pdo->query('SELECT COUNT(*) FROM password_reset_tokens')->fetchColumn() === 2);
+foreach (['send_otp','verify_otp'] as $endpoint) {
+    foreach (['+15551234567','+902121234567','+905321234567x'] as $invalid) {
+        [$status, $result] = $cust->req('POST', '/api/' . $endpoint . '.php', ['phone'=>$invalid,'purpose'=>'login']);
+        n03($endpoint . ' rejects invalid phone', $status === 400 && $result['errorCode'] === 'INVALID_PHONE');
+    }
+}
+[$code] = $cust->req('POST','/api/send_otp.php', ['phone'=>'0555 000 01 04','purpose'=>'login']);
+n03('national form accepted', $code === 200);
+[$code, $result] = $cust->req('POST','/api/verify_otp.php', ['phone'=>$phones[3], 'otp'=>$otp,
+    'ageConfirmed'=>true,'termsVersion'=>USTANOMI_TERMS_VERSION]);
+n03('unverified historical association never signs in', $code === 409 && $result['errorCode'] === 'PHONE_REVIEW_REQUIRED');
+[$code, $me] = $cust->req('GET','/api/me.php');
+n03('no account switch on conflict', $code === 200 && (int)($me['user']['id'] ?? $me['id']) === $cust->id);
+foreach (glob(getenv('E2E_TMP') . '/sess_*') ?: [] as $session) {
+    $data = file_get_contents($session);
+    if (str_contains($data, '_otp_verified_phone') || str_contains($data, $phones[0])) {
+        n03('plaintext session phone', false);
+    }
+}
+n03('L5 session files checked', count(glob(getenv('E2E_TMP') . '/sess_*') ?: []) > 0);
+
+// A legacy reset might have assigned a known password to an OTP-only account.
+$syntheticPassword = bin2hex(random_bytes(16));
+$pdo->prepare('UPDATE users SET password_hash=? WHERE id=?')
+    ->execute([password_hash($syntheticPassword, PASSWORD_DEFAULT), $cust->id]);
+[$code] = $cust->req('POST','/api/auth_kyc.php',['action'=>'login','email'=>'905550000101@phone.ustanomi.invalid',
+    'password'=>$syntheticPassword]);
+n03('OTP account cannot use an old password', $code === 401);
+$email = 'audit-user@example.invalid';
+foreach (['auth_kyc','admin/auth'] as $path) {
+    [$code] = $cust->req('POST','/api/' . $path . '.php',['action'=>'login','email'=>$email,'password'=>bin2hex(random_bytes(16))]);
+    n03('failed login recorded', $code === 401);
+}
+$target = $pdo->query("SELECT target_id FROM admin_audit_log WHERE action='ADMIN_LOGIN_FAILED' ORDER BY id DESC LIMIT 1")->fetchColumn();
+n03('admin login pseudonym', $target !== $email && $target === admin_login_target(strtoupper($email)));
+n03('no user email in audit', $pdo->query("SELECT COUNT(*) FROM security_audit_logs WHERE action='LOGIN_FAILED'
+    AND target_id IS NULL")->fetchColumn() == 2);
+for ($i=0; $i<4; ++$i) {
+    admin_audit(null, 'ADMIN_TOTP_FAILED', 'ADMIN_EMAIL', $target, null, null, '');
+}
+$_SERVER['REMOTE_ADDR'] = '192.0.2.1';
+n03('shared admin email counter across IPs', admin_login_rate_limited($email)
+    && !admin_login_rate_limited('another@example.invalid'));

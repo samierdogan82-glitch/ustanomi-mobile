@@ -53,6 +53,19 @@ void main() {
       expect(body.containsKey('serviceTitle'), isFalse);
     });
 
+    test(
+        'OTP rejects non-mobile numbers before network and posts canonical domestic input',
+        () async {
+      await expectLater(repo.sendOtp(phone: '+15551234567', serviceTitle: ''),
+          throwsA(isA<ApiException>()));
+      await expectLater(
+          repo.verifyOtp(
+              phone: '+902121234567', code: '123456', ageConfirmed: true),
+          throwsA(isA<ApiException>()));
+      expect(server.bodies, isEmpty);
+      await repo.sendOtp(phone: '0(532) 123-45-67', serviceTitle: '');
+      expect(server.bodies.single['phone'], '+905321234567');
+    });
     test('quote flow keeps sending the title, no purpose', () async {
       await repo.sendOtp(phone: '+905321234567', serviceTitle: 'Boya');
       final Map<String, Object?> body = server.bodies.single;

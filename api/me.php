@@ -153,7 +153,7 @@ if ($method === 'POST') {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            log_security_audit('PROFILE_UPDATE_FAILED', 'USER', (string)$user['id'], ['reason' => $ex->getMessage()]);
+            log_security_audit('PROFILE_UPDATE_FAILED', 'USER', (string)$user['id'], ['exception_type' => get_debug_type($ex)]);
             json_response(['status' => 'error', 'message' => 'Profil güncellenemedi.'], 500);
         }
         log_security_audit('PROFILE_UPDATED', 'USER', (string)$user['id'], ['fields' => array_keys($values)]);
@@ -237,7 +237,7 @@ if ($method === 'POST') {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            log_security_audit('BECOME_PRO_FAILED', 'USER', (string)$user['id'], ['reason' => $ex->getMessage()]);
+            log_security_audit('BECOME_PRO_FAILED', 'USER', (string)$user['id'], ['exception_type' => get_debug_type($ex)]);
             json_response(['status' => 'error', 'message' => 'Başvuru kaydedilemedi.'], 500);
         }
         $_SESSION['user_role'] = 'MASTER';

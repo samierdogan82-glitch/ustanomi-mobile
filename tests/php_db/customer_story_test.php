@@ -64,7 +64,7 @@ $cleanup = static function () use ($pdo): void {
 $cleanup();
 $pdo->exec("DELETE FROM rate_limits WHERE bucket IN ('story_create', 'session_refresh')");
 $mk = static function (string $tag, string $role) use ($pdo): int {
-    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role, handle) VALUES (:e, '5550008888', 'x', :n, :r, :h)")
+    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role, handle) VALUES (:e, '', 'x', :n, :r, :h)")
         ->execute([':e' => "cstory-test-$tag@test.local", ':n' => "Hikaye $tag", ':r' => $role, ':h' => "cstorytest$tag"]);
     return (int)$pdo->lastInsertId();
 };

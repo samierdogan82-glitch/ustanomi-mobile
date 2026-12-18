@@ -66,12 +66,12 @@ if ($method === 'GET' && ($_GET['mine'] ?? '') === '1') {
             'proDisplayName'    => e((string)$row['pro_display_name']),
             'category'          => e((string)$row['category']),
             'priceTl'           => round(((int)$row['price_kurus']) / 100, 2),
-            'estimatedDuration' => offer_has_warranty_claim((string)$row['estimated_duration']) ? '' : e((string)$row['estimated_duration']),
+            'estimatedDuration' => offer_has_warranty_claim((string)$row['estimated_duration']) ? '' : e(mask_phone_numbers((string)$row['estimated_duration'])),
             'warrantyLabel'     => offer_warranty_label($row) ?? 'Teklif yenilenmeli',
-            'proposalNote'      => offer_has_warranty_claim((string)$row['proposal_note']) ? '' : e((string)$row['proposal_note']),
+            'proposalNote'      => offer_has_warranty_claim((string)$row['proposal_note']) ? '' : e(mask_phone_numbers((string)$row['proposal_note'])),
             'state'             => e((string)$row['state']),
             'createdAt'         => (string)$row['created_at'],
-            'leadTitle'         => e((string)$row['service_title']),
+            'leadTitle'         => e(mask_phone_numbers((string)$row['service_title'])),
             'leadState'         => e(lead_effective_state(['state' => $row['lead_state'], 'expires_at' => $row['expires_at']], $nowUtc)),
         ];
     }
@@ -135,11 +135,11 @@ if ($method === 'GET') {
             'proDisplayName'    => e((string)$row['pro_display_name']),
             'category'          => e((string)$row['category']),
             'priceTl'           => round(((int)$row['price_kurus']) / 100, 2),
-            'estimatedDuration' => offer_has_warranty_claim((string)$row['estimated_duration']) ? '' : e((string)$row['estimated_duration']),
+            'estimatedDuration' => offer_has_warranty_claim((string)$row['estimated_duration']) ? '' : e(mask_phone_numbers((string)$row['estimated_duration'])),
             'warrantyLabel'     => offer_warranty_label($row) ?? 'Teklif yenilenmeli',
-            'proposalNote'      => offer_has_warranty_claim((string)$row['proposal_note']) ? '' : e((string)$row['proposal_note']),
+            'proposalNote'      => offer_has_warranty_claim((string)$row['proposal_note']) ? '' : e(mask_phone_numbers((string)$row['proposal_note'])),
             'state'             => e((string)$row['state']),
-            'leadTitle'         => e((string)$lead['service_title']),
+            'leadTitle'         => e(mask_phone_numbers((string)$lead['service_title'])),
             'leadState'         => e($leadState),
         ] + offer_pro_trust($row);
     }
@@ -214,9 +214,9 @@ $priceTl = $priceKurus / 100;
 if (array_key_exists('priceTl', $payload) && (!is_numeric($payload['priceTl']) || (float)$payload['priceTl'] !== (float)$priceTl)) {
     json_response(['message'=>'Teklif tutarı kalemlerle eşleşmiyor.'],400);
 }
-$estimatedDuration = trim((string)($payload['estimatedDuration'] ?? '1-2 İş Günü'));
+$estimatedDuration = mask_phone_numbers(trim((string)($payload['estimatedDuration'] ?? '1-2 İş Günü')));
 $warrantyLabel     = warranty_input(array_key_exists('warrantyLabel', $payload) ? $payload['warrantyLabel'] : '');
-$proposalNote      = trim((string)($payload['proposalNote'] ?? ''));
+$proposalNote      = mask_phone_numbers(trim((string)($payload['proposalNote'] ?? '')));
 
 if ($warrantyLabel === null || offer_has_warranty_claim($estimatedDuration . ' ' . $proposalNote)) {
     json_response(['errorCode' => 'INVALID_WARRANTY',
@@ -321,7 +321,7 @@ log_security_audit('PRO_OFFER_SUBMITTED', 'PRO_OFFER', (string)$offerId, ['lead_
 // The lead owner hears about the new offer; the bidding pro never does.
 notify_marketplace(db(), [(int)$lead['owner_customer_id']], (int)$user['id'], 'NEW_OFFER', [
     'leadId'     => $leadId,
-    'leadTitle'  => (string)($lead['service_title'] ?? ''),
+    'leadTitle'  => mask_phone_numbers((string)($lead['service_title'] ?? '')),
     'proName'    => (string)$user['full_name'],
     'priceKurus' => $priceKurus,
 ]);

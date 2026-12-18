@@ -74,7 +74,7 @@ try {
         $jpegs[] = $jpeg;
     }
 } catch (RuntimeException $ex) {
-    log_security_audit('PHOTO_UPLOAD_REJECTED', 'TALENT_POST', null, ['reason' => $ex->getMessage()]);
+    log_security_audit('PHOTO_UPLOAD_REJECTED', 'TALENT_POST', null, ['exception_type' => get_debug_type($ex)]);
     json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
 }
 
@@ -146,7 +146,7 @@ try {
         $pdo->rollBack();
     }
     array_map('unlink', $written);
-    log_security_audit('PHOTO_UPLOAD_DB_FAILED', 'TALENT_POST', null, ['reason' => $ex->getMessage()]);
+    log_security_audit('PHOTO_UPLOAD_DB_FAILED', 'TALENT_POST', null, ['exception_type' => get_debug_type($ex)]);
     json_response(['status' => 'error', 'message' => 'Fotoğraflar kaydedilemedi, lütfen tekrar deneyin.'], 500);
 }
 

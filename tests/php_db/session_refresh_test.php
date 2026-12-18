@@ -45,7 +45,7 @@ function call(string $jar, string $method, string $url, ?array $body = null): ar
 $pdo->exec("DELETE FROM users WHERE email LIKE 'rt-test-%@test.local'");
 $pdo->exec("DELETE FROM rate_limits WHERE bucket = 'session_refresh'");
 $mk = static function (string $email) use ($pdo): int {
-    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, '5550001111', 'x', 'RT Test', 'CUSTOMER')")->execute([':e' => $email]);
+    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, '', 'x', 'RT Test', 'CUSTOMER')")->execute([':e' => $email]);
     return (int)$pdo->lastInsertId();
 };
 $uid = $mk('rt-test-a@test.local');

@@ -40,7 +40,7 @@ if ($action === 'login') {
     $ok = password_verify($password, $hash);
     $locked = $row && $row['locked_until'] !== null && strtotime((string)$row['locked_until']) > time();
     if (!$row || !$ok || (int)$row['is_active'] !== 1 || $locked) {
-        admin_audit(null, 'ADMIN_LOGIN_FAILED', 'ADMIN_EMAIL', $email, null, null, '');
+        admin_audit(null, 'ADMIN_LOGIN_FAILED', 'ADMIN_EMAIL', admin_login_target($email), null, null, '');
         if ($row) {
             $upd = db()->prepare(
                 'UPDATE admin_users SET failed_login_count = failed_login_count + 1,
@@ -83,7 +83,7 @@ if ($action === 'totp') {
         $step = null;
     }
     if ($step === null) {
-        admin_audit(null, 'ADMIN_TOTP_FAILED', 'ADMIN_EMAIL', mb_strtolower($pending['email']), null, null, '');
+        admin_audit(null, 'ADMIN_TOTP_FAILED', 'ADMIN_EMAIL', admin_login_target($pending['email']), null, null, '');
         json_response(['success' => false, 'error' => 'INVALID_TOTP', 'message' => 'Doğrulama kodu hatalı.'], 401);
     }
     // Rotate: the pre-2FA token is revoked and a new verified session is issued.

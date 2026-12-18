@@ -56,8 +56,8 @@ $cleanup = static function () use ($pdo): void {
 };
 $cleanup();
 $mk = static function (string $tag, string $role = 'CUSTOMER') use ($pdo): int {
-    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, '5550008888', 'x', 'Asm Test', :r)")
-        ->execute([':e' => "asm-test-$tag@test.local", ':r' => $role]);
+    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, :phone, 'x', 'Asm Test', :r)")
+        ->execute([':e' => "asm-test-$tag@test.local", ':phone' => $tag === 'viewer' ? '+905550008888' : '', ':r' => $role]);
     return (int)$pdo->lastInsertId();
 };
 $mkPro = static function (string $tag, string $cluster, string $city) use ($pdo, $mk): int {
@@ -95,7 +95,7 @@ check('a guest gets the quality order', array_slice($g['ids'], 0, 5) === array_s
 
 // --- Viewer interested in AUTO, based in İzmir. ---
 $pdo->prepare('INSERT INTO pro_follows (follower_user_id, target_user_id) VALUES (:f, :p)')->execute([':f' => $viewer, ':p' => $autoPros[0]]);
-$pdo->prepare("INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details, target_pro_user_id) VALUES (:u, '5550008888', 'Araç', 'Oto', 'İzmir', 'd', :p)")
+$pdo->prepare("INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details, target_pro_user_id) VALUES (:u, '+905550008888', 'Araç', 'Oto', 'İzmir', 'd', :p)")
     ->execute([':u' => $viewer, ':p' => $autoPros[0]]);
 $jar = sys_get_temp_dir() . '/asm-test-viewer.jar';
 @unlink($jar);

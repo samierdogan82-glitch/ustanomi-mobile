@@ -59,7 +59,7 @@ $wipe = static function (string $where) use ($pdo): void {
 $wipe("email LIKE 'acol-test-%@test.local' OR handle LIKE 'acoltest%'");
 $pdo->exec('DELETE FROM rate_limits');
 $mk = static function (string $tag, string $role) use ($pdo): int {
-    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role, handle, is_verified_master) VALUES (:e, '5550009999', 'x', :n, :r, :h, :v)")
+    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role, handle, is_verified_master) VALUES (:e, '', 'x', :n, :r, :h, :v)")
         ->execute([':e' => "acol-test-$tag@test.local", ':n' => "Kolon $tag", ':r' => $role, ':h' => "acoltest$tag", ':v' => $role === 'MASTER' ? 1 : 0]);
     return (int)$pdo->lastInsertId();
 };

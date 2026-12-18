@@ -174,6 +174,6 @@ try {
     if (isset($destPath) && is_file($destPath) && !isset($committed)) {
         @unlink($destPath); // the row was never stored
     }
-    log_security_audit('FILE_UPLOAD_REJECTED', 'DOCUMENT', $docCategory, ['reason' => $ex->getMessage()]);
-    json_response(['success' => false, 'message' => e($ex->getMessage())], 400);
+    log_security_audit('FILE_UPLOAD_REJECTED', 'DOCUMENT', $docCategory, ['exception_type' => get_debug_type($ex)]);
+    json_response(['success' => false, 'message' => 'Belge yüklenemedi. Dosya türünü ve boyutunu kontrol edin.'], 400);
 }

@@ -27,8 +27,8 @@ function check(string $name, bool $ok): void
 $pdo = db();
 $pdo->exec("DELETE FROM users WHERE email LIKE 'aff-test-%@test.local'");
 $mk = static function (string $tag, string $role = 'CUSTOMER') use ($pdo): int {
-    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, '5550007777', 'x', 'Aff Test', :r)")
-        ->execute([':e' => "aff-test-$tag@test.local", ':r' => $role]);
+    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, :phone, 'x', 'Aff Test', :r)")
+        ->execute([':e' => "aff-test-$tag@test.local", ':phone' => $tag === 'viewer' ? '+905550007777' : '', ':r' => $role]);
     return (int)$pdo->lastInsertId();
 };
 $viewer = $mk('viewer');
@@ -67,12 +67,12 @@ check('actions older than the window are ignored', !isset($a['clusters']['EVENTS
 check('no request and no pro profile: no home city', $a['city'] === null);
 
 // --- A direct quote request to a pro dominates and sets the home city. ---
-$pdo->prepare("INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details, target_pro_user_id) VALUES (:u, '5550007777', 'Araç bakımı', 'Oto', 'İzmir', 'd', :p)")
+$pdo->prepare("INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details, target_pro_user_id) VALUES (:u, '+905550007777', 'Araç bakımı', 'Oto', 'İzmir', 'd', :p)")
     ->execute([':u' => $viewer, ':p' => $auto]);
 $b = feed_affinity_compute($pdo, $viewer);
 check('the requested pro\'s cluster now leads', array_key_first($b['clusters']) === 'AUTO_LOGISTICS');
 check('home city is where the last request was', $b['city'] === 'İzmir');
-$pdo->prepare("INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details) VALUES (:u, '5550007777', 'Genel iş', 'Genel', 'Ankara', 'd')")->execute([':u' => $viewer]);
+$pdo->prepare("INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details) VALUES (:u, '+905550007777', 'Genel iş', 'Genel', 'Ankara', 'd')")->execute([':u' => $viewer]);
 $c = feed_affinity_compute($pdo, $viewer);
 check('an open request with no pro or post adds no cluster but updates the city', $c['clusters'] === $b['clusters'] && $c['city'] === 'Ankara');
 

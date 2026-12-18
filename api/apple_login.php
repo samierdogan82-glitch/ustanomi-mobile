@@ -72,7 +72,7 @@ try {
         log_security_audit('APPLE_JWKS_UNAVAILABLE', 'APPLE_LOGIN', null);
         json_response(['status' => 'error', 'errorCode' => 'APPLE_UNAVAILABLE', 'message' => 'Apple şu anda yanıt vermiyor, lütfen tekrar deneyin.'], 503);
     }
-    log_security_audit('APPLE_LOGIN_REJECTED', 'APPLE_LOGIN', null, ['reason' => $e->getMessage()]);
+    log_security_audit('APPLE_LOGIN_REJECTED', 'APPLE_LOGIN', null, ['exception_type' => get_debug_type($e)]);
     json_response(['status' => 'error', 'errorCode' => 'APPLE_TOKEN_INVALID', 'verified' => false, 'message' => 'Apple ile giriş doğrulanamadı. Lütfen tekrar deneyin.'], 401);
 }
 

@@ -37,7 +37,7 @@ try {
         throw new RuntimeException('Fotoğraf okunamadı.');
     }
 } catch (RuntimeException $ex) {
-    log_security_audit('DM_MEDIA_REJECTED', 'DM_MEDIA', null, ['reason' => $ex->getMessage()]);
+    log_security_audit('DM_MEDIA_REJECTED', 'DM_MEDIA', null, ['exception_type' => get_debug_type($ex)]);
     json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
 }
 

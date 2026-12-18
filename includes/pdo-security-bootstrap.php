@@ -65,6 +65,7 @@ function init_secure_session(): void {
         'samesite' => 'Strict',
     ]);
     session_start();
+    unset($_SESSION['_otp_verified_phone']); // Retire the legacy plaintext value on first access.
 
     if (empty($_SESSION['_session_initialized_at'])) {
         session_regenerate_id(true);
@@ -241,7 +242,7 @@ function require_authenticated_user(array $allowedRoles = ['CUSTOMER', 'MASTER',
 
     $role = (string)$user['role'];
     if (!in_array($role, $allowedRoles, true)) {
-        log_security_audit('RBAC_DENIED', 'ENDPOINT', (string)($_SERVER['REQUEST_URI'] ?? ''), [
+        log_security_audit('RBAC_DENIED', 'ENDPOINT', basename((string)($_SERVER['SCRIPT_NAME'] ?? '')), [
             'required_roles' => $allowedRoles,
             'actual_role'    => $role,
         ]);
@@ -436,7 +437,7 @@ function enforce_waf_rate_limit(string $bucket, int $maxAttempts = 10, int $wind
         return;
     } catch (PDOException $e) {
         // Table not migrated yet or DB hiccup: fall back to the per-session limiter below.
-        error_log('rate_limits unavailable, falling back to session limiter: ' . $e->getMessage());
+        error_log('rate_limits unavailable, falling back to session limiter');
     }
     $key = '_waf_rl_' . preg_replace('/[^a-zA-Z0-9_]/', '_', $bucket);
     $timestamps = isset($_SESSION[$key]) && is_array($_SESSION[$key]) ? $_SESSION[$key] : [];
@@ -465,7 +466,7 @@ function enforce_waf_rate_limit(string $bucket, int $maxAttempts = 10, int $wind
 function enforce_honeypot_trap(array $payload): void {
     $trap = trim((string)($payload['_hp_website'] ?? ($payload['_honeypot'] ?? '')));
     if ($trap !== '') {
-        log_security_audit('WAF_HONEYPOT_BOT_BLOCKED', 'BOT_TRAP', substr($trap, 0, 40));
+        log_security_audit('WAF_HONEYPOT_BOT_BLOCKED', 'BOT_TRAP');
         json_response([
             'status'    => 'error',
             'errorCode' => 'BOT_ACTIVITY_DETECTED',
@@ -474,26 +475,6 @@ function enforce_honeypot_trap(array $payload): void {
     }
 }
 
-/**
- * Mask Turkish phone numbers in user-generated text (comments, reviews, bids).
- * Captures `+90`, `0090`, `0(5xx)`, contiguous `05xxxxxxxxx`, spaced/dashed `5xx xxx xx xx`,
- * and Turkish landlines (`02xx`/`03xx`/`04xx`/`0850`) without corrupting dates or prices.
- */
-function mask_phone_numbers(string $text): string {
-    if ($text === '') {
-        return '';
-    }
-    $pattern = '/(?<!\d)(?:\+\s*90[\s.\-()]*|(?<!\d)00\s*90[\s.\-()]*|0[\s.\-()]*)?(?:(?<mob>5\d{2})|(?<land>(?:2\d{2}|3\d{2}|4\d{2}|850)))[\s.\-()]*(?<mid>\d{3})[\s.\-]*(?<t1>\d{2})[\s.\-]*(?<t2>\d{2})(?!\d)/u';
-    return preg_replace_callback($pattern, static function (array $m): string {
-        $full = $m[0];
-        $area = $m['mob'] !== '' ? $m['mob'] : $m['land'];
-        // Bare landline without +90 / 0090 / leading 0 is only masked if explicitly prefixed;
-        // bare 5xx xxx xx xx is always a Turkish GSM number.
-        if ($m['mob'] === '' && !preg_match('/^(?:\+|0)/u', ltrim($full))) {
-            return $full;
-        }
-        return '0' . $area . $m['mid'] . '****';
-    }, $text) ?? $text;
-}
+require_once __DIR__ . '/contact-redaction.php';
 
 

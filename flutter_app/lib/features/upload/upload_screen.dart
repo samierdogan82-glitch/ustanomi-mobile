@@ -59,7 +59,7 @@ Future<String?> _thumbnail(String videoPath, int ms) async {
       timeMs: ms,
     ).timeout(const Duration(seconds: 8), onTimeout: () => null);
   } on Object catch (e) {
-    debugPrint('poster generation failed: $e');
+    debugPrint('poster generation failed: ${e.runtimeType}');
     return null;
   }
 }

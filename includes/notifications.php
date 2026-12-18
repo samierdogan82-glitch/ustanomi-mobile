@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/contact-redaction.php';
 
 /**
  * In-app notifications. notify_user() writes to user_notifications; push
@@ -86,7 +87,7 @@ function marketplace_notification(string $event, array $ctx): array
         throw new InvalidArgumentException('Unknown marketplace event: ' . $event);
     }
     $leadId   = max(0, (int)($ctx['leadId'] ?? 0));
-    $lead     = trim((string)($ctx['leadTitle'] ?? ''));
+    $lead     = mask_phone_numbers(trim((string)($ctx['leadTitle'] ?? '')));
     $pro      = trim((string)($ctx['proName'] ?? '')) ?: 'Bir uzman';
     $customer = trim((string)($ctx['customerName'] ?? '')) ?: 'Müşteri';
     $price    = (int)($ctx['priceKurus'] ?? 0);
@@ -253,7 +254,7 @@ function notify_marketplace(PDO $pdo, array $recipients, int $actorId, string $e
     try {
         $n = marketplace_notification($event, $ctx);
     } catch (Throwable $e) {
-        error_log('notify_marketplace failed: ' . $e->getMessage());
+        error_log('notify_marketplace failed: ' . get_debug_type($e));
         return;
     }
     // Money / job events may fall back to SMS when left unread (includes/sms-fallback.php).
@@ -286,7 +287,7 @@ function notify_like(PDO $pdo, int $ownerId, int $actorId, string $actorName, st
             return;
         }
     } catch (Throwable $e) {
-        error_log('notify_like dedupe failed: ' . $e->getMessage());
+        error_log('notify_like dedupe failed: ' . get_debug_type($e));
         return;
     }
     notify_user($pdo, $ownerId, 'NEW_LIKE', $title, mb_substr($postTitle, 0, 120), $link);
@@ -323,7 +324,7 @@ function notify_user(PDO $pdo, int $userId, string $type, string $title, string 
                 $stored = true;
             } catch (PDOException $e) {
                 // sms_state missing (migration not applied yet): the notification itself must still be stored.
-                error_log('notify_user: sms_state unavailable, storing without it: ' . $e->getMessage());
+                error_log('notify_user: sms_state unavailable, storing without it: ' . get_debug_type($e));
             }
         }
         if (!$stored) {
@@ -335,7 +336,7 @@ function notify_user(PDO $pdo, int $userId, string $type, string $title, string 
         push_enqueue($pdo, (int)$pdo->lastInsertId(), $userId);
     } catch (Throwable $e) {
         // A notification must never break the action that triggered it.
-        error_log('notify_user failed: ' . $e->getMessage());
+        error_log('notify_user failed: ' . get_debug_type($e));
     }
 }
 
@@ -357,6 +358,6 @@ function push_enqueue(PDO $pdo, int $notificationId, int $userId, ?string $now =
         )->execute([':n' => $notificationId, ':u' => $userId, ':due' => $now, ':created' => $now, ':u2' => $userId]);
     } catch (Throwable $e) {
         // No outbox yet (migration pending): the in-app notification still stands.
-        error_log('push_enqueue failed: ' . $e->getMessage());
+        error_log('push_enqueue failed: ' . get_debug_type($e));
     }
 }

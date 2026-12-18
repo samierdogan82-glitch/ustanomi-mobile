@@ -49,7 +49,7 @@ parse_str($rawBody, $post);
 try {
     paytr_apply_callback(db(), $post, $gateway);
 } catch (Throwable $e) {
-    error_log('PAYTR_CALLBACK_DB_ERROR: ' . $e->getMessage());
+    error_log('PAYTR_CALLBACK_DB_ERROR: ' . get_debug_type($e));
     paytr_reply('retry', 500);
 }
 paytr_reply('OK', 200);

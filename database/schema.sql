@@ -1638,3 +1638,13 @@ CREATE TABLE offer_versions (
   CHECK (total_kurus = labor_kurus + material_kurus + travel_kurus + tax_kurus),
   CHECK (total_kurus BETWEEN 1000 AND 1000000000)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- N03. Multiple phone-less identities are valid. Never share a non-empty phone.
+ALTER TABLE users
+  ADD COLUMN phone_otp_verified TINYINT(1) NOT NULL DEFAULT 0,
+  ADD COLUMN phone_identity VARCHAR(20) GENERATED ALWAYS AS (NULLIF(phone, '')) STORED,
+  ADD UNIQUE KEY uq_users_phone_identity (phone_identity),
+  ADD CONSTRAINT chk_users_phone_format CHECK (
+    OCTET_LENGTH(phone) = 0 OR phone REGEXP '^del_[0-9]+$'
+    OR (OCTET_LENGTH(phone) = 13 AND phone REGEXP '^[+]905[0-9]{9}$')
+  );

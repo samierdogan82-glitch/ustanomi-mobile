@@ -29,7 +29,7 @@ void main() {
       child: const UstanomiApp(),
     ));
   }, (Object error, StackTrace stack) {
-    debugPrint('Uncaught: $error');
+    if (kDebugMode) debugPrint('Uncaught: ${error.runtimeType}');
     unawaited(crashReporter.report('zone', error, stack));
   });
 }

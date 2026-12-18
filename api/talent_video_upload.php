@@ -83,7 +83,7 @@ if (empty($_FILES['video']) || !is_array($_FILES['video']) || is_array($_FILES['
 try {
     $video = validate_uploaded_video($_FILES['video'], $maxVideoBytes);
 } catch (RuntimeException $ex) {
-    log_security_audit('VIDEO_UPLOAD_REJECTED', 'TALENT_POST', null, ['reason' => $ex->getMessage()]);
+    log_security_audit('VIDEO_UPLOAD_REJECTED', 'TALENT_POST', null, ['exception_type' => get_debug_type($ex)]);
     json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
 }
 
@@ -152,7 +152,7 @@ try {
         $maxDurationMs, 'Video en fazla 10 dakika olabilir.');
 } catch (RuntimeException $ex) {
     @unlink($destPath);
-    log_security_audit('VIDEO_UPLOAD_REJECTED', 'TALENT_POST', null, ['reason' => $ex->getMessage()]);
+    log_security_audit('VIDEO_UPLOAD_REJECTED', 'TALENT_POST', null, ['exception_type' => get_debug_type($ex)]);
     json_response(['status' => 'error', 'message' => e($ex->getMessage())], 400);
 }
 $durationMs = $measured['duration_ms'];
@@ -222,7 +222,7 @@ try {
     if ($posterFilename !== null) {
         @unlink($posterDir . '/' . $posterFilename);
     }
-    log_security_audit('VIDEO_UPLOAD_DB_FAILED', 'TALENT_POST', null, ['reason' => $ex->getMessage()]);
+    log_security_audit('VIDEO_UPLOAD_DB_FAILED', 'TALENT_POST', null, ['exception_type' => get_debug_type($ex)]);
     json_response(['status' => 'error', 'message' => 'Video kaydedilemedi, lütfen tekrar deneyin.'], 500);
 }
 
@@ -232,7 +232,7 @@ if (hls_enabled()) {
     try {
         $pdo->prepare('UPDATE talent_posts SET hls_state = "PENDING" WHERE id = :id')->execute([':id' => $newId]);
     } catch (Throwable $ex) {
-        error_log('hls queue: ' . $ex->getMessage());
+        error_log('hls queue: ' . get_debug_type($ex));
     }
 }
 after_post_created($pdo, $newId, (int)$user['id'], (string)($user['full_name'] ?? ''), $handle, $skillTitle . ' ' . $description);

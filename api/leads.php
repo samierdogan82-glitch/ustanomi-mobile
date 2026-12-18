@@ -18,10 +18,10 @@ function lead_json(array $row, array $photos, DateTimeImmutable $nowUtc): array
     return lead_schedule_public($row) + [
         'leadId'                   => (int)$row['id'],
         'ownerCustomerId'          => (int)$row['owner_customer_id'],
-        'serviceTitle'             => e((string)$row['service_title']),
+        'serviceTitle'             => e(mask_phone_numbers((string)$row['service_title'])),
         'category'                 => e((string)$row['category']),
         'city'                     => e((string)$row['city']),
-        'details'                  => e((string)$row['details']),
+        'details'                  => e(mask_phone_numbers((string)$row['details'])),
         'urgency'                  => e((string)$row['urgency']),
         'contactPhoneMaskedOrFull' => e($maskedPhone),
         'state'                    => e(lead_effective_state($row, $nowUtc)),
@@ -295,11 +295,11 @@ if ($clientRequestId !== '') {
     $replyDuplicate();
 }
 
-$serviceTitle = trim((string)($payload['serviceTitle'] ?? ''));
-$category     = trim((string)($payload['category'] ?? 'Genel Tadilat'));
-$city         = trim((string)($payload['city'] ?? 'İstanbul'));
-$details      = trim((string)($payload['details'] ?? ''));
-$urgency      = trim((string)($payload['urgency'] ?? 'Bu Hafta İçinde'));
+$serviceTitle = mask_phone_numbers(trim((string)($payload['serviceTitle'] ?? '')));
+$category     = mask_phone_numbers(trim((string)($payload['category'] ?? 'Genel Tadilat')));
+$city         = mask_phone_numbers(trim((string)($payload['city'] ?? 'İstanbul')));
+$details      = mask_phone_numbers(trim((string)($payload['details'] ?? '')));
+$urgency      = mask_phone_numbers(trim((string)($payload['urgency'] ?? 'Bu Hafta İçinde')));
 $publishNow   = (bool)($payload['publishImmediately'] ?? true);
 $initialState = $publishNow ? 'OPEN_FOR_OFFERS' : 'DRAFT';
 $expiresAt    = lead_expires_at($nowUtc);

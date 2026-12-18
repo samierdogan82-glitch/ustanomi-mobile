@@ -51,7 +51,7 @@ function sign_in(PDO $pdo, string $base, int $userId, string $name): array
 $pdo->exec("DELETE FROM users WHERE email LIKE 'like-test-%@test.local'");
 $pdo->exec("DELETE FROM rate_limits WHERE bucket IN ('social_toggle', 'session_refresh')");
 $mk = static function (string $email, string $name, string $role) use ($pdo): int {
-    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, '5550003333', 'x', :n, :r)")->execute([':e' => $email, ':n' => $name, ':r' => $role]);
+    $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role) VALUES (:e, '', 'x', :n, :r)")->execute([':e' => $email, ':n' => $name, ':r' => $role]);
     return (int)$pdo->lastInsertId();
 };
 $owner = $mk('like-test-o@test.local', 'Usta Sahip', 'MASTER');

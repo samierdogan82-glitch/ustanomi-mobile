@@ -15,19 +15,21 @@ require_valid_csrf($payload);
 enforce_honeypot_trap($payload);
 enforce_waf_rate_limit('send_otp', 5, 300);
 
-$phone        = preg_replace('/[^0-9+]/', '', (string)($payload['phone'] ?? ''));
-$serviceTitle = trim((string)($payload['serviceTitle'] ?? ''));
-$category     = trim((string)($payload['category'] ?? 'Genel Tadilat'));
+$phone = otp_mobile_e164($payload['phone'] ?? null);
+if ($phone === null) {
+    json_response(['status'=>'error', 'verified'=>false, 'errorCode'=>'INVALID_PHONE',
+        'message'=>'Geçerli bir Türkiye cep telefonu numarası (+90 5XX...) girin.'], 400);
+}
+$serviceTitle = mask_phone_numbers(trim((string)($payload['serviceTitle'] ?? '')));
+$category = mask_phone_numbers(trim((string)($payload['category'] ?? 'Genel Tadilat')));
 // purpose=login: plain sign-in, no job title and no lead on verify. Without it
 // this is the quote flow (verify_otp.php opens a lead with the title).
 $loginOnly    = ($payload['purpose'] ?? '') === 'login';
 
-if (mb_strlen($phone) < 10 || (!$loginOnly && mb_strlen($serviceTitle) < 3)) {
+if (!$loginOnly && mb_strlen($serviceTitle) < 3) {
     json_response([
         'status'  => 'error',
-        'message' => $loginOnly
-            ? 'Geçerli bir telefon numarası (+90 5XX...) giriniz.'
-            : 'Geçerli bir telefon numarası (+90 5XX...) ve iş başlığı giriniz.',
+        'message' => 'Geçerli bir iş başlığı giriniz.',
     ], 400);
 }
 
@@ -53,7 +55,7 @@ if ($reviewCode === null) {
         $phoneHits = otp_phone_send_hit(db(), $phone);
     } catch (PDOException $e) {
         // Fail closed: without the counter a number could be flooded.
-        error_log('rate_limits unavailable for ' . OTP_PHONE_SEND_BUCKET . ': ' . $e->getMessage());
+        error_log('rate_limits unavailable for ' . OTP_PHONE_SEND_BUCKET);
         unset($_SESSION['_pending_otp']);
         json_response(['status' => 'error', 'errorCode' => 'OTP_TEMPORARILY_UNAVAILABLE',
             'message' => 'Şu an kod gönderilemiyor. Lütfen biraz sonra tekrar deneyin.'], 503);
@@ -71,19 +73,23 @@ if ($reviewCode === null) {
     // İYS (İleti Yönetim Sistemi) onayı yalnızca pazarlama SMS'i için gerekir
     // (docs/ROADMAP.md "SMS ile pazarlama/hatırlatma"); bu OTP akışına İYS
     // kontrolü eklenmez.
-    $sender = sms_sender_from_env();
-    $result = $sender->send(phone_e164($phone), '6 haneli Ustanomi doğrulama kodunuz: ' . $otpCode);
-    if (!$result->ok) {
-        log_security_audit('OTP_DISPATCH_FAILED', 'LEAD_PHONE', substr($phone, -4), ['provider_error' => e((string)$result->error)]);
+    try {
+        $sent = sms_sender_from_env()->send($phone, '6 haneli Ustanomi doğrulama kodunuz: ' . $otpCode)->ok;
+    } catch (Throwable) {
+        $sent = false;
+    }
+    if (!$sent) {
+        unset($_SESSION['_pending_otp']);
+        log_security_audit('OTP_DISPATCH_FAILED', 'LEAD_PHONE', substr($phone, -4));
         json_response([
             'status'    => 'error',
             'errorCode' => 'SMS_SEND_FAILED',
             'message'   => 'SMS gönderilemedi, lütfen tekrar deneyin.',
         ], 502);
     }
-    log_security_audit('OTP_DISPATCHED', 'LEAD_PHONE', substr($phone, -4), ['category' => e($category)]);
+    log_security_audit('OTP_DISPATCHED', 'LEAD_PHONE', substr($phone, -4));
 } else {
-    log_security_audit('OTP_REVIEW_ACCOUNT', 'LEAD_PHONE', substr($phone, -4), ['category' => e($category)]);
+    log_security_audit('OTP_REVIEW_ACCOUNT', 'LEAD_PHONE', substr($phone, -4));
 }
 
 json_response([
