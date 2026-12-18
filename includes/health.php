@@ -79,7 +79,37 @@ function health_status(bool $dbOk, array $pending): string
 }
 
 /**
- * Boolean-only media prerequisite summary (no paths or binary names exposed).
+ * Checks for an executable binary via env override or PATH scan without
+ * spawning a shell process (safe for unauthenticated /api/health.php).
+ */
+function health_find_binary(string $envVar, string $name, ?string $pathOverride = null): bool
+{
+    $env = trim((string)(getenv($envVar) ?: ''));
+    if ($env !== '') {
+        return is_file($env) && is_executable($env);
+    }
+    $path = $pathOverride ?? (string)(getenv('PATH') ?: '');
+    if ($path === '') {
+        $path = DIRECTORY_SEPARATOR === '\\' ? '' : '/usr/local/bin:/usr/bin:/bin';
+    }
+    $candidates = DIRECTORY_SEPARATOR === '\\' ? [$name . '.exe', $name] : [$name];
+    foreach (explode(PATH_SEPARATOR, $path) as $dir) {
+        $dir = rtrim(trim($dir), '/\\');
+        if ($dir === '') {
+            continue;
+        }
+        foreach ($candidates as $file) {
+            $full = $dir . DIRECTORY_SEPARATOR . $file;
+            if (@is_file($full) && (DIRECTORY_SEPARATOR === '\\' || @is_executable($full))) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/**
+ * Boolean-only media prerequisite summary (no paths, binary names, or shell calls).
  *
  * @param array{gd?:bool,jpeg?:bool,png?:bool,webp?:bool,exif?:bool,exec?:bool,ffmpeg?:bool,ffprobe?:bool}|null $probe
  * @return array{imagesReady:bool, videoReady:bool, exifReady:bool}
@@ -87,9 +117,6 @@ function health_status(bool $dbOk, array $pending): string
 function health_media_capabilities(?array $probe = null): array
 {
     if ($probe === null) {
-        if (!function_exists('ffmpeg_binary')) {
-            require_once __DIR__ . '/video-upload.php';
-        }
         $probe = [
             'gd'      => extension_loaded('gd') && function_exists('imagecreatefromstring'),
             'jpeg'    => function_exists('imagejpeg'),
@@ -97,8 +124,8 @@ function health_media_capabilities(?array $probe = null): array
             'webp'    => function_exists('imagewebp'),
             'exif'    => function_exists('exif_read_data'),
             'exec'    => function_exists('exec'),
-            'ffmpeg'  => ffmpeg_binary() !== null,
-            'ffprobe' => ffprobe_binary() !== null,
+            'ffmpeg'  => health_find_binary('USTANOMI_FFMPEG', 'ffmpeg'),
+            'ffprobe' => health_find_binary('USTANOMI_FFPROBE', 'ffprobe'),
         ];
     }
     $imagesReady = !empty($probe['gd']) && !empty($probe['jpeg'])

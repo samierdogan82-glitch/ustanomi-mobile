@@ -64,7 +64,10 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
         final PaymentReturnResult? result =
             await Navigator.of(context, rootNavigator: true)
                 .push(MaterialPageRoute<PaymentReturnResult>(
-          builder: (_) => ThreeDSecureScreen(paymentUrl: r.paymentUrl!),
+          builder: (_) => ThreeDSecureScreen(
+            paymentUrl: r.paymentUrl!,
+            returnBaseUrl: r.returnBaseUrl,
+          ),
         ));
         if (!mounted) return;
         ref.invalidate(offersProvider(widget.leadId));

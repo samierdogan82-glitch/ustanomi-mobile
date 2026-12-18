@@ -129,11 +129,16 @@ if ($method === 'POST') {
                 $has->execute([':id' => $user['id']]);
                 $existingHandle = $has->fetchColumn();
                 if ($existingHandle === false) {
-                    // First edit creates the public profile; a handle is required then.
+                    // First edit creates the public profile; both handle and profession are required then.
                     $handle = $values['handle'] ?? null;
                     if ($handle === null) {
                         $pdo->rollBack();
                         json_response(['status' => 'error', 'message' => 'Bir kullanıcı adı seçin.', 'errors' => ['handle' => 'Bir kullanıcı adı seçin.']], 400);
+                    }
+                    $professionTitle = $values['professionTitle'] ?? null;
+                    if ($professionTitle === null || $professionTitle === '') {
+                        $pdo->rollBack();
+                        json_response(['status' => 'error', 'message' => 'Bir meslek seçin.', 'errors' => ['professionTitle' => 'Bir meslek seçin.']], 400);
                     }
                     $pdo->prepare(
                         'INSERT INTO pro_social_profiles (user_id, handle, profession_title, city, district)
@@ -141,7 +146,7 @@ if ($method === 'POST') {
                     )->execute([
                         ':id' => $user['id'],
                         ':h'  => $handle,
-                        ':t'  => $values['professionTitle'] ?? 'Tadilat & Dekorasyon',
+                        ':t'  => $professionTitle,
                         ':c'  => $values['city'] ?? 'Konya',
                         ':d'  => $values['district'] ?? '',
                     ]);

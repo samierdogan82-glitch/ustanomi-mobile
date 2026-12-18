@@ -342,6 +342,7 @@ class CheckoutResult {
     required this.escrowStatus,
     this.requiresAction = false,
     this.paymentUrl,
+    this.returnBaseUrl,
   });
 
   final String transactionId;
@@ -356,6 +357,9 @@ class CheckoutResult {
 
   /// Set only when [requiresAction] is true: where the 3DS webview opens.
   final String? paymentUrl;
+
+  /// Public HTTPS return origin sent by the server when [requiresAction] is true.
+  final String? returnBaseUrl;
 
   static int _kurus(Object? tl) =>
       ((double.tryParse('${tl ?? 0}') ?? 0) * 100).round();
@@ -373,6 +377,10 @@ class CheckoutResult {
             j['requiresAction'] == true && isPaymentStartUrl(j['paymentUrl'])
                 ? j['paymentUrl'] as String
                 : null,
+        returnBaseUrl: j['requiresAction'] == true &&
+                isPaymentReturnBase(j['returnBaseUrl'])
+            ? j['returnBaseUrl'] as String
+            : null,
       );
 }
 

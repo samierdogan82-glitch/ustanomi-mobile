@@ -61,6 +61,15 @@ bool isPaymentNavigationUrl(String url) {
   return uri != null && _isPublicHost(uri.host);
 }
 
+/// Public HTTPS origin returned by checkout (`returnBaseUrl`) for matching 3DS redirects.
+bool isPaymentReturnBase(Object? value) {
+  final uri = _https(value);
+  return uri != null &&
+      _isPublicHost(uri.host) &&
+      !uri.hasQuery &&
+      !uri.hasFragment;
+}
+
 bool _matchesReturnBase(Uri target, String baseUrl) {
   final base = _https(baseUrl);
   return base != null &&

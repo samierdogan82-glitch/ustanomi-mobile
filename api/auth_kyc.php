@@ -1,5 +1,12 @@
 <?php
 declare(strict_types=1);
+/**
+ * Closed legacy authentication tombstone (N03-PAROLA / P-3).
+ *
+ * Kept only to return an explicit 403 PILOT_OTP_ONLY to stale clients/bots
+ * instead of an ambiguous 404. Performs zero DB, password, or session writes.
+ * Historical reset tokens are pruned by includes/retention.php.
+ */
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 
 init_secure_session();

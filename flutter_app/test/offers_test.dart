@@ -50,14 +50,30 @@ void main() {
       'escrowStatus': 'PENDING_PAYMENT',
       'requiresAction': true,
       'paymentUrl': 'https://www.paytr.com/odeme/guvenli/abc',
+      'returnBaseUrl': 'https://ustanomi.com',
     });
     expect(r.requiresAction, isTrue);
     expect(r.paymentUrl, 'https://www.paytr.com/odeme/guvenli/abc');
+    expect(r.returnBaseUrl, 'https://ustanomi.com');
     for (final bad in <Object?>[null, 7, 'https://provider.example/3ds']) {
       final blocked =
           CheckoutResult.fromJson({'requiresAction': true, 'paymentUrl': bad});
       expect(blocked.requiresAction, isTrue);
       expect(blocked.paymentUrl, isNull);
+    }
+    for (final badBase in <Object?>[
+      null,
+      'http://ustanomi.com',
+      'https://localhost',
+      'https://127.0.0.1',
+      'https://ustanomi.com/path?a=1',
+    ]) {
+      final blocked = CheckoutResult.fromJson({
+        'requiresAction': true,
+        'paymentUrl': 'https://www.paytr.com/odeme/guvenli/abc',
+        'returnBaseUrl': badBase,
+      });
+      expect(blocked.returnBaseUrl, isNull, reason: '$badBase');
     }
   });
 

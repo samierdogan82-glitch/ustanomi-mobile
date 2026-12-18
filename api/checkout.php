@@ -290,6 +290,7 @@ try {
             'totalKurus'     => $totalKurus,
             // A URL for the webview, not HTML: never entity-escape it.
             'paymentUrl'     => (string)$intent->paymentUrl,
+            'returnBaseUrl'  => rtrim($publicBase, '/'),
             'jobId'          => $jobId,
             'jobCode'        => e($assignedJobId),
         ]);

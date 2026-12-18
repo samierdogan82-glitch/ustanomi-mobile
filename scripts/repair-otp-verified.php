@@ -38,6 +38,7 @@ $stmt = $pdo->prepare(
     "SELECT u.id
      FROM users u
      WHERE u.is_active = 1
+       AND u.is_suspended = 0
        AND u.phone_otp_verified = 0
        AND u.phone LIKE '+905%'
        AND u.email = CONCAT(SUBSTRING(u.phone, 2), '@', :domain)
@@ -69,7 +70,7 @@ foreach ($ids as $id) {
     try {
         $lock = $pdo->prepare(
             "SELECT id FROM users
-             WHERE id = :id AND is_active = 1 AND phone_otp_verified = 0 AND email LIKE :dom
+             WHERE id = :id AND is_active = 1 AND is_suspended = 0 AND phone_otp_verified = 0 AND email LIKE :dom
              FOR UPDATE"
         );
         $lock->execute([':id' => $id, ':dom' => $domainPattern]);

@@ -21,6 +21,10 @@ $meram = call_api($cust,'leads',$multi,201)['lead'];
 $mid = $meram['leadId'];
 step('K3 multi-day survey, secondary district and legacy title', count($search($pro,$mid)) === 1
     && $meram['visitKind'] === 'SURVEY' && $meram['slotEnd'] === $multi['slotEnd']);
+// R-5: outside-district exclusion explicitly verified alongside profession exclusion.
+call_api($other, 'me', ['serviceDistricts'=>['Selçuklu'], 'professionTitle'=>'Özel Mobilya & İç Mimari'] + $update);
+step('K3 Meram excluded outside coverage', !$search($other,$mid));
+call_api($other, 'me', ['professionTitle'=>'Mobilya Montaj'] + $update);
 step('K3 Mobilya Montaj excluded from Özel Mobilya', !$search($other,$mid));
 call_api($other,'me',['professionTitle'=>'Klima & Kombi']+$update);
 step('K3 same area but wrong profession', !$search($other,$mid));
@@ -63,3 +67,13 @@ foreach ([$cust, $pro] as $party) {
 }
 step('K3 multi-day calendar conflict', !$search($pro,call_api($cust,'leads',
     ['slotStart'=>$startAt+2*86400,'slotEnd'=>$startAt+2*86400+3600]+$auto,201)['lead']['leadId']));
+// R-4: creating a pro_social_profiles row for the first time requires professionTitle (no silent default).
+$pdo->prepare("DELETE FROM pro_social_profiles WHERE user_id = ?")->execute([$other->id]);
+call_api($other, 'me', ['action'=>'update_profile', 'fullName'=>'Yeni Usta', 'handle'=>'yeni_usta_r4', 'city'=>'Konya'], 400);
+step('R-4 first profile create without professionTitle leaves no row',
+    (int)$pdo->query("SELECT COUNT(*) FROM pro_social_profiles WHERE user_id={$other->id}")->fetchColumn() === 0);
+$createdR4 = call_api($other, 'me', ['action'=>'update_profile', 'fullName'=>'Yeni Usta', 'handle'=>'yeni_usta_r4',
+    'city'=>'Konya', 'professionTitle'=>'Elektrik'])['user'];
+step('R-4 first profile create with explicit professionTitle succeeds',
+    ($createdR4['professionTitle'] ?? '') === 'Elektrik'
+    && (int)$pdo->query("SELECT COUNT(*) FROM pro_social_profiles WHERE user_id={$other->id}")->fetchColumn() === 1);

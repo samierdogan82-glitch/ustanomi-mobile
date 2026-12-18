@@ -25,7 +25,7 @@ function dispute_job_for(PDO $pdo, array $user, int $requestId, bool $lock = fal
         throw new RuntimeException('İş kaydı bulunamadı.');
     }
     $isParty = (int)$req['customer_id'] === (int)$user['id'] || (int)($req['master_id'] ?? 0) === (int)$user['id'];
-    if (!$isParty && $user['role'] !== 'ADMIN') {
+    if (!$isParty) {
         log_security_audit('IDOR_DISPUTE_BLOCKED', 'SERVICE_REQUEST', (string)$requestId);
         throw new RuntimeException('Bu işin itirazını görme yetkiniz yok.');
     }
@@ -202,10 +202,9 @@ if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'dispute') {
 }
 
 if ($method === 'GET') {
-    $user = require_authenticated_user(['CUSTOMER', 'MASTER', 'ADMIN']);
+    $user = require_authenticated_user(['CUSTOMER', 'MASTER']);
 
-    // Never add private data to the admin projection. Both party queries below
-    // already restrict r to the current user. Check payment in the same read.
+    // Both party queries below already restrict r to the current user. Check payment in the same read.
     $confirmed = local_environment()
         ? "(et.provider = 'FAKE' OR et.webhook_verified = 1)"
         : "(et.provider <> 'FAKE' AND et.webhook_verified = 1)";
@@ -218,17 +217,7 @@ if ($method === 'GET') {
         AND (r.visit_issue IS NULL OR r.visit_issue NOT IN ('CANCELLED','PRO_ABSENT'))
         AND et.status = 'HELD' AND $confirmed LIMIT 1) AS private_address";
 
-    if ($user['role'] === 'ADMIN') {
-        $stmt = db()->prepare(
-            'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district, r.service_location, r.visit_kind,
-                    r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at,
-                    ' . VISIT_COLUMNS . ', ' . ESCROW_RECEIPT_COLUMNS . '
-             FROM service_requests r
-             ORDER BY r.created_at DESC
-             LIMIT 100'
-        );
-        $stmt->execute();
-    } elseif ($user['role'] === 'MASTER') {
+    if ($user['role'] === 'MASTER') {
         $stmt = db()->prepare(
             'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district, r.service_location, r.visit_kind,
                     r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at,

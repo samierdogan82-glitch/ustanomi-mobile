@@ -401,7 +401,12 @@ if ($action === 'resolve_phone_review') {
             $block = account_deletion_blocker($pdo, $userId);
             if ($block !== null) {
                 $pdo->rollBack();
-                json_response(['success' => false, 'error' => $block['code'], 'message' => $block['message']], 409);
+                $adminMsg = match ($block['code']) {
+                    'ACTIVE_ESCROW_BLOCKS_DELETION' => 'Hesapta aktif iş veya tutulan ödeme bulunduğu için telefon numarası serbest bırakılamaz.',
+                    'UNPAID_EARNINGS_BLOCK_DELETION' => 'Hesapta ödenmemiş usta hak edişi bulunduğu için telefon numarası serbest bırakılamaz.',
+                    default => 'Açık finansal kayıt bulunduğu için telefon numarası serbest bırakılamaz.',
+                };
+                json_response(['success' => false, 'error' => $block['code'], 'message' => $adminMsg], 409);
             }
             $pdo->prepare("UPDATE users SET phone = '', phone_otp_verified = 0 WHERE id = :id")
                 ->execute([':id' => $userId]);

@@ -915,6 +915,7 @@ function renderUsers() {
 						${
 							hasPerm("users.phone_review") &&
 							row.hasPhone &&
+							!row.isSuspended &&
 							(!row.phoneOtpVerified || !row.isActive)
 								? `<hr><p class="muted">Telefon doğrulama incelemesi (PHONE_REVIEW_REQUIRED): sahiplik doğrulandıktan sonra onaylayın veya numarayı hesaptan serbest bırakın.</p>
 						<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">

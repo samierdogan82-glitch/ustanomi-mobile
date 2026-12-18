@@ -93,7 +93,7 @@ if ($method === 'GET') {
     $j->execute([':id' => $jobId]);
     $job = $j->fetch();
     $isParty = $job && ($uid === (int)$job['customer_id'] || $uid === (int)($job['master_id'] ?? 0));
-    if (!$isParty && $user['role'] !== 'ADMIN') {
+    if (!$isParty) {
         json_response(['status' => 'error', 'message' => 'İş kaydı bulunamadı.'], 404);
     }
     $stmt = $pdo->prepare(REVIEW_SELECT . ' WHERE r.service_request_id = :j AND r.moderation_state <> "DELETED" LIMIT 1');

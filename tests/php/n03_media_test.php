@@ -102,12 +102,14 @@ try {
     unlink($tmp);
 }
 
-// M-4: O9 — no app-role ADMIN ownership bypass on checkout, lead cancel, or document upload.
+// M-4 + R-7: O9 — no app-role ADMIN ownership bypass on checkout, lead cancel, document upload, escrow_jobs, or reviews.
 foreach ([
     'api/checkout.php'        => "owner_customer_id",
     'api/leads.php'           => "action === 'cancel'",
     'api/upload_document.php' => 'LEAD_PHOTO',
+    'api/escrow_jobs.php'     => 'dispute_job_for',
+    'api/reviews.php'         => 'canReview',
 ] as $rel => $needle) {
     $src = (string)file_get_contents(__DIR__ . '/../../' . $rel);
-    check("M-4 no ADMIN role bypass in $rel", !preg_match("/\\\$user\\['role'\\]\\s*(?:===|!==)\\s*'ADMIN'/", $src));
+    check("O9 no ADMIN role bypass in $rel", !preg_match("/\\\$user\\['role'\\]\\s*(?:===|!==)\\s*'ADMIN'/", $src));
 }

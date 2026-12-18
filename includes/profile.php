@@ -168,7 +168,8 @@ function me_user_payload(array $user, array $extra): array
 {
     $phone     = (string)($extra['phone'] ?? '');
     $handle    = (string)($extra['handle'] ?? '');
-    $profTitle = trim(str_replace('&amp;', '&', (string)($extra['profession_title'] ?? '')));
+    $profTitle   = trim(str_replace('&amp;', '&', (string)($extra['profession_title'] ?? '')));
+    $profMatched = $profTitle !== '' && service_profession_known($profTitle);
     return [
         'id'               => (int)$user['id'],
         'fullName'         => e((string)$user['full_name']),
@@ -176,8 +177,8 @@ function me_user_payload(array $user, array $extra): array
         'isVerifiedMaster' => (int)($user['is_verified_master'] ?? 0) === 1,
         'phoneMasked'      => $phone === '' ? null : e(mask_phone_for_owner($phone)),
         'handle'           => $handle !== '' ? '@' . e($handle) : null,
-        'professionTitle'  => $profTitle,
-        'professionMatched' => $profTitle !== '' && service_profession_known($profTitle),
+        'professionTitle'  => $profMatched ? $profTitle : e($profTitle),
+        'professionMatched' => $profMatched,
         'city'             => e((string)($extra['city'] ?? '')),
         'district'         => e((string)($extra['district'] ?? '')),
         'serviceDistricts' => json_decode($extra['service_districts'] ?? '[]', true) ?: array_values(array_filter([$extra['district'] ?? ''])),

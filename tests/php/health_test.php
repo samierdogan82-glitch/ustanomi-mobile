@@ -70,5 +70,21 @@ check('missing ffmpeg marks videoReady false', health_media_capabilities([
     'exif' => false, 'exec' => true, 'ffmpeg' => false, 'ffprobe' => true,
 ]) === ['imagesReady' => true, 'videoReady' => false, 'exifReady' => false]);
 
+// R-7: health media probe must never spawn a shell process.
+$healthLib = (string)file_get_contents(__DIR__ . '/../../includes/health.php');
+$healthApi = (string)file_get_contents(__DIR__ . '/../../api/health.php');
+check('R-7 health endpoint never shells out',
+    preg_match('/\b(?:exec|shell_exec|proc_open|passthru|system|ffmpeg_binary|ffprobe_binary)\s*\(/', $healthLib . "\n" . $healthApi) !== 1);
+$binDir = "$tmp/bin";
+@mkdir($binDir, 0777, true);
+$fakeBin = $binDir . (DIRECTORY_SEPARATOR === '\\' ? '/fake_tool.exe' : '/fake_tool');
+file_put_contents($fakeBin, 'bin');
+if (DIRECTORY_SEPARATOR !== '\\') {
+    @chmod($fakeBin, 0755);
+}
+check('R-7 health_find_binary resolves PATH without shell',
+    health_find_binary('USTANOMI_NONEXISTENT_TEST_BIN', 'fake_tool', $binDir) === true
+    && health_find_binary('USTANOMI_NONEXISTENT_TEST_BIN', 'missing_tool', $binDir) === false);
+
 echo PHP_EOL . ($failures === 0 ? 'ALL PASS' : "$failures FAILURE(S)") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);

@@ -33,6 +33,13 @@ check('handle normalised', $pro['errors'] === [] && $pro['values']['handle'] ===
 check('title trimmed', $pro['values']['professionTitle'] === 'Elektrik');
 check('unknown custom title rejected', isset(validate_profile_update(['fullName' => 'Mehmet Usta', 'professionTitle' => 'Uzman'], 'MASTER')['errors']['professionTitle']));
 check('amp normalized in professionTitle', validate_profile_update(['fullName' => 'Mehmet Usta', 'professionTitle' => 'Klima &amp; İklimlendirme'], 'MASTER')['values']['professionTitle'] === 'Klima & İklimlendirme');
+$pMatched = me_user_payload(['id' => 1, 'full_name' => 'A', 'role' => 'MASTER'], ['profession_title' => 'Özel Mobilya & İç Mimari']);
+$pLegacy  = me_user_payload(['id' => 2, 'full_name' => 'B', 'role' => 'MASTER'], ['profession_title' => '<b>Serbest</b>']);
+check('R-6 catalog professionTitle stays unescaped and legacy free-text is escaped',
+    $pMatched['professionTitle'] === 'Özel Mobilya & İç Mimari'
+    && $pMatched['professionMatched'] === true
+    && $pLegacy['professionTitle'] === '&lt;b&gt;Serbest&lt;/b&gt;'
+    && $pLegacy['professionMatched'] === false);
 check('Mobilya Montaj kept distinct from Özel Mobilya & İç Mimari', service_category('Mobilya Montaj') === 'Mobilya Montaj'
     && service_category('Mobilya ustası') === 'Özel Mobilya & İç Mimari'
     && service_profession_known('Mobilya Montaj')

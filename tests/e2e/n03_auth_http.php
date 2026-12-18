@@ -150,6 +150,8 @@ $d1JobId = (int)$pdo->lastInsertId();
 ]);
 n03('D-1 active escrow blocks release_phone with 409', $d1Code === 409
     && ($d1Body['error'] ?? '') === 'ACTIVE_ESCROW_BLOCKS_DELETION'
+    && str_contains((string)($d1Body['message'] ?? ''), 'telefon numarası serbest bırakılamaz')
+    && !str_contains((string)($d1Body['message'] ?? ''), 'hesap silinemez')
     && $pdo->query('SELECT phone FROM users WHERE id=2')->fetchColumn() === $phones[3]);
 $pdo->prepare('DELETE FROM service_requests WHERE id=?')->execute([$d1JobId]);
 
@@ -210,6 +212,9 @@ $anonD6->fetchCsrf();
 ]);
 n03('D-6 verify_otp returns ACCOUNT_SUSPENDED even when phone_otp_verified=0',
     $soSend === 200 && $soCode === 403 && ($soBody['errorCode'] ?? '') === 'ACCOUNT_SUSPENDED');
+n03('Q-1 unverified suspended OTP response hides suspension reason',
+    ($soBody['message'] ?? '') === 'Hesabınız askıya alındı.'
+    && !str_contains((string)($soBody['message'] ?? ''), 'E2E askı testi'));
 [$srCode, $srBody] = $superCall('POST', '', [
     'action'     => 'resolve_phone_review',
     'user_id'    => $suspId,
@@ -239,10 +244,36 @@ curl_setopt_array($chNoCsrf, [
         'reason'     => 'CSRF yok denemesi.',
     ], JSON_THROW_ON_ERROR),
 ]);
-curl_exec($chNoCsrf);
+$noCsrfRaw = (string)curl_exec($chNoCsrf);
+$noCsrfBody = json_decode($noCsrfRaw, true);
 $noCsrfCode = (int)curl_getinfo($chNoCsrf, CURLINFO_RESPONSE_CODE);
 curl_close($chNoCsrf);
-n03('D-8 resolve_phone_review refuses missing CSRF header', $noCsrfCode === 403);
+n03('D-8/Q-5 resolve_phone_review refuses missing CSRF header with error code',
+    $noCsrfCode === 403 && ($noCsrfBody['error'] ?? '') === 'CSRF_VALIDATION_FAILED');
+
+[$badResCode, $badResBody] = $superCall('POST', '', [
+    'action'     => 'resolve_phone_review',
+    'user_id'    => $repairId,
+    'resolution' => 'bogus_resolution',
+    'reason'     => 'Geçersiz çözüm denemesi.',
+]);
+n03('Q-5 INVALID_RESOLUTION guard', $badResCode === 422 && ($badResBody['error'] ?? '') === 'INVALID_RESOLUTION');
+
+[$notFoundCode, $notFoundBody] = $superCall('POST', '', [
+    'action'     => 'resolve_phone_review',
+    'user_id'    => 999999,
+    'resolution' => 'verify_owner',
+    'reason'     => 'Var olmayan kullanıcı denemesi.',
+]);
+n03('Q-5 USER_NOT_FOUND guard', $notFoundCode === 404 && ($notFoundBody['error'] ?? '') === 'USER_NOT_FOUND');
+
+[$badPhoneCode, $badPhoneBody] = $superCall('POST', '', [
+    'action'     => 'resolve_phone_review',
+    'user_id'    => $legacyProId,
+    'resolution' => 'verify_owner',
+    'reason'     => 'Boş telefon doğrulama denemesi.',
+]);
+n03('Q-5 INVALID_PHONE guard', $badPhoneCode === 422 && ($badPhoneBody['error'] ?? '') === 'INVALID_PHONE');
 
 [$avCode, $avBody] = $superCall('POST', '', [
     'action'     => 'resolve_phone_review',
@@ -287,6 +318,12 @@ $pdo->prepare("INSERT INTO users (email,phone,phone_otp_verified,password_hash,f
 $cliRepId = (int)$pdo->lastInsertId();
 $pdo->prepare("INSERT INTO security_audit_logs (action,target_type,target_id,ip_address,metadata_json,created_at)
     VALUES ('OTP_LOGIN','USER',?,'127.0.0.1','{}',NOW())")->execute([(string)$cliRepId]);
+// Q-2: suspended @phone.ustanomi.invalid account must be excluded by repair-otp-verified.php.
+$pdo->prepare("INSERT INTO users (email,phone,phone_otp_verified,password_hash,full_name,role,is_active,is_suspended,suspended_reason,created_at)
+    VALUES ('905550000185@phone.ustanomi.invalid','+905550000185',0,'!','Suspended Repair Q2','CUSTOMER',1,1,'Q-2 askı',NOW())")->execute();
+$suspRepId = (int)$pdo->lastInsertId();
+$pdo->prepare("INSERT INTO security_audit_logs (action,target_type,target_id,ip_address,metadata_json,created_at)
+    VALUES ('OTP_LOGIN','USER',?,'127.0.0.1','{}',NOW())")->execute([(string)$suspRepId]);
 $repairScript = realpath(__DIR__ . '/../../scripts/repair-otp-verified.php');
 $runRepair = static function (array $args) use ($repairScript): array {
     $cmd = array_merge([PHP_BINARY, $repairScript], $args);
@@ -300,25 +337,28 @@ $runRepair = static function (array $args) use ($repairScript): array {
 [$dryExit, $dryOut, $dryErr] = $runRepair([]);
 $dryOk = $dryExit === 0
     && preg_match('/\bids=[0-9,]*\b' . $cliRepId . '\b/', $dryOut) === 1
+    && preg_match('/\bids=[0-9,]*\b' . $suspRepId . '\b/', $dryOut) !== 1
     && !str_contains($dryOut, $repPhone)
     && !str_contains($dryOut, $repEmail)
     && (int)$pdo->query("SELECT phone_otp_verified FROM users WHERE id=$cliRepId")->fetchColumn() === 0;
 if (!$dryOk) {
     fwrite(STDERR, "repair dry diag: exit=$dryExit out=" . trim($dryOut) . " err=" . trim($dryErr) . "\n");
 }
-n03('D-8 repair-otp-verified dry-run lists candidate id without PII', $dryOk);
+n03('D-8/Q-2 repair-otp-verified dry-run lists active candidate only without PII', $dryOk);
 
 [$appExit, $appOut, $appErr] = $runRepair(['--apply', '--reason=D-8 E2E onarım doğrulaması']);
 $appOk = $appExit === 0
     && preg_match('/\brepaired=\d+\s+ids=[0-9,]*\b' . $cliRepId . '\b/', $appOut) === 1
+    && preg_match('/\bids=[0-9,]*\b' . $suspRepId . '\b/', $appOut) !== 1
     && !str_contains($appOut, $repPhone)
     && !str_contains($appOut, $repEmail)
     && (int)$pdo->query("SELECT phone_otp_verified FROM users WHERE id=$cliRepId")->fetchColumn() === 1
+    && (int)$pdo->query("SELECT phone_otp_verified FROM users WHERE id=$suspRepId")->fetchColumn() === 0
     && (int)$pdo->query("SELECT COUNT(*) FROM security_audit_logs WHERE action='OTP_VERIFIED_REPAIRED' AND target_id='$cliRepId'")->fetchColumn() === 1;
 if (!$appOk) {
     fwrite(STDERR, "repair apply diag: exit=$appExit out=" . trim($appOut) . " err=" . trim($appErr) . "\n");
 }
-n03('D-8 repair-otp-verified --apply updates flag, writes audit, hides PII', $appOk);
+n03('D-8/Q-2 repair-otp-verified --apply skips suspended user, writes audit, hides PII', $appOk);
 
 [$reExit, $reOut] = $runRepair([]);
 n03('D-8 repair-otp-verified second run is idempotent',

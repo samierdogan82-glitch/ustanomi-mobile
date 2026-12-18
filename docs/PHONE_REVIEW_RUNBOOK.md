@@ -36,7 +36,13 @@ Yetki: Görüntüleme `users.view`, işlem `users.phone_review` (yalnızca `SUPE
      (`POST /api/admin/users.php` `{action: "resolve_phone_review", user_id, resolution: "release_phone", reason}`)
      *Sonuç:* Açık işi/tutulan ödemesi varsa `409` dönerek telefon bilgisini korur. Aksi hâlde doğrulanmamış hesabın `phone` alanı `''` yapılır (`phone_otp_verified = 0`), refresh oturumları sıfırlanır, `USER_PHONE_RELEASED` audit kaydı yazılır. Gerçek numara sahibi yeni SMS doğrulamasıyla temiz hesabına girer.
 
-## 3. Toplu Onarım (Eksik `OTP_USER_CREATED` Audit Kayıtları İçin)
+## 3. Askıdaki Hesaplar (`ACCOUNT_SUSPENDED`)
+- **OTP girişi (`Q-1`):** Tek eşleşen hesap askıdaysa ve `phone_otp_verified = 0` ise `api/verify_otp.php` **genel iletiyle** `403 ACCOUNT_SUSPENDED` döner; sahipliği kanıtlanmamış numaraya askı gerekçesi (`suspended_reason`) gösterilmez.
+- **Admin paneli (`D-6` / `Q-4`):** Askıdaki hesapta inceleme düğmeleri gizlenir; doğrudan API çağrısı yapılırsa `resolve_phone_review` `409 ACCOUNT_SUSPENDED` döner.
+- **Toplu onarım (`Q-2`):** `scripts/repair-otp-verified.php` askıdaki hesapları (`is_suspended = 1`) aday ve kilit sorgularında dışarıda bırakır.
+- **Destek adımı:** Önce askı kaydı ve itiraz süreci değerlendirilir; telefon incelemesi ancak askı kaldırıldıktan ve sahiplik doğrulandıktan sonra yapılır.
+
+## 4. Toplu Onarım (Eksik `OTP_USER_CREATED` Audit Kayıtları İçin)
 
 Audit yazımı hatası nedeniyle `phone_otp_verified = 0` kalmış **yalnızca** `@phone.ustanomi.invalid` adresli ve `security_audit_logs` içinde `OTP_LOGIN` veya `OTP_USER_CREATED` izi bulunan aktif hesaplar için CLI betiği kullanılır:
 

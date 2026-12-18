@@ -96,9 +96,10 @@ $find->execute([':p' => $e164]);
 $matches = $find->fetchAll();
 $existing = $matches[0] ?? null;
 if (count($matches) === 1 && $existing && user_is_suspended($existing) && (int)$existing['id'] !== $sessionUser) {
-    // Suspended accounts must receive their real rejection even if phone_otp_verified is 0.
+    // Never disclose another account's suspension reason when phone ownership is unverified (Q-1).
+    $reason = (int)$existing['phone_otp_verified'] === 1 ? ($existing['suspended_reason'] ?? null) : null;
     log_security_audit('OTP_LOGIN_SUSPENDED', 'USER', (string)$existing['id']);
-    respond_account_suspended($existing['suspended_reason'] ?? null, null, ['leadId' => 0, 'verified' => false]);
+    respond_account_suspended($reason, null, ['leadId' => 0, 'verified' => false]);
 }
 if (count($matches) > 1 || ($existing && (!(int)$existing['is_active'] || !(int)$existing['phone_otp_verified']))) {
     log_security_audit('PHONE_REVIEW_REQUIRED', 'LEAD_PHONE', substr($e164, -4), [

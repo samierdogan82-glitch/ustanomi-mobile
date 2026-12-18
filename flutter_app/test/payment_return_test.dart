@@ -77,6 +77,21 @@ void main() {
               'https://not-ustanomi.com$kPaymentReturnPath', base),
           isFalse);
     });
+    test('matches publicBase when API base and returnBaseUrl differ (R-1)', () {
+      expect(
+          isPaymentReturnUrl(
+              'https://ustanomi.com$kPaymentReturnPath?result=ok',
+              'https://api.example.com',
+              publicBase: 'https://ustanomi.com'),
+          isTrue);
+      expect(
+          isPaymentReturnUrl(
+              'https://evil.example$kPaymentReturnPath?result=ok',
+              'https://api.example.com',
+              publicBase: 'https://ustanomi.com'),
+          isFalse);
+    });
+
     test('never matches when the api base is unset (demo mode)', () {
       expect(isPaymentReturnUrl('$base$kPaymentReturnPath', ''), isFalse);
     });
@@ -93,6 +108,7 @@ void main() {
         File('lib/features/requests/offers_screen.dart').readAsStringSync();
     expect(src.contains('r.requiresAction'), isTrue);
     expect(src.contains('ThreeDSecureScreen('), isTrue);
+    expect(src.contains('returnBaseUrl: r.returnBaseUrl'), isTrue);
     expect(src.contains("import '../payments/three_d_secure_screen.dart';"),
         isTrue);
   });
