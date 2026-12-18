@@ -59,11 +59,14 @@ check('no registration, password login or reset write path', !str_contains($auth
     && !str_contains($auth, 'password_verify(') && str_contains($auth, "'login'"));
 $verify = file_get_contents($api . 'verify_otp.php');
 check('no plaintext OTP session field or oldest account selection', !str_contains($verify, '_otp_verified_phone')
-    && !str_contains($verify, 'ORDER BY id ASC') && str_contains($verify, 'PHONE_REVIEW_REQUIRED'));
+    && !str_contains($verify, 'ORDER BY id ASC') && str_contains($verify, 'PHONE_REVIEW_REQUIRED')
+    && str_contains($verify, "log_security_audit('PHONE_REVIEW_REQUIRED', 'LEAD_PHONE'"));
 
 $usersAdmin = file_get_contents($api . 'admin/users.php');
-check('N03-DESTEK admin phone review queue and resolution', str_contains($usersAdmin, "action === 'phone_review_queue'")
-    && str_contains($usersAdmin, "action === 'resolve_phone_review'")
+$reviewFn = substr($usersAdmin, (int)strpos($usersAdmin, "action === 'resolve_phone_review'"));
+check('N03-DESTEK admin phone review queue and SUPER_ADMIN-gated resolution', str_contains($usersAdmin, "action === 'phone_review_queue'")
+    && str_contains($reviewFn, "require_admin_permission('users.phone_review')")
+    && str_contains($reviewFn, 'account_deletion_blocker(')
     && str_contains($usersAdmin, 'USER_PHONE_REVIEW_VERIFIED')
     && str_contains($usersAdmin, 'USER_PHONE_RELEASED'));
 $repair = file_get_contents(__DIR__ . '/../../scripts/repair-otp-verified.php');

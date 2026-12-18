@@ -268,6 +268,7 @@ class LeadDraft {
   static const int minTitle = 4;
   static const int minDetails = 10;
   static const int maxDetails = 2500;
+  static const int maxSlotDurationSeconds = 30 * 86400;
 
   /// Field -> message; empty when valid.
   Map<String, String> validate() => <String, String>{
@@ -287,7 +288,9 @@ class LeadDraft {
             slotEnd == null ||
             slotStart! <= DateTime.now().millisecondsSinceEpoch ~/ 1000 ||
             slotEnd! <= slotStart!)
-          'slot': 'Gelecekte bir başlangıç ve daha sonraki bir bitiş seçin.',
+          'slot': 'Gelecekte bir başlangıç ve daha sonraki bir bitiş seçin.'
+        else if (slotEnd! - slotStart! > maxSlotDurationSeconds)
+          'slot': 'Randevu süresi en fazla 30 gün olabilir.',
         if (!const ['CUSTOMER', 'WORKSHOP'].contains(serviceLocation) ||
             !const ['START', 'SURVEY'].contains(visitKind))
           'slot': 'Hizmet yeri ve randevu türünü seçin.',

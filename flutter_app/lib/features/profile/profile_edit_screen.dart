@@ -3,8 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/nav.dart';
 import '../../app/theme.dart';
-import 'service_fields.dart';
 import '../../core/network/api_client.dart';
+import '../../core/professions.dart';
+import 'service_fields.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_repository.dart';
 import '../explore/marketplace_repository.dart' show kMarketplaceWorkModes;
@@ -218,14 +219,20 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
           ),
           if (pro) ...<Widget>[
             const SizedBox(height: 12),
-            TextField(
+            ProfessionDropdown(
               controller: _title,
-              decoration: InputDecoration(
-                  labelText: 'Meslek başlığı',
-                  suffixIcon: ProfessionMenu(_title),
-                  hintText: 'Örn. Klima & İklimlendirme',
-                  errorText: _errors['professionTitle']),
+              errorText: _errors['professionTitle'],
+              onSelected: (_) => setState(() {}),
             ),
+            if (_title.text.trim().isNotEmpty &&
+                (!isKnownProfession(_title.text) ||
+                    !(auth.user?.professionMatched ?? true))) ...<Widget>[
+              const SizedBox(height: 6),
+              Text(
+                'Mevcut mesleğiniz katalogla eşleşmiyor; talep almak için listeden seçin.',
+                style: TextStyle(color: context.colors.accentAmber, fontSize: 12),
+              ),
+            ],
             const SizedBox(height: 16),
             Text('Çalışma şekli',
                 style: TextStyle(
@@ -253,13 +260,17 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                   maxLength: 360,
                   enableSuggestions: false,
                   autocorrect: false,
+                  onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                       labelText: 'Atölye adresi',
                       errorText: _errors['workshopAddress'],
                       helperMaxLines: 3,
                       helperText: _hasWorkshop
                           ? 'Adres kayıtlı. Değiştirmek için yeni adresi girin.'
-                          : 'Atölye talebi almak için adres ekleyin. Yalnız ödeme doğrulanınca müşteriyle paylaşılır.')),
+                          : _workMode == 'HYBRID' &&
+                                  _workshop.text.trim().length < 8
+                              ? 'Uyarı: Atölye adresi eklenmediği için atölye taleplerinde görünmezsiniz.'
+                              : 'Atölye talebi almak için adres ekleyin. Yalnız ödeme doğrulanınca müşteriyle paylaşılır.')),
             ],
             if (_errors['workMode'] != null)
               Text(_errors['workMode']!,

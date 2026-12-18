@@ -70,6 +70,44 @@ try {
             && getimagesize($tmp)['mime'] === $result['mime'] && strlen($clean) === $result['size']
             && hash('sha256',$clean) === $result['sha256']);
     }
+
+    // M-2: apply_exif_orientation rotates pixels before metadata strip.
+    $rect = imagecreatetruecolor(20, 10);
+    $black = imagecolorallocate($rect, 0, 0, 0);
+    $red = imagecolorallocate($rect, 255, 0, 0);
+    imagefill($rect, 0, 0, $black);
+    imagesetpixel($rect, 0, 0, $red);
+    $rot = apply_exif_orientation($rect, 6);
+    $topRight = imagecolorat($rot, 9, 0);
+    check('M-2 orientation 6 rotates 20x10 -> 10x20', imagesx($rot) === 10 && imagesy($rot) === 20
+        && (($topRight >> 16) & 0xFF) > 200);
+
+    // Full JPEG upload with EXIF Orientation=6 (tag 0x0112) when exif_read_data is present.
+    imagejpeg($rect, $tmp, 95);
+    $orientExif = "Exif\0\0II"
+        . pack('vV', 42, 8)
+        . pack('v', 1)
+        . pack('vvVV', 0x0112, 3, 1, 6)
+        . pack('V', 0);
+    $rawJpg = (string)file_get_contents($tmp);
+    file_put_contents($tmp, substr($rawJpg, 0, 2) . "\xff\xe1" . pack('n', strlen($orientExif) + 2) . $orientExif . substr($rawJpg, 2));
+    if (function_exists('exif_read_data')) {
+        sanitize_upload_image($tmp, ['mime' => 'image/jpeg'], 100000);
+        $info = getimagesize($tmp);
+        check('M-2 sanitize_upload_image rotates JPEG before stripping EXIF', $info !== false
+            && $info[0] === 10 && $info[1] === 20
+            && !str_contains((string)file_get_contents($tmp), 'Exif'));
+    }
 } finally {
     unlink($tmp);
+}
+
+// M-4: O9 — no app-role ADMIN ownership bypass on checkout, lead cancel, or document upload.
+foreach ([
+    'api/checkout.php'        => "owner_customer_id",
+    'api/leads.php'           => "action === 'cancel'",
+    'api/upload_document.php' => 'LEAD_PHOTO',
+] as $rel => $needle) {
+    $src = (string)file_get_contents(__DIR__ . '/../../' . $rel);
+    check("M-4 no ADMIN role bypass in $rel", !preg_match("/\\\$user\\['role'\\]\\s*(?:===|!==)\\s*'ADMIN'/", $src));
 }

@@ -84,5 +84,10 @@ check('missing ffmpeg is null, not an error', ffmpeg_binary() === null);
 check('no ffmpeg: generation is false', generate_video_poster(__FILE__, sys_get_temp_dir() . '/ustanomi_poster_test.jpg') === false);
 putenv('USTANOMI_FFMPEG');
 
+// M-5: probe_video isolates stderr from JSON stdout (no 2>&1).
+$vuSrc = (string)file_get_contents(__DIR__ . '/../../includes/video-upload.php');
+$probeFn = substr($vuSrc, (int)strpos($vuSrc, 'function probe_video('), 900);
+check('M-5 probe_video never mixes stderr into JSON via 2>&1', !str_contains($probeFn, '2>&1'));
+
 echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);

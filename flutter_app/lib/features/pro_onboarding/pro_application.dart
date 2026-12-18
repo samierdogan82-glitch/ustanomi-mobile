@@ -1,3 +1,4 @@
+import '../../core/professions.dart';
 import 'tckn.dart';
 
 /// KYC application state as me.php reports it (`kycStatus`).
@@ -102,7 +103,9 @@ class ProApplication {
         if (professionTitle.trim().isEmpty)
           'professionTitle': 'Meslek başlığı gerekli.'
         else if (professionTitle.trim().length > 140)
-          'professionTitle': 'Meslek başlığı en fazla 140 karakter olabilir.',
+          'professionTitle': 'Meslek başlığı en fazla 140 karakter olabilir.'
+        else if (!isKnownProfession(professionTitle))
+          'professionTitle': 'Listeden geçerli bir meslek seçin.',
         if (city.trim().isEmpty) 'city': 'Şehir seçin.',
         if (!_handleRe.hasMatch(normalizedHandle))
           'handle': 'Kullanıcı adı 2-64 karakter; harf, rakam ve alt çizgi.',

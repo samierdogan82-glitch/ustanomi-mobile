@@ -90,7 +90,7 @@ try {
     if (!$lead) {
         throw new RuntimeException('Hizmet talebi bulunamadı.');
     }
-    if ($user['role'] !== 'ADMIN' && (int)$lead['owner_customer_id'] !== (int)$user['id']) {
+    if ((int)$lead['owner_customer_id'] !== (int)$user['id']) {
         throw new RuntimeException('Yalnızca talebin sahibi olan müşteri teklif kabul edebilir.');
     }
     if ((string)$lead['state'] !== 'OPEN_FOR_OFFERS') {

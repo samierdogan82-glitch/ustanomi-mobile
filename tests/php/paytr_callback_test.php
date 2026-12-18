@@ -77,5 +77,29 @@ check('split never loses a kurus', array_sum(checkout_split(99999)) === 99999);
 check('fake provider code', payment_provider_code(new FakeGateway()) === 'FAKE');
 check('paytr provider code', payment_provider_code(new PaytrGateway('1', 'k', 's')) === 'PAYTR');
 
+// --- K3-3: Failed/expired WORKSHOP payment cleans up snapshotted lead_addresses ---
+if (in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+    $mem = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $mem->sqliteCreateFunction('NOW', static fn(): string => gmdate('Y-m-d H:i:s'), 0);
+    $mem->exec("
+        CREATE TABLE escrow_transactions (id INTEGER PRIMARY KEY, status TEXT, webhook_verified INTEGER);
+        CREATE TABLE service_requests (id INTEGER PRIMARY KEY, escrow_status TEXT, request_code TEXT, updated_at TEXT);
+        CREATE TABLE pro_offers (id INTEGER PRIMARY KEY, state TEXT);
+        CREATE TABLE leads (id INTEGER PRIMARY KEY, state TEXT, accepted_offer_id INTEGER, assigned_pro_user_id INTEGER, assigned_job_id TEXT, version INTEGER, service_location TEXT);
+        CREATE TABLE lead_addresses (lead_id INTEGER PRIMARY KEY, private_address TEXT);
+        INSERT INTO escrow_transactions VALUES (1,'PENDING',0),(2,'PENDING',0);
+        INSERT INTO service_requests VALUES (10,'PENDING_PAYMENT','JOB-1','2026-01-01'),(20,'PENDING_PAYMENT','JOB-2','2026-01-01');
+        INSERT INTO pro_offers VALUES (100,'ACCEPTED'),(200,'ACCEPTED');
+        INSERT INTO leads VALUES (101,'OFFER_ACCEPTED',100,7,'JOB-1',1,'WORKSHOP'),(102,'OFFER_ACCEPTED',200,7,'JOB-2',1,'CUSTOMER');
+        INSERT INTO lead_addresses VALUES (101,'Atolye Sk 1'),(102,'Musteri Sk 2');
+    ");
+    paytr_fail_payment($mem, ['id' => 1], ['id' => 10], ['id' => 101, 'state' => 'OFFER_ACCEPTED', 'accepted_offer_id' => 100, 'service_location' => 'WORKSHOP'], 'FAILED');
+    paytr_fail_payment($mem, ['id' => 2], ['id' => 20], ['id' => 102, 'state' => 'OFFER_ACCEPTED', 'accepted_offer_id' => 200, 'service_location' => 'CUSTOMER'], 'EXPIRED');
+    check('K3-3 failed WORKSHOP payment removes workshop snapshot from lead_addresses',
+        (int)$mem->query('SELECT COUNT(*) FROM lead_addresses WHERE lead_id = 101')->fetchColumn() === 0);
+    check('K3-3 failed CUSTOMER payment keeps customer private address in lead_addresses',
+        (string)$mem->query('SELECT private_address FROM lead_addresses WHERE lead_id = 102')->fetchColumn() === 'Musteri Sk 2');
+}
+
 echo PHP_EOL . ($failures === 0 ? 'ALL PASS' : "$failures FAILURE(S)") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);

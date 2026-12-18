@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/service-areas.php';
 
+const LEAD_MAX_DURATION_SECONDS = 30 * 86400;
+
 // The form sends Unix seconds, with the selected wall clock in Europe/Istanbul.
 function lead_schedule_input(array $data, int $now): array
 {
@@ -16,6 +18,9 @@ function lead_schedule_input(array $data, int $now): array
     if (!is_int($start) || !is_int($end) || $start <= $now || $end <= $start
         || $end > 253402289999 || $start % 60 || $end % 60) {
         throw new InvalidArgumentException('Gelecekte bir başlangıç ve daha sonraki bir bitiş seçin.');
+    }
+    if (($end - $start) > LEAD_MAX_DURATION_SECONDS) {
+        throw new InvalidArgumentException('Randevu süresi en fazla 30 gün olabilir.');
     }
     $location = $data['serviceLocation'] ?? 'CUSTOMER';
     $kind = $data['visitKind'] ?? 'START';

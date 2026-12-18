@@ -56,5 +56,19 @@ check('db down wins', health_status(false, []) === 'db_down');
 // --- The real checkout ---
 check('real repo: every shipped migration is a .sql file name', health_migration_files(__DIR__ . '/../../database/migrations') !== []);
 
+// --- Media prerequisites (M-3) ---
+check('all media tools ready', health_media_capabilities([
+    'gd' => true, 'jpeg' => true, 'png' => true, 'webp' => true,
+    'exif' => true, 'exec' => true, 'ffmpeg' => true, 'ffprobe' => true,
+]) === ['imagesReady' => true, 'videoReady' => true, 'exifReady' => true]);
+check('missing webp marks imagesReady false', health_media_capabilities([
+    'gd' => true, 'jpeg' => true, 'png' => true, 'webp' => false,
+    'exif' => true, 'exec' => true, 'ffmpeg' => true, 'ffprobe' => true,
+])['imagesReady'] === false);
+check('missing ffmpeg marks videoReady false', health_media_capabilities([
+    'gd' => true, 'jpeg' => true, 'png' => true, 'webp' => true,
+    'exif' => false, 'exec' => true, 'ffmpeg' => false, 'ffprobe' => true,
+]) === ['imagesReady' => true, 'videoReady' => false, 'exifReady' => false]);
+
 echo PHP_EOL . ($failures === 0 ? 'ALL PASS' : "$failures FAILURE(S)") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);

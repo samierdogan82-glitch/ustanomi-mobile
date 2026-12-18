@@ -182,8 +182,8 @@ if ($action === 'cancel') {
         json_response(['errorCode' => 'LEAD_NOT_FOUND', 'message' => 'Talep bulunamadı.'], 404);
     }
 
-    // ADMIN may cancel on the owner's behalf; everyone else must own the lead.
-    $actingAs = $user['role'] === 'ADMIN' ? (int)$lead['owner_customer_id'] : (int)$user['id'];
+    // Only the owner customer may cancel a lead (O9: no app-role ADMIN bypass).
+    $actingAs = (int)$user['id'];
     $err      = lead_cancel_error($lead, $actingAs, $nowUtc);
     if ($err !== null) {
         if ($err['status'] === 403) {

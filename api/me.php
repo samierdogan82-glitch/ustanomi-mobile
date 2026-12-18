@@ -141,7 +141,7 @@ if ($method === 'POST') {
                     )->execute([
                         ':id' => $user['id'],
                         ':h'  => $handle,
-                        ':t'  => $values['professionTitle'] ?? 'Uzman',
+                        ':t'  => $values['professionTitle'] ?? 'Tadilat & Dekorasyon',
                         ':c'  => $values['city'] ?? 'Konya',
                         ':d'  => $values['district'] ?? '',
                     ]);
@@ -163,6 +163,15 @@ if ($method === 'POST') {
                     }
                 }
                 save_service_areas($pdo, (int)$user['id'], $values);
+                $areaCheck = $pdo->prepare('SELECT work_mode, workshop_address FROM pro_social_profiles WHERE user_id = ? LIMIT 1');
+                $areaCheck->execute([$user['id']]);
+                $areaState = $areaCheck->fetch() ?: [];
+                if (($areaState['work_mode'] ?? 'ONSITE') === 'WORKSHOP'
+                    && mb_strlen(trim((string)($areaState['workshop_address'] ?? ''))) < 8) {
+                    $pdo->rollBack();
+                    $msg = 'Atölye çalışması için en az 8 karakterlik atölye adresi girin.';
+                    json_response(['status' => 'error', 'message' => $msg, 'errors' => ['workshopAddress' => $msg]], 400);
+                }
                 // The account row carries the same handle and city.
                 user_handle_sync($pdo, (int)$user['id'], (string)($values['handle'] ?? $existingHandle), $values['city'] ?? null);
             }

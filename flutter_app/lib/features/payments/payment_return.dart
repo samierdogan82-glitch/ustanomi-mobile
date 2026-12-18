@@ -2,12 +2,15 @@
 const String kPaymentReturnPath = String.fromEnvironment(
     'USTANOMI_PAYMENT_RETURN_PATH',
     defaultValue: '/payment/return');
+const String kPaymentPublicBase =
+    String.fromEnvironment('USTANOMI_PUBLIC_BASE_URL');
 
-Uri? _https(Object? value) {
+Uri? _https(Object? value, {bool allowFragment = false}) {
   if (value is! String ||
-      !RegExp(r'^https://[a-z0-9.-]+(?::443)?(?:/|$)', caseSensitive: false)
+      !RegExp(r'^https://[a-z0-9.-]+(?::443)?(?:/|\?|$)', caseSensitive: false)
           .hasMatch(value) ||
-      RegExp(r'[\x00-\x20\x7f\\#]').hasMatch(value)) {
+      RegExp(allowFragment ? r'[\x00-\x20\x7f\\]' : r'[\x00-\x20\x7f\\#]')
+          .hasMatch(value)) {
     return null;
   }
   final uri = Uri.tryParse(value);
@@ -19,10 +22,27 @@ Uri? _https(Object? value) {
     return null;
   }
   // Reject paths a URI parser would normalize into an allowed path.
-  final raw = value.split('?').first;
+  final raw = value.split('#').first.split('?').first;
   final slash = raw.indexOf('/', 8);
   if ((slash < 0 ? '' : raw.substring(slash)) != uri.path) return null;
   return uri;
+}
+
+bool _isPublicHost(String host) {
+  final String lower = host.toLowerCase();
+  if (lower == 'localhost' ||
+      lower.endsWith('.localhost') ||
+      lower.endsWith('.local') ||
+      lower.endsWith('.internal')) {
+    return false;
+  }
+  if (lower.contains(':') || lower.startsWith('[') || lower.endsWith(']')) {
+    return false;
+  }
+  if (RegExp(r'^\d+(?:\.\d+){1,3}$').hasMatch(lower)) {
+    return false;
+  }
+  return lower.contains('.') && !lower.endsWith('.');
 }
 
 bool isPaymentStartUrl(Object? value) {
@@ -34,18 +54,31 @@ bool isPaymentStartUrl(Object? value) {
           .hasMatch(uri.path);
 }
 
-bool isPaymentNavigationUrl(String url) => _https(url)?.host == 'www.paytr.com';
+/// Main-frame navigation inside the 3DS WebView: PayTR hands off to the
+/// issuing bank's ACS domain over public HTTPS before redirecting back.
+bool isPaymentNavigationUrl(String url) {
+  final uri = _https(url, allowFragment: true);
+  return uri != null && _isPublicHost(uri.host);
+}
 
-bool isPaymentReturnUrl(String url, String apiBase) {
-  final base = _https(apiBase);
-  final target = _https(url);
+bool _matchesReturnBase(Uri target, String baseUrl) {
+  final base = _https(baseUrl);
   return base != null &&
       !base.hasQuery &&
-      target != null &&
       target.origin == base.origin &&
       target.path ==
-          base.path.replaceFirst(RegExp(r'/$'), '') + kPaymentReturnPath &&
-      paymentReturnResult(url) != PaymentReturnResult.unknown;
+          base.path.replaceFirst(RegExp(r'/$'), '') + kPaymentReturnPath;
+}
+
+bool isPaymentReturnUrl(String url, String apiBase, {String? publicBase}) {
+  final target = _https(url);
+  if (target == null || paymentReturnResult(url) == PaymentReturnResult.unknown) {
+    return false;
+  }
+  return _matchesReturnBase(target, apiBase) ||
+      (publicBase != null &&
+          publicBase.isNotEmpty &&
+          _matchesReturnBase(target, publicBase));
 }
 
 /// Display only. The verified server callback decides payment status.

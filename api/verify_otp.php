@@ -96,6 +96,10 @@ $find->execute([':p' => $e164]);
 $matches = $find->fetchAll();
 $existing = $matches[0] ?? null;
 if (count($matches) > 1 || ($existing && (!(int)$existing['is_active'] || !(int)$existing['phone_otp_verified']))) {
+    log_security_audit('PHONE_REVIEW_REQUIRED', 'LEAD_PHONE', substr($e164, -4), [
+        'matches' => count($matches),
+        'active'  => $existing ? (int)$existing['is_active'] : 0,
+    ]);
     json_response(['verified'=>false, 'errorCode'=>'PHONE_REVIEW_REQUIRED',
         'message'=>'Bu numara için destek ekibiyle iletişime geçin.'], 409);
 }

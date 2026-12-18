@@ -77,3 +77,36 @@ function health_status(bool $dbOk, array $pending): string
     }
     return $pending === [] ? 'ok' : 'migrations_pending';
 }
+
+/**
+ * Boolean-only media prerequisite summary (no paths or binary names exposed).
+ *
+ * @param array{gd?:bool,jpeg?:bool,png?:bool,webp?:bool,exif?:bool,exec?:bool,ffmpeg?:bool,ffprobe?:bool}|null $probe
+ * @return array{imagesReady:bool, videoReady:bool, exifReady:bool}
+ */
+function health_media_capabilities(?array $probe = null): array
+{
+    if ($probe === null) {
+        if (!function_exists('ffmpeg_binary')) {
+            require_once __DIR__ . '/video-upload.php';
+        }
+        $probe = [
+            'gd'      => extension_loaded('gd') && function_exists('imagecreatefromstring'),
+            'jpeg'    => function_exists('imagejpeg'),
+            'png'     => function_exists('imagepng'),
+            'webp'    => function_exists('imagewebp'),
+            'exif'    => function_exists('exif_read_data'),
+            'exec'    => function_exists('exec'),
+            'ffmpeg'  => ffmpeg_binary() !== null,
+            'ffprobe' => ffprobe_binary() !== null,
+        ];
+    }
+    $imagesReady = !empty($probe['gd']) && !empty($probe['jpeg'])
+        && !empty($probe['png']) && !empty($probe['webp']);
+    $videoReady = !empty($probe['exec']) && !empty($probe['ffmpeg']) && !empty($probe['ffprobe']);
+    return [
+        'imagesReady' => $imagesReady,
+        'videoReady'  => $videoReady,
+        'exifReady'   => !empty($probe['exif']),
+    ];
+}

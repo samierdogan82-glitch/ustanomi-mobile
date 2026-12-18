@@ -32,4 +32,5 @@ json_response([
     'commit'            => health_git_commit($root),
     'schema'            => $dbOk ? $state['latest'] : null,
     'pendingMigrations' => $dbOk ? count($state['pending']) : null,
+    'media'             => health_media_capabilities(),
 ], $status === 'ok' ? 200 : 503);

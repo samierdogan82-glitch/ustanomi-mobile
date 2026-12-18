@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../includes/admin-security.php';
 require_once __DIR__ . '/../../includes/auth-sessions.php';
 require_once __DIR__ . '/../../includes/account-deletion.php';
 require_once __DIR__ . '/../../includes/otp-login.php';
+require_once __DIR__ . '/../../includes/service-areas.php';
 
 admin_endpoint_headers();
 $method  = admin_method();
@@ -150,6 +151,30 @@ if ($method === 'GET') {
             $pub['is_phone_placeholder'] = str_ends_with(strtolower((string)$r['email']), '@' . USTANOMI_PHONE_EMAIL_DOMAIN);
             $pub['has_otp_audit'] = !empty($r['has_otp_audit']);
             $rows[] = $pub;
+        }
+        json_response(['success' => true, 'rows' => $rows]);
+    }
+
+    if ($action === 'unmatched_professions') {
+        require_admin_permission('users.view');
+        $stmt = $pdo->query(
+            "SELECT u.id, COALESCE(sp.handle, u.handle) AS handle, sp.profession_title, COALESCE(sp.city, u.city) AS city
+             FROM users u
+             LEFT JOIN pro_social_profiles sp ON sp.user_id = u.id
+             WHERE u.role = 'MASTER' AND u.is_active = 1 AND u.is_suspended = 0
+             ORDER BY u.id ASC LIMIT 500"
+        );
+        $rows = [];
+        foreach ($stmt->fetchAll() as $r) {
+            $title = trim((string)($r['profession_title'] ?? ''));
+            if (!service_profession_known($title)) {
+                $rows[] = [
+                    'id'               => (int)$r['id'],
+                    'handle'           => (string)($r['handle'] ?? ''),
+                    'profession_title' => $title,
+                    'city'             => (string)($r['city'] ?? ''),
+                ];
+            }
         }
         json_response(['success' => true, 'rows' => $rows]);
     }
@@ -311,7 +336,7 @@ if ($action === 'process_deletion') {
 //   verify_owner  -> marks the active account's +905XXXXXXXXX phone as OTP-verified
 //   release_phone -> clears the unverified phone so the real OTP owner can sign in cleanly
 if ($action === 'resolve_phone_review') {
-    $admin = require_admin_permission('users.suspend');
+    $admin = require_admin_permission('users.phone_review');
     require_admin_csrf($admin);
     $reason = require_admin_reason($payload);
     $resolution = (string)($payload['resolution'] ?? '');
@@ -366,6 +391,11 @@ if ($action === 'resolve_phone_review') {
             if ((int)$row['phone_otp_verified'] === 1 && (int)$row['is_active'] === 1) {
                 $pdo->rollBack();
                 json_response(['success' => false, 'error' => 'PHONE_ALREADY_VERIFIED'], 409);
+            }
+            $block = account_deletion_blocker($pdo, $userId);
+            if ($block !== null) {
+                $pdo->rollBack();
+                json_response(['success' => false, 'error' => $block['code'], 'message' => $block['message']], 409);
             }
             $pdo->prepare("UPDATE users SET phone = '', phone_otp_verified = 0 WHERE id = :id")
                 ->execute([':id' => $userId]);

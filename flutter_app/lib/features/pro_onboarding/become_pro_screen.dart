@@ -246,13 +246,9 @@ class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
       ];
 
   List<Widget> _professionStep() => <Widget>[
-        TextField(
+        ProfessionDropdown(
           controller: _title,
-          decoration: InputDecoration(
-              labelText: 'Meslek başlığı',
-              suffixIcon: ProfessionMenu(_title),
-              hintText: 'Örn. Özel Mobilya & İç Mimari',
-              errorText: _errors['professionTitle']),
+          errorText: _errors['professionTitle'],
         ),
         const SizedBox(height: 12),
         DropdownMenu<String>(

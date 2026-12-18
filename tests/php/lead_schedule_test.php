@@ -24,10 +24,13 @@ $workshop = lead_schedule_input(['district'=>'Meram','serviceLocation'=>'WORKSHO
     'visitKind'=>'SURVEY','slotEnd'=>$now+172800]+$base,$now);
 schedule_check('Meram survey spans dates, no customer address', $workshop['district']==='Meram'
     && $workshop['private_address']===null && lead_schedule_public($workshop)['slotEnd']===$now+172800);
+$thirtyDays = lead_schedule_input(['slotEnd' => ($now + 3600) + (30 * 86400)] + $base, $now);
+schedule_check('K3-2 30-day exact range allowed', lead_schedule_public($thirtyDays)['slotEnd'] === ($now + 3600) + (30 * 86400));
 foreach ([
     'not a district'=>['district'=>['Karatay']], 'wrong city'=>['city'=>'Ankara'],
     'invalid budget'=>['budgetKurus'=>'123'], 'zero budget'=>['budgetKurus'=>0],
     'past'=>['slotStart'=>$now], 'not aligned'=>['slotEnd'=>$now+5401],
+    'over 30 days'=>['slotEnd'=>($now+3600)+(30*86400)+60],
     'unknown location'=>['serviceLocation'=>'UNKNOWN'], 'unknown kind'=>['visitKind'=>'X'],
     'workshop must not send address'=>['serviceLocation'=>'WORKSHOP'],
     'private text'=>['serviceTitle'=>'ÖRNEK MAHALLESİ 40'],

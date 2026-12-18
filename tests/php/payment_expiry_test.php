@@ -35,8 +35,9 @@ if (extension_loaded('pdo_sqlite')) {
         amount_cents INT, status TEXT, webhook_verified INT, late_paid_amount_cents INT, late_paid_at TEXT, created_at TEXT)');
     $pdo->exec('CREATE TABLE service_requests (id INTEGER PRIMARY KEY, request_code TEXT, customer_id INT, agreed_amount_cents INT,
         escrow_status TEXT, updated_at TEXT)');
-    $pdo->exec('CREATE TABLE leads (id INTEGER PRIMARY KEY, accepted_offer_id INT, assigned_pro_user_id INT, assigned_job_id TEXT,
-        service_title TEXT, state TEXT, version INT DEFAULT 0)');
+    $pdo->exec("CREATE TABLE leads (id INTEGER PRIMARY KEY, accepted_offer_id INT, assigned_pro_user_id INT, assigned_job_id TEXT,
+        service_title TEXT, state TEXT, service_location TEXT DEFAULT 'CUSTOMER', version INT DEFAULT 0)");
+    $pdo->exec('CREATE TABLE lead_addresses (lead_id INTEGER PRIMARY KEY, private_address TEXT)');
     $pdo->exec('CREATE TABLE pro_offers (id INTEGER PRIMARY KEY, lead_id INT, state TEXT)');
     check('only FAILED/EXPIRED are fail statuses', (static function () use ($pdo): bool {
         try {
@@ -58,7 +59,8 @@ if (extension_loaded('pdo_sqlite')) {
         (1, 1, 'PAYTR', 'OID1', 165000, 'PENDING', 0, '$old'),
         (2, 2, 'PAYTR', 'OID2', 90000, 'PENDING', 0, '$fresh'),
         (3, 3, 'PAYTR', 'OID3', 50000, 'HELD', 1, '$old')");
-    $pdo->exec("INSERT INTO leads VALUES (10, 100, 5, 'JOB-10-100', 'Kombi', 'OFFER_ACCEPTED', 3),
+    $pdo->exec("INSERT INTO leads (id, accepted_offer_id, assigned_pro_user_id, assigned_job_id, service_title, state, version) VALUES
+        (10, 100, 5, 'JOB-10-100', 'Kombi', 'OFFER_ACCEPTED', 3),
         (11, 110, 5, 'JOB-11-110', 'Boya', 'OFFER_ACCEPTED', 1)");
     $pdo->exec("INSERT INTO pro_offers VALUES (100, 10, 'ACCEPTED'), (101, 10, 'PENDING'), (110, 11, 'ACCEPTED')");
 

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/professions.dart';
 import '../legal/legal_texts.dart';
 import '../pro_onboarding/pro_application.dart';
 import 'phone.dart';
@@ -32,6 +33,7 @@ class AuthUser {
     this.workMode = 'ONSITE',
     this.warrantyMonths = 0,
     this.professionTitle = '',
+    this.professionMatched = true,
     this.needsConsent = false,
     this.serverTermsVersion,
     this.kycStatus = KycStatus.none,
@@ -60,6 +62,7 @@ class AuthUser {
   final String workMode;
   final int warrantyMonths;
   final String professionTitle;
+  final bool professionMatched;
 
   /// True when the account has not accepted the current [kLegalVersion];
   /// the app shows the re-consent sheet until [AuthRepository.acceptTerms].
@@ -111,6 +114,7 @@ class AuthUser {
         warrantyMonths: _count(j['warrantyMonths']),
         professionTitle:
             '${j['professionTitle'] ?? ''}'.replaceAll('&amp;', '&'),
+        professionMatched: j['professionMatched'] != false,
         needsConsent: j['needsConsent'] == true,
         serverTermsVersion: j['termsVersion'] is String &&
                 (j['termsVersion'] as String).isNotEmpty
@@ -149,6 +153,7 @@ class AuthUser {
         'workMode': workMode,
         'warrantyMonths': warrantyMonths,
         'professionTitle': professionTitle,
+        'professionMatched': professionMatched,
         'needsConsent': needsConsent,
         'termsVersion': serverTermsVersion,
         'kycStatus': kycStatus,
@@ -173,6 +178,7 @@ class AuthUser {
           String? workMode,
           int? warrantyMonths,
           String? professionTitle,
+          bool? professionMatched,
           bool? needsConsent,
           String? serverTermsVersion,
           String? kycStatus,
@@ -199,6 +205,7 @@ class AuthUser {
         workMode: workMode ?? this.workMode,
         warrantyMonths: warrantyMonths ?? this.warrantyMonths,
         professionTitle: professionTitle ?? this.professionTitle,
+        professionMatched: professionMatched ?? this.professionMatched,
         needsConsent: needsConsent ?? this.needsConsent,
         serverTermsVersion: serverTermsVersion ?? this.serverTermsVersion,
         kycStatus: kycStatus ?? this.kycStatus,
@@ -267,11 +274,21 @@ class ProfileUpdate {
       if (normalizedHandle.isNotEmpty && !_handleRe.hasMatch(normalizedHandle))
         'handle': 'Kullanıcı adı 2-64 karakter; harf, rakam ve alt çizgi.',
       if (isPro && (professionTitle ?? '').trim().length > 140)
-        'professionTitle': 'Meslek başlığı en fazla 140 karakter olabilir.',
+        'professionTitle': 'Meslek başlığı en fazla 140 karakter olabilir.'
+      else if (isPro &&
+          (professionTitle ?? '').trim().isNotEmpty &&
+          !isKnownProfession(professionTitle!))
+        'professionTitle': 'Listeden geçerli bir meslek seçin.',
       if ((bio ?? '').trim().length > 300)
         'bio': 'Biyografi en fazla 300 karakter olabilir.',
       if (isPro && workMode != null && !kWorkModes.contains(workMode))
         'workMode': 'Çalışma şekli geçersiz.',
+      if (isPro &&
+          workMode == 'WORKSHOP' &&
+          workshopAddress != null &&
+          workshopAddress!.trim().length < 8)
+        'workshopAddress':
+            'Atölye çalışması için en az 8 karakterlik atölye adresi girin.',
       if (isPro &&
           warrantyMonths != null &&
           (warrantyMonths! < 0 || warrantyMonths! > kWarrantyMaxMonths))

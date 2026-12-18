@@ -443,12 +443,30 @@ function parse_ffprobe_output(string $json): ?array
 function probe_video(string $path): ?array
 {
     $bin = ffprobe_binary();
-    if ($bin === null || !function_exists('exec') || !is_file($path)) {
+    if ($bin === null || !is_file($path)) {
+        return null;
+    }
+    $cmd = with_timeout(ffprobe_command($bin, $path), 30);
+    if (function_exists('proc_open')) {
+        $nullDev = DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null';
+        $pipes = [];
+        $proc = @proc_open($cmd, [0 => ['file', $nullDev, 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (is_resource($proc)) {
+            $stdout = stream_get_contents($pipes[1]);
+            fclose($pipes[1]);
+            stream_get_contents($pipes[2]);
+            fclose($pipes[2]);
+            $code = proc_close($proc);
+            return $code === 0 ? parse_ffprobe_output((string)$stdout) : null;
+        }
+    }
+    if (!function_exists('exec')) {
         return null;
     }
     $out = [];
     $code = 1;
-    @exec(with_timeout(ffprobe_command($bin, $path), 30) . ' 2>&1', $out, $code);
+    $redir = DIRECTORY_SEPARATOR === '\\' ? ' 2>NUL' : ' 2>/dev/null';
+    @exec($cmd . $redir, $out, $code);
     return $code === 0 ? parse_ffprobe_output(implode("\n", $out)) : null;
 }
 

@@ -913,7 +913,7 @@ function renderUsers() {
 						<p><b>SMS OTP Onayı:</b> ${row.phoneOtpVerified ? "Doğrulandı" : "İnceleme gerekli"}</p>
 						<p><b>Havuz Durumları:</b> ${esc(row.escrowStates.join(", ") || "Yok")}</p>
 						${
-							hasPerm("users.suspend") &&
+							hasPerm("users.phone_review") &&
 							row.phone &&
 							(!row.phoneOtpVerified || !row.isActive)
 								? `<hr><p class="muted">Telefon doğrulama incelemesi (PHONE_REVIEW_REQUIRED): sahiplik doğrulandıktan sonra onaylayın veya numarayı hesaptan serbest bırakın.</p>

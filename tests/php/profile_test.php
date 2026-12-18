@@ -26,11 +26,18 @@ check('name too short', isset($short['errors']['fullName']));
 check('name with markup rejected', isset(validate_profile_update(['fullName' => 'Ali <b>'], 'CUSTOMER')['errors']['fullName']));
 check('city too long', isset(validate_profile_update(['fullName' => 'Ali Can', 'city' => str_repeat('x', 81)], 'CUSTOMER')['errors']['city']));
 
-$pro = validate_profile_update(['fullName' => 'Mehmet Usta', 'handle' => '@Mehmet.Elektrik', 'professionTitle' => ' Elektrik  Ustası '], 'MASTER');
+$pro = validate_profile_update(['fullName' => 'Mehmet Usta', 'handle' => '@Mehmet.Elektrik', 'professionTitle' => 'Elektrik'], 'MASTER');
 check('bad handle rejected (dot)', isset($pro['errors']['handle']));
-$pro = validate_profile_update(['fullName' => 'Mehmet Usta', 'handle' => '@Mehmet_Elektrik', 'professionTitle' => ' Elektrik  Ustası '], 'MASTER');
+$pro = validate_profile_update(['fullName' => 'Mehmet Usta', 'handle' => '@Mehmet_Elektrik', 'professionTitle' => ' Elektrik '], 'MASTER');
 check('handle normalised', $pro['errors'] === [] && $pro['values']['handle'] === 'mehmet_elektrik');
-check('title whitespace collapsed', $pro['values']['professionTitle'] === 'Elektrik Ustası');
+check('title trimmed', $pro['values']['professionTitle'] === 'Elektrik');
+check('unknown custom title rejected', isset(validate_profile_update(['fullName' => 'Mehmet Usta', 'professionTitle' => 'Uzman'], 'MASTER')['errors']['professionTitle']));
+check('amp normalized in professionTitle', validate_profile_update(['fullName' => 'Mehmet Usta', 'professionTitle' => 'Klima &amp; İklimlendirme'], 'MASTER')['values']['professionTitle'] === 'Klima & İklimlendirme');
+check('Mobilya Montaj kept distinct from Özel Mobilya & İç Mimari', service_category('Mobilya Montaj') === 'Mobilya Montaj'
+    && service_category('Mobilya ustası') === 'Özel Mobilya & İç Mimari'
+    && service_profession_known('Mobilya Montaj')
+    && !service_profession_known('Uydurma Meslek'));
+check('WORKSHOP requires workshopAddress when empty sent', isset(validate_profile_update(['fullName' => 'Ali Can', 'workMode' => 'WORKSHOP', 'workshopAddress' => ''], 'MASTER')['errors']['workshopAddress']));
 check('empty optional fields are omitted', !isset(validate_profile_update(['fullName' => 'Mehmet Usta'], 'MASTER')['values']['handle']));
 
 // District (ilçe): optional; '' clears, absent leaves, markup/length rejected.
@@ -80,6 +87,10 @@ $payload = me_user_payload(
     ['phone' => '+905321234567', 'handle' => 'ali_can', 'profession_title' => 'Tesisat', 'city' => 'Bursa']
 );
 check('payload escapes name', $payload['fullName'] === 'Ali &amp; Can');
+check('payload returns unescaped catalog professionTitle and match flag',
+    me_user_payload(['id' => 1, 'full_name' => 'A B', 'role' => 'MASTER'], ['profession_title' => 'Özel Mobilya &amp; İç Mimari'])['professionTitle'] === 'Özel Mobilya & İç Mimari'
+    && $payload['professionMatched'] === true
+    && me_user_payload(['id' => 1, 'full_name' => 'A B', 'role' => 'MASTER'], ['profession_title' => 'Bilinmeyen'])['professionMatched'] === false);
 check('payload masks phone', $payload['phoneMasked'] === '+90532*****67');
 check('payload carries district ("" when unset)', $payload['district'] === '');
 check('payload escapes district', me_user_payload(['id' => 1, 'full_name' => 'A B', 'role' => 'MASTER'], ['district' => 'Kadı<köy'])['district'] === 'Kadı&lt;köy');

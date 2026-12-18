@@ -3,6 +3,48 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/areas.dart';
 import '../../core/professions.dart';
 
+/// Searchable catalog picker for pro onboarding and profile editing.
+class ProfessionDropdown extends StatelessWidget {
+  const ProfessionDropdown({
+    super.key,
+    required this.controller,
+    this.errorText,
+    this.onSelected,
+  });
+
+  final TextEditingController controller;
+  final String? errorText;
+  final ValueChanged<String>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<String> options = <String>{
+      ...kPilotProfessions,
+      ...kAllProfessions,
+    }.toList();
+    final String current = controller.text.trim();
+    return DropdownMenu<String>(
+      controller: controller,
+      initialSelection: options.contains(current) ? current : null,
+      enableFilter: true,
+      requestFocusOnTap: true,
+      expandedInsets: EdgeInsets.zero,
+      label: const Text('Meslek başlığı'),
+      hintText: 'Örn. Özel Mobilya & İç Mimari',
+      errorText: errorText,
+      onSelected: (String? value) {
+        if (value == null) return;
+        controller.text = value;
+        onSelected?.call(value);
+      },
+      dropdownMenuEntries: <DropdownMenuEntry<String>>[
+        for (final String name in options)
+          DropdownMenuEntry<String>(value: name, label: name),
+      ],
+    );
+  }
+}
+
 /// A catalogue shortcut keeps custom professional titles editable.
 class ProfessionMenu extends StatelessWidget {
   const ProfessionMenu(this.controller, {super.key});

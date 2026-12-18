@@ -60,6 +60,21 @@ void main() {
             .keys,
         <String>['warrantyMonths']);
     expect(
+        const ProfileUpdate(
+                fullName: 'Ali Can',
+                professionTitle: 'Rastgele Meslek')
+            .validate(isPro: true)
+            .keys,
+        <String>['professionTitle']);
+    expect(
+        const ProfileUpdate(
+                fullName: 'Ali Can',
+                workMode: 'WORKSHOP',
+                workshopAddress: '')
+            .validate(isPro: true)
+            .keys,
+        <String>['workshopAddress']);
+    expect(
         const ProfileUpdate(fullName: 'Ali Can', workMode: 'MAGIC')
             .validate(isPro: false),
         isEmpty,
@@ -101,7 +116,7 @@ void main() {
             fullName: 'Mehmet Usta',
             city: 'Ankara',
             handle: 'mehmet_elektrik',
-            professionTitle: 'Örn. Elektrikçi, Fotoğrafçı'));
+            professionTitle: 'Elektrik'));
     final AuthUser u = c.read(authControllerProvider).user!;
     expect(u.displayName, 'Mehmet Usta');
     expect(u.handle, '@mehmet_elektrik');
@@ -110,7 +125,7 @@ void main() {
     final Map<String, Object?> saved =
         (jsonDecode((await store.read('auth.user'))!) as Map)
             .cast<String, Object?>();
-    expect(saved['professionTitle'], 'Örn. Elektrikçi, Fotoğrafçı');
+    expect(saved['professionTitle'], 'Elektrik');
   });
 
   testWidgets('edit screen validates, saves and reports',

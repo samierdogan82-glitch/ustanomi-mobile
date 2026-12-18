@@ -163,7 +163,7 @@ function paytr_apply_callback(PDO $pdo, array $post, ?PaytrGateway $gateway = nu
 
         $lead = null;
         if ($action === 'HOLD' || $action === 'FAIL') {
-            $leadStmt = $pdo->prepare('SELECT id, accepted_offer_id, service_title, state FROM leads WHERE assigned_job_id = :code LIMIT 1 FOR UPDATE');
+            $leadStmt = $pdo->prepare('SELECT id, accepted_offer_id, service_title, state, service_location FROM leads WHERE assigned_job_id = :code LIMIT 1 FOR UPDATE');
             $leadStmt->execute([':code' => (string)$job['request_code']]);
             $lead = $leadStmt->fetch() ?: null;
         }
@@ -250,6 +250,10 @@ function paytr_fail_payment(PDO $pdo, array $tx, array $job, ?array $lead, strin
                           assigned_job_id = NULL, version = version + 1
          WHERE id = :id'
     )->execute([':id' => (int)$lead['id']]);
+    if (($lead['service_location'] ?? 'CUSTOMER') === 'WORKSHOP') {
+        // Remove the checkout-time pro workshop address snapshot on failed/expired payment.
+        $pdo->prepare('DELETE FROM lead_addresses WHERE lead_id = :id')->execute([':id' => (int)$lead['id']]);
+    }
 }
 
 /** Same notifications the immediate checkout sends, now that the money is held. */
@@ -319,7 +323,7 @@ function expire_stale_pending_payments(PDO $pdo, int $now, int $graceSeconds = P
                 $pdo->rollBack();
                 continue;
             }
-            $leadStmt = $pdo->prepare('SELECT id, accepted_offer_id, service_title, state FROM leads WHERE assigned_job_id = :code' . paytr_lock_clause($pdo));
+            $leadStmt = $pdo->prepare('SELECT id, accepted_offer_id, service_title, state, service_location FROM leads WHERE assigned_job_id = :code' . paytr_lock_clause($pdo));
             $leadStmt->execute([':code' => (string)$job['request_code']]);
             $lead = $leadStmt->fetch() ?: null;
             if ($dryRun) {

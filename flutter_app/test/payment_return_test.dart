@@ -29,19 +29,33 @@ void main() {
           isPaymentReturnUrl(
               '$base/v1/payment/return?result=fail', '$base/v1/'),
           isTrue);
+      expect(
+          isPaymentReturnUrl(
+              'https://ustanomi.com/payment/return?result=ok',
+              'https://api.ustanomi.com',
+              publicBase: 'https://ustanomi.com'),
+          isTrue);
     });
 
-    test('PayTR hosted URL and navigation use exact HTTPS authority', () {
+    test('PayTR hosted URL is strict; 3DS navigation allows bank HTTPS hosts',
+        () {
       const path = '/odeme/guvenli/token_123';
       expect(isPaymentStartUrl('https://www.paytr.com$path'), isTrue);
       expect(isPaymentNavigationUrl('https://www.paytr.com/next'), isTrue);
+      expect(isPaymentNavigationUrl('https://acs.bank.example.com/3ds/challenge'),
+          isTrue);
+      expect(isPaymentStartUrl('https://acs.bank.example.com$path'), isFalse);
       expect(isPaymentStartUrl('https://www.paytr.com/next'), isFalse);
       for (final origin in [
         'javascript:',
         'data:',
         'file://',
+        'intent://pay',
         'http://www.paytr.com',
-        'https://www.paytr.com.evil.test',
+        'https://localhost',
+        'https://127.0.0.1',
+        'https://192.168.1.1',
+        'https://[::1]',
         'https://www.paytr.com@other.test',
         'https://x@www.paytr.com',
         'https://www.paytr.com:444',

@@ -34,7 +34,7 @@ check('hash is sha256 of the digits', tckn_hash('626 018 159 64') === hash('sha2
 $good = [
     'fullName'        => '  Mehmet   Usta ',
     'tckn'            => '62601815964',
-    'professionTitle' => 'Elektrik ustası',
+    'professionTitle' => 'Elektrikçi',
     'city'            => 'İzmir',
     'handle'          => '@Mehmet_Elektrik',
     'documentIds'     => [12, '13', 12],

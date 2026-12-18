@@ -6,6 +6,7 @@
 		"users.view": ["SUPER_ADMIN", "FINANCE", "MODERATOR", "SUPPORT"],
 		"users.note": ["SUPER_ADMIN", "MODERATOR", "SUPPORT"],
 		"users.suspend": ["SUPER_ADMIN", "MODERATOR"],
+		"users.phone_review": ["SUPER_ADMIN"],
 		"users.badge": ["SUPER_ADMIN", "MODERATOR"],
 		"users.delete": ["SUPER_ADMIN"],
 		"pii.reveal": ["SUPER_ADMIN", "FINANCE"],

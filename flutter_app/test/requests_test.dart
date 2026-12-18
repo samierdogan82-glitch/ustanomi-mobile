@@ -133,4 +133,23 @@ void main() {
       expect(kUrgencyShortLabels[u]!.length, lessThanOrEqualTo(10));
     }
   });
+
+  test('LeadDraft enforces 30-day maximum slot duration', () {
+    final int start =
+        (DateTime.now().millisecondsSinceEpoch ~/ 1000) + 7200;
+    LeadDraft makeDraft(int durationSeconds) => LeadDraft(
+          serviceTitle: 'Klima bakımı',
+          category: 'Klima & İklimlendirme',
+          city: 'Konya',
+          district: 'Selçuklu',
+          serviceLocation: 'WORKSHOP',
+          visitKind: 'SURVEY',
+          slotStart: start,
+          slotEnd: start + durationSeconds,
+          details: 'Çok günlü keşif randevusu denemesi.',
+          urgency: kLeadUrgencies.first,
+        );
+    expect(makeDraft(30 * 86400).validate(), isEmpty);
+    expect(makeDraft(30 * 86400 + 60).validate().keys, contains('slot'));
+  });
 }

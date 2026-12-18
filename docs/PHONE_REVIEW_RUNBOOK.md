@@ -15,7 +15,7 @@ Uygulama ekranı bu hatada kullanıcıya otomatik olarak **`Destek: destek@ustan
 
 ## 2. Admin Panelinden İnceleme ve Karar
 
-Yetki: Görüntüleme `users.view`, işlem `users.suspend` (`SUPER_ADMIN` veya `MODERATOR`), gerekçe (`reason`) zorunludur.
+Yetki: Görüntüleme `users.view`, işlem `users.phone_review` (yalnızca `SUPER_ADMIN`; `MODERATOR` çözüm işlemini yapamaz), gerekçe (`reason`) zorunludur. Açık işi veya tutulan ödemesi olan hesapta `release_phone` `409` döner (`account_deletion_blocker()`).
 
 1. **Kuyruğu listele:**
    `GET /api/admin/users.php?action=phone_review_queue` (veya `action=list&status=phone_review`)
@@ -34,7 +34,7 @@ Yetki: Görüntüleme `users.view`, işlem `users.suspend` (`SUPER_ADMIN` veya `
      Hesap e-posta/eski kayıtlı ve kullanıcının yeni sahibine ait numarayı kanıtlayamıyorsa (ya da pasif hesap numarayı tutuyorsa):
      Admin panel → Kullanıcı **Detay** → **`Numarayı hesaptan serbest bırak`**
      (`POST /api/admin/users.php` `{action: "resolve_phone_review", user_id, resolution: "release_phone", reason}`)
-     *Sonuç:* Doğrulanmamış hesabın `phone` alanı `''` yapılır (`phone_otp_verified = 0`), refresh oturumları sıfırlanır, `USER_PHONE_RELEASED` audit kaydı yazılır. Gerçek numara sahibi yeni SMS doğrulamasıyla temiz hesabına girer.
+     *Sonuç:* Açık işi/tutulan ödemesi varsa `409` dönerek telefon bilgisini korur. Aksi hâlde doğrulanmamış hesabın `phone` alanı `''` yapılır (`phone_otp_verified = 0`), refresh oturumları sıfırlanır, `USER_PHONE_RELEASED` audit kaydı yazılır. Gerçek numara sahibi yeni SMS doğrulamasıyla temiz hesabına girer.
 
 ## 3. Toplu Onarım (Eksik `OTP_USER_CREATED` Audit Kayıtları İçin)
 

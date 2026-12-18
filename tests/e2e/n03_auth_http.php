@@ -33,7 +33,9 @@ foreach ([$phones[0]=>1062, '05550000101'=>3819, '+12125550123'=>3819] as $numbe
             ->execute([$number]);
         n03('invalid or duplicate phone must fail', false);
     } catch (PDOException $e) {
-        n03('database uniqueness or format enforced', (int)$e->errorInfo[1] === $expected);
+        $sqlCode = (int)$e->errorInfo[1];
+        n03('database uniqueness or format enforced',
+            $expected === 3819 ? in_array($sqlCode, [3819, 4025], true) : $sqlCode === $expected);
     }
 }
 
@@ -55,6 +57,8 @@ n03('national form accepted', $code === 200);
 [$code, $result] = $cust->req('POST','/api/verify_otp.php', ['phone'=>$phones[3], 'otp'=>$otp,
     'ageConfirmed'=>true,'termsVersion'=>USTANOMI_TERMS_VERSION]);
 n03('unverified historical association never signs in', $code === 409 && $result['errorCode'] === 'PHONE_REVIEW_REQUIRED');
+n03('D-3 PHONE_REVIEW_REQUIRED writes last-4 audit',
+    $pdo->query("SELECT target_id FROM security_audit_logs WHERE action='PHONE_REVIEW_REQUIRED' ORDER BY id DESC LIMIT 1")->fetchColumn() === substr($phones[3], -4));
 [$code, $me] = $cust->req('GET','/api/me.php');
 n03('no account switch on conflict', $code === 200 && (int)($me['user']['id'] ?? $me['id']) === $cust->id);
 foreach (glob(getenv('E2E_TMP') . '/sess_*') ?: [] as $session) {
@@ -88,41 +92,69 @@ $_SERVER['REMOTE_ADDR'] = '192.0.2.1';
 n03('shared admin email counter across IPs', admin_login_rate_limited($email)
     && !admin_login_rate_limited('another@example.invalid'));
 
-// N03-DESTEK: admin queue + verify_owner / release_phone + OTP recovery
-$pdo->prepare("INSERT INTO admin_users (email,password_hash,full_name,role,is_active)
-    VALUES ('mod-phone-review@example.invalid','disabled','Phone Mod','MODERATOR',1)")->execute();
-$modId = (int)$pdo->lastInsertId();
-$modTok = bin2hex(random_bytes(32));
-$modCsrf = bin2hex(random_bytes(32));
-$pdo->prepare("INSERT INTO admin_sessions (admin_user_id,session_token_sha256,csrf_token,totp_verified,ip_address,user_agent,created_at,last_activity_at,expires_at)
-    VALUES (?,?,?,1,'127.0.0.1','e2e',NOW(),NOW(),NOW()+INTERVAL 12 HOUR)")
-    ->execute([$modId, hash('sha256', $modTok), $modCsrf]);
-
-$adminCall = static function (string $method, string $qs, ?array $body = null) use ($base, $modTok, $modCsrf): array {
-    $ch = curl_init($base . '/api/admin/users.php' . $qs);
-    $headers = ['Content-Type: application/json', 'X-Admin-CSRF: ' . $modCsrf];
-    curl_setopt_array($ch, [
-        CURLOPT_CUSTOMREQUEST  => $method,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_COOKIE         => 'ust_admin=' . $modTok,
-        CURLOPT_HTTPHEADER     => $headers,
-        CURLOPT_TIMEOUT        => 10,
-    ]);
-    if ($body !== null) {
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_THROW_ON_ERROR));
-    }
-    $raw = (string)curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    curl_close($ch);
-    return [$code, json_decode($raw, true)];
+// N03-DESTEK + D-1/D-4: admin queue, SUPER_ADMIN permission gate, active-escrow guard, verify_owner / release_phone
+$mkAdmin = static function (string $email, string $role) use ($pdo, $base): callable {
+    $pdo->prepare("INSERT INTO admin_users (email,password_hash,full_name,role,is_active) VALUES (?,'disabled',?,?,1)")
+        ->execute([$email, $role, $role]);
+    $aid = (int)$pdo->lastInsertId();
+    $tok = bin2hex(random_bytes(32));
+    $csrf = bin2hex(random_bytes(32));
+    $pdo->prepare("INSERT INTO admin_sessions (admin_user_id,session_token_sha256,csrf_token,totp_verified,ip_address,user_agent,created_at,last_activity_at,expires_at)
+        VALUES (?,?,?,1,'127.0.0.1','e2e',NOW(),NOW(),NOW()+INTERVAL 12 HOUR)")
+        ->execute([$aid, hash('sha256', $tok), $csrf]);
+    return static function (string $method, string $qs, ?array $body = null) use ($base, $tok, $csrf): array {
+        $ch = curl_init($base . '/api/admin/users.php' . $qs);
+        $headers = ['Content-Type: application/json', 'X-Admin-CSRF: ' . $csrf];
+        curl_setopt_array($ch, [
+            CURLOPT_CUSTOMREQUEST  => $method,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_COOKIE         => 'ust_admin=' . $tok,
+            CURLOPT_HTTPHEADER     => $headers,
+            CURLOPT_TIMEOUT        => 10,
+        ]);
+        if ($body !== null) {
+            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_THROW_ON_ERROR));
+        }
+        $raw = (string)curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
+        return [$code, json_decode($raw, true)];
+    };
 };
 
-[$qCode, $queue] = $adminCall('GET', '?action=phone_review_queue');
+$modCall = $mkAdmin('mod-phone-review@example.invalid', 'MODERATOR');
+$superCall = $mkAdmin('super-phone-review@example.invalid', 'SUPER_ADMIN');
+
+[$qCode, $queue] = $modCall('GET', '?action=phone_review_queue');
 $qIds = array_map(static fn(array $r): int => (int)$r['id'], $queue['rows'] ?? []);
 n03('admin phone_review_queue lists unverified row', $qCode === 200 && in_array(2, $qIds, true));
 
-// Release unproven phone on user 2 so real OTP owner ($phones[3]) can sign in cleanly.
-[$rCode, $rBody] = $adminCall('POST', '', [
+// D-4: MODERATOR cannot invoke resolve_phone_review (403)
+[$mCode] = $modCall('POST', '', [
+    'action'     => 'resolve_phone_review',
+    'user_id'    => 2,
+    'resolution' => 'release_phone',
+    'reason'     => 'Yetkisiz rol denemesi.',
+]);
+n03('D-4 MODERATOR refused on resolve_phone_review', $mCode === 403);
+
+// D-1: Active escrow blocks release_phone with 409 and keeps phone intact
+$pdo->prepare("INSERT INTO service_requests (request_code,customer_id,master_id,category,city,district,title,description,agreed_amount_cents,escrow_status,created_at)
+    VALUES ('E2E-D1-HOLD',2,NULL,'Elektrik','Konya','Selçuklu','Açık iş','Açık ödeme',50000,'FUNDS_HELD_IN_POOL',UTC_TIMESTAMP())")->execute();
+$d1JobId = (int)$pdo->lastInsertId();
+[$d1Code, $d1Body] = $superCall('POST', '', [
+    'action'     => 'resolve_phone_review',
+    'user_id'    => 2,
+    'resolution' => 'release_phone',
+    'reason'     => 'Aktif iş kontrolü denemesi.',
+]);
+n03('D-1 active escrow blocks release_phone with 409', $d1Code === 409
+    && ($d1Body['error'] ?? '') === 'ACTIVE_ESCROW_BLOCKS_DELETION'
+    && $pdo->query('SELECT phone FROM users WHERE id=2')->fetchColumn() === $phones[3]);
+$pdo->prepare('DELETE FROM service_requests WHERE id=?')->execute([$d1JobId]);
+
+// Release unproven phone on user 2 as SUPER_ADMIN so real OTP owner ($phones[3]) can sign in cleanly.
+[$rCode, $rBody] = $superCall('POST', '', [
     'action'     => 'resolve_phone_review',
     'user_id'    => 2,
     'resolution' => 'release_phone',
@@ -140,7 +172,7 @@ n03('real OTP owner signs in cleanly after phone release', $releasedClient->id >
 $pdo->prepare("INSERT INTO users (email,phone,phone_otp_verified,password_hash,full_name,role,is_active,created_at)
     VALUES ('905550000199@phone.ustanomi.invalid','+905550000199',0,'!','Repair Target','CUSTOMER',1,NOW())")->execute();
 $repairId = (int)$pdo->lastInsertId();
-[$vCode, $vBody] = $adminCall('POST', '', [
+[$vCode, $vBody] = $superCall('POST', '', [
     'action'     => 'resolve_phone_review',
     'user_id'    => $repairId,
     'resolution' => 'verify_owner',
@@ -150,3 +182,13 @@ n03('admin resolve_phone_review verify_owner verifies account and writes audit',
     && (int)$pdo->query("SELECT phone_otp_verified FROM users WHERE id=$repairId")->fetchColumn() === 1
     && (int)$pdo->query("SELECT COUNT(*) FROM admin_audit_log WHERE action='USER_PHONE_REVIEW_VERIFIED' AND target_id='$repairId'")->fetchColumn() === 1
     && (int)$pdo->query("SELECT COUNT(*) FROM security_audit_logs WHERE action='OTP_USER_CREATED' AND target_id='$repairId'")->fetchColumn() >= 1);
+
+// K3-1: unmatched_professions reports active MASTER pros outside the catalog
+$pdo->prepare("INSERT INTO users (email,phone,password_hash,full_name,role,is_active,is_suspended,created_at)
+    VALUES ('legacy-pro@example.invalid','','!','Eski Usta','MASTER',1,0,NOW())")->execute();
+$legacyProId = (int)$pdo->lastInsertId();
+$pdo->prepare("INSERT INTO pro_social_profiles (user_id,handle,profession_title,city,district)
+    VALUES (?,'eski_usta','Serbest Eski Baslik','Konya','Selçuklu')")->execute([$legacyProId]);
+[$uCode, $uBody] = $modCall('GET', '?action=unmatched_professions');
+$uIds = array_map(static fn(array $r): int => (int)$r['id'], $uBody['rows'] ?? []);
+n03('K3-1 admin unmatched_professions lists non-catalog MASTER', $uCode === 200 && in_array($legacyProId, $uIds, true));

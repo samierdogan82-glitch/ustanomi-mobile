@@ -31,6 +31,10 @@ void main() {
 
   test('profession -> cluster code, legacy codes still labelled', () {
     expect(clusterOfProfession('Elektrik'), 'HOME_TECH');
+    expect(clusterOfProfession('Klima & Kombi'), 'HOME_TECH');
+    expect(kAllProfessions.contains('Klima & Kombi'), isFalse);
+    expect(isKnownProfession('Tadilat & Dekorasyon'), isTrue);
+    expect(isKnownProfession('Uzman'), isFalse);
     expect(clusterOfProfession('Fotoğraf & Video'), 'EVENTS_MEDIA');
     expect(clusterOfProfession('Özel Ders'), 'EDUCATION_CONSULT');
     expect(clusterOfProfession('bilinmeyen'), 'HOME_TECH');

@@ -46,7 +46,7 @@ void main() {
     const ProApplication ok = ProApplication(
       fullName: ' Mehmet Usta ',
       tckn: '626 018 159 64',
-      professionTitle: 'Örn. Elektrikçi, Fotoğrafçı',
+      professionTitle: 'Elektrik',
       city: 'İzmir',
       handle: '@Mehmet_Elektrik',
       documents: <KycDocument>[

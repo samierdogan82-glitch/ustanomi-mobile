@@ -45,7 +45,6 @@ const List<ProfessionCluster> kProfessionClusters = <ProfessionCluster>[
       'Klima & İklimlendirme',
       'Elektrik',
       'Tesisat',
-      'Klima & Kombi',
       'Boya & Badana',
       'Mobilya Montaj',
       'Genel Tadilat',
@@ -191,14 +190,6 @@ const Map<String, List<String>> kProfessionServices = <String, List<String>>{
     'Petek & kalorifer',
     'Gider & lavabo',
     'Tesisat yenileme',
-  ],
-  'Klima & Kombi': <String>[
-    'Klima montajı',
-    'Klima bakımı',
-    'Kombi bakımı',
-    'Kombi arızası',
-    'Yerden ısıtma',
-    'Şofben',
   ],
   'Boya & Badana': <String>[
     'İç cephe boya',
@@ -526,11 +517,42 @@ final List<String> kAllProfessions = <String>[
   for (final ProfessionCluster c in kProfessionClusters) ...c.professions,
 ];
 
+/// Legacy or alias profession titles mapped to their canonical catalog name.
+/// Mirrors includes/service-areas.php SERVICE_ALIASES (Mobilya Montaj stays distinct).
+const Map<String, String> kLegacyProfessionAliases = <String, String>{
+  'Klima & Kombi': 'Klima & İklimlendirme',
+  'Mobilya': 'Özel Mobilya & İç Mimari',
+  'Mobilya ustası': 'Özel Mobilya & İç Mimari',
+  'İç mimar': 'Özel Mobilya & İç Mimari',
+  'Genel Tadilat': 'Tadilat & Dekorasyon',
+  'Boya & Badana': 'Tadilat & Dekorasyon',
+  'Boyacı': 'Tadilat & Dekorasyon',
+  'Klima teknisyeni': 'Klima & İklimlendirme',
+  'Klimacı': 'Klima & İklimlendirme',
+  'Oto Detailing': 'Oto Detailing & Kaplama',
+  'PPF Kaplama': 'Oto Detailing & Kaplama',
+  'Elektrikçi': 'Elektrik',
+  'Tesisatçı': 'Tesisat',
+};
+
+/// Canonical profession title (resolving HTML entity escapes and aliases).
+String canonicalProfession(String title) {
+  final String clean = title.trim().replaceAll('&amp;', '&');
+  return kLegacyProfessionAliases[clean] ?? clean;
+}
+
+/// True when [title] matches a canonical catalog profession (directly or via alias).
+bool isKnownProfession(String title) =>
+    kAllProfessions.contains(canonicalProfession(title));
+
 /// Cluster code of a profession; unknown ones fall back to `HOME_TECH`, the
 /// server's default.
 String clusterOfProfession(String profession) {
+  final String canonical = canonicalProfession(profession);
   for (final ProfessionCluster c in kProfessionClusters) {
-    if (c.professions.contains(profession)) return c.code;
+    if (c.professions.contains(profession) || c.professions.contains(canonical)) {
+      return c.code;
+    }
   }
   return 'HOME_TECH';
 }
@@ -556,5 +578,9 @@ List<String> professionsOfCluster(String? code) => code == null
     : clusterByCode(code)?.professions ?? const <String>[];
 
 /// Services under a profession; empty when the profession is unknown.
-List<String> servicesOf(String? profession) =>
-    kProfessionServices[profession] ?? const <String>[];
+List<String> servicesOf(String? profession) {
+  if (profession == null) return const <String>[];
+  return kProfessionServices[profession] ??
+      kProfessionServices[canonicalProfession(profession)] ??
+      const <String>[];
+}

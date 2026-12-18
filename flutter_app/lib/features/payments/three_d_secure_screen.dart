@@ -12,9 +12,11 @@ import 'payment_return.dart';
 /// (api/payment_webhook_paytr.php) — this screen only shows the provider's
 /// page.
 class ThreeDSecureScreen extends StatefulWidget {
-  const ThreeDSecureScreen({super.key, required this.paymentUrl});
+  const ThreeDSecureScreen(
+      {super.key, required this.paymentUrl, this.returnBaseUrl});
 
   final String paymentUrl;
+  final String? returnBaseUrl;
 
   @override
   State<ThreeDSecureScreen> createState() => _ThreeDSecureScreenState();
@@ -44,7 +46,8 @@ class _ThreeDSecureScreenState extends State<ThreeDSecureScreen> {
             return NavigationDecision.prevent;
           }
           if (request.isMainFrame &&
-              isPaymentReturnUrl(request.url, kApiBase)) {
+              isPaymentReturnUrl(request.url, kApiBase,
+                  publicBase: widget.returnBaseUrl ?? kPaymentPublicBase)) {
             _finished = true;
             if (ModalRoute.of(context)?.isCurrent == true) {
               Navigator.of(context).pop(paymentReturnResult(request.url));

@@ -114,12 +114,14 @@ function validate_profile_update(array $payload, string $role): array
                 $values['workshopAddress'] = trim($address);
             }
         }
-        $title = preg_replace('/\s+/u', ' ', trim((string)($payload['professionTitle'] ?? '')));
+        $title = preg_replace('/\s+/u', ' ', trim(str_replace('&amp;', '&', (string)($payload['professionTitle'] ?? '')))) ?? '';
         if ($title !== '') {
-            if (mb_strlen((string)$title) > 140) {
+            if (mb_strlen($title) > 140) {
                 $errors['professionTitle'] = 'Meslek başlığı en fazla 140 karakter olabilir.';
+            } elseif (!service_profession_known($title)) {
+                $errors['professionTitle'] = 'Listeden geçerli bir meslek seçin.';
             } else {
-                $values['professionTitle'] = (string)$title;
+                $values['professionTitle'] = $title;
             }
         }
 
@@ -131,6 +133,12 @@ function validate_profile_update(array $payload, string $role): array
             } else {
                 $values['workMode'] = $workMode;
             }
+        }
+
+        if (($values['workMode'] ?? '') === 'WORKSHOP'
+            && array_key_exists('workshopAddress', $values)
+            && $values['workshopAddress'] === '') {
+            $errors['workshopAddress'] = 'Atölye çalışması için en az 8 karakterlik atölye adresi girin.';
         }
 
         // Warranty in months (0 = none); absent = unchanged.
@@ -158,8 +166,9 @@ function validate_profile_update(array $payload, string $role): array
  */
 function me_user_payload(array $user, array $extra): array
 {
-    $phone  = (string)($extra['phone'] ?? '');
-    $handle = (string)($extra['handle'] ?? '');
+    $phone     = (string)($extra['phone'] ?? '');
+    $handle    = (string)($extra['handle'] ?? '');
+    $profTitle = trim(str_replace('&amp;', '&', (string)($extra['profession_title'] ?? '')));
     return [
         'id'               => (int)$user['id'],
         'fullName'         => e((string)$user['full_name']),
@@ -167,7 +176,8 @@ function me_user_payload(array $user, array $extra): array
         'isVerifiedMaster' => (int)($user['is_verified_master'] ?? 0) === 1,
         'phoneMasked'      => $phone === '' ? null : e(mask_phone_for_owner($phone)),
         'handle'           => $handle !== '' ? '@' . e($handle) : null,
-        'professionTitle'  => e((string)($extra['profession_title'] ?? '')),
+        'professionTitle'  => $profTitle,
+        'professionMatched' => $profTitle !== '' && service_profession_known($profTitle),
         'city'             => e((string)($extra['city'] ?? '')),
         'district'         => e((string)($extra['district'] ?? '')),
         'serviceDistricts' => json_decode($extra['service_districts'] ?? '[]', true) ?: array_values(array_filter([$extra['district'] ?? ''])),

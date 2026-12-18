@@ -38,7 +38,7 @@ if ($docCategory === 'LEAD_PHOTO') {
     if (!$lead) {
         json_response(['success' => false, 'message' => 'Talep bulunamadı.'], 404);
     }
-    if ($user['role'] !== 'ADMIN' && (int)$lead['owner_customer_id'] !== (int)$user['id']) {
+    if ((int)$lead['owner_customer_id'] !== (int)$user['id']) {
         log_security_audit('IDOR_DOCUMENT_UPLOAD_BLOCKED', 'LEAD', (string)$leadId);
         json_response(['success' => false, 'message' => 'Bu talebe fotoğraf yükleme yetkiniz yok.'], 403);
     }
@@ -73,8 +73,7 @@ if ($requestId !== null && $requestId > 0) {
     $req = $stmt->fetch();
 
     $isAuthorized = $req && (
-        $user['role'] === 'ADMIN'
-        || (int)$req['customer_id'] === $user['id']
+        (int)$req['customer_id'] === $user['id']
         || ((int)($req['master_id'] ?? 0) === $user['id'])
     );
 
