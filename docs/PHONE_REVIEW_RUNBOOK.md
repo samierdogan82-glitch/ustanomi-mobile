@@ -6,7 +6,7 @@
 2. Eşleşen hesap pasifse (`is_active = 0`),
 3. Eşleşen hesapta `phone_otp_verified = 0` ise (eski geçiş kaydı veya `OTP_USER_CREATED` denetim kaydı eksik kaldığı için doğrulanmamış sayılan gerçek OTP hesabı).
 
-Uygulama ekranı bu hatada kullanıcıya otomatik olarak **`Destek: destek@ustanomi.com`** bağlantısını gösterir.
+Uygulama ekranı bu hatada kullanıcıya otomatik olarak `legal_texts.dart` içindeki tek kaynak **`Destek: kvkk@ustanomi.com`** bağlantısını gösterir. *(Not D-2: ayrı bir destek posta kutusu açıldığında yalnızca `kSupportEmail` tek noktadan güncellenecektir; canlı MX/posta teslimi sahip doğrulaması gerektirir.)*
 
 ---
 

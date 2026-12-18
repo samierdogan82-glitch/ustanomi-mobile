@@ -34,6 +34,7 @@ describe("admin live data mappers", () => {
 		});
 		assert.equal(u.id, 7);
 		assert.equal(u.fullName, "Ali Usta");
+		assert.equal(u.hasPhone, true);
 		assert.equal(u.phoneOtpVerified, true);
 		assert.equal(u.verified, true);
 		assert.equal(u.efatura, false);
@@ -42,9 +43,16 @@ describe("admin live data mappers", () => {
 		// Counters come only from the list query; missing means 0.
 		assert.equal(u.followers, 0);
 		assert.equal(u.posts, 0);
-		const c = mapUser({ id: 8, followers_count: "1280", posts_count: 34 });
+		const c = mapUser({
+			id: 8,
+			followers_count: "1280",
+			posts_count: 34,
+			has_phone: false,
+			phone: "",
+		});
 		assert.equal(c.followers, 1280);
 		assert.equal(c.posts, 34);
+		assert.equal(c.hasPhone, false);
 	});
 
 	it("maps kyc, escrow, streams and audit rows", () => {

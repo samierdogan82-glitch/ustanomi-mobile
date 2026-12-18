@@ -910,11 +910,11 @@ function renderUsers() {
 						row.fullName,
 						`
 						<p><b>E-posta:</b> ${esc(row.maskedEmail)} · <b>Tel:</b> ${esc(row.maskedPhone)}</p>
-						<p><b>SMS OTP Onayı:</b> ${row.phoneOtpVerified ? "Doğrulandı" : "İnceleme gerekli"}</p>
+						<p><b>SMS OTP Onayı:</b> ${!row.hasPhone ? "Telefon yok" : row.phoneOtpVerified ? "Doğrulandı" : "İnceleme gerekli"}</p>
 						<p><b>Havuz Durumları:</b> ${esc(row.escrowStates.join(", ") || "Yok")}</p>
 						${
 							hasPerm("users.phone_review") &&
-							row.phone &&
+							row.hasPhone &&
 							(!row.phoneOtpVerified || !row.isActive)
 								? `<hr><p class="muted">Telefon doğrulama incelemesi (PHONE_REVIEW_REQUIRED): sahiplik doğrulandıktan sonra onaylayın veya numarayı hesaptan serbest bırakın.</p>
 						<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
@@ -948,7 +948,7 @@ function renderUsers() {
 											user_id: row.id,
 											resolution: "verify_owner",
 										},
-										reasonTitle: `${row.fullName}: SMS sahiplik doğrulama kanıtı (ticket/arama)`,
+										reasonTitle: `${row.fullName}: SMS sahiplik doğrulama kanıtı (destek/arama)`,
 										preview: () => {
 											const u = state.data.users.find((x) => x.id === row.id);
 											if (u) u.phoneOtpVerified = true;

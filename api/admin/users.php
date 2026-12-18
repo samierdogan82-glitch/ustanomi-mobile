@@ -31,6 +31,7 @@ function admin_public_user(array $row): array {
         'id'                    => (int)$row['id'],
         'email'                 => admin_mask_email((string)$row['email']),
         'phone'                 => admin_mask_phone((string)$row['phone']),
+        'has_phone'             => (string)($row['phone'] ?? '') !== '' && !str_starts_with((string)($row['phone'] ?? ''), 'del_'),
         'phone_otp_verified'    => (int)($row['phone_otp_verified'] ?? 0) === 1,
         'full_name'             => (string)$row['full_name'],
         'role'                  => (string)$row['role'],
@@ -355,6 +356,11 @@ if ($action === 'resolve_phone_review') {
         if (!$row) {
             $pdo->rollBack();
             json_response(['success' => false, 'error' => 'USER_NOT_FOUND'], 404);
+        }
+
+        if ((int)$row['is_suspended'] === 1) {
+            $pdo->rollBack();
+            json_response(['success' => false, 'error' => 'ACCOUNT_SUSPENDED'], 409);
         }
 
         if ($resolution === 'verify_owner') {

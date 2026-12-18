@@ -41,11 +41,17 @@ putenv('ADMIN_TOTP_KEY=' . base64_encode(random_bytes(32)));
 check('rotation changes pseudonym', $tag !== admin_login_target('test@example.invalid'));
 putenv('ADMIN_TOTP_KEY');
 $unkeyedTag = admin_login_target(' Test@EXAMPLE.invalid ');
-check('no plaintext fallback and counter stays active without ADMIN_TOTP_KEY',
+putenv('APP_KEY=temp-app-key-should-not-affect-audit');
+putenv('DB_PASS=temp-db-pass-should-not-affect-audit');
+$withAppEnvTag = admin_login_target('test@example.invalid');
+putenv('APP_KEY');
+putenv('DB_PASS');
+check('no plaintext fallback and P-2 no APP_KEY/DB_PASS fallback without ADMIN_TOTP_KEY',
     strlen($unkeyedTag) === 64
     && preg_match('/^[a-f0-9]{64}$/', $unkeyedTag) === 1
     && !str_contains($unkeyedTag, 'example')
     && $unkeyedTag === admin_login_target('test@example.invalid')
+    && $withAppEnvTag === $unkeyedTag
     && $unkeyedTag !== $tag);
 
 $api = __DIR__ . '/../../api/';
@@ -65,8 +71,10 @@ check('no plaintext OTP session field or oldest account selection', !str_contain
 $usersAdmin = file_get_contents($api . 'admin/users.php');
 $reviewFn = substr($usersAdmin, (int)strpos($usersAdmin, "action === 'resolve_phone_review'"));
 check('N03-DESTEK admin phone review queue and SUPER_ADMIN-gated resolution', str_contains($usersAdmin, "action === 'phone_review_queue'")
+    && str_contains($usersAdmin, "'has_phone'")
     && str_contains($reviewFn, "require_admin_permission('users.phone_review')")
     && str_contains($reviewFn, 'account_deletion_blocker(')
+    && str_contains($reviewFn, "'ACCOUNT_SUSPENDED'")
     && str_contains($usersAdmin, 'USER_PHONE_REVIEW_VERIFIED')
     && str_contains($usersAdmin, 'USER_PHONE_RELEASED'));
 $repair = file_get_contents(__DIR__ . '/../../scripts/repair-otp-verified.php');

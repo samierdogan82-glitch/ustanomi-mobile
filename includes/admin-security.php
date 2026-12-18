@@ -299,11 +299,6 @@ function admin_login_target(string $email): string {
         $key = hash_hkdf('sha256', $secret, 32, 'ustanomi/admin-login-audit/v1');
         return hash_hmac('sha256', $normalized, $key);
     }
-    $fallbackSecret = (string)(getenv('APP_KEY') ?: getenv('DB_PASS') ?: '');
-    if ($fallbackSecret !== '') {
-        $key = hash_hkdf('sha256', $fallbackSecret, 32, 'ustanomi/admin-login-audit-fallback/v1');
-        return hash_hmac('sha256', $normalized, $key);
-    }
     return hash('sha256', 'ustanomi/admin-login-audit-unkeyed/v1:' . $normalized);
 }
 

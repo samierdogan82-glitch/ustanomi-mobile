@@ -6,7 +6,7 @@
 ## Yapılanlar
 1. **Uygulama (`flutter_app`):**
    - `kErrorPhoneReviewRequired = 'PHONE_REVIEW_REQUIRED'` ve `ApiException.needsOtpSupport` eklendi.
-   - `ApiAuthRepository.verifyOtp` artık sunucudan dönen `errorCode` değerini `ApiException`'a aktarıyor; `OtpLoginScreen` üzerinde `PHONE_REVIEW_REQUIRED` alındığında `Destek: destek@ustanomi.com` bağlantısı açılıyor.
+   - `ApiAuthRepository.verifyOtp` artık sunucudan dönen `errorCode` değerini `ApiException`'a aktarıyor; `OtpLoginScreen` üzerinde `PHONE_REVIEW_REQUIRED` alındığında `Destek: kvkk@ustanomi.com` (`kSupportEmail`) bağlantısı açılıyor.
 2. **Admin Paneli (`api/admin/users.php`, `admin/admin-live-data.js`, `admin/admin-app.js`):**
    - `GET action=phone_review_queue` ve `list?status=phone_review` ile doğrulanmamış/pasif `+905...` kayıtları (`is_phone_placeholder`, `has_otp_audit`) listeleniyor.
    - `POST action=resolve_phone_review` (`users.suspend` + CSRF + gerekçe zorunlu) ile iki denetimli çözüm eklendi: `verify_owner` (aktif hesapta `phone_otp_verified=1`, refresh iptali, `USER_PHONE_REVIEW_VERIFIED` + `OTP_USER_CREATED` audit) ve `release_phone` (numarayı `''` yapar, refresh iptali, `USER_PHONE_RELEASED` audit).

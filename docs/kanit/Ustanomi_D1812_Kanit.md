@@ -32,3 +32,11 @@
 - `biome check .`: **41/41 temiz**
 - `dart analyze`: **0 sorun** · `flutter test --no-pub`: **779/779 PASS**
 - `tests/e2e/isolated.py` (MySQL 8.0.46 + FFmpeg): `n03_auth`, `pilot`, `payments`, `checkout_refund`, `appointment`, `job_completion` — **6/6 senaryo çıkış kodu 0 (tamamı PASS)**
+
+### 4. Kapanış Ekleri (`ag/d1812-ek` — `D-6..D-9`, `P-1`, `P-2`)
+- **D-6:** `api/verify_otp.php` tek eşleşmeli askıdaki hesabı (`user_is_suspended`) `PHONE_REVIEW_REQUIRED` öncesinde `OTP_LOGIN_SUSPENDED` ile reddeder; `api/admin/users.php` `resolve_phone_review` askıdaki hesaplarda (`is_suspended = 1`) `409 ACCOUNT_SUSPENDED` döner.
+- **D-7 & D-2 notu:** `PHONE_REVIEW_RUNBOOK.md` ve `Ustanomi_N03_Destek_Kanit.md` kSupportEmail (`kvkk@ustanomi.com`) ile eşitlendi.
+- **D-8:** `tests/e2e/n03_auth_http.php` tüm `resolve_phone_review` ret dallarını (`no CSRF`, `suspended`, `PHONE_ALREADY_VERIFIED`, `NO_PHONE_TO_RELEASE`, `USER_INACTIVE`, `ALREADY_VERIFIED`) ve `scripts/repair-otp-verified.php` CLI akışını (`dry-run` -> `--apply` -> yinelemeli tekrar, ham PII sızıntısız) izole MySQL 8.0.46 üzerinde gerçek `PHP_BINARY` alt süreciyle E2E sınar.
+- **D-9:** `admin_public_user()` explicit `has_phone` döner; `admin-live-data.js` (`hasPhone`) ve `admin-app.js` telefonu olmayan hesapta `"İnceleme gerekli"` yerine `"Telefon yok"` gösterir ve aksiyon butonlarını gizler (`"ticket/arama"` -> `"destek/arama"`).
+- **P-1 (G3 salt okunur denetim):** `cyberpanel` üzerindeki `testu_ustanomi` tablosunda `active_users = 0` ve `empty_phone = NULL` (`0` etkilenen satır) doğrulandı.
+- **P-2:** `includes/admin-security.php` `admin_login_target()` içindeki `APP_KEY` / `DB_PASS` yedek anahtar düşüşü kaldırıldı.

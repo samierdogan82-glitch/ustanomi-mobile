@@ -12,6 +12,10 @@ export const mapUser = (r) => ({
 	fullName: r.full_name ?? "",
 	email: r.email ?? "",
 	phone: r.phone ?? "",
+	hasPhone:
+		r.has_phone !== undefined
+			? Boolean(r.has_phone)
+			: String(r.phone ?? "") !== "",
 	phoneOtpVerified: bool(r.phone_otp_verified),
 	role: r.role ?? "",
 	verified: bool(r.verified_badge),

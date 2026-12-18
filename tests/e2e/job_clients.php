@@ -69,10 +69,15 @@ final class AppClient
         return $ch;
     }
 
-    public function login(string $phone, string $otp): void
+    public function fetchCsrf(): void
     {
         [, $j] = $this->req('GET', '/api/csrf.php');
         $this->csrf = (string)($j['csrf_token'] ?? '');
+    }
+
+    public function login(string $phone, string $otp): void
+    {
+        $this->fetchCsrf();
         [$c1] = $this->req('POST', '/api/send_otp.php', ['phone' => $phone, 'purpose' => 'login']);
         [$c2, $v] = $this->req('POST', '/api/verify_otp.php', [
             'phone' => $phone, 'otp' => $otp, 'ageConfirmed' => true, 'termsVersion' => USTANOMI_TERMS_VERSION,
