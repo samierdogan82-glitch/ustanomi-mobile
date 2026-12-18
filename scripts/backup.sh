@@ -4,27 +4,19 @@
 #   bash scripts/backup.sh
 #
 # Writes $BACKUP_DIR/ustanomi-YYYYmmdd-HHMMSS/ with
-#   db.sql.gz       mysqldump --single-transaction (no table locks, consistent)
-#   uploads.tar.gz  user uploads (videos, posters, documents, stories)
-#   manifest.txt    tables and row counts at dump time (restore.sh compares)
-#   SHA256SUMS      checksums of the files above
-# The folder is written as *.partial and renamed only when complete, so a
-# crash never leaves something that looks like a good backup. Backups older
-# than KEEP_DAYS are removed. The DB password never appears on a command
-# line (temporary 0600 option file).
+#   db.sql.gz.age (or db.sql.gz)           mysqldump --single-transaction
+#   uploads.tar.gz.age (or uploads.tar.gz) user uploads (videos, posters, docs)
+#   manifest.txt                           tables and exact row counts
+#   SHA256SUMS                             checksums of archive files + manifest
+# When BACKUP_AGE_RECIPIENT or BACKUP_AGE_RECIPIENT_FILE is set (recommended
+# and REQUIRED whenever BACKUP_OFFSITE is configured), streams directly through
+# `age` so no plaintext dump or upload tarball ever lands on disk.
 #
-# NOT included: the env file. It holds USTANOMI_PAYOUT_KEY, without which
-# the encrypted IBANs in the dump cannot be read; keep a copy of it apart
-# from these backups (password manager), never next to them.
-#
-# Off-site copy (optional, docs/DEPLOY_CYBERPANEL.md "Yedekleme"): when the
-# env file sets BACKUP_OFFSITE=user@host:/absolute/path, the finished folder
-# is copied there with rsync over SSH (as *.partial, renamed when complete)
-# and remote ustanomi-* folders older than BACKUP_OFFSITE_KEEP_DAYS (30) are
-# removed. BACKUP_OFFSITE_PORT (22), BACKUP_OFFSITE_KEY
-# ($SITE_HOME/.ssh/backup_ed25519). The host key must already be known
-# (StrictHostKeyChecking). An off-site failure keeps the local backup and
-# exits non-zero so cron reports it.
+# NOT included: ustanomi.env nor the `age` private key (identity).
+# ustanomi.env holds USTANOMI_PAYOUT_KEY, USTANOMI_ID_HASH_KEY, and
+# ADMIN_TOTP_KEY; without them encrypted IBANs, TCKN/VKN hashes and audit
+# keys cannot be restored/verified. Keep both ustanomi.env and the `age`
+# private key strictly separate/offline from backups.
 set -euo pipefail
 umask 077
 
@@ -38,6 +30,7 @@ MYSQLDUMP="${MYSQLDUMP:-mysqldump}"
 MYSQL="${MYSQL:-mysql}"
 RSYNC="${RSYNC:-rsync}"
 SSH="${SSH:-ssh}"
+AGE="${AGE:-age}"
 
 die() { echo "!! $*" >&2; exit 1; }
 
@@ -61,6 +54,29 @@ DB_USER="$(env_get DB_USER)"
 DB_PASS="$(env_get DB_PASS)"
 [ -n "$DB_NAME" ] && [ -n "$DB_USER" ] || die "DB_NAME / DB_USER not set in $ENV_FILE"
 
+OFFSITE="${BACKUP_OFFSITE:-$(env_get BACKUP_OFFSITE)}"
+AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-$(env_get BACKUP_AGE_RECIPIENT)}"
+AGE_RECIPIENT_FILE="${BACKUP_AGE_RECIPIENT_FILE:-$(env_get BACKUP_AGE_RECIPIENT_FILE)}"
+ALLOW_PLAINTEXT="${BACKUP_ALLOW_PLAINTEXT:-$(env_get BACKUP_ALLOW_PLAINTEXT)}"
+
+AGE_ARGS=()
+USE_AGE=0
+if [ -n "$AGE_RECIPIENT" ]; then
+  [[ "$AGE_RECIPIENT" =~ ^age1[0-9a-z]{20,}$ ]] || die "BACKUP_AGE_RECIPIENT must be a valid age1... public key"
+  AGE_ARGS+=(-r "$AGE_RECIPIENT")
+  USE_AGE=1
+elif [ -n "$AGE_RECIPIENT_FILE" ]; then
+  [ -r "$AGE_RECIPIENT_FILE" ] || die "BACKUP_AGE_RECIPIENT_FILE missing or unreadable: $AGE_RECIPIENT_FILE"
+  AGE_ARGS+=(-R "$AGE_RECIPIENT_FILE")
+  USE_AGE=1
+fi
+
+if [ "$USE_AGE" = 1 ]; then
+  command -v "$AGE" >/dev/null 2>&1 || die "age binary ($AGE) not found; refusing unencrypted fallback"
+elif [ -n "$OFFSITE" ] && [ "$ALLOW_PLAINTEXT" != "1" ]; then
+  die "BACKUP_OFFSITE requires BACKUP_AGE_RECIPIENT or BACKUP_AGE_RECIPIENT_FILE (fail-closed against plaintext off-site backups)"
+fi
+
 mkdir -p "$BACKUP_DIR"
 if command -v flock >/dev/null 2>&1; then
   exec 9>"$BACKUP_DIR/.lock"
@@ -80,11 +96,22 @@ mkdir "$WORK"
 echo "== backup $DB_NAME -> $OUT"
 # --hex-blob: VARBINARY (encrypted IBANs, TOTP secrets) survive byte-exact.
 # --no-tablespaces: no PROCESS privilege needed (MySQL 8 / MariaDB).
-"$MYSQLDUMP" --defaults-extra-file="$CNF" --single-transaction --quick \
-  --routines --triggers --hex-blob --no-tablespaces \
-  --default-character-set=utf8mb4 "$DB_NAME" | gzip -6 > "$WORK/db.sql.gz"
-gzip -t "$WORK/db.sql.gz" || die "db.sql.gz is corrupt"
-gzip -dc "$WORK/db.sql.gz" | tail -n 1 | grep -q "Dump completed" || die "dump did not complete"
+if [ "$USE_AGE" = 1 ]; then
+  DB_ARTIFACT="db.sql.gz.age"
+  UPLOADS_ARTIFACT="uploads.tar.gz.age"
+  "$MYSQLDUMP" --defaults-extra-file="$CNF" --single-transaction --quick \
+    --routines --triggers --hex-blob --no-tablespaces \
+    --default-character-set=utf8mb4 "$DB_NAME" | gzip -6 | "$AGE" "${AGE_ARGS[@]}" > "$WORK/$DB_ARTIFACT"
+  [ -s "$WORK/$DB_ARTIFACT" ] || die "$DB_ARTIFACT is empty"
+else
+  DB_ARTIFACT="db.sql.gz"
+  UPLOADS_ARTIFACT="uploads.tar.gz"
+  "$MYSQLDUMP" --defaults-extra-file="$CNF" --single-transaction --quick \
+    --routines --triggers --hex-blob --no-tablespaces \
+    --default-character-set=utf8mb4 "$DB_NAME" | gzip -6 > "$WORK/$DB_ARTIFACT"
+  gzip -t "$WORK/$DB_ARTIFACT" || die "$DB_ARTIFACT is corrupt"
+  gzip -dc "$WORK/$DB_ARTIFACT" | tail -n 1 | grep -q "Dump completed" || die "dump did not complete"
+fi
 
 # Exact row counts (information_schema estimates are not exact on InnoDB).
 {
@@ -102,23 +129,32 @@ gzip -dc "$WORK/db.sql.gz" | tail -n 1 | grep -q "Dump completed" || die "dump d
 } > "$WORK/manifest.txt"
 grep -q '^rows ' "$WORK/manifest.txt" || die "no tables found in $DB_NAME"
 
-if [ -d "$WEBROOT/uploads" ]; then
-  tar -C "$WEBROOT" -czf "$WORK/uploads.tar.gz" uploads
+if [ "$USE_AGE" = 1 ]; then
+  if [ -d "$WEBROOT/uploads" ]; then
+    tar -C "$WEBROOT" -czf - uploads | "$AGE" "${AGE_ARGS[@]}" > "$WORK/$UPLOADS_ARTIFACT"
+  else
+    tar -czf - -T /dev/null | "$AGE" "${AGE_ARGS[@]}" > "$WORK/$UPLOADS_ARTIFACT"
+    echo "   (no $WEBROOT/uploads, empty archive)"
+  fi
+  [ -s "$WORK/$UPLOADS_ARTIFACT" ] || die "$UPLOADS_ARTIFACT is empty"
 else
-  tar -czf "$WORK/uploads.tar.gz" -T /dev/null
-  echo "   (no $WEBROOT/uploads, empty archive)"
+  if [ -d "$WEBROOT/uploads" ]; then
+    tar -C "$WEBROOT" -czf "$WORK/$UPLOADS_ARTIFACT" uploads
+  else
+    tar -czf "$WORK/$UPLOADS_ARTIFACT" -T /dev/null
+    echo "   (no $WEBROOT/uploads, empty archive)"
+  fi
 fi
 
-( cd "$WORK" && sha256sum db.sql.gz uploads.tar.gz manifest.txt > SHA256SUMS )
+( cd "$WORK" && sha256sum "$DB_ARTIFACT" "$UPLOADS_ARTIFACT" manifest.txt > SHA256SUMS )
 mv "$WORK" "$OUT"
-echo "   ok: $(du -sh "$OUT" | cut -f1), $(grep -c '^rows ' "$OUT/manifest.txt") tables"
+echo "   ok: $(du -sh "$OUT" | cut -f1), $(grep -c '^rows ' "$OUT/manifest.txt") tables (age=$USE_AGE)"
 
 # Retention: only our own folders, only older than KEEP_DAYS.
 find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name 'ustanomi-*' ! -name '*.partial' -mtime +"$KEEP_DAYS" -print -exec rm -rf {} + |
   sed 's/^/   removed old: /'
 
 # --- Off-site copy -----------------------------------------------------------
-OFFSITE="$(env_get BACKUP_OFFSITE)"
 [ -n "$OFFSITE" ] || { echo "   off-site: not configured (BACKUP_OFFSITE)"; exit 0; }
 # user@host:/abs/path with safe characters only; never "/" or a top-level dir.
 [[ "$OFFSITE" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:(/[A-Za-z0-9._-]+){2,}$ ]] ||

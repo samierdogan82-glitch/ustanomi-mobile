@@ -109,10 +109,20 @@ Sonra `https://ustanomi.com/admin/login.html` → giriş → şifreyi değiştir
 ## Yedekleme ve geri dönüş
 `scripts/backup.sh` veritabanını (tablo kilitlemeden) ve `uploads/` klasörünü
 `/home/ustanomi.com/backups/ustanomi-TARIH/` altına yazar, 14 günden eskileri siler.
-`ustanomi.env` yedeğe **girmez**: içindeki `USTANOMI_PAYOUT_KEY` olmadan şifreli IBAN'lar
-okunamaz, bu dosyanın bir kopyasını yedeklerden ayrı (şifre yöneticisi) saklayın.
+`ustanomi.env` yedeğe **girmez**: içindeki `USTANOMI_PAYOUT_KEY`, `USTANOMI_ID_HASH_KEY`
+ve `ADMIN_TOTP_KEY` olmadan şifreli IBAN'lar, TCKN/VKN karma özetleri ve denetim anahtarları
+okunamaz/doğrulanamaz; bu dosyanın ve `age` gizli anahtarının bir kopyasını yedeklerden ayrı
+(şifre yöneticisi / çevrimdışı kasa) saklayın.
 
-1. **Sunucu dışı kopya (Mesale sunucusu).** Hedef sunucuda yalnız yedek için bir kullanıcı ve
+1. **`age` şifrelemesi (`BACKUP_AGE_RECIPIENT`).** Uzak kopya (`BACKUP_OFFSITE`) açıkken
+   şifresiz yedek göndermeyi reddeder (`fail-closed`). Çevrimdışı ürettiğiniz açık
+   anahtarı `ustanomi.env`'e ekleyin (gizli anahtarı sunucuya **koymayın**):
+   ```
+   BACKUP_AGE_RECIPIENT=age1...
+   ```
+   *(Not: AlmaLinux/CyberPanel sunucusunda `age` paketi henüz kurulu değildir (`which age` -> yok);
+   canlı yedek şifrelemesi açılmadan önce sahip onayı ile kurulmalıdır.)*
+2. **Sunucu dışı kopya (Mesale sunucusu).** Hedef sunucuda yalnız yedek için bir kullanıcı ve
    klasör açın (ör. `ustanomi-yedek`, `/home/ustanomi-yedek/ustanomi`). ustanomi sunucusunda,
    root olarak bir anahtar üretin ve açık anahtarı hedefteki `~/.ssh/authorized_keys`'e ekleyin:
    ```
@@ -126,16 +136,19 @@ okunamaz, bu dosyanın bir kopyasını yedeklerden ayrı (şifre yöneticisi) sa
    ```
    Uzaktaki kopyalar 30 gün tutulur (`BACKUP_OFFSITE_KEEP_DAYS`). Hedef sunucuda `rsync` kurulu olmalı.
    Yedekler kişisel veri içerir: hedef klasörü yalnız bu kullanıcı okuyabilmeli (`chmod 700`).
-2. **Zamanlama** (root crontab, her gece 03:15):
+3. **Zamanlama** (root crontab: gece 02:30 saklama imhası, 03:15 yedek; önce `--dry-run` doğrulayın):
    ```
+   30 2 * * * /usr/local/lsws/lsphp83/bin/php /home/ustanomi.com/public_html/scripts/retention-purge.php --apply >> /home/ustanomi.com/logs/retention.log 2>&1
    15 3 * * * bash /home/ustanomi.com/public_html/scripts/backup.sh >> /home/ustanomi.com/backups/backup.log 2>&1
    ```
-3. **Geri dönüş tatbikatı** (ayda bir; canlı veritabanına dokunmaz):
+4. **Geri dönüş tatbikatı** (ayda bir; canlı veritabanına dokunmaz):
    ```
-   RESTORE_CNF=/root/.my.cnf bash scripts/restore.sh /home/ustanomi.com/backups/ustanomi-<tarih> ustanomi_tatbikat /tmp/tatbikat-uploads
+   BACKUP_AGE_IDENTITY=/root/age-restore.key RESTORE_CNF=/root/.my.cnf bash scripts/restore.sh /home/ustanomi.com/backups/ustanomi-<tarih> ustanomi_tatbikat /tmp/tatbikat-uploads
    ```
-   "restore ok" görünce tatbikat veritabanını ve klasörü silin. Canlıya geri dönmek ayrı ve onaylı
-   bir adımdır: geri yüklenen veritabanını `DB_NAME` ile gösterin, eskisini kontrol bitene kadar silmeyin.
+   "restore ok" görünce tatbikat veritabanını, klasörü ve sunucuya geçici koyduğunuz `age-restore.key`
+   dosyasını silin (eski şifresiz `.sql.gz`/`.tar.gz` yedekleri `BACKUP_AGE_IDENTITY` olmadan açılır).
+   Canlıya geri dönmek ayrı ve onaylı bir adımdır: geri yüklenen veritabanını `DB_NAME` ile
+   gösterin, eskisini kontrol bitene kadar silmeyin.
 
 ## Yanıtsız teslimi incelemeye alma
 Usta teslimi bildirdikten 7 gün sonra (`ESCROW_REVIEW_AFTER_DAYS`) müşteri yanıt vermediyse

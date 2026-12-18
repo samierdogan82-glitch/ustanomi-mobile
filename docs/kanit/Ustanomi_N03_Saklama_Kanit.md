@@ -27,3 +27,18 @@
 - `includes/retention.php`: 8 geçici sınıf için toplu (`LIMIT`) temizlik ve dry-run sayacı eklendi (`rate_limits` 7g, `password_reset_tokens` 30g, `auth_sessions` 90g, `admin_sessions` 90g, `crash_reports` 90g, sahipsiz `dm_media_uploads` + disk 7g, `security_audit_logs` 730g, `uploads/_removed/` 30g; symlink atlama ve boş alt dizin budama korumalı; defter/emanet/iş/kullanıcı/onay tablolarına dokunmaz).
 - `scripts/retention-purge.php`: CLI-only, varsayılan dry-run, `--apply --batch=500` ile PII sızdırmadan sınıf özetleri ve `RETENTION_PURGE` audit kaydı üretir.
 - `tests/php/retention_test.php`: SQLite + geçici disk üzerinde tüm 8 sınıf, dry-run/apply/idempotency ve korumalı tablo/symlink sınırları doğrulandı.
+
+## S-5 (`ag/n03-saklama-s5`) — Yedeklerde `age` Akış Şifrelemesi (`O7`)
+- `scripts/backup.sh` ve `scripts/restore.sh`: `BACKUP_AGE_RECIPIENT` / `BACKUP_AGE_RECIPIENT_FILE` ile diske şifresiz `.sql` / `.tar.gz` bırakmadan `mysqldump | gzip | age` ve `tar | age` boru şifrelemesi eklendi; `BACKUP_OFFSITE` açıkken alıcı anahtarı yoksa fail-closed durur. Geri yükleme (`restore.sh`) `.age` akışını `BACKUP_AGE_IDENTITY` ile açar ve eski `.sql.gz`/`.tar.gz` yedeklerle geriye dönük uyumludur.
+- `docs/DEPLOY_CYBERPANEL.md` (`age` + `USTANOMI_ID_HASH_KEY` + `retention-purge.php` zamanlaması) ve `docs/OPEN_SOURCE_RADAR.md` (`FiloSottile/age`, BSD-3-Clause) güncellendi.
+- CyberPanel ön kontrolü (`which age`): sunucuda `age` kurulu değildir (`no age`); sahip onayı olmadan kurulmadı.
+- `tests/php/backup_encryption_test.php` eklendi.
+
+## Tam Doğrulama (`ag/n03-saklama-s5` Üzerinde)
+- `php -l` (`api/`, `includes/`, `scripts/`, `tests/`): **290 dosya temiz (0 hata)**
+- `tests/php/*_test.php` (`pdo_sqlite` + `gd` + `exif`): **91/91 dosya PASS** (yeni `identity_hash_upgrade_test.php`, `retention_test.php`, `backup_encryption_test.php` ve güncellenen `kyc_test.php`, `payout_test.php`, `account_deletion_test.php`, `n03_auth_test.php` dahil)
+- `node --test tests/*.test.mjs`: **75/75 PASS**
+- `biome check .`: **41/41 temiz**
+- `dart analyze` (`flutter_app/`): **0 sorun**
+- `tests/e2e/isolated.py` (MySQL 8.0.46 + FFmpeg): `n03_auth`, `pilot`, `payments`, `checkout_refund`, `appointment`, `job_completion`, `payout_export` — **7/7 senaryo PASS**
+- `gitleaks detect --no-git --source . --redact`: **0 sızıntı**

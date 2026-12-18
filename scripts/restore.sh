@@ -2,17 +2,13 @@
 # Restore drill / disaster recovery for a scripts/backup.sh backup.
 #   bash scripts/restore.sh <backup-folder> <target-db> [uploads-target-dir]
 #
-# Loads the dump into <target-db>, which must NOT be the live DB_NAME from
-# the env file and must be empty (created when missing), then compares
-# every table's row count with the backup's manifest.txt. Optionally
-# unpacks uploads into an empty/new directory (never over the live web root).
-# Exit 0 only when checksums, tables and row counts all match.
+# Supports both age-encrypted archives (db.sql.gz.age / uploads.tar.gz.age,
+# requiring BACKUP_AGE_IDENTITY=/path/to/age.key) and legacy unencrypted
+# archives (db.sql.gz / uploads.tar.gz). Streams decryption directly without
+# leaving intermediate plaintext dumps on disk.
 #
-# Credentials: the env file's DB_* by default. The app user usually cannot
-# CREATE DATABASE; then pass an admin option file: RESTORE_CNF=/root/.my.cnf
-#
-# Going live from a restored copy is a manual, approved step: point DB_NAME
-# in the env file at the restored database (keep the old one until checked).
+# Credentials: the env file's DB_* by default. Pass RESTORE_CNF=/root/.my.cnf
+# when an elevated MySQL option file is needed to CREATE DATABASE.
 set -euo pipefail
 umask 077
 
@@ -21,6 +17,7 @@ SITE_HOME="${SITE_HOME:-/home/$SITE}"
 WEBROOT="${WEBROOT:-$SITE_HOME/public_html}"
 ENV_FILE="${ENV_FILE:-$SITE_HOME/ustanomi.env}"
 MYSQL="${MYSQL:-mysql}"
+AGE="${AGE:-age}"
 
 die() { echo "!! $*" >&2; exit 1; }
 [ $# -ge 2 ] || die "usage: restore.sh <backup-folder> <target-db> [uploads-target-dir]"
@@ -30,7 +27,23 @@ UPLOADS_TO="${3:-}"
 
 [ -d "$SRC" ] || die "$SRC is not a folder"
 case "$SRC" in *.partial) die "$SRC is an incomplete backup";; esac
-for f in db.sql.gz uploads.tar.gz manifest.txt SHA256SUMS; do
+
+USE_AGE=0
+if [ -f "$SRC/db.sql.gz.age" ]; then
+  USE_AGE=1
+  DB_ARCHIVE="db.sql.gz.age"
+  UPLOADS_ARCHIVE="uploads.tar.gz.age"
+  command -v "$AGE" >/dev/null 2>&1 || die "age binary ($AGE) missing; cannot decrypt $SRC"
+  [ -n "${BACKUP_AGE_IDENTITY:-}" ] && [ -r "${BACKUP_AGE_IDENTITY:-}" ] ||
+    die "BACKUP_AGE_IDENTITY must point to a readable age identity file"
+elif [ -f "$SRC/db.sql.gz" ]; then
+  DB_ARCHIVE="db.sql.gz"
+  UPLOADS_ARCHIVE="uploads.tar.gz"
+else
+  die "$SRC/db.sql.gz.age or db.sql.gz missing"
+fi
+
+for f in "$DB_ARCHIVE" "$UPLOADS_ARCHIVE" manifest.txt SHA256SUMS; do
   [ -f "$SRC/$f" ] || die "$SRC/$f missing"
 done
 [[ "$TARGET" =~ ^[A-Za-z0-9_]{1,64}$ ]] || die "target db name must be [A-Za-z0-9_]"
@@ -59,7 +72,7 @@ else
 fi
 q() { "$MYSQL" --defaults-extra-file="$CNF" -N -B "$@" | tr -d '\r'; }
 
-echo "== restore $SRC -> $TARGET"
+echo "== restore $SRC -> $TARGET (age=$USE_AGE)"
 ( cd "$SRC" && sha256sum -c --quiet SHA256SUMS ) || die "checksum mismatch: backup is damaged"
 echo "   checksums ok"
 
@@ -67,7 +80,13 @@ q -e "CREATE DATABASE IF NOT EXISTS \`$TARGET\` CHARACTER SET utf8mb4 COLLATE ut
 existing="$(q -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$TARGET'")"
 [ "$existing" = "0" ] || die "$TARGET is not empty ($existing tables); use a new name"
 
-gzip -dc "$SRC/db.sql.gz" | "$MYSQL" --defaults-extra-file="$CNF" --default-character-set=utf8mb4 "$TARGET"
+if [ "$USE_AGE" = 1 ]; then
+  "$AGE" -d -i "$BACKUP_AGE_IDENTITY" "$SRC/$DB_ARCHIVE" | gzip -dc | \
+    "$MYSQL" --defaults-extra-file="$CNF" --default-character-set=utf8mb4 "$TARGET"
+else
+  gzip -dc "$SRC/$DB_ARCHIVE" | \
+    "$MYSQL" --defaults-extra-file="$CNF" --default-character-set=utf8mb4 "$TARGET"
+fi
 echo "   dump loaded"
 
 # Compare with the manifest: same tables, same exact row counts.
@@ -94,7 +113,11 @@ if [ -n "$UPLOADS_TO" ]; then
     die "$UPLOADS_TO is not empty"
   fi
   mkdir -p "$UPLOADS_TO"
-  tar -C "$UPLOADS_TO" -xzf "$SRC/uploads.tar.gz"
+  if [ "$USE_AGE" = 1 ]; then
+    "$AGE" -d -i "$BACKUP_AGE_IDENTITY" "$SRC/$UPLOADS_ARCHIVE" | tar -C "$UPLOADS_TO" -xzf -
+  else
+    tar -C "$UPLOADS_TO" -xzf "$SRC/$UPLOADS_ARCHIVE"
+  fi
   echo "   uploads -> $UPLOADS_TO ($(find "$UPLOADS_TO" -type f | wc -l) files)"
 fi
 echo "== restore ok"

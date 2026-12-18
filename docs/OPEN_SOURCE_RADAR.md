@@ -155,6 +155,7 @@ Legend: ✅ in use · 🟢 recommended, add when the feature lands · ⚪ not ne
 | 25 258 | tsenart/vegeta | ⚪ pick one load tester (Locust scripts are easier to read) |
 | 3 400 | deepfence/SecretScanner | ⚪ gitleaks already runs in the pre-commit hook |
 | 1 159 | techjacker/repo-security-scanner | ⚪ same |
+| 18 000 | FiloSottile/age | ✅ (BSD-3-Clause) streaming encryption (`BACKUP_AGE_RECIPIENT`) in `scripts/backup.sh` and `scripts/restore.sh` |
 | 1 678 | C0nw0nk/Nginx-Lua-Anti-DDoS | ⚪ use the hosting provider's DDoS protection first |
 
 ## AI agent skills
