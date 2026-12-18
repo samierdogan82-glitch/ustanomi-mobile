@@ -80,3 +80,9 @@ check('N03-DESTEK admin phone review queue and SUPER_ADMIN-gated resolution', st
 $repair = file_get_contents(__DIR__ . '/../../scripts/repair-otp-verified.php');
 check('N03-DESTEK repair CLI is dry-run by default and audits repairs', str_contains($repair, 'PHP_SAPI !== \'cli\'')
     && str_contains($repair, '--apply') && str_contains($repair, 'OTP_VERIFIED_REPAIRED'));
+
+$schemaSql = (string)file_get_contents(__DIR__ . '/../../database/schema.sql');
+$dropSubMig = (string)file_get_contents(__DIR__ . '/../../database/migrations/2027_01_18_drop_sub_merchants.sql');
+check('S-2 sub_merchants dropped from schema and migration present',
+    !str_contains($schemaSql, 'CREATE TABLE IF NOT EXISTS sub_merchants')
+    && str_contains($dropSubMig, 'DROP TABLE IF EXISTS sub_merchants'));

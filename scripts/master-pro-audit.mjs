@@ -193,7 +193,6 @@ const requiredTables = [
 	"escrow_transactions",
 	"uploaded_documents",
 	"security_audit_logs",
-	"sub_merchants",
 	"leads",
 	"pro_offers",
 	"ledger_transactions",

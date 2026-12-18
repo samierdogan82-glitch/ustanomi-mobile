@@ -106,19 +106,6 @@ CREATE TABLE IF NOT EXISTS security_audit_logs (
 -- AI Studio Lead -> Pro Offer -> Single Acceptance & Split-Payment Tables
 -- ============================================================================
 
-CREATE TABLE IF NOT EXISTS sub_merchants (
-  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  user_id INT UNSIGNED NOT NULL,
-  sub_merchant_key VARCHAR(64) NOT NULL UNIQUE,
-  full_name VARCHAR(150) NOT NULL,
-  specialty VARCHAR(120) NOT NULL,
-  iban VARCHAR(34) NOT NULL,
-  rating DECIMAL(3,2) NOT NULL DEFAULT 4.90,
-  verified TINYINT(1) NOT NULL DEFAULT 1,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT fk_submerchant_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE IF NOT EXISTS leads (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   owner_customer_id INT UNSIGNED NOT NULL,
@@ -931,8 +918,8 @@ ALTER TABLE user_kyc_identities
 -- 16-byte tag + ciphertext). Only iban_masked / iban_last4 are ever returned.
 -- A pro may bid (api/pro_offers.php) only with a READY or ACTIVE row.
 --
--- Relation to sub_merchants: that legacy table (plaintext iban, seeded
--- sub_merchant_key) is left untouched and no longer read by the offer flow.
+-- Relation to old sub_merchants: that legacy table (plaintext iban) was
+-- dropped in 2027_01_18_drop_sub_merchants.sql (replaced by pro_payout_profiles).
 -- pro_offers.sub_merchant_id now comes from pro_payout_profiles.sub_merchant_key
 -- once a payment provider onboarded the pro (provider IYZICO/PAYTR, Package 3);
 -- while provider is NONE the old 'IYZ-SM-<user id>' placeholder is kept.

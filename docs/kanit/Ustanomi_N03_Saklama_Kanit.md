@@ -10,3 +10,8 @@
 - `database/migrations/2027_01_17_n03_identity_hash.sql` + `database/schema.sql` eşitlendi (`tckn_hash_v`, `tax_id_hash_v` varsayılan `1`).
 - `scripts/upgrade-identity-hash.php`: varsayılanı dry-run, `--apply --input=<json>` ile ham TCKN/VKN doğrulayarak v1 -> v2 yükselten ve PII basmayan CLI aracı eklendi.
 - `tests/php/kyc_test.php`, `tests/php/payout_test.php`, `tests/php/identity_hash_upgrade_test.php` ve `tests/e2e/isolated.py` (`USTANOMI_ID_HASH_KEY` ephemereal test anahtarı) güncellendi.
+
+## S-2 (`ag/n03-saklama-s2`) — Eski `sub_merchants` Tablosunun Kaldırılması (`O6`)
+- `cyberpanel` G3 salt okunur denetiminde (`testu_ustanomi`) `sub_merchants_rows = 0` ve `sub_merchants_fk_refs = 0` doğrulandı.
+- `database/migrations/2027_01_18_drop_sub_merchants.sql` (`DROP TABLE IF EXISTS sub_merchants;`) eklendi; `database/schema.sql` içindeki kullanılmayan `CREATE TABLE IF NOT EXISTS sub_merchants` tanımı kaldırıldı ve yorum güncellendi (`pro_payout_profiles` açıklaması korundu).
+- `scripts/master-pro-audit.mjs` içinden `"sub_merchants"` beklentisi kaldırıldı; `tests/php/n03_auth_test.php` içine şema + migration doğrulaması eklendi.
