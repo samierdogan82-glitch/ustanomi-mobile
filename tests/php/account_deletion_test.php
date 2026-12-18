@@ -70,20 +70,27 @@ check('table order', $tables === [
     'story_highlights',
     'business_profiles',
     'user_kyc_identities',
-    'uploaded_documents', // KYC scans only
+    'uploaded_documents', // KYC + MEB/MYK certificates
+    'uploaded_documents', // unpaid LEAD_PHOTO only
     'pro_payout_profiles',
     'user_notifications',
     'story_views',
     'user_blocks',
     'password_reset_tokens',
     'dm_media_uploads',
-    'leads',              // phone number only
+    'lead_addresses',     // unpaid leads only
+    'leads',              // phone number (all)
+    'leads',              // details (unpaid leads only)
     'user_identities',
     'users',
 ]);
 check('users row is last', end($tables) === 'users');
-$leadSql = implode(' ', array_column(array_filter($stmts, static fn(array $x): bool => str_contains($x[0], 'UPDATE leads')), 0));
-check('leads keep everything but the phone number', $leadSql === 'UPDATE leads SET phone = :lphone WHERE owner_customer_id = :uid');
+$leadSqls = array_values(array_map($flat, array_column(array_filter($stmts, static fn(array $x): bool => str_contains($x[0], 'UPDATE leads')), 0)));
+check('leads clear phone on all and details only on unpaid leads',
+    $leadSqls === [
+        'UPDATE leads SET phone = :lphone WHERE owner_customer_id = :uid',
+        'UPDATE leads SET details = "" WHERE owner_customer_id = :uid AND assigned_job_id IS NULL',
+    ]);
 check('KYC scans and IBAN removed', in_array('pro_payout_profiles', $tables, true) && in_array('uploaded_documents', $tables, true));
 
 // Legal retention: money tables are never touched.
@@ -188,6 +195,45 @@ if (extension_loaded('pdo_sqlite')) {
         $threw = $e->errorCode;
     }
     check('account_delete_now refuses before touching anything', $threw === 'ACTIVE_ESCROW_BLOCKS_DELETION');
+
+    // S-3 Class A behavioral verification: unpaid lead details, lead_addresses, unpaid LEAD_PHOTO, MEB_MYK_CERTIFICATE deleted;
+    // paid lead details, paid lead_addresses, and paid LEAD_PHOTO preserved.
+    $s3 = new PDO('sqlite::memory:');
+    $s3->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $s3->exec('CREATE TABLE leads (id INTEGER PRIMARY KEY, owner_customer_id INT, phone TEXT, details TEXT, assigned_job_id TEXT NULL)');
+    $s3->exec('CREATE TABLE lead_addresses (lead_id INTEGER PRIMARY KEY, private_address TEXT)');
+    $s3->exec('CREATE TABLE uploaded_documents (id INTEGER PRIMARY KEY, uploader_user_id INT, service_request_id INT NULL, lead_id INT NULL, doc_category TEXT, stored_filename TEXT)');
+    $s3->exec('CREATE TABLE talent_posts (id INTEGER PRIMARY KEY, author_user_id INT, moderation_state TEXT)');
+    $s3->exec('CREATE TABLE pro_stories (id INTEGER PRIMARY KEY, author_user_id INT, moderation_state TEXT)');
+    $s3->exec('CREATE TABLE dm_messages (sender_user_id INT, media_filename TEXT)');
+    $s3->exec("INSERT INTO leads VALUES (101, 42, '+905551112233', 'Ödenmemiş talep detayı', NULL), (102, 42, '+905551112233', 'Ödenmiş iş sözleşmesi detayı', '1')");
+    $s3->exec("INSERT INTO lead_addresses VALUES (101, 'Gizli unpaid adres'), (102, 'Ödenmiş iş adresi')");
+    $s3->exec("INSERT INTO uploaded_documents VALUES
+        (1, 42, NULL, NULL, 'MEB_MYK_CERTIFICATE', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pdf'),
+        (2, 42, NULL, 101,  'LEAD_PHOTO',          'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg'),
+        (3, 42, NULL, 102,  'LEAD_PHOTO',          'cccccccccccccccccccccccccccccccc.jpg')");
+
+    $files = account_deletion_files($s3, 42);
+    check('S-3 collects MEB_MYK_CERTIFICATE and unpaid LEAD_PHOTO files, keeps paid LEAD_PHOTO',
+        in_array('documents/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pdf', $files['delete'], true)
+        && in_array('documents/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg', $files['delete'], true)
+        && !in_array('documents/cccccccccccccccccccccccccccccccc.jpg', $files['delete'], true));
+
+    foreach ($stmts as [$sql, $params]) {
+        $t = account_deletion_tables([[$sql, $params]])[0] ?? '';
+        if (in_array($t, ['uploaded_documents', 'lead_addresses', 'leads'], true)) {
+            $s3->prepare($sql)->execute($params);
+        }
+    }
+    check('S-3 deletes unpaid lead_addresses/photos/MEB cert and scrubs only unpaid lead details',
+        (int)$s3->query('SELECT COUNT(*) FROM lead_addresses WHERE lead_id = 101')->fetchColumn() === 0
+        && (int)$s3->query('SELECT COUNT(*) FROM lead_addresses WHERE lead_id = 102')->fetchColumn() === 1
+        && (int)$s3->query('SELECT COUNT(*) FROM uploaded_documents WHERE id IN (1, 2)')->fetchColumn() === 0
+        && (int)$s3->query('SELECT COUNT(*) FROM uploaded_documents WHERE id = 3')->fetchColumn() === 1
+        && $s3->query('SELECT details FROM leads WHERE id = 101')->fetchColumn() === ''
+        && $s3->query('SELECT details FROM leads WHERE id = 102')->fetchColumn() === 'Ödenmiş iş sözleşmesi detayı'
+        && $s3->query('SELECT phone FROM leads WHERE id = 101')->fetchColumn() === $phone
+        && $s3->query('SELECT phone FROM leads WHERE id = 102')->fetchColumn() === $phone);
 } else {
     echo "SKIPPED: pdo_sqlite not loaded (deletion blocker)\n";
 }

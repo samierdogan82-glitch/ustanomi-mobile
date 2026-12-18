@@ -15,3 +15,10 @@
 - `cyberpanel` G3 salt okunur denetiminde (`testu_ustanomi`) `sub_merchants_rows = 0` ve `sub_merchants_fk_refs = 0` doğrulandı.
 - `database/migrations/2027_01_18_drop_sub_merchants.sql` (`DROP TABLE IF EXISTS sub_merchants;`) eklendi; `database/schema.sql` içindeki kullanılmayan `CREATE TABLE IF NOT EXISTS sub_merchants` tanımı kaldırıldı ve yorum güncellendi (`pro_payout_profiles` açıklaması korundu).
 - `scripts/master-pro-audit.mjs` içinden `"sub_merchants"` beklentisi kaldırıldı; `tests/php/n03_auth_test.php` içine şema + migration doğrulaması eklendi.
+
+## S-3 (`ag/n03-saklama-s3`) — Sınıf A Hesap Silme İmha Kapsamı (`O4`)
+- `includes/account-deletion.php` (`account_deletion_statements()` ve `account_deletion_files()`) genişletildi:
+  - `uploaded_documents` temizliğine `MEB_MYK_CERTIFICATE` eklendi.
+  - Yalnızca ödenmemiş taleplere ait (`service_request_id IS NULL` ve `leads.assigned_job_id IS NULL`) `LEAD_PHOTO` kayıtları ve disk dosyaları, `lead_addresses` satırları ve `leads.details` metni silinir/temizlenir.
+  - Ödenmiş işlere bağlı `leads` (`details`), `lead_addresses`, `LEAD_PHOTO`, `service_requests`, `escrow_transactions`, `ledger_transactions`, `user_consents` ve `users` anonim kimliği korunur.
+- `tests/php/account_deletion_test.php` sıra beklentisi ve SQLite davranış testiyle (ödenmiş vs ödenmemiş ayrımı) doğrulandı.

@@ -95,7 +95,8 @@ function account_deletion_statements(int $userId, string $anonEmail, string $ano
         // Identity documents: the KYC row, then the uploaded scans (files are
         // deleted by the caller after commit, see account_deletion_files()).
         ['DELETE FROM user_kyc_identities WHERE user_id = :uid', $u],
-        ['DELETE FROM uploaded_documents WHERE uploader_user_id = :uid AND doc_category IN ("ID_CARD", "CERTIFICATE", "KYC_DOCUMENT")', $u],
+        ['DELETE FROM uploaded_documents WHERE uploader_user_id = :uid AND doc_category IN ("ID_CARD", "CERTIFICATE", "KYC_DOCUMENT", "MEB_MYK_CERTIFICATE")', $u],
+        ['DELETE FROM uploaded_documents WHERE uploader_user_id = :uid AND doc_category = "LEAD_PHOTO" AND service_request_id IS NULL AND NOT EXISTS (SELECT 1 FROM leads l WHERE l.id = uploaded_documents.lead_id AND l.assigned_job_id IS NOT NULL)', $u],
         // Bank details (IBAN) and other personal leftovers.
         ['DELETE FROM pro_payout_profiles WHERE user_id = :uid', $u],
         ['DELETE FROM user_notifications WHERE user_id = :uid', $u],
@@ -103,8 +104,10 @@ function account_deletion_statements(int $userId, string $anonEmail, string $ano
         ['DELETE FROM user_blocks WHERE blocker_user_id = :uid OR blocked_user_id = :uid2', [':uid' => $userId, ':uid2' => $userId]],
         ['DELETE FROM password_reset_tokens WHERE user_id = :uid', $u],
         ['DELETE FROM dm_media_uploads WHERE uploader_user_id = :uid', $u],
-        // Requests stay (jobs/escrow reference them) but lose the phone number.
+        ['DELETE FROM lead_addresses WHERE lead_id IN (SELECT id FROM leads WHERE owner_customer_id = :uid AND assigned_job_id IS NULL)', $u],
+        // Paid requests stay (jobs/escrow reference them) without phone; unpaid lead descriptions are also scrubbed.
         ['UPDATE leads SET phone = :lphone WHERE owner_customer_id = :uid', [':lphone' => $anonPhone, ':uid' => $userId]],
+        ['UPDATE leads SET details = "" WHERE owner_customer_id = :uid AND assigned_job_id IS NULL', $u],
         // Apple/Google sign-in links: a leftover row would log the person
         // back into this anonymised account.
         ['DELETE FROM user_identities WHERE user_id = :uid', $u],
@@ -148,7 +151,18 @@ function account_deletion_tables(array $statements): array
 function account_deletion_files(PDO $pdo, int $userId): array
 {
     $delete = [];
-    $q = $pdo->prepare('SELECT stored_filename FROM uploaded_documents WHERE uploader_user_id = :u AND doc_category IN ("ID_CARD", "CERTIFICATE", "KYC_DOCUMENT")');
+    $q = $pdo->prepare(
+        'SELECT stored_filename FROM uploaded_documents
+         WHERE uploader_user_id = :u
+           AND (
+             doc_category IN ("ID_CARD", "CERTIFICATE", "KYC_DOCUMENT", "MEB_MYK_CERTIFICATE")
+             OR (
+               doc_category = "LEAD_PHOTO"
+               AND service_request_id IS NULL
+               AND NOT EXISTS (SELECT 1 FROM leads l WHERE l.id = uploaded_documents.lead_id AND l.assigned_job_id IS NOT NULL)
+             )
+           )'
+    );
     $q->execute([':u' => $userId]);
     foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $f) {
         $delete[] = 'documents/' . $f;
