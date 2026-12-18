@@ -23,7 +23,7 @@ $user   = require_authenticated_user(['MASTER']);
 function payout_load_row(PDO $pdo, int $userId): ?array
 {
     $q = $pdo->prepare(
-        'SELECT user_id, legal_name, tax_id_hash, iban_masked, iban_last4, provider, sub_merchant_key, status, updated_at,
+        'SELECT user_id, legal_name, tax_id_hash, tax_id_hash_v, iban_masked, iban_last4, provider, sub_merchant_key, status, updated_at,
                 provider_acceptance_ref, provider_accepted_at, transfer_method
          FROM pro_payout_profiles WHERE user_id = :id LIMIT 1'
     );
@@ -70,6 +70,17 @@ try {
         'message'   => 'Ödeme bilgileri şu an kaydedilemiyor; lütfen daha sonra tekrar deneyin.',
     ], 503);
 }
+try {
+    $idKey = identity_hash_key();
+} catch (RuntimeException $ex) {
+    log_security_audit('IDENTITY_HASH_KEY_MISSING', 'USER', (string)$user['id'], ['exception_type' => get_debug_type($ex)]);
+    json_response([
+        'status'    => 'error',
+        'errorCode' => 'IDENTITY_HASH_KEY_MISSING',
+        'message'   => 'Ödeme bilgileri şu an kaydedilemiyor; lütfen daha sonra tekrar deneyin.',
+    ], 503);
+}
+$newTaxHash = tax_id_hash($values['taxId'], $idKey);
 
 $pdo      = db();
 $existing = payout_load_row($pdo, (int)$user['id']);
@@ -77,12 +88,17 @@ $status   = payout_status_after_save($existing);
 
 // The TCKN given for payouts must be the one verified in KYC.
 if (($values['taxIdKind'] ?? '') === 'TCKN') {
-    $kyc = $pdo->prepare('SELECT tckn_sha256 FROM user_kyc_identities WHERE user_id = :u ORDER BY id DESC LIMIT 1');
+    $kyc = $pdo->prepare('SELECT tckn_sha256, tckn_hash_v FROM user_kyc_identities WHERE user_id = :u ORDER BY id DESC LIMIT 1');
     $kyc->execute([':u' => (int)$user['id']]);
-    $kycHash = $kyc->fetchColumn();
-    if (is_string($kycHash) && !hash_equals($kycHash, tax_id_hash($values['taxId']))) {
-        json_response(['status' => 'error', 'errorCode' => 'TAX_ID_MISMATCH',
-            'message' => 'T.C. Kimlik No, kimlik doğrulamanızdakiyle aynı olmalı.'], 400);
+    $kycRow = $kyc->fetch();
+    if (is_array($kycRow) && is_string($kycRow['tckn_sha256'] ?? null)) {
+        $expectedKycHash = (int)($kycRow['tckn_hash_v'] ?? IDENTITY_HASH_VERSION) === IDENTITY_HASH_LEGACY_VERSION
+            ? identity_legacy_hash($values['taxId'])
+            : $newTaxHash;
+        if (!hash_equals($kycRow['tckn_sha256'], $expectedKycHash)) {
+            json_response(['status' => 'error', 'errorCode' => 'TAX_ID_MISMATCH',
+                'message' => 'T.C. Kimlik No, kimlik doğrulamanızdakiyle aynı olmalı.'], 400);
+        }
     }
 }
 
@@ -98,7 +114,10 @@ if ($existing !== null) {
     } catch (Throwable) {
         $oldIban = '';
     }
-    $changed = !hash_equals($oldIban, $values['iban']) || !hash_equals((string)$existing['tax_id_hash'], tax_id_hash($values['taxId']));
+    $existingTaxCompare = (int)($existing['tax_id_hash_v'] ?? IDENTITY_HASH_VERSION) === IDENTITY_HASH_LEGACY_VERSION
+        ? identity_legacy_hash($values['taxId'])
+        : $newTaxHash;
+    $changed = !hash_equals($oldIban, $values['iban']) || !hash_equals((string)$existing['tax_id_hash'], $existingTaxCompare);
     if ($changed) {
         $inFlight = $pdo->prepare("SELECT
               (SELECT COUNT(*) FROM service_requests WHERE master_id = :u1 AND escrow_status IN ('FUNDS_HELD_IN_POOL', 'WORK_IN_PROGRESS', 'DISPUTED'))
@@ -118,16 +137,16 @@ if ($existing !== null) {
 }
 
 $stmt = $pdo->prepare(
-    'INSERT INTO pro_payout_profiles (user_id, legal_name, tax_id_hash, iban_encrypted, iban_masked, iban_last4, status, created_at, updated_at)
-     VALUES (:user_id, :legal_name, :tax_hash, :iban_enc, :iban_masked, :iban_last4, :status, NOW(), NOW())
+    'INSERT INTO pro_payout_profiles (user_id, legal_name, tax_id_hash, tax_id_hash_v, iban_encrypted, iban_masked, iban_last4, status, created_at, updated_at)
+     VALUES (:user_id, :legal_name, :tax_hash, 2, :iban_enc, :iban_masked, :iban_last4, :status, NOW(), NOW())
      ON DUPLICATE KEY UPDATE
-       legal_name = VALUES(legal_name), tax_id_hash = VALUES(tax_id_hash), iban_encrypted = VALUES(iban_encrypted),
+       legal_name = VALUES(legal_name), tax_id_hash = VALUES(tax_id_hash), tax_id_hash_v = 2, iban_encrypted = VALUES(iban_encrypted),
        provider_acceptance_ref = NULL, provider_accepted_at = NULL, transfer_method = NULL,
        iban_masked = VALUES(iban_masked), iban_last4 = VALUES(iban_last4), status = VALUES(status), updated_at = NOW()'
 );
 $stmt->bindValue(':user_id', (int)$user['id'], PDO::PARAM_INT);
 $stmt->bindValue(':legal_name', $values['legalName']);
-$stmt->bindValue(':tax_hash', tax_id_hash($values['taxId']));
+$stmt->bindValue(':tax_hash', $newTaxHash);
 $stmt->bindValue(':iban_enc', encrypt_iban($values['iban'], $key), PDO::PARAM_LOB);
 $stmt->bindValue(':iban_masked', mask_iban($values['iban']));
 $stmt->bindValue(':iban_last4', iban_last4($values['iban']));

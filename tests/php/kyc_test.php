@@ -29,7 +29,24 @@ check('letters', !validate_tckn_checksum('1000000014a'));
 check('all same digits', !validate_tckn_checksum('11111111111'));
 
 check('mask keeps only last two digits', tckn_masked('62601815964') === '*********64');
-check('hash is sha256 of the digits', tckn_hash('626 018 159 64') === hash('sha256', '62601815964'));
+$kycIdKey = base64_encode(str_repeat("\x37", 32));
+$prevKycIdKey = getenv(IDENTITY_HASH_KEY_ENV);
+putenv(IDENTITY_HASH_KEY_ENV);
+$missingKycKey = false;
+try {
+    tckn_hash('62601815964');
+} catch (RuntimeException $e) {
+    $missingKycKey = str_contains($e->getMessage(), IDENTITY_HASH_KEY_ENV);
+}
+check('tckn_hash throws when key missing', $missingKycKey);
+putenv(IDENTITY_HASH_KEY_ENV . '=' . $kycIdKey);
+$kycHash = tckn_hash('626 018 159 64');
+check('hash is keyed HMAC-SHA256 of the digits (not raw SHA-256)',
+    strlen($kycHash) === 64
+    && $kycHash === tckn_hash('62601815964')
+    && $kycHash !== hash('sha256', '62601815964')
+    && $kycHash !== tckn_hash('62601815964', str_repeat("\x38", 32)));
+$prevKycIdKey === false ? putenv(IDENTITY_HASH_KEY_ENV) : putenv(IDENTITY_HASH_KEY_ENV . '=' . $prevKycIdKey);
 
 $good = [
     'fullName'        => '  Mehmet   Usta ',

@@ -11,6 +11,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/profile.php';
+require_once __DIR__ . '/identity-hash.php';
 
 /** uploaded_documents.doc_category values an application may reference. */
 const KYC_DOC_CATEGORIES = ['ID_CARD', 'CERTIFICATE'];
@@ -30,10 +31,10 @@ function validate_tckn_checksum(string $tckn): bool
     return $d[9] === $d10 && $d[10] === (array_sum(array_slice($d, 0, 10)) % 10);
 }
 
-/** What goes into user_kyc_identities.tckn_sha256. */
-function tckn_hash(string $tckn): string
+/** What goes into user_kyc_identities.tckn_sha256 (v2 keyed HMAC-SHA256). */
+function tckn_hash(string $tckn, ?string $key = null): string
 {
-    return hash('sha256', preg_replace('/\s+/', '', $tckn) ?? '');
+    return identity_hash($tckn, $key);
 }
 
 /** CHAR(11) mask that keeps only the last two digits: *********64. */

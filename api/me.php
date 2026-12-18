@@ -212,12 +212,24 @@ if ($method === 'POST') {
             json_response(['status' => 'error', 'message' => $docErr, 'errors' => ['documentIds' => $docErr]], 400);
         }
         [$idCardDocId, $certDocId] = kyc_document_slots($docRows);
-        $tcknHash = tckn_hash($values['tckn']);
+        load_env_file();
+        try {
+            $idKey = identity_hash_key();
+        } catch (RuntimeException $ex) {
+            log_security_audit('IDENTITY_HASH_KEY_MISSING', 'USER', (string)$user['id'], ['exception_type' => get_debug_type($ex)]);
+            json_response([
+                'status'    => 'error',
+                'errorCode' => 'IDENTITY_HASH_KEY_MISSING',
+                'message'   => 'Kimlik doğrulama şu an kaydedilemiyor; lütfen daha sonra tekrar deneyin.',
+            ], 503);
+        }
+        $tcknHash = tckn_hash($values['tckn'], $idKey);
+        $legacyTcknHash = identity_legacy_hash($values['tckn']);
 
         $pdo->beginTransaction();
         try {
-            $dup = $pdo->prepare('SELECT user_id FROM user_kyc_identities WHERE tckn_sha256 = :h AND user_id <> :id LIMIT 1');
-            $dup->execute([':h' => $tcknHash, ':id' => $user['id']]);
+            $dup = $pdo->prepare('SELECT user_id FROM user_kyc_identities WHERE tckn_sha256 IN (:h, :h1) AND user_id <> :id LIMIT 1');
+            $dup->execute([':h' => $tcknHash, ':h1' => $legacyTcknHash, ':id' => $user['id']]);
             if ($dup->fetchColumn()) {
                 $pdo->rollBack();
                 log_security_audit('KYC_DUPLICATE_TCKN_REJECTED', 'USER', (string)$user['id']);
@@ -233,14 +245,14 @@ if ($method === 'POST') {
 
             if ($existingKyc === null) {
                 $pdo->prepare(
-                    'INSERT INTO user_kyc_identities (user_id, tckn_sha256, tckn_masked, kvkk_consent_at, escrow_contract_consent_at,
+                    'INSERT INTO user_kyc_identities (user_id, tckn_sha256, tckn_hash_v, tckn_masked, kvkk_consent_at, escrow_contract_consent_at,
                         kyc_status, document_id, certificate_document_id, rejection_reason, reviewed_by_admin_id, reviewed_at, created_at)
-                     VALUES (:id, :h, :m, NOW(), NOW(), "PENDING_REVIEW", :doc, :cert, NULL, NULL, NULL, NOW())'
+                     VALUES (:id, :h, 2, :m, NOW(), NOW(), "PENDING_REVIEW", :doc, :cert, NULL, NULL, NULL, NOW())'
                 )->execute([':id' => $user['id'], ':h' => $tcknHash, ':m' => tckn_masked($values['tckn']), ':doc' => $idCardDocId, ':cert' => $certDocId]);
             } else {
                 // Re-application after a rejection: same row, fresh review.
                 $pdo->prepare(
-                    'UPDATE user_kyc_identities SET tckn_sha256 = :h, tckn_masked = :m, kvkk_consent_at = NOW(),
+                    'UPDATE user_kyc_identities SET tckn_sha256 = :h, tckn_hash_v = 2, tckn_masked = :m, kvkk_consent_at = NOW(),
                         escrow_contract_consent_at = NOW(), kyc_status = "PENDING_REVIEW", document_id = :doc,
                         certificate_document_id = :cert, rejection_reason = NULL, reviewed_by_admin_id = NULL, reviewed_at = NULL
                      WHERE id = :kid'

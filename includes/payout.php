@@ -16,6 +16,8 @@ require_once __DIR__ . '/kyc.php';
 require_once __DIR__ . '/runtime-environment.php';
 
 /** Env var that holds the base64 32-byte AES key. */
+require_once __DIR__ . '/identity-hash.php';
+
 const PAYOUT_KEY_ENV = 'USTANOMI_PAYOUT_KEY';
 
 /** pro_payout_profiles.status values that allow bidding. */
@@ -88,10 +90,10 @@ function tax_id_kind(string $raw): ?string
     return validate_tckn_checksum($digits) ? 'TCKN' : null;
 }
 
-/** What goes into pro_payout_profiles.tax_id_hash. */
-function tax_id_hash(string $raw): string
+/** What goes into pro_payout_profiles.tax_id_hash (v2 keyed HMAC-SHA256). */
+function tax_id_hash(string $raw, ?string $key = null): string
 {
-    return hash('sha256', preg_replace('/\s+/', '', $raw) ?? '');
+    return identity_hash($raw, $key);
 }
 
 /** TR33 + 18 stars + last four digits (26 chars, same length as the IBAN). */

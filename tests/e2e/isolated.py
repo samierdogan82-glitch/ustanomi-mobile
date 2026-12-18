@@ -2,14 +2,14 @@
 import argparse
 import base64
 import os
-from pathlib import Path
 import secrets
 import shutil
 import socket
 import subprocess as sp
 import tempfile
 import time
-from contextlib import contextmanager, ExitStack
+from contextlib import ExitStack, contextmanager
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 HOST = "127.0.0.1"
@@ -176,7 +176,8 @@ def run(tmp, php, mysql_bin, scenario):
                 fixture = dict(env, DB_HOST=HOST, DB_PORT=str(dbport), DB_NAME=dbname, DB_USER="pilot",
                                DB_PASS=password, USTANOMI_UPLOAD_ROOT=str(app / "uploads"), USTANOMI_ENV="production",
                                USTANOMI_PAYMENT_PROVIDER="paytr", PAYTR_TEST_MODE="0", USTANOMI_SMS_PROVIDER="fake",
-                               USTANOMI_PAYOUT_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
+                               USTANOMI_PAYOUT_KEY=base64.b64encode(secrets.token_bytes(32)).decode(),
+                               USTANOMI_ID_HASH_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
                 cli = [str(php), "-d", "allow_url_fopen=0", "-d", "zend.exception_ignore_args=1",
                        "-d", "disable_functions=curl_exec,curl_multi_exec,mail,fsockopen,pfsockopen,stream_socket_client",
                        "tests/e2e/payout_export.php"]
@@ -192,7 +193,8 @@ def run(tmp, php, mysql_bin, scenario):
                            E2E_BASE=f"http://{HOST}:{port}", E2E_TMP=str(tmp),
                            E2E_PHONES=phones, E2E_OTP=otp, USTANOMI_REVIEW_PHONES=phones,
                            USTANOMI_REVIEW_OTP=otp, USTANOMI_PAYMENT_PROVIDER="fake", ALLOW_FAKE_GATEWAY="1",
-                           USTANOMI_SMS_PROVIDER="fake", USTANOMI_SMS_FALLBACK="0", USTANOMI_ENV="test")
+                           USTANOMI_SMS_PROVIDER="fake", USTANOMI_SMS_FALLBACK="0", USTANOMI_ENV="test",
+                           USTANOMI_ID_HASH_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
                 script = "tests/e2e/" + test + "_http.php"
                 if test in ("n03_auth", "pilot"):
                     cfg["ADMIN_TOTP_KEY"] = base64.b64encode(secrets.token_bytes(32)).decode("ascii")

@@ -41,7 +41,25 @@ check('vkn recognised', tax_id_kind('1234567890') === 'VKN');
 check('9 digits refused', tax_id_kind('123456789') === null);
 check('12 digits refused', tax_id_kind('123456789012') === null);
 check('letters refused', tax_id_kind('12345678a0') === null);
-check('tax hash is sha256 of digits', tax_id_hash('626 018 159 64') === hash('sha256', '62601815964'));
+$idKeyB64 = base64_encode(str_repeat("\x51", 32));
+$idKey2B64 = base64_encode(str_repeat("\x52", 32));
+$prevIdEnv = getenv(IDENTITY_HASH_KEY_ENV);
+putenv(IDENTITY_HASH_KEY_ENV);
+$missingIdKey = false;
+try {
+    tax_id_hash('62601815964');
+} catch (RuntimeException $e) {
+    $missingIdKey = str_contains($e->getMessage(), IDENTITY_HASH_KEY_ENV);
+}
+check('tax hash fails closed when identity hash key missing', $missingIdKey);
+putenv(IDENTITY_HASH_KEY_ENV . '=' . $idKeyB64);
+$taxHash1 = tax_id_hash('626 018 159 64');
+check('tax hash is keyed HMAC-SHA256 of digits (not raw SHA-256)',
+    strlen($taxHash1) === 64
+    && $taxHash1 === tax_id_hash('62601815964')
+    && $taxHash1 !== hash('sha256', '62601815964')
+    && $taxHash1 !== tax_id_hash('62601815964', base64_decode($idKey2B64, true)));
+$prevIdEnv === false ? putenv(IDENTITY_HASH_KEY_ENV) : putenv(IDENTITY_HASH_KEY_ENV . '=' . $prevIdEnv);
 
 // --- encryption -------------------------------------------------------------
 $keyB64 = base64_encode(str_repeat("\x42", 32));
@@ -147,7 +165,7 @@ check('provider key wins', payout_sub_merchant_key(['provider' => 'IYZICO', 'sub
 $row = [
     'user_id'        => 7,
     'legal_name'     => 'Mehmet <Usta>',
-    'tax_id_hash'    => hash('sha256', '62601815964'),
+    'tax_id_hash'    => identity_hash('62601815964', base64_decode($idKeyB64, true)),
     'iban_encrypted' => $blob,
     'iban_masked'    => 'TR33******************1326',
     'iban_last4'     => '1326',
