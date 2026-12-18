@@ -4,6 +4,9 @@ import '../../core/areas.dart';
 import 'lead_models.dart';
 
 class ScheduleInputs {
+  String serviceLocation = 'CUSTOMER';
+  String visitKind = 'START';
+  final TextEditingController endDay = TextEditingController();
   final TextEditingController district = TextEditingController();
   final TextEditingController address = TextEditingController();
   final TextEditingController budget = TextEditingController();
@@ -17,6 +20,7 @@ class ScheduleInputs {
       address,
       budget,
       day,
+      endDay,
       from,
       until
     ]) {
@@ -25,7 +29,7 @@ class ScheduleInputs {
   }
 }
 
-class LeadScheduleFields extends StatelessWidget {
+class LeadScheduleFields extends StatefulWidget {
   const LeadScheduleFields(
       {super.key,
       required this.fields,
@@ -37,7 +41,17 @@ class LeadScheduleFields extends StatelessWidget {
   final Map<String, String> errors;
   final bool direct;
 
-  Future<void> _day(BuildContext context) async {
+  @override
+  State<LeadScheduleFields> createState() => _LeadScheduleFieldsState();
+}
+
+class _LeadScheduleFieldsState extends State<LeadScheduleFields> {
+  ScheduleInputs get fields => widget.fields;
+  Map<String, String> get errors => widget.errors;
+  String get city => widget.city;
+  bool get direct => widget.direct;
+
+  Future<void> _day(BuildContext context, TextEditingController field) async {
     final DateTime now =
         turkeyClock(DateTime.now().millisecondsSinceEpoch ~/ 1000);
     final DateTime? selected = await showDatePicker(
@@ -48,7 +62,7 @@ class LeadScheduleFields extends StatelessWidget {
         cancelText: 'Vazgeç',
         confirmText: 'Seç');
     if (selected != null && context.mounted) {
-      fields.day.text = visitDay(selected);
+      field.text = visitDay(selected);
     }
   }
 
@@ -87,7 +101,7 @@ class LeadScheduleFields extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<String> districts = districtsOf(city);
+    final List<String> districts = prioritizedDistricts(city);
     return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -112,9 +126,37 @@ class LeadScheduleFields extends StatelessWidget {
                 decoration: InputDecoration(
                     labelText: 'İlçe', errorText: errors['district'])),
           const SizedBox(height: 16),
+          DropdownMenu<String>(
+            key: const Key('service-location'),
+            label: const Text('Hizmet yeri'),
+            expandedInsets: EdgeInsets.zero,
+            initialSelection: fields.serviceLocation,
+            dropdownMenuEntries: const [
+              DropdownMenuEntry(value: 'CUSTOMER', label: 'Müşteri adresi'),
+              DropdownMenuEntry(value: 'WORKSHOP', label: 'Usta atölyesi'),
+            ],
+            onSelected: (value) => setState(() {
+              fields.serviceLocation = value ?? 'CUSTOMER';
+              if (value == 'WORKSHOP') fields.address.clear();
+            }),
+          ),
+          const SizedBox(height: 16),
           Text('Randevu · Türkiye saati',
               style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 10),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'SURVEY', label: Text('Keşif')),
+              ButtonSegment(value: 'START', label: Text('İş başlangıcı')),
+            ],
+            selected: {fields.visitKind},
+            onSelectionChanged: (v) =>
+                setState(() => fields.visitKind = v.first),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+              'Uzun işlerde yalnız keşif veya başlangıç saatlerini ayırabilirsiniz. Birkaç günü ayırmak için bitiş tarihini de seçin.'),
+          const SizedBox(height: 12),
           TextField(
             key: const Key('slot-day'),
             controller: fields.day,
@@ -125,7 +167,20 @@ class LeadScheduleFields extends StatelessWidget {
                 suffixIcon: IconButton(
                     tooltip: 'Takvimden seç',
                     icon: const Icon(Icons.calendar_today_outlined),
-                    onPressed: () => _day(context))),
+                    onPressed: () => _day(context, fields.day))),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('slot-end-day'),
+            controller: fields.endDay,
+            keyboardType: TextInputType.datetime,
+            decoration: InputDecoration(
+                labelText: 'Bitiş günü (isteğe bağlı)',
+                hintText: 'Boşsa aynı gün',
+                suffixIcon: IconButton(
+                    tooltip: 'Bitiş gününü seç',
+                    icon: const Icon(Icons.calendar_today_outlined),
+                    onPressed: () => _day(context, fields.endDay))),
           ),
           const SizedBox(height: 12),
           Row(children: <Widget>[
@@ -151,18 +206,22 @@ class LeadScheduleFields extends StatelessWidget {
               ? 'Talep yalnız seçtiğiniz ustaya gider.'
               : 'İlçe, saat, varsa bütçe ve iş detaylarını bölgenizde uygun olan doğrulanmış ustalar görebilir.'),
           const SizedBox(height: 12),
-          TextField(
-              controller: fields.address,
-              maxLength: 360,
-              enableSuggestions: false,
-              autocorrect: false,
-              decoration: InputDecoration(
-                  labelText: 'Özel adres',
-                  errorText: errors['address'],
-                  prefixIcon: const Icon(Icons.lock_outline),
-                  helperMaxLines: 4,
-                  helperText:
-                      'Adres, ödeme doğrulanınca yalnız sizin ve seçilen ustanın İşlerim ekranında açılır. Başlığa, açıklamaya veya fotoğrafa adres eklemeyin.')),
+          if (fields.serviceLocation == 'WORKSHOP')
+            const Text(
+                'Atölyenin açık adresi ödeme doğrulanınca İşlerim ekranında görünür.')
+          else
+            TextField(
+                controller: fields.address,
+                maxLength: 360,
+                enableSuggestions: false,
+                autocorrect: false,
+                decoration: InputDecoration(
+                    labelText: 'Özel adres',
+                    errorText: errors['address'],
+                    prefixIcon: const Icon(Icons.lock_outline),
+                    helperMaxLines: 4,
+                    helperText:
+                        'Adres, ödeme doğrulanınca yalnız sizin ve seçilen ustanın İşlerim ekranında açılır. Başlığa, açıklamaya veya fotoğrafa adres eklemeyin.')),
         ]);
   }
 }

@@ -21,7 +21,7 @@ if ($phone === null) {
         'message'=>'Geçerli bir Türkiye cep telefonu numarası (+90 5XX...) girin.'], 400);
 }
 $serviceTitle = mask_phone_numbers(trim((string)($payload['serviceTitle'] ?? '')));
-$category = mask_phone_numbers(trim((string)($payload['category'] ?? 'Genel Tadilat')));
+$category = mask_phone_numbers(trim((string)($payload['category'] ?? 'Tadilat & Dekorasyon')));
 // purpose=login: plain sign-in, no job title and no lead on verify. Without it
 // this is the quote flow (verify_otp.php opens a lead with the title).
 $loginOnly    = ($payload['purpose'] ?? '') === 'login';

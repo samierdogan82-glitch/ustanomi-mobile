@@ -21,18 +21,28 @@ class ProfessionCluster {
   final IconData icon;
   final int hue;
 
-  /// One line under the card title ("Tadilat, tesisat, temizlik").
+  /// One line under the card title ("Özel mobilya, tadilat, klima").
   final String tagline;
 
   Color color({double saturation = 0.55, double lightness = 0.52}) =>
       HSLColor.fromAHSL(1, hue.toDouble(), saturation, lightness).toColor();
 }
 
+const List<String> kPilotProfessions = <String>[
+  'Özel Mobilya & İç Mimari',
+  'Tadilat & Dekorasyon',
+  'Klima & İklimlendirme',
+  'Oto Detailing & Kaplama',
+];
+
 const List<ProfessionCluster> kProfessionClusters = <ProfessionCluster>[
   ProfessionCluster(
     'HOME_TECH',
     'Ev',
     <String>[
+      'Özel Mobilya & İç Mimari',
+      'Tadilat & Dekorasyon',
+      'Klima & İklimlendirme',
       'Elektrik',
       'Tesisat',
       'Klima & Kombi',
@@ -44,12 +54,13 @@ const List<ProfessionCluster> kProfessionClusters = <ProfessionCluster>[
     ],
     icon: Icons.home_repair_service_rounded,
     hue: 28,
-    tagline: 'Tadilat, tesisat, temizlik',
+    tagline: 'Özel mobilya, tadilat, klima',
   ),
   ProfessionCluster(
     'AUTO_LOGISTICS',
     'Oto & Lojistik',
     <String>[
+      'Oto Detailing & Kaplama',
       'Oto Servis',
       'Oto Elektrik',
       'Lastik & Jant',
@@ -58,7 +69,7 @@ const List<ProfessionCluster> kProfessionClusters = <ProfessionCluster>[
     ],
     icon: Icons.local_shipping_rounded,
     hue: 205,
-    tagline: 'Araç bakımı, nakliye, kurye',
+    tagline: 'Detailing, kaplama, araç bakımı',
   ),
   ProfessionCluster(
     'DIGITAL_AI',
@@ -137,6 +148,34 @@ const List<ProfessionCluster> kProfessionClusters = <ProfessionCluster>[
 /// Services (alt hizmetler) under each profession: the chips Explore shows
 /// once a profession is picked, and what the request form suggests.
 const Map<String, List<String>> kProfessionServices = <String, List<String>>{
+  'Özel Mobilya & İç Mimari': <String>[
+    'Özel ölçü mutfak',
+    'İç mimari proje',
+    '3B tasarım',
+    'Gömme gardırop',
+    'TV ünitesi',
+  ],
+  'Tadilat & Dekorasyon': <String>[
+    'Salon boyası',
+    'Banyo yenileme',
+    'Alçı tamiri',
+    'Dekoratif sıva',
+    'Anahtar teslim tadilat',
+  ],
+  'Klima & İklimlendirme': <String>[
+    'Klima montajı',
+    'Kombi bakımı',
+    'Isı pompası',
+    'VRF sistemleri',
+    'Havalandırma',
+  ],
+  'Oto Detailing & Kaplama': <String>[
+    'Seramik kaplama',
+    'PPF kaplama',
+    'Cam filmi',
+    'Detaylı temizlik',
+    'Pasta cila',
+  ],
   'Elektrik': <String>[
     'Priz & anahtar',
     'Sigorta panosu',
@@ -461,20 +500,18 @@ const Map<String, List<String>> kProfessionServices = <String, List<String>>{
 
 /// (profession, service) pairs the Explore "Popüler hizmetler" strip shows.
 const List<(String, String)> kPopularServices = <(String, String)>[
-  ('Tesisat', 'Su kaçağı tespiti'),
-  ('Klima & Kombi', 'Klima montajı'),
-  ('Temizlik', 'Ev temizliği'),
-  ('Nakliyat', 'Evden eve nakliyat'),
-  ('Elektrik', 'Sigorta panosu'),
-  ('Mobilya Montaj', 'Mutfak dolabı montajı'),
-  ('Fotoğraf & Video', 'Düğün çekimi'),
-  ('Grafik Tasarım', 'Logo tasarımı'),
-  ('Özel Ders', 'LGS hazırlık'),
-  ('Kuaför & Berber', 'Saç kesimi'),
-  ('Oto Servis', 'Periyodik bakım'),
-  ('Yazılım & Web', 'Web sitesi'),
-  ('Müzik & Enstrüman Dersi', 'Gitar dersi'),
-  ('Resim & İllüstrasyon', 'Portre siparişi'),
+  ('Özel Mobilya & İç Mimari', 'Özel ölçü mutfak'),
+  ('Tadilat & Dekorasyon', 'Salon boyası'),
+  ('Klima & İklimlendirme', 'Klima montajı'),
+  ('Oto Detailing & Kaplama', 'Seramik kaplama'),
+  ('Özel Mobilya & İç Mimari', 'İç mimari proje'),
+  ('Tadilat & Dekorasyon', 'Banyo yenileme'),
+  ('Klima & İklimlendirme', 'Kombi bakımı'),
+  ('Oto Detailing & Kaplama', 'PPF kaplama'),
+  ('Özel Mobilya & İç Mimari', '3B tasarım'),
+  ('Tadilat & Dekorasyon', 'Alçı tamiri'),
+  ('Klima & İklimlendirme', 'Isı pompası'),
+  ('Oto Detailing & Kaplama', 'Cam filmi'),
 ];
 
 /// Codes the app used before the clusters matched the server; old posts may

@@ -27,6 +27,8 @@ class AuthUser {
     this.isVerifiedMaster = false,
     this.city = '',
     this.district = '',
+    this.serviceDistricts = const [],
+    this.hasWorkshopAddress = false,
     this.workMode = 'ONSITE',
     this.warrantyMonths = 0,
     this.professionTitle = '',
@@ -50,6 +52,8 @@ class AuthUser {
 
   /// District (ilçe) of the pro's public profile; '' when not set.
   final String district;
+  final List<String> serviceDistricts;
+  final bool hasWorkshopAddress;
 
   /// How the pro works: ONSITE / REMOTE / WORKSHOP / HYBRID
   /// (`pro_social_profiles.work_mode`) and the warranty promised in months.
@@ -99,9 +103,14 @@ class AuthUser {
         isVerifiedMaster: j['isVerifiedMaster'] == true,
         city: '${j['city'] ?? ''}',
         district: '${j['district'] ?? ''}',
+        serviceDistricts:
+            (j['serviceDistricts'] as List?)?.whereType<String>().toList() ??
+                const [],
+        hasWorkshopAddress: j['hasWorkshopAddress'] == true,
         workMode: '${j['workMode'] ?? 'ONSITE'}',
         warrantyMonths: _count(j['warrantyMonths']),
-        professionTitle: '${j['professionTitle'] ?? ''}',
+        professionTitle:
+            '${j['professionTitle'] ?? ''}'.replaceAll('&amp;', '&'),
         needsConsent: j['needsConsent'] == true,
         serverTermsVersion: j['termsVersion'] is String &&
                 (j['termsVersion'] as String).isNotEmpty
@@ -135,6 +144,8 @@ class AuthUser {
         'isVerifiedMaster': isVerifiedMaster,
         'city': city,
         'district': district,
+        'serviceDistricts': serviceDistricts,
+        'hasWorkshopAddress': hasWorkshopAddress,
         'workMode': workMode,
         'warrantyMonths': warrantyMonths,
         'professionTitle': professionTitle,
@@ -157,6 +168,8 @@ class AuthUser {
           bool? isVerifiedMaster,
           String? city,
           String? district,
+          List<String>? serviceDistricts,
+          bool? hasWorkshopAddress,
           String? workMode,
           int? warrantyMonths,
           String? professionTitle,
@@ -181,6 +194,8 @@ class AuthUser {
         isVerifiedMaster: isVerifiedMaster ?? this.isVerifiedMaster,
         city: city ?? this.city,
         district: district ?? this.district,
+        serviceDistricts: serviceDistricts ?? this.serviceDistricts,
+        hasWorkshopAddress: hasWorkshopAddress ?? this.hasWorkshopAddress,
         workMode: workMode ?? this.workMode,
         warrantyMonths: warrantyMonths ?? this.warrantyMonths,
         professionTitle: professionTitle ?? this.professionTitle,
@@ -205,6 +220,8 @@ class ProfileUpdate {
       {required this.fullName,
       this.city,
       this.district,
+      this.serviceDistricts,
+      this.workshopAddress,
       this.workMode,
       this.warrantyMonths,
       this.handle,
@@ -218,6 +235,8 @@ class ProfileUpdate {
 
   /// Pro profile district; like [bio], '' clears it and null leaves it.
   final String? district;
+  final List<String>? serviceDistricts;
+  final String? workshopAddress;
 
   /// Pro only: ONSITE / REMOTE / WORKSHOP / HYBRID, and warranty 0..60
   /// months; null = not sent.
@@ -265,6 +284,8 @@ class ProfileUpdate {
         'fullName': fullName.trim(),
         if ((city ?? '').isNotEmpty) 'city': city,
         if (district != null) 'district': district!.trim(),
+        if (serviceDistricts != null) 'serviceDistricts': serviceDistricts,
+        if (workshopAddress != null) 'workshopAddress': workshopAddress!.trim(),
         if (workMode != null) 'workMode': workMode,
         if (warrantyMonths != null) 'warrantyMonths': warrantyMonths,
         if (normalizedHandle.isNotEmpty) 'handle': normalizedHandle,
@@ -532,6 +553,8 @@ class DemoAuthRepository implements AuthRepository {
       isVerifiedMaster: pro,
       city: update.city ?? '',
       district: update.district?.trim() ?? '',
+      serviceDistricts: update.serviceDistricts ?? const [],
+      hasWorkshopAddress: (update.workshopAddress ?? '').trim().isNotEmpty,
       workMode: update.workMode ?? 'ONSITE',
       warrantyMonths: update.warrantyMonths ?? 0,
       professionTitle: update.professionTitle?.trim() ?? '',
@@ -559,6 +582,8 @@ class DemoAuthRepository implements AuthRepository {
       handle: '@${application.normalizedHandle}',
       isVerifiedMaster: false,
       city: application.city.trim(),
+      district: application.serviceDistricts.firstOrNull ?? '',
+      serviceDistricts: application.serviceDistricts,
       professionTitle: application.professionTitle.trim(),
       kycStatus: KycStatus.pending,
     );

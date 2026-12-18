@@ -18,8 +18,8 @@ void main() {
             category: c,
             city: 'İstanbul',
             district: 'Kadıköy',
-            slotStart: visitEpoch('02.01.2099','14:00'),
-            slotEnd: visitEpoch('02.01.2099','15:00'),
+            slotStart: visitEpoch('02.01.2099', '14:00'),
+            slotEnd: visitEpoch('02.01.2099', '15:00'),
             privateAddress: 'Örnek Sokak No 15',
             details: det,
             urgency: 'Esnek');
@@ -99,7 +99,7 @@ void main() {
     await tester.pump();
     await tester.enterText(find.byType(TextField).at(1),
         'Batarya değişimi, 2 adet, hafta sonu uygun.');
-    await fillSchedule(tester, 'Kadıköy');
+    await fillSchedule(tester, 'Meram');
     await tester.dragUntilVisible(find.text('Talebi yayınla'),
         find.byType(ListView).first, const Offset(0, -300));
     await tester.ensureVisible(find.text('Talebi yayınla'));
@@ -108,7 +108,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
 
-    expect(created?.district, 'Kadıköy');
+    expect(created?.district, 'Meram');
     expect(created?.budgetKurus, 250050);
     expect(created?.summary, contains('14:30–15:30'));
     expect(created?.category, 'Tesisat');

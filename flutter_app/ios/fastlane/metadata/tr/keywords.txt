@@ -1,1 +1,1 @@
-usta,uzman,tadilat,tesisat,elektrik,boya,marangoz,ev yenileme,tamir,teklif,hizmet
+usta,mobilya,iç mimar,tadilat,dekorasyon,klima,kombi,oto detailing,seramik kaplama,konya,teklif

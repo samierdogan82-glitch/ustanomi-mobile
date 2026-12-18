@@ -290,11 +290,17 @@ class _JobCardState extends ConsumerState<_JobCard> {
               ]),
               const SizedBox(height: 10),
               _Party(job: job, isPro: isPro),
-              if (job.privateAddress != null && !job.visit.refundPending &&
+              if (job.visit.at != null)
+                Text(
+                    "${job.visitKind == 'SURVEY' ? 'Keşif' : 'İş başlangıcı'} · ${job.serviceLocation == 'WORKSHOP' ? 'Usta atölyesi' : 'Müşteri adresi'}"),
+              if (job.privateAddress != null &&
+                  !job.visit.refundPending &&
                   (held || job.escrowStatus == 'WORK_IN_PROGRESS'))
                 ExpansionTile(
                   leading: const Icon(Icons.lock_outline),
-                  title: Text('Hizmet adresi · ${job.district} / ${job.city}'),
+                  title: Text(job.serviceLocation == 'WORKSHOP'
+                      ? 'Atölye adresi · ${job.city}'
+                      : 'Hizmet adresi · ${job.district} / ${job.city}'),
                   children: <Widget>[Text(job.privateAddress!)],
                 ),
               const SizedBox(height: 12),
@@ -386,7 +392,8 @@ class _JobCardState extends ConsumerState<_JobCard> {
                   padding: const EdgeInsets.only(top: 6),
                   child: Wrap(spacing: 4, children: <Widget>[
                     if (job.paymentReference != null &&
-                        ref.watch(jobsRepositoryProvider) is! DemoJobsRepository)
+                        ref.watch(jobsRepositoryProvider)
+                            is! DemoJobsRepository)
                       TextButton.icon(
                         key: Key('support-${job.id}'),
                         onPressed: () => showModalBottomSheet<void>(

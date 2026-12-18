@@ -43,6 +43,7 @@ class ProApplication {
     this.tckn = '',
     this.professionTitle = '',
     this.city = '',
+    this.serviceDistricts = const [],
     this.handle = '',
     this.documents = const <KycDocument>[],
     this.escrowConsent = false,
@@ -52,6 +53,7 @@ class ProApplication {
   final String tckn;
   final String professionTitle;
   final String city;
+  final List<String> serviceDistricts;
   final String handle; // without '@'
   final List<KycDocument> documents;
   final bool escrowConsent;
@@ -68,6 +70,7 @@ class ProApplication {
     String? tckn,
     String? professionTitle,
     String? city,
+    List<String>? serviceDistricts,
     String? handle,
     List<KycDocument>? documents,
     bool? escrowConsent,
@@ -77,6 +80,7 @@ class ProApplication {
         tckn: tckn ?? this.tckn,
         professionTitle: professionTitle ?? this.professionTitle,
         city: city ?? this.city,
+        serviceDistricts: serviceDistricts ?? this.serviceDistricts,
         handle: handle ?? this.handle,
         documents: documents ?? this.documents,
         escrowConsent: escrowConsent ?? this.escrowConsent,
@@ -110,8 +114,7 @@ class ProApplication {
         if (documents.length > kKycMaxDocuments)
           'documentIds': 'En fazla $kKycMaxDocuments belge eklenebilir.',
         if (!escrowConsent)
-          'escrowConsent':
-              'KVKK metnini ve ödeme koşullarını onaylayın.',
+          'escrowConsent': 'KVKK metnini ve ödeme koşullarını onaylayın.',
       };
 
   Map<String, String> validate() => <String, String>{
@@ -126,6 +129,7 @@ class ProApplication {
         'tckn': normalizeTckn(tckn),
         'professionTitle': professionTitle.trim(),
         'city': city.trim(),
+        if (serviceDistricts.isNotEmpty) 'serviceDistricts': serviceDistricts,
         'handle': normalizedHandle,
         'documentIds': documents.map((KycDocument d) => d.id).toList(),
         'escrowConsent': escrowConsent,

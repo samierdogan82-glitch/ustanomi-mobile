@@ -53,6 +53,14 @@ check('warranty negative / text rejected', isset(validate_profile_update(['fullN
 check('unknown work mode rejected', isset(validate_profile_update(['fullName' => 'Ali Can', 'workMode' => 'TELEPATHY'], 'MASTER')['errors']['workMode']));
 check('absent work mode / warranty untouched', !isset(validate_profile_update(['fullName' => 'Ali Can'], 'MASTER')['values']['workMode']) && !isset(validate_profile_update(['fullName' => 'Ali Can'], 'MASTER')['values']['warrantyMonths']));
 check('customers ignore work mode', !isset(validate_profile_update(['fullName' => 'Ali Can', 'workMode' => 'REMOTE'], 'CUSTOMER')['values']['workMode']));
+$k3 = ['fullName'=>'Ali Can','city'=>'Konya','serviceDistricts'=>['Meram','Selçuklu','Karatay']];
+$areas = validate_profile_update($k3, 'MASTER')['values'];
+check('K3 primary area for legacy clients', $areas['district'] === 'Meram'
+    && json_decode($areas['serviceDistricts'],true) === $k3['serviceDistricts']);
+foreach ([['Meram','Kadıköy'], ['Meram','Meram'], [['Meram']], 'Meram'] as $bad) {
+    check('invalid districts', isset(validate_profile_update(['serviceDistricts'=>$bad]+$k3, 'MASTER')['errors']['serviceDistricts']));
+}
+check('non-pro cannot set coverage', !isset(validate_profile_update($k3,'CUSTOMER')['values']['serviceDistricts']));
 $wmPayload = me_user_payload(['id' => 1, 'full_name' => 'A B', 'role' => 'MASTER'], ['work_mode' => 'HYBRID', 'warranty_months' => '6']);
 check('payload carries workMode and warrantyMonths', $wmPayload['workMode'] === 'HYBRID' && $wmPayload['warrantyMonths'] === 6);
 check('payload defaults work mode to ONSITE', me_user_payload(['id' => 1, 'full_name' => 'A B', 'role' => 'MASTER'], [])['workMode'] === 'ONSITE');
@@ -64,7 +72,7 @@ check('migration drops the Kadıköy placeholder', str_contains((string)file_get
 $me = (string)file_get_contents(__DIR__ . '/../../api/me.php');
 check('me.php stores district on update and become_pro', substr_count($me, "'district' => 'district'") === 1 && substr_count($me, 'district = :d') === 1 && substr_count($me, 'city, district) VALUES') === 1);
 check('me.php loads district', str_contains($me, 'AS city, sp.district,'));
-check('me.php stores and loads work mode + warranty', str_contains($me, "'workMode' => 'work_mode', 'warrantyMonths' => 'warranty_months'") && str_contains($me, 'sp.work_mode, sp.warranty_months'));
+check('me.php stores and loads work mode + warranty', str_contains($me, 'work_mode = COALESCE(?, work_mode)') && str_contains($me, "'warrantyMonths' => 'warranty_months'") && str_contains($me, 'sp.work_mode, sp.warranty_months'));
 check('schema has work_mode + warranty_months', str_contains($schema, "work_mode ENUM('ONSITE', 'REMOTE', 'WORKSHOP', 'HYBRID') NOT NULL DEFAULT 'ONSITE'") && str_contains($schema, 'warranty_months TINYINT UNSIGNED NOT NULL DEFAULT 0'));
 
 $payload = me_user_payload(

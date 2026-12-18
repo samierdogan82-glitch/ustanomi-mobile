@@ -28,10 +28,10 @@ VideoUploadDraft _draft({
 /// The button sits below the fold of the lazy ListView.
 Future<void> tapPublish(WidgetTester tester) async {
   final Finder btn = find.widgetWithText(FilledButton, 'Paylaş');
-  await tester.scrollUntilVisible(btn, 200,
+  await tester.scrollUntilVisible(btn, 100,
       scrollable: find.byType(Scrollable).first);
-  // Already built but off screen: the jump above needs a frame to land.
-  await tester.pump();
+  await tester.ensureVisible(btn);
+  await tester.pumpAndSettle();
   await tester.tap(btn);
 }
 
@@ -113,9 +113,18 @@ void main() {
     expect(find.text('Başlık en az 4 karakter olmalı.'), findsOneWidget);
     expect(published, isNull);
 
+    await tester.ensureVisible(find.byType(TextField).first);
+    await tester.pumpAndSettle();
     await tester.enterText(
         find.byType(TextField).first, 'Mutfak dolabı montajı');
-    await tester.tap(find.text('Mobilya Montaj'));
+    await tester.pumpAndSettle();
+    final Finder cat = find.widgetWithText(FilterChip, 'Mobilya Montaj');
+    await tester.scrollUntilVisible(cat, 100,
+        scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(cat);
+    await tester.pumpAndSettle();
+    await tester.tap(cat);
+    await tester.pumpAndSettle();
     await tapPublish(tester);
     await tester.pump(const Duration(milliseconds: 35));
     expect(find.byType(LinearProgressIndicator), findsOneWidget);

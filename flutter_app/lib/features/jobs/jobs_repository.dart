@@ -175,9 +175,9 @@ class DemoJobsRepository implements JobsRepository {
       requestCode: 'JOB-103-7',
       customerId: 9,
       masterId: 2,
-      category: 'Klima & Kombi',
-      city: 'Ankara',
-      district: 'Çankaya',
+      category: 'Klima & İklimlendirme',
+      city: 'Konya',
+      district: 'Meram',
       title: 'Kombi bakımı',
       description: 'Yıllık bakım, petek temizliği dahil.',
       amountKurus: 240000,
@@ -231,8 +231,7 @@ class DemoJobsRepository implements JobsRepository {
           'warranty': 'Ek garanti yok',
           'warrantyTerms': kWarrantyTerms['Ek garanti yok'],
         },
-        'terms':
-            'Ödemen iş onaylanana kadar PayTR\'de bekler.',
+        'terms': 'Ödemen iş onaylanana kadar PayTR\'de bekler.',
         'service': <String, Object?>{'title': job.title},
         'price': <String, Object?>{
           'proShareKurus': job.amountKurus - fee,

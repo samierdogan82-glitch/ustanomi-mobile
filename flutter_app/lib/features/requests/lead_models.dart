@@ -11,6 +11,8 @@ class Lead {
     required this.category,
     required this.city,
     this.district = '',
+    this.serviceLocation = 'CUSTOMER',
+    this.visitKind = 'START',
     this.slotStart,
     this.slotEnd,
     this.budgetKurus,
@@ -39,6 +41,8 @@ class Lead {
   final String category;
   final String city;
   final String district;
+  final String serviceLocation;
+  final String visitKind;
   final int? slotStart;
   final int? slotEnd;
   final int? budgetKurus;
@@ -76,8 +80,12 @@ class Lead {
     if (slotStart != null && slotEnd != null) {
       final DateTime from = turkeyClock(slotStart!);
       final DateTime to = turkeyClock(slotEnd!);
+      final endDay = visitDay(from) == visitDay(to) ? '' : '${visitDay(to)} · ';
+      final kind = visitKind == 'SURVEY' ? 'Keşif' : 'İş başlangıcı';
+      final place =
+          serviceLocation == 'WORKSHOP' ? 'Usta atölyesi' : 'Müşteri adresi';
       text.write(
-          '\n${visitDay(from)} · ${visitHour(from)}–${visitHour(to)} (TSİ)');
+          '\n$kind · $place\n${visitDay(from)} · ${visitHour(from)}–$endDay${visitHour(to)} (TSİ)');
     }
     if (budgetKurus != null) {
       text.write(
@@ -121,9 +129,12 @@ class Lead {
   factory Lead.fromJson(Map<String, Object?> j) => Lead(
         leadId: int.tryParse('${j['leadId'] ?? j['lead_id'] ?? 0}') ?? 0,
         serviceTitle: '${j['serviceTitle'] ?? j['service_title'] ?? ''}',
-        category: '${j['category'] ?? ''}',
+        category: '${j['category'] ?? ''}'.replaceAll('&amp;', '&'),
         city: '${j['city'] ?? ''}',
         district: '${j['district'] ?? ''}',
+        serviceLocation:
+            j['serviceLocation'] == 'WORKSHOP' ? 'WORKSHOP' : 'CUSTOMER',
+        visitKind: j['visitKind'] == 'SURVEY' ? 'SURVEY' : 'START',
         slotStart: j['slotStart'] as int?,
         slotEnd: j['slotEnd'] as int?,
         budgetKurus: j['budgetKurus'] as int?,
@@ -173,6 +184,8 @@ class Lead {
         category: category,
         city: city,
         district: district,
+        serviceLocation: serviceLocation,
+        visitKind: visitKind,
         slotStart: slotStart,
         slotEnd: slotEnd,
         budgetKurus: budgetKurus,
@@ -212,6 +225,8 @@ class LeadDraft {
     required this.category,
     required this.city,
     this.district = '',
+    this.serviceLocation = 'CUSTOMER',
+    this.visitKind = 'START',
     this.slotStart,
     this.slotEnd,
     this.budgetKurus,
@@ -233,6 +248,8 @@ class LeadDraft {
   final String category;
   final String city;
   final String district;
+  final String serviceLocation;
+  final String visitKind;
   final int? slotStart;
   final int? slotEnd;
   final int? budgetKurus;
@@ -269,12 +286,14 @@ class LeadDraft {
         if (slotStart == null ||
             slotEnd == null ||
             slotStart! <= DateTime.now().millisecondsSinceEpoch ~/ 1000 ||
-            slotEnd! <= slotStart! ||
-            visitDay(turkeyClock(slotStart!)) !=
-                visitDay(turkeyClock(slotEnd!)))
-          'slot': 'Aynı gün içinde ileri bir başlangıç ve bitiş saati seçin.',
-        if (privateAddress.trim().length < 8 ||
-            privateAddress.trim().length > 360)
+            slotEnd! <= slotStart!)
+          'slot': 'Gelecekte bir başlangıç ve daha sonraki bir bitiş seçin.',
+        if (!const ['CUSTOMER', 'WORKSHOP'].contains(serviceLocation) ||
+            !const ['START', 'SURVEY'].contains(visitKind))
+          'slot': 'Hizmet yeri ve randevu türünü seçin.',
+        if (serviceLocation == 'CUSTOMER' &&
+            (privateAddress.trim().length < 8 ||
+                privateAddress.trim().length > 360))
           'address': 'Hizmet adresini 8–360 karakterle yazın.',
         if (budgetKurus != null &&
             (budgetKurus! <= 0 || budgetKurus! > 1000000000))
@@ -288,7 +307,10 @@ class LeadDraft {
         'district': district.trim(),
         'slotStart': slotStart,
         'slotEnd': slotEnd,
-        'privateAddress': privateAddress.trim(),
+        'serviceLocation': serviceLocation,
+        'visitKind': visitKind,
+        if (serviceLocation == 'CUSTOMER')
+          'privateAddress': privateAddress.trim(),
         if (budgetKurus != null) 'budgetKurus': budgetKurus,
         'details': details.trim(),
         'urgency': urgency,

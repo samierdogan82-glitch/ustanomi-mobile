@@ -236,18 +236,18 @@ void main() {
       expect(kadikoy.map((m) => m.id), <String>['m1']);
       final List<MarketplaceItem> istanbul =
           await repo.search(const MarketplaceSearch(city: 'İstanbul'));
-      expect(istanbul.length, 3);
+      expect(istanbul.length, 2);
       final List<MarketplaceItem> tesisat = await repo
           .search(const MarketplaceSearch().withProfession('Tesisat'));
       expect(tesisat.map((m) => m.id), <String>['m3']);
       final List<MarketplaceItem> klima = await repo.search(
           const MarketplaceSearch()
-              .withProfession('Klima & Kombi')
+              .withProfession('Klima & İklimlendirme')
               .withService('Klima montajı'));
       expect(klima.map((m) => m.id), <String>['m8']);
       final List<MarketplaceItem> none = await repo.search(
           const MarketplaceSearch()
-              .withProfession('Klima & Kombi')
+              .withProfession('Klima & İklimlendirme')
               .withService('Şofben'));
       expect(none, isEmpty);
     });
@@ -299,6 +299,12 @@ void main() {
       expect(find.byKey(const Key('explore-professions')), findsOneWidget);
       expect(find.byKey(const Key('explore-services')), findsNothing);
 
+      await tester.dragUntilVisible(
+        find.byKey(const Key('profession-chip-Tesisat')),
+        find.byKey(const Key('explore-professions')),
+        const Offset(-150, 0),
+      );
+      await tester.pump();
       await tester.tap(find.byKey(const Key('profession-chip-Tesisat')));
       await _results(tester);
       expect(c.read(exploreSearchProvider).profession, 'Tesisat');
@@ -313,6 +319,12 @@ void main() {
 
       // The active-filter chip removes the whole taxonomy step by step.
       expect(find.text('Filtre (1)'), findsOneWidget);
+      await tester.dragUntilVisible(
+        find.byKey(const Key('profession-chip-Tesisat')),
+        find.byKey(const Key('explore-professions')),
+        const Offset(-150, 0),
+      );
+      await tester.pump();
       await tester.tap(find.byKey(const Key('profession-chip-Tesisat')));
       await _results(tester);
       expect(c.read(exploreSearchProvider).profession, isNull,
@@ -330,7 +342,7 @@ void main() {
       await tester.tap(find.byKey(const Key('popular-Klima montajı')));
       await _results(tester);
       final MarketplaceSearch s = c.read(exploreSearchProvider);
-      expect(s.profession, 'Klima & Kombi');
+      expect(s.profession, 'Klima & İklimlendirme');
       expect(s.service, 'Klima montajı');
       expect(s.cluster, 'HOME_TECH');
       expect(find.text('Klima montajı ve gaz dolumu'), findsOneWidget);
@@ -363,12 +375,12 @@ void main() {
       await _results(tester);
       expect(find.text('1 uzman · İstanbul · Kadıköy'), findsOneWidget);
       expect(find.text('Sigorta panosu yenileme'), findsOneWidget);
-      expect(find.text('Salon boya badana'), findsNothing);
+      expect(find.text('Salon boyası ve alçı tamiri'), findsNothing);
 
       await tester.tap(find.byKey(const Key('explore-area-clear')));
       await _results(tester);
       expect(c.read(exploreSearchProvider).area.isAll, isTrue);
-      expect(find.text('Salon boya badana'), findsOneWidget);
+      expect(find.text('Salon boyası ve alçı tamiri'), findsOneWidget);
     });
 
     testWidgets('area picker search finds a city with Turkish letters',
@@ -500,8 +512,10 @@ void main() {
           await repo.search(const MarketplaceSearch(workMode: 'ONSITE'));
       expect(onsite.map((m) => m.id), contains('m6'));
       expect(onsite.map((m) => m.id), isNot(contains('m9')));
-      expect(await repo.search(const MarketplaceSearch(workMode: 'WORKSHOP')),
-          isEmpty);
+      final List<MarketplaceItem> workshop =
+          await repo.search(const MarketplaceSearch(workMode: 'WORKSHOP'));
+      expect(workshop.map((m) => m.id), <String>['k3-auto'],
+          reason: 'WORKSHOP matches only WORKSHOP pros, never HYBRID');
     });
 
     test('demo: warranty, reviews, hires, media type, joined, most liked',

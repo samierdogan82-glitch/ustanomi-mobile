@@ -142,6 +142,8 @@ $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
 $pdo->prepare("INSERT INTO users (email, phone, password_hash, full_name, role, is_verified_master) VALUES ('t1-pro@test.local', '+905559990001', :h, 'Test Pro', 'MASTER', 1)")
     ->execute([':h' => password_hash('x', PASSWORD_DEFAULT)]);
 $proId = (int)$pdo->lastInsertId();
+$pdo->prepare("INSERT INTO pro_social_profiles(user_id,handle,profession_title,city)
+    VALUES (?,?,'Genel Tadilat','Konya')")->execute([$proId,'t1pro' . $proId]);
 $testMerchant = payout_sub_merchant_key(null, $proId);
 // checkout.php only accepts an offer from a verified pro with a ready payout profile.
 $pdo->prepare("INSERT INTO pro_payout_profiles (user_id, legal_name, tax_id_hash, iban_encrypted, iban_masked, iban_last4, status)

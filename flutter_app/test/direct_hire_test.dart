@@ -174,8 +174,10 @@ void main() {
                 find.widgetWithText(FilterChip, 'Boya & Badana'))
             .selected,
         isTrue);
-    expect(find.text('Ankara'), findsWidgets, reason: 'city prefilled');
     expect(find.text('Boya & Badana – Ayşe Demir'), findsOneWidget);
+    await tester.dragUntilVisible(find.text('Ankara'),
+        find.byType(ListView).first, const Offset(0, -200));
+    expect(find.text('Ankara'), findsWidgets, reason: 'city prefilled');
     await tester.dragUntilVisible(find.text('Uzmana gönder'),
         find.byType(ListView).first, const Offset(0, -200));
     expect(find.text('Uzmana gönder'), findsOneWidget);
@@ -241,7 +243,7 @@ void main() {
     // Demo profile ids follow the feed order: ayse.boya is the second pro.
     expect(visited.single.queryParameters['proUserId'], '$kDemoProUserId');
     expect(visited.single.queryParameters['handle'], 'ayse.boya');
-    expect(visited.single.queryParameters['city'], 'Ankara');
+    expect(visited.single.queryParameters['city'], 'Konya');
     expect(visited.single.queryParameters.containsKey('postId'), isFalse);
   });
 

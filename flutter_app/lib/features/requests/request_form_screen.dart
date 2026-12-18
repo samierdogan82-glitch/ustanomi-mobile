@@ -92,7 +92,13 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
         district: _schedule.district.text.trim(),
         privateAddress: _schedule.address.text.trim(),
         slotStart: visitEpoch(_schedule.day.text, _schedule.from.text),
-        slotEnd: visitEpoch(_schedule.day.text, _schedule.until.text),
+        slotEnd: visitEpoch(
+            _schedule.endDay.text.trim().isEmpty
+                ? _schedule.day.text
+                : _schedule.endDay.text,
+            _schedule.until.text),
+        serviceLocation: _schedule.serviceLocation,
+        visitKind: _schedule.visitKind,
         budgetKurus: parseBudget(_schedule.budget.text),
         details: _details.text,
         urgency: _urgency,
@@ -128,7 +134,8 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
     });
     if (errors.isNotEmpty) {
       FocusScope.of(context).unfocus();
-      if (errors.containsKey('category') || errors.containsKey('title') ||
+      if (errors.containsKey('category') ||
+          errors.containsKey('title') ||
           errors.containsKey('details')) {
         _formScroll.jumpTo(0);
       }
@@ -198,7 +205,7 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
               maxLength: 180,
               decoration: InputDecoration(
                 labelText: 'Başlık',
-                hintText: 'Örn. Banyo bataryası değişimi',
+                hintText: 'Örn. Özel ölçü mutfak yaptırma',
                 errorText: _errors['title'],
                 border: const OutlineInputBorder(),
               ),
@@ -263,8 +270,11 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
               onRemove: _busy ? null : _removePhoto,
             ),
             const SizedBox(height: 16),
-            LeadScheduleFields(fields: _schedule, city: _city,
-                errors: _errors, direct: widget.isDirect),
+            LeadScheduleFields(
+                fields: _schedule,
+                city: _city,
+                errors: _errors,
+                direct: widget.isDirect),
             if (_submitError != null) ...<Widget>[
               const SizedBox(height: 16),
               Semantics(liveRegion: true, child: _FieldError(_submitError!)),

@@ -143,7 +143,7 @@ if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'dispute') {
     $decisionRow = $dec->fetch() ?: null;
 
     // The job itself, so the screen works for a job beyond the list's first 100.
-    $jr = $pdo->prepare('SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
+    $jr = $pdo->prepare('SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district, r.service_location, r.visit_kind,
                                 r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at
                          FROM service_requests r WHERE r.id = :id');
     $jr->execute([':id' => $requestId]);
@@ -161,6 +161,8 @@ if ($method === 'GET' && (string)($_GET['action'] ?? '') === 'dispute') {
             'category'            => e((string)$jobRow['category']),
             'city'                => e((string)$jobRow['city']),
             'district'            => e((string)$jobRow['district']),
+            'service_location'    => $jobRow['service_location'],
+            'visit_kind'          => $jobRow['visit_kind'],
             'title'               => e((string)$jobRow['title']),
             'description'         => e((string)$jobRow['description']),
             'agreed_amount_cents' => (int)$jobRow['agreed_amount_cents'],
@@ -218,7 +220,7 @@ if ($method === 'GET') {
 
     if ($user['role'] === 'ADMIN') {
         $stmt = db()->prepare(
-            'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
+            'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district, r.service_location, r.visit_kind,
                     r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at,
                     ' . VISIT_COLUMNS . ', ' . ESCROW_RECEIPT_COLUMNS . '
              FROM service_requests r
@@ -228,7 +230,7 @@ if ($method === 'GET') {
         $stmt->execute();
     } elseif ($user['role'] === 'MASTER') {
         $stmt = db()->prepare(
-            'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
+            'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district, r.service_location, r.visit_kind,
                     r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at,
                     ' . VISIT_COLUMNS . ', ' . ESCROW_RECEIPT_COLUMNS . ', ' . $addressColumn . '
              FROM service_requests r
@@ -240,7 +242,7 @@ if ($method === 'GET') {
         $stmt->execute([':master_id' => $user['id'], ':customer_id' => $user['id']]);
     } else {
         $stmt = db()->prepare(
-            'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district,
+            'SELECT r.id, r.request_code, r.customer_id, r.master_id, r.category, r.city, r.district, r.service_location, r.visit_kind,
                     r.title, r.description, r.agreed_amount_cents, r.escrow_status, r.work_done_at, r.created_at,
                     ' . VISIT_COLUMNS . ', ' . ESCROW_RECEIPT_COLUMNS . ', ' . $addressColumn . '
              FROM service_requests r
@@ -263,6 +265,8 @@ if ($method === 'GET') {
             'category'            => e((string)$row['category']),
             'city'                => e((string)$row['city']),
             'district'            => e((string)$row['district']),
+            'service_location'    => $row['service_location'],
+            'visit_kind'          => $row['visit_kind'],
             'title'               => e((string)$row['title']),
             'description'         => e((string)$row['description']),
             'agreed_amount_cents' => (int)$row['agreed_amount_cents'],

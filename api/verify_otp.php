@@ -162,7 +162,7 @@ if (!empty($pending['login_only'])) {
     ]);
 }
 
-$category = (string)($pending['category'] ?? 'Genel Tadilat');
+$category = (string)($pending['category'] ?? 'Tadilat & Dekorasyon');
 $title    = $serviceTitle !== '' ? $serviceTitle : (string)($pending['service_title'] ?? 'Tadilat Talebi');
 
 $stmt = db()->prepare(
@@ -174,7 +174,7 @@ $stmt->execute([
     ':phone'    => mb_substr($phone, 0, 20),
     ':title'    => mb_substr($title, 0, 180),
     ':category' => mb_substr($category, 0, 80),
-    ':city'     => 'İstanbul',
+    ':city'     => 'Konya',
     ':details'  => mb_substr($title, 0, 500),
     ':urgency'  => 'Bu Hafta İçinde',
     ':state'    => 'OPEN_FOR_OFFERS',
@@ -196,7 +196,7 @@ json_response([
         'phone'        => '***' . e(substr($phone, -4)),
         'serviceTitle' => e($title),
         'category'     => e($category),
-        'city'         => 'İstanbul',
+        'city'         => 'Konya',
         'verified'     => true,
         'status'       => 'OPEN_FOR_OFFERS',
     ],

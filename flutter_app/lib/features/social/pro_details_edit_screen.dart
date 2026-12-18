@@ -338,7 +338,7 @@ class _PriceRowSheetState extends State<_PriceRowSheet> {
                 textCapitalization: TextCapitalization.sentences,
                 decoration: InputDecoration(
                     labelText: 'Hizmet',
-                    hintText: 'Örn. Priz montajı',
+                    hintText: 'Örn. Klima montajı',
                     errorText: _errors['title'])),
             TextField(
                 key: const Key('price-amount'),

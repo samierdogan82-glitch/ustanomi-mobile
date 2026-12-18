@@ -59,7 +59,7 @@ class _AreaPickerSheetState extends State<AreaPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final double maxHeight = MediaQuery.sizeOf(context).height * 0.88;
-    final List<String> districts = districtsOf(_city);
+    final List<String> districts = prioritizedDistricts(_city);
     final List<String> matches =
         _query.isEmpty ? const <String>[] : searchCities(_query);
     return SizedBox(
@@ -100,7 +100,7 @@ class _AreaPickerSheetState extends State<AreaPickerSheet> {
               textInputAction: TextInputAction.search,
               onChanged: (String v) => setState(() => _query = v),
               decoration: InputDecoration(
-                hintText: 'Şehir ara (örn. İzmir)',
+                hintText: 'Şehir ara (örn. Konya)',
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _query.isEmpty
                     ? null

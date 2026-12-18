@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/../includes/service-areas.php';
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/social.php';
 require_once __DIR__ . '/../includes/marketplace.php';
@@ -71,16 +72,16 @@ if ($clusterCode !== '' && $clusterCode !== 'ALL') {
     $params[':cluster'] = $clusterCode;
 }
 if ($profession !== '') {
-    $sql .= ' AND p.profession_title = :profession';
-    $params[':profession'] = $profession;
+    $sql .= ' AND ' . service_category_sql('p.profession_title') . ' = :profession';
+    $params[':profession'] = service_category($profession);
 }
 if ($city !== '') {
     $sql .= ' AND p.city = :city';
     $params[':city'] = $city;
 }
 if ($district !== '') {
-    $sql .= ' AND p.district = :district';
-    $params[':district'] = $district;
+    $sql .= ' AND (p.district = :district OR JSON_CONTAINS(p.service_districts, JSON_QUOTE(:served)))';
+    $params[':district'] = $params[':served'] = $district;
 }
 if ($onlyOpen) {
     // AUTO profiles count as open inside their hours (includes/marketplace.php).

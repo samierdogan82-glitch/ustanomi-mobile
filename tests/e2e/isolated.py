@@ -162,7 +162,10 @@ def run(tmp, php, mysql_bin, scenario):
                 # Exercise the upgrade path on the previous schema, in the disposable DB only.
                 schema = schema.replace(b"  review_requested_at DATETIME NULL,", b"")
                 schema += b"\n" + (ROOT / "database/migrations/2027_01_05_delivery_review.sql").read_bytes()
-            schema += b"\n" + schedule.encode("utf8") + b"\n" + versions.encode("utf8")
+            k3 = (ROOT / "database/migrations/2027_01_15_k3_services.sql").read_text(encoding="utf8").strip()
+            assert schema.count(k3.encode("utf8")) == 1
+            schema = schema.replace(k3.encode("utf8"), b"")
+            schema += b"\n" + schedule.encode("utf8") + b"\n" + versions.encode("utf8") + b"\n" + k3.encode("utf8")
             if "n03_auth" in scenario:
                 n03_upgrade(mysql + [dbname], tmp, admin, schema)
             else:

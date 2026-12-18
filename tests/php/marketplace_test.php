@@ -164,7 +164,7 @@ check('open-now counts AUTO inside its hours (TRT = UTC+3)', str_contains($open,
 
 // --- api/search_marketplace.php wiring (source) ----------------------------------
 $api = (string)file_get_contents(__DIR__ . '/../../api/search_marketplace.php');
-check('profession filter bound to profession_title', str_contains($api, 'p.profession_title = :profession'));
+check('profession filter bound to profession_title', str_contains($api, "service_category_sql('p.profession_title')"));
 check('district needs its city', str_contains($api, "\$district    = \$city === '' ? '' : marketplace_text_filter(\$_GET['district'] ?? '');") && str_contains($api, 'p.district = :district'));
 check('service filter wired', str_contains($api, 'marketplace_service_sql($service)'));
 check('price range both ends', str_contains($api, 't.starting_price_kurus >= :min_kurus') && str_contains($api, 't.starting_price_kurus <= :max_kurus'));

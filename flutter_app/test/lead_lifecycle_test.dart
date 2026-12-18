@@ -220,7 +220,7 @@ void main() {
 
     await tester.enterText(find.byType(TextField).at(1),
         'Batarya değişimi, 2 adet, hafta sonu uygun.');
-    await fillSchedule(tester, 'Kadıköy');
+    await fillSchedule(tester, 'Karatay');
     await tester.dragUntilVisible(find.text('Talebi yayınla'),
         find.byType(ListView).first, const Offset(0, -300));
     await tester.ensureVisible(find.text('Talebi yayınla'));

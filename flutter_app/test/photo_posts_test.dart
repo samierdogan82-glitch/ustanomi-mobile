@@ -166,9 +166,17 @@ void main() {
     expect(find.text('2/10 fotoğraf · ilki kapak'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, 'Salon boyası');
-    await tester.tap(find.text('Boya & Badana'));
+    final Finder cat = find.text('Boya & Badana');
+    await tester.scrollUntilVisible(cat, 100,
+        scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(cat);
+    await tester.pumpAndSettle();
+    await tester.tap(cat);
     final Finder publish = find.text('Paylaş');
+    await tester.scrollUntilVisible(publish, 100,
+        scrollable: find.byType(Scrollable).first);
     await tester.ensureVisible(publish);
+    await tester.pumpAndSettle();
     await tester.tap(publish);
     await tester.pumpAndSettle();
     expect(published.single.photos, <String>['/p/2.jpg', '/p/3.jpg']);

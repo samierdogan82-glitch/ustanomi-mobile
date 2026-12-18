@@ -45,9 +45,11 @@ class _SupportApi extends Fake implements ApiClient {
 }
 
 void main() {
-  test('demo receipts use the current default without a platform promise', () async {
+  test('demo receipts use the current default without a platform promise',
+      () async {
     final DemoJobsRepository jobs = DemoJobsRepository();
-    final JobReceipt receipt = await jobs.receipt((await jobs.myJobs()).first.id);
+    final JobReceipt receipt =
+        await jobs.receipt((await jobs.myJobs()).first.id);
     expect(receipt.warranty, kOfferWarranties.first);
     expect(receipt.warrantyTerms, kWarrantyTerms[kOfferWarranties.first]);
   });
@@ -83,7 +85,7 @@ void main() {
         final Offer offer = Offer.fromJson(<String, Object?>{
           'warrantyLabel': label,
           'priceTl': 2500,
-          'leadTitle': 'Dolap',
+          'leadTitle': 'Seramik kaplama',
           'proDisplayName': 'Test Usta',
           'estimatedDuration': '1 gün',
         });

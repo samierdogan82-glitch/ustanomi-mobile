@@ -6,6 +6,12 @@
 /// profile editor and Explore, and unit-tested without widgets.
 library;
 
+List<String> prioritizedDistricts(String? city) {
+  final districts = districtsOf(city);
+  if (city != 'Konya') return districts;
+  return <String>{'Selçuklu', 'Meram', 'Karatay', ...districts}.toList();
+}
+
 class TurkeyRegion {
   const TurkeyRegion(this.code, this.label, this.cities);
   final String code;
@@ -114,13 +120,13 @@ const List<TurkeyRegion> kTurkeyRegions = <TurkeyRegion>[
 
 /// The ten cities most requests come from; shown first everywhere.
 const List<String> kPopularCities = <String>[
+  'Konya',
   'İstanbul',
   'Ankara',
   'İzmir',
   'Bursa',
   'Antalya',
   'Kocaeli',
-  'Konya',
   'Adana',
   'Gaziantep',
   'Kayseri',

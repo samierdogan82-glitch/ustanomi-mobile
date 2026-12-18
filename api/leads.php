@@ -59,7 +59,7 @@ function lead_photos_for(PDO $pdo, array $leadIds): array
     return lead_photo_map($stmt->fetchAll());
 }
 
-const LEAD_COLUMNS = 'id, owner_customer_id, phone, service_title, category, city, district, slot_start, slot_end, budget_kurus, details, urgency, state,
+const LEAD_COLUMNS = 'id, owner_customer_id, phone, service_title, category, city, district, slot_start, slot_end, service_location, visit_kind, budget_kurus, details, urgency, state,
                       accepted_offer_id, assigned_pro_user_id, assigned_job_id, version, created_at, expires_at, cancelled_at,
                       target_pro_user_id, source_talent_post_id,
                       (SELECT psp.handle FROM pro_social_profiles psp WHERE psp.user_id = leads.target_pro_user_id LIMIT 1) AS target_pro_handle,
@@ -117,8 +117,8 @@ if ($method === 'GET') {
         $params[':state'] = $status;
     }
     if ($category !== '') {
-        $sql .= ' AND category = :category';
-        $params[':category'] = $category;
+        $sql .= ' AND ' . service_category_sql('leads.category') . ' = :category';
+        $params[':category'] = service_category($category);
     }
     if ($city !== '') {
         $sql .= ' AND city = :city';
@@ -296,8 +296,8 @@ if ($clientRequestId !== '') {
 }
 
 $serviceTitle = mask_phone_numbers(trim((string)($payload['serviceTitle'] ?? '')));
-$category     = mask_phone_numbers(trim((string)($payload['category'] ?? 'Genel Tadilat')));
-$city         = mask_phone_numbers(trim((string)($payload['city'] ?? 'İstanbul')));
+$category     = mask_phone_numbers(trim((string)($payload['category'] ?? 'Tadilat & Dekorasyon')));
+$city         = mask_phone_numbers(trim((string)($payload['city'] ?? 'Konya')));
 $details      = mask_phone_numbers(trim((string)($payload['details'] ?? '')));
 $urgency      = mask_phone_numbers(trim((string)($payload['urgency'] ?? 'Bu Hafta İçinde')));
 $publishNow   = (bool)($payload['publishImmediately'] ?? true);
@@ -354,13 +354,14 @@ if ($targetProId !== null) {
 
 $stmt = db()->prepare(
     'INSERT INTO leads (owner_customer_id, phone, service_title, category, city, details, urgency, verified, state, created_at, expires_at,
-                        target_pro_user_id, source_talent_post_id, client_request_id, district, slot_start, slot_end, budget_kurus)
-     VALUES (:owner_id, :phone, :title, :category, :city, :details, :urgency, 1, :state, :now, :expires_at, :target_pro, :source_post, :req, :district, :slot_start, :slot_end, :budget)'
+                        target_pro_user_id, source_talent_post_id, client_request_id, district, slot_start, slot_end, service_location, visit_kind, budget_kurus)
+     VALUES (:owner_id, :phone, :title, :category, :city, :details, :urgency, 1, :state, :now, :expires_at, :target_pro, :source_post, :req, :district, :slot_start, :slot_end, :location, :kind, :budget)'
 );
 $insert = [
     ':district'    => $schedule['district'],
     ':slot_start'  => $schedule['slot_start'],
     ':slot_end'    => $schedule['slot_end'],
+    ':location' => $schedule['service_location'], ':kind' => $schedule['visit_kind'],
     ':budget'      => $schedule['budget_kurus'],
     ':req'         => $clientRequestId === '' ? null : $clientRequestId,
     ':owner_id'    => $user['id'],
@@ -384,10 +385,12 @@ try {
     if ($targetProId !== null && !lead_matches_pro($pdo, $leadId, $targetProId)) {
         $pdo->rollBack();
         json_response(['errorCode' => 'SLOT_UNAVAILABLE',
-            'message' => 'Bu usta seçilen ilçede veya saatte uygun değil. Başka bir zaman seçin.'], 409);
+            'message' => 'Ustanın mesleği, hizmet bölgesi, çalışma şekli veya saati bu talebe uygun değil.'], 409);
     }
-    $pdo->prepare('INSERT INTO lead_addresses (lead_id, private_address) VALUES (?,?)')
-        ->execute([$leadId, $schedule['private_address']]);
+    if ($schedule['private_address'] !== null) {
+        $pdo->prepare('INSERT INTO lead_addresses (lead_id, private_address) VALUES (?,?)')
+            ->execute([$leadId, $schedule['private_address']]);
+    }
     $pdo->commit();
 } catch (PDOException $e) {
     if ($pdo->inTransaction()) {

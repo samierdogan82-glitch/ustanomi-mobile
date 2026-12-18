@@ -289,7 +289,7 @@ class _PhoneStepState extends ConsumerState<_PhoneStep> {
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(
                   labelText: 'Ne yaptırmak istiyorsunuz?',
-                  hintText: 'Örn. Banyo tesisatı yenileme',
+                  hintText: 'Örn. Salon boyası ve alçı tamiri',
                   border: OutlineInputBorder(),
                 ),
               ),

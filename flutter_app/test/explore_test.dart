@@ -229,7 +229,7 @@ void main() {
         .search(const MarketplaceSearch(sort: MarketplaceSort.rating));
     expect(best.first.ratingAvg, 5.0);
     expect(best.map((MarketplaceItem m) => m.ratingAvg).toList(),
-        <double>[5.0, 4.9, 4.9, 4.8, 4.8, 4.7, 4.6, 4.5, 4.4, 4.3]);
+        <double>[5.0, 4.9, 4.9, 4.8, 4.8, 4.7, 4.6, 4.6, 4.5, 4.4, 4.3]);
 
     final List<MarketplaceItem> four =
         await repo.search(const MarketplaceSearch(minRating: 4.0));
@@ -252,9 +252,9 @@ void main() {
     expect(tech.map((MarketplaceItem m) => m.category).toSet(), <String>{
       'Elektrik',
       'Tesisat',
-      'Boya & Badana',
-      'Mobilya Montaj',
-      'Klima & Kombi'
+      'Tadilat & Dekorasyon',
+      'Özel Mobilya & İç Mimari',
+      'Klima & İklimlendirme'
     });
     final List<MarketplaceItem> events =
         await repo.search(const MarketplaceSearch(cluster: 'EVENTS_MEDIA'));
@@ -286,7 +286,7 @@ void main() {
     // Explore opens on the results; the category browser is the second tab.
     expect(find.text('Ne lazım?'), findsNothing);
     expect(find.text('Sigorta panosu yenileme'), findsOneWidget);
-    expect(find.text('Salon boya badana'), findsOneWidget);
+    expect(find.text('Salon boyası ve alçı tamiri'), findsOneWidget);
     await tester.tap(find.byKey(const Key('explore-tab-categories')));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
@@ -304,7 +304,7 @@ void main() {
     await tester.pump(kExploreDebounce);
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
-    expect(find.text('Salon boya badana'), findsOneWidget);
+    expect(find.text('Salon boyası ve alçı tamiri'), findsOneWidget);
     expect(find.text('Sigorta panosu yenileme'), findsNothing);
 
     await tester.tap(find.text('Etkinlik'));
@@ -563,7 +563,7 @@ void main() {
     await tester.tap(find.byKey(const Key('explore-tab-pros')));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
-    expect(find.text('Salon boya badana'), findsOneWidget);
+    expect(find.text('Salon boyası ve alçı tamiri'), findsOneWidget);
     // Tiles show the star only for rated pros (every demo pro is rated).
     expect(find.byIcon(Icons.star_rounded), findsAtLeastNWidgets(9));
     expect(find.text('4,4'), findsOneWidget);
@@ -583,7 +583,8 @@ void main() {
     expect(container.read(exploreSearchProvider).minRating, 4.5);
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
-    expect(find.text('Salon boya badana'), findsNothing, reason: '4,4 < 4,5');
+    expect(find.text('Salon boyası ve alçı tamiri'), findsNothing,
+        reason: '4,4 < 4,5');
     expect(find.text('Sigorta panosu yenileme'), findsOneWidget);
     expect(find.text('Filtre (1)'), findsOneWidget);
     expect(find.text('4,5+ puan'), findsOneWidget,

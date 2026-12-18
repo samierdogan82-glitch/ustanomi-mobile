@@ -78,7 +78,7 @@ try {
 
     // 2. Lock lead and verify ownership & OPEN_FOR_OFFERS state
     $leadStmt = $pdo->prepare(
-        'SELECT id, owner_customer_id, state, service_title, category, city, district, slot_start, slot_end, details, expires_at
+        'SELECT id, owner_customer_id, state, service_title, category, city, district, slot_start, slot_end, service_location, visit_kind, details, expires_at
          FROM leads
          WHERE id = :lead_id
          LIMIT 1
@@ -138,6 +138,17 @@ try {
     }
     if (!lead_matches_pro($pdo, $leadId, (int)$offer['pro_user_id'])) {
         throw new RuntimeException('Usta artık bu bölge veya saat aralığı için uygun değil.');
+    }
+    if ($lead['service_location'] === 'WORKSHOP') {
+        // Snapshot the selected pro's address. A failed payment may reopen the lead.
+        $workshop = $pdo->prepare('SELECT workshop_address FROM pro_social_profiles WHERE user_id=? FOR UPDATE');
+        $workshop->execute([$offer['pro_user_id']]);
+        $address = (string)$workshop->fetchColumn();
+        if (mb_strlen(trim($address)) < 8) {
+            throw new RuntimeException('Atölye adresi artık geçerli değil.');
+        }
+        $pdo->prepare('INSERT INTO lead_addresses (lead_id, private_address) VALUES (?,?)
+            ON DUPLICATE KEY UPDATE private_address=?')->execute([$leadId, $address, $address]);
     }
     // The payout profile may have changed since the bid: without a ready one
     // the released money would have nowhere to go (payout batches skip it).
@@ -214,8 +225,8 @@ try {
     $job = checkout_job_row($lead, $offer, $totalKurus, $assignedJobId);
     $job['escrow_status'] = checkout_escrow_status_for_intent($intent->requiresAction);
     $jobStmt = $pdo->prepare(
-        'INSERT INTO service_requests (request_code, customer_id, master_id, category, city, district, title, description, agreed_amount_cents, escrow_status, visit_at, visit_end_at, created_at)
-         VALUES (:request_code, :customer_id, :master_id, :category, :city, :district, :title, :description, :amount, :status, :start, :end, NOW())'
+        'INSERT INTO service_requests (request_code, customer_id, master_id, category, city, district, title, description, agreed_amount_cents, escrow_status, visit_at, visit_end_at, service_location, visit_kind, created_at)
+         VALUES (:request_code, :customer_id, :master_id, :category, :city, :district, :title, :description, :amount, :status, :start, :end, :location, :kind, NOW())'
     );
     $jobStmt->execute([
         ':request_code' => $job['request_code'],
@@ -224,6 +235,8 @@ try {
         ':category'     => $job['category'],
         ':city'         => $job['city'],
         ':district'     => $job['district'],
+        ':location'     => $lead['service_location'],
+        ':kind'         => $lead['visit_kind'],
         ':start'        => $lead['slot_start'],
         ':end'          => $lead['slot_end'],
         ':title'        => $job['title'],

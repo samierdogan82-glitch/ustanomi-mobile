@@ -11,6 +11,7 @@ import '../auth/auth_repository.dart';
 import '../requests/lead_models.dart';
 import 'kyc_documents_repository.dart';
 import 'pro_application.dart';
+import '../profile/service_fields.dart';
 
 /// Customer -> pro switch in three steps (`/become-pro`): identity (name +
 /// TCKN), profession (title / city / handle), documents + consent. Opens on
@@ -31,7 +32,7 @@ class BecomeProScreen extends ConsumerStatefulWidget {
 
 class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
   int _step = 0;
-  ProApplication _app = const ProApplication(city: 'İstanbul');
+  ProApplication _app = const ProApplication(city: 'Konya');
   Map<String, String> _errors = const <String, String>{};
   bool _busy = false;
   late final TextEditingController _name;
@@ -48,7 +49,7 @@ class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
           u == null || u.displayName == 'Kullanıcı' || u.displayName == 'Siz'
               ? ''
               : u.displayName,
-      city: (u?.city ?? '').isEmpty ? 'İstanbul' : u!.city,
+      city: (u?.city ?? '').isEmpty ? 'Konya' : u!.city,
       professionTitle: u?.professionTitle ?? '',
       handle: (u?.handle ?? '').replaceFirst('@', ''),
     );
@@ -249,7 +250,8 @@ class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
           controller: _title,
           decoration: InputDecoration(
               labelText: 'Meslek başlığı',
-              hintText: 'Örn. Elektrikçi, Fotoğrafçı',
+              suffixIcon: ProfessionMenu(_title),
+              hintText: 'Örn. Özel Mobilya & İç Mimari',
               errorText: _errors['professionTitle']),
         ),
         const SizedBox(height: 12),
@@ -258,13 +260,22 @@ class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
           label: const Text('Şehir'),
           errorText: _errors['city'],
           expandedInsets: EdgeInsets.zero,
-          onSelected: (String? v) =>
-              setState(() => _app = _app.copyWith(city: v ?? '')),
+          onSelected: (String? v) => setState(() => _app = _app.copyWith(
+              city: v ?? '',
+              serviceDistricts: v == _app.city ? _app.serviceDistricts : [])),
           dropdownMenuEntries: <DropdownMenuEntry<String>>[
             for (final String c in kLeadCities)
               DropdownMenuEntry<String>(value: c, label: c),
           ],
         ),
+        const SizedBox(height: 12),
+        ServiceDistrictField(
+            key: ValueKey(_app.city),
+            city: _app.city,
+            selected: _app.serviceDistricts,
+            error: _errors['serviceDistricts'],
+            onChanged: (v) =>
+                setState(() => _app = _app.copyWith(serviceDistricts: v))),
         const SizedBox(height: 12),
         TextField(
           controller: _handle,

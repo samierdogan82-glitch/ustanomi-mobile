@@ -9,6 +9,7 @@ require_once __DIR__ . '/social.php';
 require_once __DIR__ . '/consent.php';
 require_once __DIR__ . '/kyc.php';
 require_once __DIR__ . '/avatar.php';
+require_once __DIR__ . '/service-areas.php';
 
 const PROFILE_CITIES = ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Kocaeli', 'Konya', 'Adana', 'Gaziantep', 'Kayseri'];
 
@@ -84,6 +85,35 @@ function validate_profile_update(array $payload, string $role): array
     }
 
     if ($role === 'MASTER') {
+        if (array_key_exists('serviceDistricts', $payload)) {
+            $districts = $payload['serviceDistricts'];
+            if (!is_array($districts) || !array_is_list($districts) || count($districts) > 81
+                || ($districts && !isset($values['city']))) {
+                $errors['serviceDistricts'] = 'Şehir ve hizmet ilçelerini kontrol edin.';
+            } else {
+                $valid = [];
+                foreach ($districts as $d) {
+                    if (!service_district_valid($city, $d) || in_array($d, $valid, true)) {
+                        $errors['serviceDistricts'] = 'Aynı şehirden farklı ilçeler seçin.';
+                        break;
+                    }
+                    $valid[] = $d;
+                }
+                $values['district'] = $valid[0] ?? '';
+                $values['serviceDistricts'] = json_encode($valid, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            }
+        } elseif (isset($values['district'])) {
+            $values['serviceDistricts'] = '[]';
+        }
+        if (array_key_exists('workshopAddress', $payload)) {
+            $address = $payload['workshopAddress'];
+            if (!is_string($address) || (trim($address) !== '' && mb_strlen(trim($address)) < 8)
+                || mb_strlen($address) > 360 || preg_match('/[\x00-\x1f<>]/', $address)) {
+                $errors['workshopAddress'] = 'Atölye adresi 8–360 karakter olmalı.';
+            } else {
+                $values['workshopAddress'] = trim($address);
+            }
+        }
         $title = preg_replace('/\s+/u', ' ', trim((string)($payload['professionTitle'] ?? '')));
         if ($title !== '') {
             if (mb_strlen((string)$title) > 140) {
@@ -140,6 +170,8 @@ function me_user_payload(array $user, array $extra): array
         'professionTitle'  => e((string)($extra['profession_title'] ?? '')),
         'city'             => e((string)($extra['city'] ?? '')),
         'district'         => e((string)($extra['district'] ?? '')),
+        'serviceDistricts' => json_decode($extra['service_districts'] ?? '[]', true) ?: array_values(array_filter([$extra['district'] ?? ''])),
+        'hasWorkshopAddress' => !empty($extra['has_workshop_address']),
         'workMode'         => in_array($extra['work_mode'] ?? null, PROFILE_WORK_MODES, true) ? (string)$extra['work_mode'] : 'ONSITE',
         'warrantyMonths'   => (int)($extra['warranty_months'] ?? 0),
         // True until the account accepted the current legal texts version;

@@ -30,11 +30,11 @@ void main() {
   test('draft sends private address, public model and copies never display it',
       () {
     final LeadDraft draft = LeadDraft(
-        serviceTitle: 'Dolap kurulumu',
-        category: 'Mobilya',
+        serviceTitle: 'Özel ölçü mutfak',
+        category: 'Özel Mobilya & İç Mimari',
         city: 'Konya',
         district: 'Selçuklu',
-        details: 'İki dolap kurulacak',
+        details: 'Mutfak için ölçü alınacak',
         urgency: 'Esnek',
         slotStart: visitEpoch('11.04.2099', '14:00'),
         slotEnd: visitEpoch('11.04.2099', '15:00'),

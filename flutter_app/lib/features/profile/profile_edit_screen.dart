@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/nav.dart';
 import '../../app/theme.dart';
-import '../../core/areas.dart';
+import 'service_fields.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_repository.dart';
@@ -26,7 +26,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   late final TextEditingController _title;
   late final TextEditingController _bio;
   late String _city;
-  String _district = '';
+  List<String> _districts = [];
+  final _workshop = TextEditingController();
+  bool _hasWorkshop = false;
   String _workMode = 'ONSITE';
   int _warrantyMonths = 0;
   Map<String, String> _errors = const <String, String>{};
@@ -55,7 +57,10 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _title.text = u.professionTitle;
     _bio.text = u.bio ?? '';
     _city = u.city;
-    _district = u.district;
+    _districts = u.serviceDistricts.isNotEmpty
+        ? u.serviceDistricts
+        : [if (u.district.isNotEmpty) u.district];
+    _hasWorkshop = u.hasWorkshopAddress;
     _workMode =
         ProfileUpdate.kWorkModes.contains(u.workMode) ? u.workMode : 'ONSITE';
     _warrantyMonths = u.warrantyMonths;
@@ -67,17 +72,22 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _handle.dispose();
     _title.dispose();
     _bio.dispose();
+    _workshop.dispose();
     super.dispose();
   }
 
   ProfileUpdate _draft(bool pro) => ProfileUpdate(
         fullName: _name.text,
         city: _city,
-        // Only a district of the chosen city is kept; pros set it so the
-        // "İstanbul · Kadıköy" filter in Explore finds them.
-        district: pro
-            ? (districtsOf(_city).contains(_district) ? _district : '')
-            : null,
+        district: pro ? (_districts.firstOrNull ?? '') : null,
+        serviceDistricts: pro ? _districts : null,
+        workshopAddress: !pro
+            ? null
+            : (_workMode == 'WORKSHOP' || _workMode == 'HYBRID')
+                ? (_workshop.text.trim().isEmpty && _hasWorkshop
+                    ? null
+                    : _workshop.text.trim())
+                : '',
         workMode: pro ? _workMode : null,
         warrantyMonths: pro ? _warrantyMonths : null,
         handle: _handle.text,
@@ -175,31 +185,26 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
             label: const Text('Şehir'),
             expandedInsets: EdgeInsets.zero,
             onSelected: (String? v) => setState(() {
-              _city = v ?? '';
-              if (!districtsOf(_city).contains(_district)) _district = '';
+              if (_city != v) {
+                _city = v ?? '';
+                _districts = [];
+                _hasWorkshop = false;
+                _workshop.clear();
+              }
             }),
             dropdownMenuEntries: <DropdownMenuEntry<String>>[
               for (final String c in kLeadCities)
                 DropdownMenuEntry<String>(value: c, label: c),
             ],
           ),
-          if (pro && districtsOf(_city).isNotEmpty) ...<Widget>[
+          if (pro && _city.isNotEmpty) ...<Widget>[
             const SizedBox(height: 12),
-            DropdownMenu<String>(
-              key: const Key('profile-district'),
-              initialSelection:
-                  districtsOf(_city).contains(_district) ? _district : '',
-              label: const Text('İlçe'),
-              helperText: 'Müşteriler ilçeye göre arar.',
-              expandedInsets: EdgeInsets.zero,
-              onSelected: (String? v) => setState(() => _district = v ?? ''),
-              dropdownMenuEntries: <DropdownMenuEntry<String>>[
-                const DropdownMenuEntry<String>(
-                    value: '', label: 'Belirtilmedi'),
-                for (final String d in districtsOf(_city))
-                  DropdownMenuEntry<String>(value: d, label: d),
-              ],
-            ),
+            ServiceDistrictField(
+                key: ValueKey(_city),
+                city: _city,
+                selected: _districts,
+                error: _errors['serviceDistricts'],
+                onChanged: (v) => setState(() => _districts = v)),
           ],
           const SizedBox(height: 12),
           TextField(
@@ -217,7 +222,8 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
               controller: _title,
               decoration: InputDecoration(
                   labelText: 'Meslek başlığı',
-                  hintText: 'Örn. Elektrikçi, Fotoğrafçı',
+                  suffixIcon: ProfessionMenu(_title),
+                  hintText: 'Örn. Klima & İklimlendirme',
                   errorText: _errors['professionTitle']),
             ),
             const SizedBox(height: 16),
@@ -240,6 +246,21 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
               onSelectionChanged: (Set<String> s) =>
                   setState(() => _workMode = s.first),
             ),
+            if (_workMode == 'WORKSHOP' || _workMode == 'HYBRID') ...[
+              const SizedBox(height: 12),
+              TextField(
+                  controller: _workshop,
+                  maxLength: 360,
+                  enableSuggestions: false,
+                  autocorrect: false,
+                  decoration: InputDecoration(
+                      labelText: 'Atölye adresi',
+                      errorText: _errors['workshopAddress'],
+                      helperMaxLines: 3,
+                      helperText: _hasWorkshop
+                          ? 'Adres kayıtlı. Değiştirmek için yeni adresi girin.'
+                          : 'Atölye talebi almak için adres ekleyin. Yalnız ödeme doğrulanınca müşteriyle paylaşılır.')),
+            ],
             if (_errors['workMode'] != null)
               Text(_errors['workMode']!,
                   style: TextStyle(

@@ -37,14 +37,14 @@ foreach ([$pro, $other] as $actor) {
     $profile->execute([$actor->id, 'TEST-PRO-' . $actor->id]);
 }
 $area = $pdo->prepare("INSERT INTO pro_social_profiles (user_id,handle,profession_title,city,district)
-    VALUES (?,?,'Mobilya','Konya','Selçuklu')
+    VALUES (?,?,'Özel Mobilya & İç Mimari','Konya','Selçuklu')
     ON DUPLICATE KEY UPDATE city='Konya', district='Selçuklu'");
 foreach ([$pro, $other] as $actor) {
     $area->execute([$actor->id, 'pilot' . $actor->id]);
 }
 $clip = file_get_contents(__DIR__ . '/pilot.mp4');
 $uploaded = call_api($pro, 'talent_video_upload', [
-    'skillTitle' => 'Dolap montajı', 'description' => 'Test görüntüsü',
+    'skillTitle' => 'Özel ölçü mutfak', 'description' => 'Test görüntüsü',
     'durationMs' => 1000, 'video' => new CURLStringFile($clip, 'pilot.mp4', 'video/mp4'),
 ], 201);
 $postId = (int)$uploaded['id'];
@@ -61,8 +61,8 @@ step('N03 MP4 strips metadata and remains playable', str_contains($clip, 'N03_TE
 $startAt = strtotime('tomorrow 08:00 UTC');
 $draft = ['district'=>'Selçuklu','slotStart'=>$startAt,'slotEnd'=>$startAt + 3600,
     'budgetKurus'=>260000,'privateAddress'=>'Örnek Sokak No 15 Daire 6',
-    'serviceTitle' => 'Dolap montajı', 'category' => 'Mobilya', 'city' => 'Konya',
-    'details' => 'Üç adet kapak takılacak.', 'publishImmediately' => true];
+    'serviceTitle' => 'Özel ölçü mutfak', 'category' => 'Özel Mobilya & İç Mimari', 'city' => 'Konya',
+    'details' => 'Mutfak için ölçü alınacak.', 'publishImmediately' => true];
 $lead = call_api($cust, 'leads', $draft + ['targetProUserId' => $video['proUserId'],
     'sourceTalentPostId' => $video['id']], 201)['lead'];
 step('T07 target and source preserved', $lead['targetProUserId'] === $pro->id && $lead['sourceTalentPostId'] === $postId);
@@ -203,4 +203,5 @@ step('N03 historical lead and bid masked on read', $status === 200 && $legacy['d
     && $legacy['serviceTitle'] === $maskedText && $list['offers'][0]['proposalNote'] === $maskedText
     && $list['offers'][0]['leadTitle'] === $maskedText);
 require __DIR__ . '/n03_media_http.php';
+require __DIR__ . '/k3_services_http.php';
 echo "PASS A02 API flow\n";

@@ -248,7 +248,7 @@ class _TitleDialogState extends State<_TitleDialog> {
           autofocus: true,
           maxLength: kHighlightTitleMax,
           onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(hintText: 'Örn. Banyo işleri'),
+          decoration: const InputDecoration(hintText: 'Örn. Seramik kaplama'),
         ),
         actions: <Widget>[
           TextButton(
@@ -581,7 +581,7 @@ class _HighlightEditorScreenState extends ConsumerState<HighlightEditorScreen> {
             onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(
               labelText: 'Ad',
-              hintText: 'Örn. Banyo işleri',
+              hintText: 'Örn. Seramik kaplama',
               border: OutlineInputBorder(),
             ),
           ),

@@ -21,6 +21,19 @@ require_once __DIR__ . '/../includes/profile.php';
 require_once __DIR__ . '/../includes/kyc.php';
 init_secure_session();
 
+/** Same transaction for creation, KYC and later edits. */
+function save_service_areas(PDO $pdo, int $id, array $values): void
+{
+    $pdo->prepare("UPDATE pro_social_profiles SET
+        service_districts = COALESCE(?, service_districts),
+        workshop_address = NULLIF(COALESCE(?, workshop_address), ''),
+        work_mode = COALESCE(?, work_mode)
+        WHERE user_id = ?")->execute([
+            $values['serviceDistricts'] ?? null, $values['workshopAddress'] ?? null,
+            $values['workMode'] ?? null, $id,
+        ]);
+}
+
 /** users row + phone/pro profile/kyc columns -> the `user` object. */
 function me_load_user(PDO $pdo, array $user): array
 {
@@ -28,7 +41,7 @@ function me_load_user(PDO $pdo, array $user): array
     user_handle_ensure($pdo, (int)$user['id']);
     $q = $pdo->prepare(
         'SELECT u.phone, u.terms_version, u.role, u.is_verified_master, u.bio, u.avatar_path,
-                COALESCE(sp.handle, u.handle) AS handle, sp.profession_title, COALESCE(sp.city, u.city) AS city, sp.district, sp.work_mode, sp.warranty_months, k.kyc_status, k.rejection_reason,
+                COALESCE(sp.handle, u.handle) AS handle, sp.profession_title, COALESCE(sp.city, u.city) AS city, sp.district, sp.service_districts, (CHAR_LENGTH(sp.workshop_address) >= 8) AS has_workshop_address, sp.work_mode, sp.warranty_months, k.kyc_status, k.rejection_reason,
                 (SELECT COUNT(*) FROM pro_follows f WHERE f.target_user_id = u.id) AS followers_count,
                 (SELECT COUNT(*) FROM pro_follows f WHERE f.follower_user_id = u.id) AS following_count,
                 (SELECT COALESCE(SUM(t.likes_count), 0) FROM talent_posts t
@@ -129,13 +142,17 @@ if ($method === 'POST') {
                         ':id' => $user['id'],
                         ':h'  => $handle,
                         ':t'  => $values['professionTitle'] ?? 'Uzman',
-                        ':c'  => $values['city'] ?? 'İstanbul',
+                        ':c'  => $values['city'] ?? 'Konya',
                         ':d'  => $values['district'] ?? '',
                     ]);
                 } else {
                     $sets = [];
+                    if (isset($values['city'])) {
+                        $pdo->prepare("UPDATE pro_social_profiles SET district='', service_districts=NULL, workshop_address=NULL
+                            WHERE user_id=? AND city<>?")->execute([$user['id'], $values['city']]);
+                    }
                     $params = [':id' => $user['id']];
-                    foreach (['handle' => 'handle', 'professionTitle' => 'profession_title', 'city' => 'city', 'district' => 'district', 'workMode' => 'work_mode', 'warrantyMonths' => 'warranty_months'] as $key => $col) {
+                    foreach (['handle' => 'handle', 'professionTitle' => 'profession_title', 'city' => 'city', 'district' => 'district', 'warrantyMonths' => 'warranty_months'] as $key => $col) {
                         if (isset($values[$key])) {
                             $sets[] = "$col = :$key";
                             $params[":$key"] = $values[$key];
@@ -145,6 +162,7 @@ if ($method === 'POST') {
                         $pdo->prepare('UPDATE pro_social_profiles SET ' . implode(', ', $sets) . ' WHERE user_id = :id')->execute($params);
                     }
                 }
+                save_service_areas($pdo, (int)$user['id'], $values);
                 // The account row carries the same handle and city.
                 user_handle_sync($pdo, (int)$user['id'], (string)($values['handle'] ?? $existingHandle), $values['city'] ?? null);
             }
@@ -231,6 +249,7 @@ if ($method === 'POST') {
                 $pdo->prepare('UPDATE pro_social_profiles SET handle = :h, profession_title = :t, city = :c, district = :d WHERE user_id = :id')
                     ->execute([':id' => $user['id'], ':h' => $values['handle'], ':t' => $values['professionTitle'], ':c' => $values['city'], ':d' => $values['district'] ?? '']);
             }
+            save_service_areas($pdo, (int)$user['id'], $values + ['serviceDistricts'=>'[]', 'workshopAddress'=>'']);
             user_handle_sync($pdo, (int)$user['id'], $values['handle'], $values['city']);
             $pdo->commit();
         } catch (Throwable $ex) {

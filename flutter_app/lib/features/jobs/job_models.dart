@@ -10,6 +10,8 @@ class EscrowJob {
     required this.category,
     required this.city,
     required this.district,
+    this.serviceLocation = 'CUSTOMER',
+    this.visitKind = 'START',
     this.privateAddress,
     required this.title,
     required this.description,
@@ -38,6 +40,8 @@ class EscrowJob {
   final String category;
   final String city;
   final String district;
+  final String serviceLocation;
+  final String visitKind;
   final String? privateAddress;
   final String title;
   final String description;
@@ -65,9 +69,12 @@ class EscrowJob {
         requestCode: '${j['request_code'] ?? j['requestCode'] ?? ''}',
         customerId: int.tryParse('${j['customer_id'] ?? 0}') ?? 0,
         masterId: int.tryParse('${j['master_id'] ?? ''}'),
-        category: '${j['category'] ?? ''}',
+        category: '${j['category'] ?? ''}'.replaceAll('&amp;', '&'),
         city: '${j['city'] ?? ''}',
         district: '${j['district'] ?? ''}',
+        serviceLocation:
+            j['service_location'] == 'WORKSHOP' ? 'WORKSHOP' : 'CUSTOMER',
+        visitKind: j['visit_kind'] == 'SURVEY' ? 'SURVEY' : 'START',
         privateAddress: j['private_address'] as String?,
         title: '${j['title'] ?? ''}',
         description: '${j['description'] ?? ''}',
@@ -103,11 +110,16 @@ class EscrowJob {
         category: category,
         city: city,
         district: district,
+        serviceLocation: serviceLocation,
+        visitKind: visitKind,
         title: title,
         description: description,
         amountKurus: amountKurus,
-        privateAddress: (status == 'FUNDS_HELD_IN_POOL' || status == 'WORK_IN_PROGRESS') &&
-                !(newVisit ?? visit).refundPending ? privateAddress : null,
+        privateAddress:
+            (status == 'FUNDS_HELD_IN_POOL' || status == 'WORK_IN_PROGRESS') &&
+                    !(newVisit ?? visit).refundPending
+                ? privateAddress
+                : null,
         escrowStatus: status,
         createdAt: createdAt,
         workDoneAt: workDoneAt,
@@ -127,6 +139,8 @@ class EscrowJob {
         category: category,
         city: city,
         district: district,
+        serviceLocation: serviceLocation,
+        visitKind: visitKind,
         title: title,
         description: description,
         amountKurus: amountKurus,

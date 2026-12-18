@@ -217,15 +217,17 @@ void main() {
       final (_, List<FeedVideo> published, _) =
           await pump(tester, store, draft: (await store.list()).single);
       expect(find.text('Banyo'), findsOneWidget);
+      expect(find.textContaining('Kırpıldı: 0:02 – 0:12'), findsOneWidget);
+      await tester.enterText(
+          find.widgetWithText(TextField, 'Banyo'), 'Banyo seramiği');
       await tester.scrollUntilVisible(find.text('750'), 300,
           scrollable: find.byType(Scrollable).first);
       expect(find.text('750'), findsOneWidget);
-      expect(find.textContaining('Kırpıldı: 0:02 – 0:12'), findsOneWidget);
 
-      await tester.enterText(
-          find.widgetWithText(TextField, 'Banyo'), 'Banyo seramiği');
       final Finder publish = find.text('Paylaş');
-      await tester.ensureVisible(publish);
+      await tester.scrollUntilVisible(publish, 300,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pump();
       await tester.tap(publish);
       await tester.pumpAndSettle();
       expect(published.single.title, 'Banyo seramiği');
