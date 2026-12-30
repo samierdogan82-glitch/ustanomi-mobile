@@ -117,12 +117,66 @@ class DeleteRequestReceipt105 {
   final String? serverMessage;
 }
 
+/// Strictly parses a backend response into [DeleteRequestReceipt105].
+/// Only confirms when the HTTP payload is a Map with `status == 'ok'` (or
+/// `confirmed == true`) and a non-empty `requestCode`/`ticketCode`.
+DeleteRequestReceipt105 parseDeleteRequestReceipt105(Object? payload) {
+  if (payload is! Map) {
+    return const DeleteRequestReceipt105(
+      serverConfirmed: false,
+      serverMessage:
+          'Sunucudan doğrulanmış bir silme talebi yanıtı alınamadı.',
+    );
+  }
+  final String status = '${payload['status'] ?? ''}'.trim().toLowerCase();
+  final bool explicitOk = status == 'ok' || payload['confirmed'] == true;
+  final String? message = payload['message'] is String &&
+          (payload['message'] as String).trim().isNotEmpty
+      ? (payload['message'] as String).trim()
+      : null;
+  final Object? rawCode = payload['requestCode'] ?? payload['ticketCode'];
+  final String code = rawCode is String ? rawCode.trim() : '';
+  if (!explicitOk || code.isEmpty) {
+    return DeleteRequestReceipt105(
+      serverConfirmed: false,
+      serverMessage: message ??
+          'Sunucudan doğrulanmış bir silme talebi numarası alınmadı.',
+    );
+  }
+  return DeleteRequestReceipt105(
+    serverConfirmed: true,
+    requestCode: code,
+    serverMessage: message,
+  );
+}
+
 /// Returns true only when an explicit server response confirmed the request
 /// and supplied a non-empty ticket code.
 bool hasServerConfirmedDeleteTicket105(DeleteRequestReceipt105? receipt) {
   if (receipt == null || !receipt.serverConfirmed) return false;
   final String code = receipt.requestCode?.trim() ?? '';
   return code.isNotEmpty;
+}
+
+Widget _settingsBackLeading(
+  BuildContext context, {
+  Key? buttonKey,
+  VoidCallback? onFallback,
+}) {
+  return IconButton(
+    key: buttonKey,
+    tooltip: 'Geri',
+    icon: Icon(Icons.arrow_back, color: context.colors.textPrimary),
+    onPressed: () {
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      } else if (onFallback != null) {
+        onFallback();
+      } else {
+        GoRouter.maybeOf(context)?.go(kSettingsPreviewPath);
+      }
+    },
+  );
 }
 
 /// Notification preferences model (`099`).
@@ -1167,7 +1221,10 @@ class _NotificationPrefsPreview099ScreenState
     return Scaffold(
       backgroundColor: c.bgPrimary,
       appBar: AppBar(
-        leading: backOrHome(context),
+        leading: _settingsBackLeading(
+          context,
+          buttonKey: const Key('notif-099-back-arrow'),
+        ),
         backgroundColor: c.bgPrimary,
         title: const Text('Bildirim tercihleri',
             style: TextStyle(fontWeight: FontWeight.w800)),
@@ -1433,7 +1490,11 @@ class _BlockedUsersPreview100ScreenState
     return Scaffold(
       backgroundColor: c.bgPrimary,
       appBar: AppBar(
-        leading: backOrHome(context),
+        leading: _settingsBackLeading(
+          context,
+          buttonKey: const Key('blocked-100-back-arrow'),
+          onFallback: widget.onBackToSettings,
+        ),
         backgroundColor: c.bgPrimary,
         title: const Text('Engellenenler',
             style: TextStyle(fontWeight: FontWeight.w800)),
@@ -2075,6 +2136,7 @@ class _LogoutConfirm103DialogBodyState
     extends ConsumerState<_LogoutConfirm103DialogBody> {
   String? _openedSessionKey;
   int? _openedEpoch;
+  bool _confirming = false;
 
   @override
   void initState() {
@@ -2218,10 +2280,13 @@ class _LogoutConfirm103DialogBodyState
                 context,
                 buttonKey: const Key('logout-103-confirm'),
                 label: 'Çıkış yap',
-                onPressed: () {
-                  Navigator.of(context).pop(true);
-                  widget.onConfirmed?.call();
-                },
+                onPressed: _confirming
+                    ? null
+                    : () {
+                        setState(() => _confirming = true);
+                        Navigator.of(context).pop(true);
+                        widget.onConfirmed?.call();
+                      },
               ),
             ],
           ),
@@ -2316,12 +2381,27 @@ class _DeleteAccount104DialogBodyState
     }
     setState(() {
       _submitting = true;
+      _blockerError = null;
       _serverRequiredError = null;
     });
-    final DeleteRequestReceipt105? receipt =
-        await widget.onSubmitDeleteRequest!();
+    DeleteRequestReceipt105? receipt;
+    try {
+      receipt = await widget.onSubmitDeleteRequest!();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _serverRequiredError = e.message);
+      return;
+    } on Object {
+      if (!mounted) return;
+      setState(() => _serverRequiredError =
+          'Sunucu yanıtı alınamadı. Lütfen tekrar deneyin.');
+      return;
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
+      }
+    }
     if (!mounted) return;
-    setState(() => _submitting = false);
     if (!hasServerConfirmedDeleteTicket105(receipt)) {
       setState(() => _serverRequiredError = receipt?.serverMessage ??
           'Sunucudan doğrulanmış bir silme talebi numarası alınamadı.');
@@ -2490,6 +2570,7 @@ class DeleteRequestReceived105Screen extends ConsumerWidget {
     this.requestCode,
     this.serverConfirmed = false,
     this.serverMessage,
+    this.onBack,
     this.onOpenScope,
     this.onOpenSupport,
     this.onBackToLogin,
@@ -2498,12 +2579,14 @@ class DeleteRequestReceived105Screen extends ConsumerWidget {
   final String? requestCode;
   final bool serverConfirmed;
   final String? serverMessage;
+  final VoidCallback? onBack;
   final VoidCallback? onOpenScope;
   final VoidCallback? onOpenSupport;
   final VoidCallback? onBackToLogin;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final AuthState auth = ref.watch(authControllerProvider);
     final bool light = Theme.of(context).brightness == Brightness.light;
     final UstanomiColors c = context.colors;
     final bool verified = hasServerConfirmedDeleteTicket105(
@@ -2522,7 +2605,19 @@ class DeleteRequestReceived105Screen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: c.bgPrimary,
       appBar: AppBar(
-        leading: backOrHome(context),
+        leading: _settingsBackLeading(
+          context,
+          buttonKey: const Key('delete-105-back-arrow'),
+          onFallback: onBack ??
+              () {
+                final GoRouter? router = GoRouter.maybeOf(context);
+                if (canAccessSettings098(auth)) {
+                  router?.go(kSettingsPreviewPath);
+                } else {
+                  router?.go('/login');
+                }
+              },
+        ),
         titleSpacing: 0,
         backgroundColor: c.bgPrimary,
         title: const Text('Silme talebin alındı',
@@ -2877,20 +2972,12 @@ class _SettingsModalBackdropPreviewScreenState
         ? 'Selçuklu, Konya'
         : (auth.user?.isPro == true ? 'Usta hesabı' : 'Müşteri hesabı');
 
-    final bool isCenterDialog =
-        widget.kind == SettingsModalKind101To104.logout ||
-            widget.kind == SettingsModalKind101To104.deleteAccount;
     return Scaffold(
       key: const Key('settings-modal-backdrop-scaffold'),
       backgroundColor: c.bgPrimary,
       body: SafeArea(
         child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            isCenterDialog ? 30 : 16,
-            16,
-            16,
-          ),
+          padding: const EdgeInsets.all(16),
           children: <Widget>[
             Text(
               'Profil',
@@ -2907,7 +2994,7 @@ class _SettingsModalBackdropPreviewScreenState
               subtitle: headerSub,
               assetPath: allowDemo ? _kEmreAvatarAsset : null,
             ),
-            if (allowDemo && !isCenterDialog) ...<Widget>[
+            if (allowDemo) ...<Widget>[
               const SizedBox(height: 18),
               _backdropRow(
                 context,

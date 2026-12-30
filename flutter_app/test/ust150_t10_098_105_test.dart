@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -1263,6 +1264,275 @@ void main() {
         findsOneWidget);
     expect(find.textContaining('HS-142'), findsNothing);
     expect(proceeded105, isFalse);
+  });
+
+  test(
+      'parseDeleteRequestReceipt105 fails closed on HTML, error status, blank code and sync 200',
+      () {
+    expect(
+      parseDeleteRequestReceipt105('<html><body>403 Forbidden</body></html>')
+          .serverConfirmed,
+      isFalse,
+    );
+    expect(
+      parseDeleteRequestReceipt105(<String, Object?>{
+        'status': 'error',
+        'requestCode': 'HS-999',
+        'message': 'Yetkisiz işlem.',
+      }).serverConfirmed,
+      isFalse,
+    );
+    expect(
+      parseDeleteRequestReceipt105(<String, Object?>{
+        'status': 'ok',
+        'requestCode': '   ',
+      }).serverConfirmed,
+      isFalse,
+    );
+    final DeleteRequestReceipt105 sync200 =
+        parseDeleteRequestReceipt105(<String, Object?>{
+      'status': 'ok',
+      'message': 'Hesabınız ve kimlik verileriniz silindi.',
+    });
+    expect(sync200.serverConfirmed, isFalse);
+    expect(hasServerConfirmedDeleteTicket105(sync200), isFalse);
+
+    final DeleteRequestReceipt105 confirmed =
+        parseDeleteRequestReceipt105(<String, Object?>{
+      'status': 'ok',
+      'requestCode': 'REQ-7012',
+    });
+    expect(hasServerConfirmedDeleteTicket105(confirmed), isTrue);
+    expect(confirmed.requestCode, 'REQ-7012');
+  });
+
+  test(
+      'HTTP adapter negative contract: 403/429/503-HTML preserve session in ApiAccountRepository',
+      () async {
+    int mode = 403;
+    final _HttpMockAdapter adapter = _HttpMockAdapter((RequestOptions opt) {
+      if (opt.path.contains('delete_account')) {
+        if (mode == 403) {
+          return _httpJson(<String, Object?>{
+            'status': 'error',
+            'errorCode': 'CSRF_VALIDATION_FAILED',
+            'message': 'Güvenlik doğrulaması başarısız.',
+          }, status: 403);
+        }
+        if (mode == 429) {
+          return _httpJson(<String, Object?>{
+            'status': 'error',
+            'errorCode': 'RATE_LIMITED',
+            'message': 'Çok fazla deneme yapıldı.',
+          }, status: 429);
+        }
+        return ResponseBody.fromString(
+          '<html><body>503 Service Unavailable</body></html>',
+          503,
+          headers: <String, List<String>>{
+            Headers.contentTypeHeader: <String>['text/html'],
+          },
+        );
+      }
+      return _httpJson(<String, Object?>{'csrf_token': 'tok-neg'}, status: 200);
+    });
+    final Dio dio = Dio(BaseOptions(baseUrl: 'https://api.ustanomi.test'))
+      ..httpClientAdapter = adapter;
+    final ApiClient api = ApiClient(dio, store: MemorySessionStore());
+    await api.useSession(
+      const <String, String>{'PHPSESSID': 'sess-neg'},
+      'csrf-neg',
+      refreshToken: 'ref-neg',
+    );
+    final ApiAccountRepository repo = ApiAccountRepository(api);
+
+    for (final int m in <int>[403, 429, 503]) {
+      mode = m;
+      await expectLater(
+        repo.deleteAccount(),
+        throwsA(isA<ApiException>()
+            .having((ApiException e) => e.statusCode, 'status', m)),
+      );
+      expect(api.hasSession, isTrue);
+    }
+  });
+
+  testWidgets(
+      '104 and 103 resist double-tap and recover cleanly after thrown ApiException',
+      (WidgetTester tester) async {
+    final _FixedAuthController auth = _FixedAuthController(_kCustomerUser);
+    final _RecordingSocialRepository social = _RecordingSocialRepository();
+    final _RecordingAccountRepository account = _RecordingAccountRepository();
+    int submitCalls = 0;
+    Completer<DeleteRequestReceipt105?>? pending;
+    bool throwNext = false;
+    int logoutCalls = 0;
+
+    await tester.pumpWidget(_wrapWithSize(
+      Builder(
+        builder: (BuildContext ctx) => Column(
+          children: <Widget>[
+            FilledButton(
+              key: const Key('open-resilient-104'),
+              onPressed: () => showDeleteAccount104Sheet(
+                ctx,
+                onSubmitDeleteRequest: () {
+                  submitCalls++;
+                  if (throwNext) {
+                    throw ApiException('Bağlantı zaman aşımı.',
+                        statusCode: 503);
+                  }
+                  pending = Completer<DeleteRequestReceipt105?>();
+                  return pending!.future;
+                },
+              ),
+              child: const Text('104'),
+            ),
+            FilledButton(
+              key: const Key('open-resilient-103'),
+              onPressed: () => showLogoutConfirm103Dialog(
+                ctx,
+                onConfirmed: () => logoutCalls++,
+              ),
+              child: const Text('103'),
+            ),
+          ],
+        ),
+      ),
+      authController: auth,
+      socialRepo: social,
+      accountRepo: account,
+    ));
+
+    // Double-tap while in-flight invokes onSubmitDeleteRequest once
+    await tester.tap(find.byKey(const Key('open-resilient-104')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('delete-104-proceed')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('delete-104-proceed')));
+    await tester.pump();
+    expect(submitCalls, 1);
+
+    pending!.complete(const DeleteRequestReceipt105(
+      serverConfirmed: false,
+      serverMessage: 'Geçici ağ hatası.',
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('delete-104-server-required-error')),
+        findsOneWidget);
+
+    // Thrown ApiException resets busy state and shows error without locking CTA
+    throwNext = true;
+    await tester.tap(find.byKey(const Key('delete-104-proceed')));
+    await tester.pumpAndSettle();
+    expect(submitCalls, 2);
+    expect(find.textContaining('Bağlantı zaman aşımı.'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('delete-104-cancel')));
+    await tester.pumpAndSettle();
+
+    // 103 rapid confirm calls onConfirmed once
+    await tester.tap(find.byKey(const Key('open-resilient-103')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('logout-103-confirm')));
+    await tester.pump();
+    expect(logoutCalls, 1);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      '099/100/105 show back arrow instead of home on direct route and suspend blocks 098/105',
+      (WidgetTester tester) async {
+    final _FixedAuthController auth = _FixedAuthController(_kCustomerUser);
+    final _RecordingSocialRepository social = _RecordingSocialRepository();
+    final _RecordingAccountRepository account = _RecordingAccountRepository();
+    final ProviderContainer container = ProviderContainer(
+      overrides: <Object>[
+        sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+        authRepositoryProvider.overrideWithValue(DemoAuthRepository()),
+        localSampleMediaProvider.overrideWithValue(true),
+        authControllerProvider.overrideWith(() => auth),
+        socialRepositoryProvider.overrideWithValue(social),
+        accountRepositoryProvider.overrideWithValue(account),
+      ].cast(),
+    );
+    addTearDown(container.dispose);
+
+    final GoRouter router = GoRouter(
+      initialLocation: kSettingsPreviewNotificationsPath,
+      redirect: (_, GoRouterState st) =>
+          appRedirect(container.read(authControllerProvider), st.uri),
+      routes: <RouteBase>[
+        GoRoute(
+          path: '/login',
+          builder: (_, __) => const Scaffold(body: Text('LOGIN_PAGE')),
+        ),
+        GoRoute(
+          path: kSuspendedPath,
+          builder: (_, __) => const Scaffold(body: Text('SUSPENDED_PAGE')),
+        ),
+        GoRoute(
+          path: kSettingsPreviewPath,
+          builder: (_, __) => const SettingsPreview098Screen(),
+        ),
+        GoRoute(
+          path: kSettingsPreviewNotificationsPath,
+          builder: (_, __) => const NotificationPrefsPreview099Screen(),
+        ),
+        GoRoute(
+          path: kSettingsPreviewBlockedPath,
+          builder: (_, __) => const BlockedUsersPreview100Screen(),
+        ),
+        GoRoute(
+          path: kSettingsPreviewDeleteReceivedPath,
+          builder: (_, __) => const DeleteRequestReceived105Screen(),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          debugShowCheckedModeBanner: false,
+          theme: buildUstanomiTheme(brightness: Brightness.light),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 099 direct visit shows back arrow (no stray home icon) and returns to 098
+    expect(find.byKey(const Key('notif-099-back-arrow')), findsOneWidget);
+    expect(find.byIcon(Icons.home), findsNothing);
+    await tester.tap(find.byKey(const Key('notif-099-back-arrow')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hesap ve gizlilik'), findsOneWidget);
+
+    // 100 direct visit shows back arrow and returns to 098
+    router.go(kSettingsPreviewBlockedPath);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('blocked-100-back-arrow')), findsOneWidget);
+    expect(find.byIcon(Icons.home), findsNothing);
+    await tester.tap(find.byKey(const Key('blocked-100-back-arrow')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hesap ve gizlilik'), findsOneWidget);
+
+    // 105 direct visit shows back arrow (not home) and returns to 098 while logged in
+    router.go(kSettingsPreviewDeleteReceivedPath);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('delete-105-back-arrow')), findsOneWidget);
+    expect(find.byIcon(Icons.home), findsNothing);
+    await tester.tap(find.byKey(const Key('delete-105-back-arrow')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hesap ve gizlilik'), findsOneWidget);
+
+    // Suspended account is blocked from 105 too
+    auth.setAuth(const AuthState(suspendedReason: 'Hesap askıda.'));
+    router.go(kSettingsPreviewDeleteReceivedPath);
+    await tester.pumpAndSettle();
+    expect(find.text('SUSPENDED_PAGE'), findsOneWidget);
   });
 }
 
