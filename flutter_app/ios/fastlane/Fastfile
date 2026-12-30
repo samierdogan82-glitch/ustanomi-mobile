@@ -1,0 +1,28 @@
+# App Store lanes. Run from flutter_app/ios on macOS:
+#   bundle exec fastlane ios beta
+# Needs a signed IPA (flutter build ipa --release; signing waits for the
+# Apple Developer account) and an App Store Connect API key in
+# ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_CONTENT (base64 of the .p8 file).
+# See docs/STORE_UPLOAD.md.
+
+default_platform(:ios)
+
+IPA_PATH = "../build/ios/ipa/ustanomi_flutter.ipa"
+
+platform :ios do
+  desc "Upload the signed IPA to TestFlight (no external testers are notified)"
+  lane :beta do
+    api_key = app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_ISSUER_ID"],
+      key_content: ENV["ASC_KEY_CONTENT"],
+      is_key_content_base64: true
+    )
+    upload_to_testflight(
+      api_key: api_key,
+      ipa: IPA_PATH,
+      skip_waiting_for_build_processing: true,
+      distribute_external: false
+    )
+  end
+end

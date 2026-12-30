@@ -1,0 +1,883 @@
+$ flutter analyze --no-pub
+Analyzing flutter_app...
+No issues found! (ran in 6.3s)
+
+$ flutter test --no-pub --dart-define=USTANOMI_GIFTS=false -r expanded --concurrency=1 test/feed_overlay_test.dart test/settings_test.dart test/post_gifts_test.dart test/social_test.dart test/live_gifts_test.dart
+00:00 +0: loading test/feed_overlay_test.dart
+00:00 +0: test/feed_overlay_test.dart: feed rail keeps the four main actions and one "more" button
+00:00 +1: test/feed_overlay_test.dart: feed rail "more" gates gifts and keeps sound and report
+00:01 +2: test/feed_overlay_test.dart: feed rail sound entry toggles mute and closes the sheet
+00:01 +3: test/feed_overlay_test.dart: feed rail report entry opens the report sheet
+00:01 +4: test/feed_overlay_test.dart: own post: "more" offers edit and delete, no report, no quote
+00:01 +5: test/feed_overlay_test.dart: "Teklif al" spans the text column at 320.0 px, at least 48 high
+00:01 +6: test/feed_overlay_test.dart: "Teklif al" spans the text column at 390.0 px, at least 48 high
+00:01 +7: test/feed_overlay_test.dart: "Teklif al" renders in the dark theme
+00:01 +8: test/feed_overlay_test.dart: "Teklif al" renders in the light theme
+00:02 +9: test/feed_overlay_test.dart: feed top bar search replaces the inbox badges at 320.0 px
+00:02 +10: test/feed_overlay_test.dart: feed top bar search replaces the inbox badges at 390.0 px
+00:02 +11: test/feed_overlay_test.dart: feed top bar search opens Keşfet
+00:02 +12: loading test/settings_test.dart
+00:03 +12: test/settings_test.dart: guest: legal texts reachable, no account actions
+00:04 +13: test/settings_test.dart: signed in: account, privacy, support and sign-in sections
+00:05 +14: test/settings_test.dart: signed in: gift settings entry and direct route follow kGiftsEnabled
+00:06 +15: test/settings_test.dart: profile: ☰ opens settings; account rows moved out
+00:07 +16: loading test/post_gifts_test.dart
+00:08 +16: test/post_gifts_test.dart: levels mirror includes/post_gifts.php
+00:08 +17: test/post_gifts_test.dart: FeedVideo carries the server level and coin total
+00:08 +18: test/post_gifts_test.dart: demo wallet: level from likes, locked tiers, balance, split
+00:09 +19: test/post_gifts_test.dart: gift sheet: pick an unlocked gift, choose 5, send
+00:11 +20: test/post_gifts_test.dart: feed card badge and gift action follow kGiftsEnabled
+00:11 +21: loading test/social_test.dart
+00:12 +21: test/social_test.dart: FeedVideo reads commentsCount and proUserId
+00:12 +22: test/social_test.dart: relativeTimeTr
+00:12 +23: test/social_test.dart: optimistic sets like flips at once and rolls back on failure
+00:12 +24: test/social_test.dart: optimistic sets counts never double count what the server already has
+00:12 +25: test/social_test.dart: comments: post, see it, delete it
+00:14 +26: test/social_test.dart: own profile without a level gates its gift hint
+00:14 +27: test/social_test.dart: pro profile: stats, follow toggles follower count
+00:14 +28: test/social_test.dart: ProProfile.isPro defaults to true for older servers
+00:14 +29: test/social_test.dart: an account without a pro profile: follow, no quote button
+00:14 +30: test/social_test.dart: VideoComment carries the author id for blocking
+00:14 +31: test/social_test.dart: blocking from the profile hides its content until unblocked
+00:15 +32: test/social_test.dart: unknown pro shows a friendly error
+00:16 +33: loading test/live_gifts_test.dart
+00:17 +33: test/live_gifts_test.dart: every gift has its own SVG asset
+00:17 +34: test/live_gifts_test.dart: each profession cluster: 4 own gifts + universal, cheapest first
+00:17 +35: test/live_gifts_test.dart: catalog screen shows the chosen cluster with icons
+00:18 +36: All tests passed!
+
+$ flutter test --no-pub --dart-define=USTANOMI_GIFTS=true -r expanded --concurrency=1 test/feed_overlay_test.dart test/settings_test.dart test/post_gifts_test.dart test/social_test.dart test/live_gifts_test.dart
+00:00 +0: loading test/feed_overlay_test.dart
+00:00 +0: test/feed_overlay_test.dart: feed rail keeps the four main actions and one "more" button
+00:00 +1: test/feed_overlay_test.dart: feed rail "more" gates gifts and keeps sound and report
+00:01 +2: test/feed_overlay_test.dart: feed rail sound entry toggles mute and closes the sheet
+00:01 +3: test/feed_overlay_test.dart: feed rail report entry opens the report sheet
+00:01 +4: test/feed_overlay_test.dart: own post: "more" offers edit and delete, no report, no quote
+00:01 +5: test/feed_overlay_test.dart: "Teklif al" spans the text column at 320.0 px, at least 48 high
+00:01 +6: test/feed_overlay_test.dart: "Teklif al" spans the text column at 390.0 px, at least 48 high
+00:01 +7: test/feed_overlay_test.dart: "Teklif al" renders in the dark theme
+00:01 +8: test/feed_overlay_test.dart: "Teklif al" renders in the light theme
+00:01 +9: test/feed_overlay_test.dart: feed top bar search replaces the inbox badges at 320.0 px
+00:02 +10: test/feed_overlay_test.dart: feed top bar search replaces the inbox badges at 390.0 px
+00:02 +11: test/feed_overlay_test.dart: feed top bar search opens Keşfet
+00:02 +12: loading test/settings_test.dart
+00:03 +12: test/settings_test.dart: guest: legal texts reachable, no account actions
+00:03 +13: test/settings_test.dart: signed in: account, privacy, support and sign-in sections
+00:04 +14: test/settings_test.dart: signed in: gift settings entry and direct route follow kGiftsEnabled
+00:06 +15: test/settings_test.dart: profile: ☰ opens settings; account rows moved out
+00:07 +16: loading test/post_gifts_test.dart
+00:07 +16: test/post_gifts_test.dart: levels mirror includes/post_gifts.php
+00:07 +17: test/post_gifts_test.dart: FeedVideo carries the server level and coin total
+00:07 +18: test/post_gifts_test.dart: demo wallet: level from likes, locked tiers, balance, split
+00:08 +19: test/post_gifts_test.dart: gift sheet: pick an unlocked gift, choose 5, send
+00:10 +20: test/post_gifts_test.dart: feed card badge and gift action follow kGiftsEnabled
+00:10 +21: loading test/social_test.dart
+00:11 +21: test/social_test.dart: FeedVideo reads commentsCount and proUserId
+00:11 +22: test/social_test.dart: relativeTimeTr
+00:11 +23: test/social_test.dart: optimistic sets like flips at once and rolls back on failure
+00:11 +24: test/social_test.dart: optimistic sets counts never double count what the server already has
+00:11 +25: test/social_test.dart: comments: post, see it, delete it
+00:12 +26: test/social_test.dart: own profile without a level gates its gift hint
+00:13 +27: test/social_test.dart: pro profile: stats, follow toggles follower count
+00:13 +28: test/social_test.dart: ProProfile.isPro defaults to true for older servers
+00:13 +29: test/social_test.dart: an account without a pro profile: follow, no quote button
+00:13 +30: test/social_test.dart: VideoComment carries the author id for blocking
+00:13 +31: test/social_test.dart: blocking from the profile hides its content until unblocked
+00:14 +32: test/social_test.dart: unknown pro shows a friendly error
+00:14 +33: loading test/live_gifts_test.dart
+00:15 +33: test/live_gifts_test.dart: every gift has its own SVG asset
+00:15 +34: test/live_gifts_test.dart: each profession cluster: 4 own gifts + universal, cheapest first
+00:15 +35: test/live_gifts_test.dart: catalog screen shows the chosen cluster with icons
+00:16 +36: All tests passed!
+
+$ flutter test --no-pub -r expanded --concurrency=4
+00:00 +0: loading test/account_scope_test.dart
+00:00 +0: test/android_store_readiness_test.dart: AndroidManifest enforces allowBackup=false, usesCleartextTraffic=false, camera/audio permissions, and zero broad media permissions
+00:00 +1: test/android_store_readiness_test.dart: Debug manifest still permits cleartext for local 127.0.0.1 / 10.0.2.2 dev testing
+00:00 +2: test/android_store_readiness_test.dart: build.gradle.kts enables R8 minification, resource shrinking, and proguard-rules.pro
+00:00 +3: test/account_scope_test.dart: resetAccountScopedState drops loaded account data
+00:00 +4: test/account_switch_test.dart: SavedAccount survives a JSON round trip
+00:00 +5: test/account_switch_test.dart: SavedAccount survives a JSON round trip
+00:00 +6: test/account_scope_test.dart: the app forgets the previous account on sign-out
+00:00 +7: test/account_scope_test.dart: the app forgets the previous account on sign-out
+00:00 +8: test/account_scope_test.dart: the app forgets the previous account on sign-out
+00:00 +9: test/account_scope_test.dart: the app forgets the previous account on sign-out
+00:00 +10: test/account_scope_test.dart: the app forgets the previous account on sign-out
+00:00 +11: test/account_scope_test.dart: the app forgets the previous account on sign-out
+00:00 +12: test/account_scope_test.dart: the app forgets the previous account on sign-out
+00:00 +13: test/account_scope_test.dart: the app forgets the previous account on sign-out
+00:01 +14: test/account_scope_test.dart: the app forgets the previous account on sign-out
+00:01 +15: test/account_scope_test.dart: the app forgets the previous account on sign-out
+00:01 +16: test/account_scope_test.dart: the app forgets the previous account on sign-out
+00:01 +17: test/account_scope_test.dart: the app forgets the previous account on sign-out
+00:01 +18: test/account_scope_test.dart: the app forgets the previous account on sign-out
+00:01 +19: test/account_scope_test.dart: the app forgets the previous account on sign-out
+00:01 +20: test/account_scope_test.dart: the app forgets the previous account on sign-out
+00:02 +21: test/account_switch_test.dart: AuthController accounts (demo) add account keeps the first one, then both are listed
+00:03 +22: test/account_switch_test.dart: AuthController accounts (demo) add account keeps the first one, then both are listed
+00:03 +23: test/account_switch_test.dart: AuthController accounts (demo) add account keeps the first one, then both are listed
+00:03 +24: test/apple_sign_in_test.dart: login screen no Apple button unless enabled
+00:03 +25: test/apple_sign_in_test.dart: login screen no Apple button unless enabled
+00:03 +26: test/apple_sign_in_test.dart: login screen no Apple button unless enabled
+00:03 +27: test/apple_sign_in_test.dart: login screen no Apple button unless enabled
+00:03 +28: test/app_nav_test.dart: real app: deleting the account lands on the home feed
+00:03 +29: test/app_nav_test.dart: real app: deleting the account lands on the home feed
+00:04 +29: test/auth_test.dart: AuthController (demo repository) full flow: send code, wrong code, right code
+SessionStore write failed: FlutterError
+SessionStore read failed: FlutterError
+SessionStore write failed: FlutterError
+00:04 +30: test/app_nav_test.dart: real app: deleting the account lands on the home feed
+00:04 +31: test/app_nav_test.dart: real app: deleting the account lands on the home feed
+00:04 +32: test/app_nav_test.dart: real app: deleting the account lands on the home feed
+00:04 +33: test/app_nav_test.dart: real app: deleting the account lands on the home feed
+00:04 +34: test/app_nav_test.dart: real app: deleting the account lands on the home feed
+00:04 +35: test/app_nav_test.dart: real app: deleting the account lands on the home feed
+00:04 +36: test/app_nav_test.dart: real app: deleting the account lands on the home feed
+00:05 +37: test/app_nav_test.dart: real app: deleting the account lands on the home feed
+00:05 +38: test/account_switch_test.dart: AuthController accounts (demo) logout forgets only the current account
+00:06 +39: test/account_switch_test.dart: AuthController accounts (demo) logout forgets only the current account
+00:06 +40: test/avatar_test.dart: profile edit: change and remove the photo
+00:06 +41: test/avatar_test.dart: profile edit: change and remove the photo
+00:07 +42: test/account_switch_test.dart: settings: logout confirmation "İptal" keeps the session
+00:08 +43: test/account_switch_test.dart: settings: logout confirmation "İptal" keeps the session
+00:08 +44: test/back_button_test.dart: goBackOrHome pops when there is history
+00:08 +45: test/back_button_test.dart: goBackOrHome pops when there is history
+00:08 +46: test/back_button_test.dart: goBackOrHome pops when there is history
+00:08 +47: test/account_switch_test.dart: settings: logout confirmation "Çıkış yap" in the sheet signs out
+00:09 +48: test/account_switch_test.dart: settings: logout confirmation "Çıkış yap" in the sheet signs out
+00:09 +49: test/account_switch_test.dart: settings: logout confirmation "Çıkış yap" in the sheet signs out
+00:09 +50: test/account_switch_test.dart: settings: logout confirmation "Çıkış yap" in the sheet signs out
+00:09 +51: test/become_pro_test.dart: customer sees the become-pro card, verified pro sees Onaylı
+00:09 +52: test/become_pro_test.dart: customer sees the become-pro card, verified pro sees Onaylı
+00:09 +53: test/become_pro_test.dart: customer sees the become-pro card, verified pro sees Onaylı
+00:10 +54: test/become_pro_test.dart: customer sees the become-pro card, verified pro sees Onaylı
+00:11 +55: test/become_pro_test.dart: customer sees the become-pro card, verified pro sees Onaylı
+00:11 +56: test/become_pro_test.dart: customer sees the become-pro card, verified pro sees Onaylı
+00:11 +57: test/become_pro_test.dart: customer sees the become-pro card, verified pro sees Onaylı
+00:11 +58: test/become_pro_test.dart: customer sees the become-pro card, verified pro sees Onaylı
+00:11 +59: test/become_pro_test.dart: customer sees the become-pro card, verified pro sees Onaylı
+00:11 +60: test/become_pro_test.dart: customer sees the become-pro card, verified pro sees Onaylı
+00:11 +61: test/account_switch_test.dart: settings: "Hesap ekle" backing out returns to the account you left
+00:12 +62: test/account_switch_test.dart: settings: "Hesap ekle" backing out returns to the account you left
+00:12 +63: test/block_test.dart: chat: menu blocks the other party after confirmation
+00:12 +64: test/become_pro_test.dart: three steps in demo mode end with a Bekliyor status card
+00:13 +65: test/become_pro_test.dart: three steps in demo mode end with a Bekliyor status card
+00:13 +66: test/become_pro_test.dart: three steps in demo mode end with a Bekliyor status card
+00:13 +67: test/become_pro_test.dart: three steps in demo mode end with a Bekliyor status card
+00:13 +68: test/become_pro_test.dart: three steps in demo mode end with a Bekliyor status card
+00:13 +69: test/become_pro_test.dart: three steps in demo mode end with a Bekliyor status card
+00:13 +70: test/become_pro_test.dart: three steps in demo mode end with a Bekliyor status card
+00:13 +71: test/become_pro_test.dart: three steps in demo mode end with a Bekliyor status card
+00:13 +72: test/become_pro_test.dart: three steps in demo mode end with a Bekliyor status card
+00:13 +73: test/become_pro_test.dart: three steps in demo mode end with a Bekliyor status card
+00:14 +74: test/become_pro_test.dart: three steps in demo mode end with a Bekliyor status card
+00:14 +75: test/become_pro_test.dart: three steps in demo mode end with a Bekliyor status card
+00:14 +76: test/become_pro_test.dart: three steps in demo mode end with a Bekliyor status card
+00:14 +77: test/become_pro_test.dart: three steps in demo mode end with a Bekliyor status card
+00:14 +78: test/chat_reactions_test.dart: ChatScreen long-press: react, the chip shows; tap again removes it
+00:15 +79: test/chat_reactions_test.dart: ChatScreen long-press: react, the chip shows; tap again removes it
+00:15 +80: test/chat_reactions_test.dart: ChatScreen long-press: react, the chip shows; tap again removes it
+00:15 +81: test/chat_reactions_test.dart: ChatScreen long-press: react, the chip shows; tap again removes it
+00:15 +82: test/chat_reactions_test.dart: ChatScreen long-press: react, the chip shows; tap again removes it
+00:15 +83: test/chat_reactions_test.dart: ChatScreen long-press: react, the chip shows; tap again removes it
+00:15 +84: test/chat_reactions_test.dart: ChatScreen long-press: react, the chip shows; tap again removes it
+00:15 +85: test/chat_reactions_test.dart: ChatScreen long-press: react, the chip shows; tap again removes it
+00:15 +86: test/chat_reactions_test.dart: ChatScreen long-press: react, the chip shows; tap again removes it
+00:15 +87: test/chat_reactions_test.dart: ChatScreen long-press: react, the chip shows; tap again removes it
+00:15 +88: test/chat_reactions_test.dart: ChatScreen long-press: react, the chip shows; tap again removes it
+00:15 +89: test/chat_reactions_test.dart: ChatScreen long-press: react, the chip shows; tap again removes it
+00:15 +90: test/chat_reactions_test.dart: ChatScreen long-press: react, the chip shows; tap again removes it
+00:15 +91: test/checkout_consent_test.dart: repositories DemoOffersRepository refuses an incomplete consent
+00:15 +92: test/checkout_consent_test.dart: repositories DemoOffersRepository refuses an incomplete consent
+00:15 +93: test/checkout_consent_test.dart: repositories DemoOffersRepository refuses an incomplete consent
+00:15 +94: test/checkout_consent_test.dart: repositories DemoOffersRepository refuses an incomplete consent
+00:16 +95: test/clip_edit_test.dart: ClipEditScreen a long video starts trimmed to the first 60 s
+00:16 +96: test/clip_edit_test.dart: ClipEditScreen a long video starts trimmed to the first 60 s
+00:16 +97: test/clip_edit_test.dart: ClipEditScreen a long video starts trimmed to the first 60 s
+00:16 +98: test/clip_edit_test.dart: ClipEditScreen a long video starts trimmed to the first 60 s
+00:16 +99: test/clip_edit_test.dart: ClipEditScreen a long video starts trimmed to the first 60 s
+00:17 +100: test/clip_edit_test.dart: ClipEditScreen a long video starts trimmed to the first 60 s
+00:17 +101: test/clip_edit_test.dart: ClipEditScreen a long video starts trimmed to the first 60 s
+00:18 +102: test/close_friends_test.dart: close friends screen: add, remove, search
+00:18 +103: test/close_friends_test.dart: close friends screen: add, remove, search
+00:18 +104: test/checkout_consent_test.dart: OffersScreen sends the ticked consents to the API
+00:18 +105: test/checkout_consent_test.dart: OffersScreen sends the ticked consents to the API
+00:18 +106: test/checkout_consent_test.dart: OffersScreen sends the ticked consents to the API
+00:18 +107: test/checkout_consent_test.dart: OffersScreen sends the ticked consents to the API
+00:18 +108: test/checkout_consent_test.dart: OffersScreen sends the ticked consents to the API
+00:18 +109: test/clip_edit_test.dart: ClipEditScreen moving the cover makes a cover frame
+00:19 +110: test/close_friends_test.dart: upload to close friends: empty list prompt, add, media kept, publish
+00:19 +111: test/comment_threads_test.dart: CommentsSheet reply: chip, send, thread opens under the comment
+00:19 +112: test/comment_threads_test.dart: CommentsSheet reply: chip, send, thread opens under the comment
+00:19 +113: test/comment_threads_test.dart: CommentsSheet reply: chip, send, thread opens under the comment
+00:19 +114: test/comment_threads_test.dart: CommentsSheet reply: chip, send, thread opens under the comment
+00:19 +115: test/comment_threads_test.dart: CommentsSheet reply: chip, send, thread opens under the comment
+00:19 +116: test/comment_threads_test.dart: CommentsSheet reply: chip, send, thread opens under the comment
+00:20 +117: test/comment_threads_test.dart: CommentsSheet reply: chip, send, thread opens under the comment
+00:20 +118: test/comment_threads_test.dart: CommentsSheet reply: chip, send, thread opens under the comment
+00:20 +119: test/comment_threads_test.dart: CommentsSheet reply: chip, send, thread opens under the comment
+00:20 +120: test/comment_threads_test.dart: CommentsSheet reply: chip, send, thread opens under the comment
+00:20 +121: test/comment_threads_test.dart: CommentsSheet reply: chip, send, thread opens under the comment
+00:20 +122: test/comment_threads_test.dart: CommentsSheet reply: chip, send, thread opens under the comment
+00:20 +123: test/comment_threads_test.dart: CommentsSheet reply: chip, send, thread opens under the comment
+00:20 +124: test/comment_threads_test.dart: CommentsSheet reply: chip, send, thread opens under the comment
+00:20 +125: test/comment_threads_test.dart: CommentsSheet reply: chip, send, thread opens under the comment
+00:20 +126: test/comment_threads_test.dart: CommentsSheet reply: chip, send, thread opens under the comment
+00:20 +127: test/comment_threads_test.dart: CommentsSheet reply: chip, send, thread opens under the comment
+00:20 +128: test/consent_test.dart: DemoAuthRepository consent gate refuses a stale terms version
+00:20 +129: test/consent_test.dart: DemoAuthRepository consent gate refuses a stale terms version
+00:20 +130: test/consent_test.dart: DemoAuthRepository consent gate refuses a stale terms version
+00:20 +131: test/consent_test.dart: DemoAuthRepository consent gate refuses a stale terms version
+00:20 +132: test/consent_test.dart: DemoAuthRepository consent gate refuses a stale terms version
+00:20 +133: test/comment_threads_test.dart: CommentsSheet quick reaction lands in the box, send stays explicit
+00:20 +134: test/consent_test.dart: DemoAuthRepository consent gate refuses a minor, accepts an adult
+00:21 +135: test/comment_threads_test.dart: CommentsSheet like toggles the heart and the count
+00:21 +136: test/comment_threads_test.dart: CommentsSheet like toggles the heart and the count
+00:21 +137: test/consent_test.dart: DemoAuthRepository consent gate acceptTerms clears needsConsent
+00:21 +138: test/consent_test.dart: DemoAuthRepository consent gate acceptTerms clears needsConsent
+00:21 +139: test/consent_test.dart: DemoAuthRepository consent gate acceptTerms clears needsConsent
+00:21 +140: test/consent_test.dart: DemoAuthRepository consent gate acceptTerms clears needsConsent
+00:21 +141: test/consent_test.dart: DemoAuthRepository consent gate acceptTerms clears needsConsent
+00:21 +142: test/consent_test.dart: DemoAuthRepository consent gate acceptTerms clears needsConsent
+00:21 +143: test/consent_test.dart: DemoAuthRepository consent gate acceptTerms clears needsConsent
+00:21 +144: test/create_sheet_test.dart: customer: video and request, no story
+00:21 +145: test/create_sheet_test.dart: customer: video and request, no story
+00:21 +146: test/create_sheet_test.dart: customer: video and request, no story
+00:21 +147: test/create_sheet_test.dart: customer: video and request, no story
+00:21 +148: test/create_sheet_test.dart: customer: video and request, no story
+00:22 +149: test/create_sheet_test.dart: customer: video and request, no story
+00:22 +150: test/create_sheet_test.dart: customer: video and request, no story
+00:22 +151: test/create_sheet_test.dart: customer: video and request, no story
+00:22 +152: test/create_sheet_test.dart: customer: video and request, no story
+00:22 +153: test/create_sheet_test.dart: customer: video and request, no story
+00:23 +154: test/create_sheet_test.dart: customer: video and request, no story
+00:23 +155: test/create_sheet_test.dart: customer: video and request, no story
+00:23 +156: test/create_sheet_test.dart: customer: video and request, no story
+00:23 +157: test/create_sheet_test.dart: customer: video and request, no story
+00:23 +158: test/create_sheet_test.dart: customer: video and request, no story
+00:23 +159: test/create_sheet_test.dart: customer: video and request, no story
+00:23 +160: test/create_sheet_test.dart: customer: video and request, no story
+00:23 +161: test/consent_test.dart: OTP code step "Doğrula" is disabled until the consent box is ticked
+00:23 +162: test/consent_test.dart: OTP code step "Doğrula" is disabled until the consent box is ticked
+00:24 +163: test/consent_test.dart: OTP code step "Doğrula" is disabled until the consent box is ticked
+00:24 +164: test/direct_hire_test.dart: router: /requests/new query params prefill the form
+00:24 +165: test/direct_hire_test.dart: router: /requests/new query params prefill the form
+00:24 +166: test/direct_hire_test.dart: router: /requests/new query params prefill the form
+00:24 +167: test/direct_hire_test.dart: router: /requests/new query params prefill the form
+00:25 +168: test/direct_hire_test.dart: router: /requests/new query params prefill the form
+00:25 +169: test/direct_hire_test.dart: router: /requests/new query params prefill the form
+00:25 +170: test/direct_hire_test.dart: router: /requests/new query params prefill the form
+00:25 +171: test/direct_hire_test.dart: router: /requests/new query params prefill the form
+00:26 +172: test/direct_hire_test.dart: router: /requests/new query params prefill the form
+00:26 +173: test/dispute_test.dart: demo repository: dispute needs a reason, pro replies once
+00:26 +174: test/dispute_test.dart: demo repository: dispute needs a reason, pro replies once
+00:26 +175: test/dispute_test.dart: demo repository: dispute needs a reason, pro replies once
+00:26 +176: test/dispute_test.dart: demo repository: dispute needs a reason, pro replies once
+00:27 +177: test/dispute_test.dart: demo repository: dispute needs a reason, pro replies once
+00:27 +178: test/direct_hire_test.dart: router: plain /requests/new has no target chip
+00:27 +179: test/direct_hire_test.dart: router: plain /requests/new has no target chip
+00:28 +180: test/dm_mute_test.dart: chat menu mutes and unmutes; inbox shows the muted icon
+00:29 +181: test/dm_mute_test.dart: chat menu mutes and unmutes; inbox shows the muted icon
+00:29 +182: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:29 +183: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:29 +184: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:30 +185: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:30 +186: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:30 +187: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:30 +188: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:30 +189: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:30 +190: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:30 +191: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:30 +192: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:30 +193: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:30 +194: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:30 +195: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:30 +196: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:30 +197: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:30 +198: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:31 +199: test/dispute_test.dart: customer opens a dispute with a reason; the job shows İtiraz açıldı and the pro reply lands in the timeline
+00:31 +200: test/dm_requests_test.dart: inbox: requests sit behind their own row
+00:31 +201: test/drafts_test.dart: Upload screen "Taslak" keeps the form and the video
+00:32 +202: test/direct_hire_test.dart: demo flow: the targeted lead reaches the 555 pro with "Sana özel"
+00:32 +203: test/direct_hire_test.dart: demo flow: the targeted lead reaches the 555 pro with "Sana özel"
+00:33 +204: test/dispute_test.dart: paid but never started: the customer gets the form and can dispute
+00:33 +205: test/dispute_test.dart: paid but never started: the customer gets the form and can dispute
+00:33 +206: test/dm_requests_test.dart: delete: leaves the chat and the request is gone
+00:33 +207: test/dispute_test.dart: the pro of a paid, not started job gets no dispute form
+00:33 +208: test/dispute_test.dart: the pro of a paid, not started job gets no dispute form
+00:34 +209: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:34 +210: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:34 +211: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:34 +212: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:34 +213: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:34 +214: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:34 +215: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:34 +216: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:34 +217: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:34 +218: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:34 +219: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:34 +220: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:34 +221: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:34 +222: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:34 +223: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:35 +224: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:35 +225: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:35 +226: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:35 +227: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:35 +228: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:35 +229: test/dispute_test.dart: pro cannot open a dispute; no case shows a notice
+00:35 +230: test/explore_filters_test.dart: filter sheet: area picker, e-Fatura and sort apply together
+00:35 +231: test/explore_filters_test.dart: filter sheet: area picker, e-Fatura and sort apply together
+00:35 +232: test/explore_filters_test.dart: filter sheet: area picker, e-Fatura and sort apply together
+00:35 +233: test/explore_filters_test.dart: filter sheet: area picker, e-Fatura and sort apply together
+00:36 +234: test/explore_filters_test.dart: filter sheet: area picker, e-Fatura and sort apply together
+00:36 +235: test/explore_filters_test.dart: filter sheet: area picker, e-Fatura and sort apply together
+00:36 +236: test/explore_filters_test.dart: filter sheet: area picker, e-Fatura and sort apply together
+00:36 +237: test/explore_filters_test.dart: filter sheet: area picker, e-Fatura and sort apply together
+00:36 +238: test/explore_filters_test.dart: filter sheet: area picker, e-Fatura and sort apply together
+00:37 +239: test/explore_filters_test.dart: filter sheet: area picker, e-Fatura and sort apply together
+00:37 +240: test/explore_filters_test.dart: filter sheet: area picker, e-Fatura and sort apply together
+00:37 +241: test/explore_filters_test.dart: filter sheet: area picker, e-Fatura and sort apply together
+00:38 +242: test/explore_filters_test.dart: filter sheet: area picker, e-Fatura and sort apply together
+00:38 +243: test/explore_taxonomy_test.dart: Explore screen category card → profession chips → service chips → results
+00:39 +244: test/explore_test.dart: typing searches after the debounce; chips filter
+00:39 +245: test/feed_overlay_test.dart: feed rail keeps the four main actions and one "more" button
+00:39 +246: test/feed_overlay_test.dart: feed rail keeps the four main actions and one "more" button
+00:39 +247: test/feed_overlay_test.dart: feed rail keeps the four main actions and one "more" button
+00:39 +248: test/feed_overlay_test.dart: feed rail keeps the four main actions and one "more" button
+00:40 +249: test/explore_taxonomy_test.dart: Explore screen popular service chip jumps straight to matching pros
+00:40 +250: test/feed_page_test.dart: double tap likes the video and plays the burst
+00:40 +251: test/feed_page_test.dart: double tap likes the video and plays the burst
+00:40 +252: test/feed_page_test.dart: double tap likes the video and plays the burst
+00:41 +253: test/explore_test.dart: "Teklif al" on a row: guests sign in, members ask that pro
+00:41 +254: test/explore_test.dart: "Teklif al" on a row: guests sign in, members ask that pro
+00:41 +255: test/explore_taxonomy_test.dart: Explore screen area pill: city + district narrow results, clear widens
+00:41 +256: test/explore_taxonomy_test.dart: Explore screen area pill: city + district narrow results, clear widens
+00:41 +257: test/explore_taxonomy_test.dart: Explore screen area pill: city + district narrow results, clear widens
+00:41 +258: test/explore_taxonomy_test.dart: Explore screen area pill: city + district narrow results, clear widens
+00:41 +259: test/explore_taxonomy_test.dart: Explore screen area pill: city + district narrow results, clear widens
+00:41 +260: test/explore_taxonomy_test.dart: Explore screen area pill: city + district narrow results, clear widens
+00:41 +261: test/explore_taxonomy_test.dart: Explore screen area pill: city + district narrow results, clear widens
+00:42 +262: test/explore_taxonomy_test.dart: Explore screen area pill: city + district narrow results, clear widens
+00:42 +263: test/explore_taxonomy_test.dart: Explore screen area pill: city + district narrow results, clear widens
+00:42 +264: test/explore_taxonomy_test.dart: Explore screen area pill: city + district narrow results, clear widens
+00:42 +265: test/explore_taxonomy_test.dart: Explore screen area pill: city + district narrow results, clear widens
+00:42 +266: test/explore_test.dart: sort popup offers the rating option and applies it
+00:43 +267: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +268: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +269: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +270: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +271: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +272: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +273: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +274: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +275: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +276: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +277: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +278: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +279: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +280: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +281: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +282: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +283: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +284: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +285: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +286: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +287: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +288: test/feed_profile_nav_test.dart: tapping the avatar opens the pro profile
+00:43 +289: test/explore_taxonomy_test.dart: Explore screen area picker search finds a city with Turkish letters
+00:44 +290: test/explore_taxonomy_test.dart: Explore screen area picker search finds a city with Turkish letters
+00:44 +291: test/explore_test.dart: filter sheet "En az puan" chips set minRating and hide tiles
+00:44 +292: test/explore_test.dart: filter sheet "En az puan" chips set minRating and hide tiles
+00:44 +293: test/explore_test.dart: filter sheet "En az puan" chips set minRating and hide tiles
+00:45 +294: test/explore_test.dart: filter sheet "En az puan" chips set minRating and hide tiles
+00:45 +295: test/explore_test.dart: filter sheet "En az puan" chips set minRating and hide tiles
+00:45 +296: test/explore_test.dart: filter sheet "En az puan" chips set minRating and hide tiles
+00:45 +297: test/explore_taxonomy_test.dart: Explore screen empty state offers to search all of Türkiye
+00:45 +298: test/floating_nav_test.dart: tabs map around the centre action
+00:46 +299: test/floating_nav_test.dart: tabs map around the centre action
+00:46 +300: test/floating_nav_test.dart: tabs map around the centre action
+00:46 +301: test/floating_nav_test.dart: tabs map around the centre action
+00:46 +302: test/floating_nav_test.dart: tabs map around the centre action
+00:46 +303: test/floating_nav_test.dart: tabs map around the centre action
+00:46 +304: test/floating_nav_test.dart: tabs map around the centre action
+00:46 +305: test/floating_nav_test.dart: tabs map around the centre action
+00:46 +306: test/floating_nav_test.dart: tabs map around the centre action
+00:46 +307: test/floating_nav_test.dart: tabs map around the centre action
+00:46 +308: test/floating_nav_test.dart: tabs map around the centre action
+00:46 +309: test/floating_nav_test.dart: tabs map around the centre action
+00:46 +310: test/floating_nav_test.dart: tabs map around the centre action
+00:46 +311: test/explore_taxonomy_test.dart: Explore screen filter sheet: price band, response time and 7/24 apply
+00:46 +312: test/explore_taxonomy_test.dart: Explore screen filter sheet: price band, response time and 7/24 apply
+00:46 +313: test/explore_taxonomy_test.dart: Explore screen filter sheet: price band, response time and 7/24 apply
+00:47 +314: test/follow_test.dart: FollowBadge signed-in tap follows and the + disappears
+00:47 +315: test/follow_test.dart: FollowBadge signed-in tap follows and the + disappears
+00:47 +316: test/follow_test.dart: FollowBadge signed-in tap follows and the + disappears
+00:47 +317: test/follow_test.dart: FollowBadge signed-in tap follows and the + disappears
+00:47 +318: test/follow_test.dart: FollowBadge signed-in tap follows and the + disappears
+00:47 +319: test/explore_taxonomy_test.dart: work mode, warranty, track record, media, join date demo: warranty, reviews, hires, media type, joined, most liked
+00:47 +320: test/explore_taxonomy_test.dart: work mode, warranty, track record, media, join date demo: warranty, reviews, hires, media type, joined, most liked
+00:47 +321: test/explore_taxonomy_test.dart: work mode, warranty, track record, media, join date demo: warranty, reviews, hires, media type, joined, most liked
+00:48 +322: test/explore_taxonomy_test.dart: work mode, warranty, track record, media, join date demo: warranty, reviews, hires, media type, joined, most liked
+00:48 +323: test/home_test.dart: home opens on posts, not on a full-screen video
+00:48 +324: test/home_test.dart: home opens on posts, not on a full-screen video
+00:48 +325: test/home_test.dart: home opens on posts, not on a full-screen video
+00:48 +326: test/home_test.dart: home opens on posts, not on a full-screen video
+00:48 +327: test/home_test.dart: home opens on posts, not on a full-screen video
+00:48 +328: test/home_test.dart: home opens on posts, not on a full-screen video
+00:49 +329: test/explore_taxonomy_test.dart: work mode, warranty, track record, media, join date filter sheet applies work mode, warranty, experience, media
+00:49 +330: test/explore_taxonomy_test.dart: work mode, warranty, track record, media, join date filter sheet applies work mode, warranty, experience, media
+00:49 +331: test/explore_taxonomy_test.dart: work mode, warranty, track record, media, join date filter sheet applies work mode, warranty, experience, media
+00:49 +332: test/explore_taxonomy_test.dart: work mode, warranty, track record, media, join date filter sheet applies work mode, warranty, experience, media
+00:49 +333: test/home_test.dart: "Videolar" shows the vertical player, "Akış" comes back
+00:49 +334: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:50 +335: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:50 +336: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:50 +337: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:50 +338: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:51 +339: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:51 +340: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:51 +341: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:51 +342: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:51 +343: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:51 +344: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:51 +345: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:52 +346: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:52 +347: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:52 +348: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:52 +349: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:52 +350: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:52 +351: test/inbox_tab_test.dart: bottom bar: "Gelen kutusu" tab with notifications and requests
+00:52 +352: test/jobs_test.dart: demo: işi bitirdim only on a started job; sets the review date
+00:52 +353: test/lead_lifecycle_test.dart: demo cancel flow photos upload one by one and stop at five
+00:52 +354: test/lead_lifecycle_test.dart: demo cancel flow photos upload one by one and stop at five
+00:53 +355: test/lead_lifecycle_test.dart: demo cancel flow photos upload one by one and stop at five
+00:53 +356: test/lead_lifecycle_test.dart: demo cancel flow photos upload one by one and stop at five
+00:53 +357: test/jobs_test.dart: early start needs a separate confirmation of the server text
+00:53 +358: test/jobs_test.dart: early start needs a separate confirmation of the server text
+00:53 +359: test/jobs_test.dart: early start needs a separate confirmation of the server text
+00:53 +360: test/jobs_test.dart: early start needs a separate confirmation of the server text
+00:53 +361: test/jobs_test.dart: early start needs a separate confirmation of the server text
+00:53 +362: test/jobs_test.dart: early start needs a separate confirmation of the server text
+00:53 +363: test/jobs_test.dart: early start needs a separate confirmation of the server text
+00:53 +364: test/lead_lifecycle_test.dart: customer cancels an open lead from the list after confirming
+00:54 +365: test/lead_lifecycle_test.dart: customer cancels an open lead from the list after confirming
+00:54 +366: test/lead_lifecycle_test.dart: customer cancels an open lead from the list after confirming
+00:54 +367: test/lead_lifecycle_test.dart: customer cancels an open lead from the list after confirming
+00:54 +368: test/lead_lifecycle_test.dart: customer cancels an open lead from the list after confirming
+00:55 +369: test/lead_lifecycle_test.dart: customer cancels an open lead from the list after confirming
+00:55 +370: test/lead_lifecycle_test.dart: customer cancels an open lead from the list after confirming
+00:55 +371: test/lead_lifecycle_test.dart: customer cancels an open lead from the list after confirming
+00:55 +372: test/jobs_test.dart: customer can back out, then request a full refund without opening a dispute
+00:55 +373: test/jobs_test.dart: customer can back out, then request a full refund without opening a dispute
+00:55 +374: test/jobs_test.dart: customer can back out, then request a full refund without opening a dispute
+00:55 +375: test/jobs_test.dart: customer can back out, then request a full refund without opening a dispute
+00:55 +376: test/jobs_test.dart: customer can back out, then request a full refund without opening a dispute
+00:56 +377: test/jobs_test.dart: customer can back out, then request a full refund without opening a dispute
+00:56 +378: test/jobs_test.dart: customer can back out, then request a full refund without opening a dispute
+00:56 +379: test/lead_lifecycle_test.dart: form uploads the picked photos after creating the lead
+00:56 +380: test/lead_lifecycle_test.dart: form uploads the picked photos after creating the lead
+00:57 +381: test/lead_lifecycle_test.dart: form uploads the picked photos after creating the lead
+00:57 +382: test/lead_lifecycle_test.dart: form uploads the picked photos after creating the lead
+00:57 +383: test/lead_lifecycle_test.dart: form uploads the picked photos after creating the lead
+00:58 +384: test/lead_lifecycle_test.dart: form uploads the picked photos after creating the lead
+00:59 +385: test/lead_lifecycle_test.dart: form uploads the picked photos after creating the lead
+00:59 +386: test/lead_lifecycle_test.dart: form uploads the picked photos after creating the lead
+00:59 +387: test/lead_lifecycle_test.dart: form uploads the picked photos after creating the lead
+00:59 +388: test/lead_lifecycle_test.dart: form uploads the picked photos after creating the lead
+00:59 +389: test/lead_lifecycle_test.dart: form uploads the picked photos after creating the lead
+00:59 +390: test/lead_lifecycle_test.dart: form uploads the picked photos after creating the lead
+00:59 +391: test/lead_lifecycle_test.dart: form uploads the picked photos after creating the lead
+00:59 +392: test/lead_lifecycle_test.dart: form uploads the picked photos after creating the lead
+00:59 +393: test/lead_lifecycle_test.dart: form uploads the picked photos after creating the lead
+00:59 +394: test/login_mode_test.dart: login screen layout quote flow keeps the job title field
+00:59 +395: test/messaging_test.dart: chat: warns about contact info, sends it masked
+01:00 +396: test/messaging_test.dart: chat: warns about contact info, sends it masked
+01:00 +397: test/messaging_test.dart: chat: warns about contact info, sends it masked
+01:00 +398: test/messaging_test.dart: chat: warns about contact info, sends it masked
+01:00 +399: test/messaging_test.dart: chat: warns about contact info, sends it masked
+01:00 +400: test/messaging_test.dart: chat: warns about contact info, sends it masked
+01:00 +401: test/messaging_test.dart: chat: warns about contact info, sends it masked
+01:00 +402: test/messaging_test.dart: chat: warns about contact info, sends it masked
+01:00 +403: test/messaging_test.dart: chat: warns about contact info, sends it masked
+01:01 +404: test/notification_links_test.dart: demo: tapping the new-offer notification opens the offers page
+01:01 +405: test/notification_links_test.dart: demo: tapping the new-offer notification opens the offers page
+01:01 +406: test/notification_links_test.dart: demo: tapping the new-offer notification opens the offers page
+01:01 +407: test/notification_links_test.dart: demo: tapping the new-offer notification opens the offers page
+01:01 +408: test/notification_links_test.dart: demo: tapping the new-offer notification opens the offers page
+01:01 +409: test/notification_links_test.dart: demo: tapping the new-offer notification opens the offers page
+01:01 +410: test/notification_links_test.dart: demo: tapping the new-offer notification opens the offers page
+01:01 +411: test/notification_links_test.dart: demo: tapping the new-offer notification opens the offers page
+01:01 +412: test/notification_links_test.dart: demo: tapping the new-offer notification opens the offers page
+01:02 +413: test/notification_links_test.dart: demo: tapping the new-offer notification opens the offers page
+01:02 +414: test/offers_test.dart: accepting an offer shows split and marks it accepted
+01:02 +415: test/offers_test.dart: accepting an offer shows split and marks it accepted
+01:02 +416: test/offers_test.dart: accepting an offer shows split and marks it accepted
+01:02 +417: test/offers_test.dart: accepting an offer shows split and marks it accepted
+01:02 +418: test/offers_test.dart: accepting an offer shows split and marks it accepted
+01:02 +419: test/offers_test.dart: accepting an offer shows split and marks it accepted
+01:03 +420: test/offers_test.dart: accepting an offer shows split and marks it accepted
+01:03 +421: test/offer_compare_test.dart: one accept button for the selected offer, cheapest by default
+01:03 +422: test/offer_compare_test.dart: one accept button for the selected offer, cheapest by default
+01:04 +423: test/offer_compare_test.dart: one accept button for the selected offer, cheapest by default
+01:04 +424: test/offer_compare_test.dart: one accept button for the selected offer, cheapest by default
+01:04 +425: test/offer_versions_test.dart: decline preserves v1, approval activates v3 and invalidates stale checkouts
+01:04 +426: test/offer_versions_test.dart: decline preserves v1, approval activates v3 and invalidates stale checkouts
+01:04 +427: test/offer_versions_test.dart: decline preserves v1, approval activates v3 and invalidates stale checkouts
+01:04 +428: test/offer_versions_test.dart: decline preserves v1, approval activates v3 and invalidates stale checkouts
+01:04 +429: test/offer_versions_test.dart: decline preserves v1, approval activates v3 and invalidates stale checkouts
+01:05 +430: test/offer_versions_test.dart: decline preserves v1, approval activates v3 and invalidates stale checkouts
+01:05 +431: test/offer_versions_test.dart: decline preserves v1, approval activates v3 and invalidates stale checkouts
+01:05 +432: test/offer_versions_test.dart: decline preserves v1, approval activates v3 and invalidates stale checkouts
+01:05 +433: test/offer_versions_test.dart: decline preserves v1, approval activates v3 and invalidates stale checkouts
+01:06 +434: test/onboarding_test.dart: real app, fresh install: three pages, then the feed
+01:06 +435: test/onboarding_test.dart: real app, fresh install: three pages, then the feed
+01:06 +436: test/onboarding_test.dart: real app, fresh install: three pages, then the feed
+01:06 +437: test/onboarding_test.dart: real app, fresh install: three pages, then the feed
+01:06 +438: test/onboarding_test.dart: real app, fresh install: three pages, then the feed
+01:06 +439: test/onboarding_test.dart: real app, fresh install: three pages, then the feed
+01:06 +440: test/otp_login_screen_test.dart: demo OTP flow verifies and reports lead id
+01:06 +441: test/offer_versions_test.dart: customer sees the difference and can approve without paying
+01:06 +442: test/offer_versions_test.dart: customer sees the difference and can approve without paying
+01:06 +443: test/offer_versions_test.dart: customer sees the difference and can approve without paying
+01:06 +444: test/offer_versions_test.dart: customer sees the difference and can approve without paying
+01:06 +445: test/offer_versions_test.dart: customer sees the difference and can approve without paying
+01:07 +446: test/offer_versions_test.dart: customer sees the difference and can approve without paying
+01:07 +447: test/offer_versions_test.dart: customer sees the difference and can approve without paying
+01:07 +448: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:07 +449: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:07 +450: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +451: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +452: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +453: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +454: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +455: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +456: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +457: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +458: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +459: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +460: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +461: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +462: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +463: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +464: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +465: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +466: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +467: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +468: test/own_posts_test.dart: profile "Paylaşımlarım" delete asks for confirmation and removes the tile
+01:08 +469: test/payout_profile_test.dart: demo repository stores only the mask and rejects bad drafts
+01:09 +470: test/payout_profile_test.dart: demo repository stores only the mask and rejects bad drafts
+01:09 +471: test/payout_profile_test.dart: demo repository stores only the mask and rejects bad drafts
+01:09 +472: test/payout_profile_test.dart: demo repository stores only the mask and rejects bad drafts
+01:09 +473: test/payout_profile_test.dart: demo repository stores only the mask and rejects bad drafts
+01:09 +474: test/payout_profile_test.dart: demo repository stores only the mask and rejects bad drafts
+01:09 +475: test/payout_profile_test.dart: demo repository stores only the mask and rejects bad drafts
+01:09 +476: test/own_posts_test.dart: profile "Paylaşımlarım" edit sheet changes the caption on the tile
+01:09 +477: test/own_posts_test.dart: profile "Paylaşımlarım" edit sheet changes the caption on the tile
+01:10 +478: test/own_posts_test.dart: profile "Paylaşımlarım" edit sheet changes the caption on the tile
+01:10 +479: test/own_posts_test.dart: profile "Paylaşımlarım" edit sheet changes the caption on the tile
+01:10 +480: test/own_posts_test.dart: profile "Paylaşımlarım" edit sheet changes the caption on the tile
+01:10 +481: test/own_posts_test.dart: profile "Paylaşımlarım" edit sheet changes the caption on the tile
+01:10 +482: test/own_posts_test.dart: profile "Paylaşımlarım" edit sheet changes the caption on the tile
+01:10 +483: test/photo_posts_test.dart: photo upload: pick, remove, publish
+01:11 +484: test/photo_posts_test.dart: photo upload: pick, remove, publish
+01:11 +485: test/photo_posts_test.dart: photo upload: pick, remove, publish
+01:11 +486: test/payout_profile_test.dart: saving in demo shows the masked IBAN
+01:11 +487: test/payout_profile_test.dart: saving in demo shows the masked IBAN
+01:11 +488: test/payout_profile_test.dart: saving in demo shows the masked IBAN
+01:11 +489: test/payout_profile_test.dart: saving in demo shows the masked IBAN
+01:11 +490: test/payout_profile_test.dart: saving in demo shows the masked IBAN
+01:12 +491: test/payout_profile_test.dart: saving in demo shows the masked IBAN
+01:12 +492: test/professions_test.dart: picker: cluster first, then its professions
+01:12 +493: test/post_gifts_test.dart: gift sheet: pick an unlocked gift, choose 5, send
+01:12 +494: test/post_gifts_test.dart: gift sheet: pick an unlocked gift, choose 5, send
+01:13 +495: test/post_gifts_test.dart: gift sheet: pick an unlocked gift, choose 5, send
+01:13 +496: test/post_gifts_test.dart: gift sheet: pick an unlocked gift, choose 5, send
+01:13 +497: test/payout_profile_test.dart: offer screen opens the payout sheet on PAYOUT_PROFILE_REQUIRED
+01:14 +498: test/payout_profile_test.dart: offer screen opens the payout sheet on PAYOUT_PROFILE_REQUIRED
+01:14 +499: test/profile_account_panel_test.dart: customer: requests with waiting offers, money held in jobs
+01:14 +500: test/profile_edit_test.dart: updateProfile changes the signed-in user and persists it
+01:14 +501: test/payout_profile_test.dart: profile shows the payout tile with a missing badge for pros
+01:15 +502: test/payout_profile_test.dart: profile shows the payout tile with a missing badge for pros
+01:15 +503: test/payout_profile_test.dart: profile shows the payout tile with a missing badge for pros
+01:15 +504: test/payout_profile_test.dart: profile shows the payout tile with a missing badge for pros
+01:15 +505: test/payout_profile_test.dart: profile shows the payout tile with a missing badge for pros
+01:15 +506: test/profile_edit_test.dart: edit screen validates, saves and reports
+01:16 +507: test/profile_edit_test.dart: edit screen validates, saves and reports
+01:16 +508: test/profile_edit_test.dart: edit screen validates, saves and reports
+01:16 +509: test/profile_edit_test.dart: edit screen validates, saves and reports
+01:16 +510: test/profile_edit_test.dart: edit screen validates, saves and reports
+01:16 +511: test/profile_edit_test.dart: edit screen validates, saves and reports
+01:16 +512: test/profile_edit_test.dart: edit screen validates, saves and reports
+01:17 +513: test/profile_header_test.dart: profile header: counts, bio and three tabs
+01:17 +514: test/profile_header_test.dart: profile header: counts, bio and three tabs
+01:17 +515: test/profile_header_test.dart: profile header: counts, bio and three tabs
+01:17 +516: test/profile_edit_test.dart: bio is edited and saved for any account
+01:17 +517: test/profile_edit_test.dart: bio is edited and saved for any account
+01:18 +518: test/profile_edit_test.dart: bio is edited and saved for any account
+01:18 +519: test/profile_edit_test.dart: bio is edited and saved for any account
+01:18 +520: test/profile_test.dart: profile shows the account name, not the phone
+01:18 +521: test/pro_details_test.dart: edit: loads saved values, adds a row and saves
+01:19 +522: test/pro_details_test.dart: edit: loads saved values, adds a row and saves
+01:19 +523: test/profile_test.dart: delete requires confirmation and signs out
+01:20 +524: test/pro_mode_test.dart: demo repository stores submitted offers under "my offers"
+01:20 +525: test/pro_verification_needed_test.dart: an unverified pro is sent to verification, not shown a raw 403
+01:20 +526: test/pro_verification_needed_test.dart: an unverified pro is sent to verification, not shown a raw 403
+01:21 +527: test/pro_verification_needed_test.dart: an unverified pro is sent to verification, not shown a raw 403
+01:21 +528: test/pro_mode_test.dart: pro sees open leads and assigned jobs in two tabs
+01:21 +529: test/pro_mode_test.dart: pro sees open leads and assigned jobs in two tabs
+01:22 +530: test/pro_mode_test.dart: pro sees open leads and assigned jobs in two tabs
+01:22 +531: test/pro_mode_test.dart: pro sees open leads and assigned jobs in two tabs
+01:22 +532: test/pro_mode_test.dart: pro sees open leads and assigned jobs in two tabs
+01:22 +533: test/pro_mode_test.dart: pro sees open leads and assigned jobs in two tabs
+01:22 +534: test/pro_mode_test.dart: pro sees open leads and assigned jobs in two tabs
+01:22 +535: test/pro_mode_test.dart: pro sees open leads and assigned jobs in two tabs
+01:22 +536: test/pro_mode_test.dart: pro sees open leads and assigned jobs in two tabs
+01:22 +537: test/pro_mode_test.dart: pro sees open leads and assigned jobs in two tabs
+01:22 +537: test/push_controller_test.dart: server failure during registration never throws
+Push registration failed: ApiException
+01:22 +538: test/pro_mode_test.dart: pro sees open leads and assigned jobs in two tabs
+01:22 +539: test/pro_mode_test.dart: pro sees open leads and assigned jobs in two tabs
+01:22 +540: test/pro_mode_test.dart: pro sees open leads and assigned jobs in two tabs
+01:22 +541: test/pro_mode_test.dart: pro sees open leads and assigned jobs in two tabs
+01:22 +542: test/pro_mode_test.dart: pro sees open leads and assigned jobs in two tabs
+01:22 +543: test/pro_mode_test.dart: pro sees open leads and assigned jobs in two tabs
+01:22 +544: test/pro_mode_test.dart: submitting an offer lists it under Tekliflerim
+01:23 +545: test/pro_mode_test.dart: submitting an offer lists it under Tekliflerim
+01:23 +546: test/pro_mode_test.dart: submitting an offer lists it under Tekliflerim
+01:23 +547: test/pro_mode_test.dart: submitting an offer lists it under Tekliflerim
+01:23 +548: test/pro_mode_test.dart: submitting an offer lists it under Tekliflerim
+01:23 +549: test/pro_mode_test.dart: submitting an offer lists it under Tekliflerim
+01:23 +550: test/pro_mode_test.dart: submitting an offer lists it under Tekliflerim
+01:24 +551: test/recorder_test.dart: record, stop, pop with the file and its length
+01:24 +552: test/recorder_test.dart: record, stop, pop with the file and its length
+01:24 +553: test/requests_test.dart: form blocks invalid submit, then creates lead
+01:25 +554: test/requests_test.dart: form blocks invalid submit, then creates lead
+01:25 +555: test/requests_test.dart: form blocks invalid submit, then creates lead
+01:25 +556: test/requests_test.dart: form blocks invalid submit, then creates lead
+01:25 +557: test/requests_test.dart: form blocks invalid submit, then creates lead
+01:25 +558: test/requests_test.dart: form blocks invalid submit, then creates lead
+01:26 +559: test/requests_test.dart: form blocks invalid submit, then creates lead
+01:26 +560: test/reviews_test.dart: demo repository: create once per job, pro replies once
+01:26 +561: test/reviews_test.dart: demo repository: create once per job, pro replies once
+01:26 +562: test/reviews_test.dart: demo repository: create once per job, pro replies once
+01:26 +563: test/reviews_test.dart: demo repository: create once per job, pro replies once
+01:26 +564: test/pro_mode_test.dart: "Tekliflerim" tab lists the offers made
+01:27 +565: test/pro_mode_test.dart: "Tekliflerim" tab lists the offers made
+01:27 +566: test/pro_mode_test.dart: "Tekliflerim" tab lists the offers made
+01:27 +567: test/pro_mode_test.dart: "Tekliflerim" tab lists the offers made
+01:27 +568: test/recorder_test.dart: flip reopens the other lens; torch toggles
+01:27 +569: test/reviews_test.dart: releasing a job opens the review sheet; submitting shows the chip
+01:27 +570: test/reviews_test.dart: releasing a job opens the review sheet; submitting shows the chip
+01:27 +571: test/reviews_test.dart: releasing a job opens the review sheet; submitting shows the chip
+01:27 +572: test/reviews_test.dart: releasing a job opens the review sheet; submitting shows the chip
+01:27 +573: test/reviews_test.dart: releasing a job opens the review sheet; submitting shows the chip
+01:27 +574: test/reviews_test.dart: releasing a job opens the review sheet; submitting shows the chip
+01:27 +575: test/reviews_test.dart: releasing a job opens the review sheet; submitting shows the chip
+01:28 +576: test/reviews_test.dart: releasing a job opens the review sheet; submitting shows the chip
+01:28 +577: test/reviews_test.dart: releasing a job opens the review sheet; submitting shows the chip
+01:28 +578: test/reviews_test.dart: releasing a job opens the review sheet; submitting shows the chip
+01:28 +579: test/reviews_test.dart: releasing a job opens the review sheet; submitting shows the chip
+01:29 +580: test/reviews_test.dart: releasing a job opens the review sheet; submitting shows the chip
+01:29 +581: test/reviews_test.dart: releasing a job opens the review sheet; submitting shows the chip
+01:29 +582: test/reviews_test.dart: releasing a job opens the review sheet; submitting shows the chip
+01:29 +583: test/reviews_test.dart: releasing a job opens the review sheet; submitting shows the chip
+01:29 +584: test/reviews_test.dart: releasing a job opens the review sheet; submitting shows the chip
+01:29 +585: test/recorder_test.dart: background releases the camera; coming back reopens it
+01:29 +586: test/server_gate_test.dart: debug build without server still runs the demo app
+01:29 +587: test/reviews_test.dart: skipping the sheet leaves a "Uzmanı değerlendir" button
+01:30 +588: test/reviews_test.dart: skipping the sheet leaves a "Uzmanı değerlendir" button
+01:30 +589: test/reviews_test.dart: skipping the sheet leaves a "Uzmanı değerlendir" button
+01:30 +590: test/reviews_test.dart: skipping the sheet leaves a "Uzmanı değerlendir" button
+01:30 +591: test/recorder_test.dart: back while recording asks first; "Devam et" keeps recording
+01:30 +592: test/recorder_test.dart: back while recording asks first; "Devam et" keeps recording
+01:30 +593: test/recorder_test.dart: back while recording asks first; "Devam et" keeps recording
+01:30 +594: test/recorder_test.dart: back while recording asks first; "Devam et" keeps recording
+01:30 +595: test/recorder_test.dart: back while recording asks first; "Devam et" keeps recording
+01:31 +596: test/recorder_test.dart: back while recording asks first; "Devam et" keeps recording
+01:31 +597: test/service_warranty_test.dart: on-bilgilendirme renders the offer terms for Ek garanti yok
+01:31 +598: test/reviews_test.dart: the pro answers a review from their own profile
+01:31 +599: test/reviews_test.dart: the pro answers a review from their own profile
+01:31 +600: test/reviews_test.dart: the pro answers a review from their own profile
+01:31 +601: test/reviews_test.dart: the pro answers a review from their own profile
+01:31 +602: test/reviews_test.dart: the pro answers a review from their own profile
+01:31 +603: test/reviews_test.dart: the pro answers a review from their own profile
+01:31 +604: test/reviews_test.dart: the pro answers a review from their own profile
+01:31 +605: test/reviews_test.dart: the pro answers a review from their own profile
+01:31 +606: test/reviews_test.dart: the pro answers a review from their own profile
+01:31 +607: test/reviews_test.dart: the pro answers a review from their own profile
+01:31 +608: test/reviews_test.dart: the pro answers a review from their own profile
+01:31 +609: test/reviews_test.dart: the pro answers a review from their own profile
+01:31 +610: test/reviews_test.dart: the pro answers a review from their own profile
+01:31 +611: test/reviews_test.dart: the pro answers a review from their own profile
+01:31 +612: test/reviews_test.dart: the pro answers a review from their own profile
+01:31 +613: test/reviews_test.dart: the pro answers a review from their own profile
+01:32 +614: test/recorder_test.dart: back while recording: "Sil ve çık" discards and pops null
+01:32 +615: test/recorder_test.dart: back while recording: "Sil ve çık" discards and pops null
+01:32 +616: test/recorder_test.dart: back when not recording just closes
+01:33 +617: test/recorder_test.dart: back when not recording just closes
+01:33 +618: test/recorder_test.dart: back when not recording just closes
+01:33 +619: test/settings_test.dart: guest: legal texts reachable, no account actions
+01:33 +620: test/settings_test.dart: guest: legal texts reachable, no account actions
+01:33 +621: test/settings_test.dart: guest: legal texts reachable, no account actions
+01:33 +622: test/settings_test.dart: guest: legal texts reachable, no account actions
+01:33 +623: test/settings_test.dart: guest: legal texts reachable, no account actions
+01:33 +624: test/sms_fallback_pref_test.dart: switch shows the saved value and explains the limits
+01:34 +625: test/sms_fallback_pref_test.dart: switch shows the saved value and explains the limits
+01:34 +626: test/social_test.dart: comments: post, see it, delete it
+01:34 +627: test/social_test.dart: comments: post, see it, delete it
+01:34 +628: test/social_test.dart: comments: post, see it, delete it
+01:34 +629: test/social_test.dart: comments: post, see it, delete it
+01:34 +630: test/social_test.dart: comments: post, see it, delete it
+01:34 +631: test/social_test.dart: comments: post, see it, delete it
+01:34 +632: test/social_test.dart: comments: post, see it, delete it
+01:35 +633: test/settings_test.dart: signed in: gift settings entry and direct route follow kGiftsEnabled
+01:35 +634: test/settings_test.dart: signed in: gift settings entry and direct route follow kGiftsEnabled
+01:35 +635: test/settings_test.dart: signed in: gift settings entry and direct route follow kGiftsEnabled
+01:35 +636: test/settings_test.dart: signed in: gift settings entry and direct route follow kGiftsEnabled
+01:35 +637: test/settings_test.dart: signed in: gift settings entry and direct route follow kGiftsEnabled
+01:35 +638: test/settings_test.dart: signed in: gift settings entry and direct route follow kGiftsEnabled
+01:35 +639: test/settings_test.dart: signed in: gift settings entry and direct route follow kGiftsEnabled
+01:35 +640: test/settings_test.dart: signed in: gift settings entry and direct route follow kGiftsEnabled
+01:35 +641: test/settings_test.dart: signed in: gift settings entry and direct route follow kGiftsEnabled
+01:35 +642: test/settings_test.dart: signed in: gift settings entry and direct route follow kGiftsEnabled
+01:35 +643: test/settings_test.dart: signed in: gift settings entry and direct route follow kGiftsEnabled
+01:36 +644: test/stories_test.dart: stories bar: add tile first, unseen ring, opens viewer
+01:36 +645: test/stories_test.dart: stories bar: add tile first, unseen ring, opens viewer
+01:36 +646: test/stories_test.dart: stories bar: add tile first, unseen ring, opens viewer
+01:37 +647: test/stories_test.dart: stories bar: add tile first, unseen ring, opens viewer
+01:37 +648: test/stories_test.dart: stories bar: add tile first, unseen ring, opens viewer
+01:37 +649: test/stories_test.dart: stories bar: add tile first, unseen ring, opens viewer
+01:37 +650: test/stories_test.dart: stories bar: add tile first, unseen ring, opens viewer
+01:37 +651: test/story_highlights_test.dart: DemoStoriesRepository highlights bad title, foreign cover and others' stories are refused
+01:38 +652: test/story_highlights_test.dart: DemoStoriesRepository highlights bad title, foreign cover and others' stories are refused
+01:38 +653: test/story_highlights_test.dart: DemoStoriesRepository highlights bad title, foreign cover and others' stories are refused
+01:38 +654: test/story_highlights_test.dart: DemoStoriesRepository highlights bad title, foreign cover and others' stories are refused
+01:38 +655: test/story_highlights_test.dart: DemoStoriesRepository highlights bad title, foreign cover and others' stories are refused
+01:38 +656: test/stories_test.dart: viewer: tap right advances, tap left goes back, last tap closes
+01:38 +657: test/stories_test.dart: viewer: tap right advances, tap left goes back, last tap closes
+01:38 +658: test/stories_test.dart: viewer: tap right advances, tap left goes back, last tap closes
+01:38 +659: test/stories_test.dart: viewer: tap right advances, tap left goes back, last tap closes
+01:38 +660: test/story_stickers_test.dart: StickerOverlay poll: buttons before voting, percentages after
+01:38 +661: test/story_highlights_test.dart: DemoStoriesRepository highlights another account cannot see or touch my highlight
+01:38 +662: test/suspension_test.dart: AuthController on ACCOUNT_SUSPENDED a 403 from any call signs the user out and keeps the reason
+01:38 +663: test/suspension_test.dart: AuthController on ACCOUNT_SUSPENDED a 403 from any call signs the user out and keeps the reason
+01:38 +664: test/suspension_test.dart: AuthController on ACCOUNT_SUSPENDED a 403 from any call signs the user out and keeps the reason
+01:39 +665: test/suspension_test.dart: AuthController on ACCOUNT_SUSPENDED a 403 from any call signs the user out and keeps the reason
+01:39 +666: test/suspension_test.dart: AuthController on ACCOUNT_SUSPENDED a 403 from any call signs the user out and keeps the reason
+01:39 +667: test/suspension_test.dart: AuthController on ACCOUNT_SUSPENDED a 403 from any call signs the user out and keeps the reason
+01:39 +668: test/story_highlights_test.dart: account switch drops the cached highlights
+01:39 +669: test/story_highlights_test.dart: account switch drops the cached highlights
+01:39 +670: test/story_highlights_test.dart: account switch drops the cached highlights
+01:39 +671: test/story_highlights_test.dart: account switch drops the cached highlights
+01:39 +672: test/story_highlights_test.dart: account switch drops the cached highlights
+01:39 +673: test/story_highlights_test.dart: account switch drops the cached highlights
+01:39 +674: test/story_highlights_test.dart: account switch drops the cached highlights
+01:40 +675: test/story_highlights_test.dart: account switch drops the cached highlights
+01:40 +676: test/story_highlights_test.dart: account switch drops the cached highlights
+01:40 +677: test/story_highlights_test.dart: account switch drops the cached highlights
+01:40 +678: test/story_highlights_test.dart: account switch drops the cached highlights
+01:40 +679: test/story_highlights_test.dart: account switch drops the cached highlights
+01:40 +680: test/story_highlights_test.dart: account switch drops the cached highlights
+01:40 +681: test/story_highlights_test.dart: account switch drops the cached highlights
+01:40 +682: test/story_highlights_test.dart: account switch drops the cached highlights
+01:40 +683: test/story_highlights_test.dart: account switch drops the cached highlights
+01:40 +684: test/story_highlights_test.dart: account switch drops the cached highlights
+01:40 +685: test/story_highlights_test.dart: others: no row while empty; owner: "Yeni" circle
+01:41 +686: test/story_highlights_test.dart: others: no row while empty; owner: "Yeni" circle
+01:41 +687: test/story_highlights_test.dart: others: no row while empty; owner: "Yeni" circle
+01:41 +688: test/story_highlights_test.dart: others: no row while empty; owner: "Yeni" circle
+01:41 +689: test/story_highlights_test.dart: others: no row while empty; owner: "Yeni" circle
+01:41 +690: test/story_highlights_test.dart: others: no row while empty; owner: "Yeni" circle
+01:41 +691: test/story_highlights_test.dart: others: no row while empty; owner: "Yeni" circle
+01:41 +692: test/story_highlights_test.dart: others: no row while empty; owner: "Yeni" circle
+01:41 +693: test/theme_mode_test.dart: tile: hidden while switched off
+01:42 +694: test/ui_catalog_test.dart: golden: dugmeler, dark
+01:42 +695: test/ui_catalog_test.dart: golden: dugmeler, dark
+01:42 +696: test/ui_catalog_test.dart: golden: dugmeler, dark
+01:42 +697: test/ui_catalog_test.dart: golden: dugmeler, dark
+01:42 +698: test/ui_catalog_test.dart: golden: dugmeler, dark
+01:42 +699: test/ui_kit_components_test.dart: a busy button shows progress and ignores taps
+01:42 +700: test/theme_mode_test.dart: real app: a saved light choice is applied at startup
+01:42 +701: test/theme_mode_test.dart: real app: a saved light choice is applied at startup
+01:42 +702: test/theme_mode_test.dart: real app: a saved light choice is applied at startup
+01:43 +703: test/theme_mode_test.dart: real app: a saved light choice is applied at startup
+01:43 +704: test/theme_mode_test.dart: real app: a saved light choice is applied at startup
+01:43 +705: test/theme_mode_test.dart: real app: a saved light choice is applied at startup
+01:43 +706: test/story_highlights_test.dart: editor: pick from archive, title capped at 30, create
+01:43 +707: test/story_highlights_test.dart: editor: pick from archive, title capped at 30, create
+01:43 +708: test/story_highlights_test.dart: editor: pick from archive, title capped at 30, create
+01:43 +709: test/story_highlights_test.dart: editor: pick from archive, title capped at 30, create
+01:43 +710: test/story_highlights_test.dart: editor: pick from archive, title capped at 30, create
+01:43 +711: test/story_highlights_test.dart: editor: pick from archive, title capped at 30, create
+01:43 +712: test/story_highlights_test.dart: editor: pick from archive, title capped at 30, create
+01:43 +713: test/story_highlights_test.dart: editor: pick from archive, title capped at 30, create
+01:43 +714: test/story_highlights_test.dart: editor: pick from archive, title capped at 30, create
+01:43 +715: test/story_highlights_test.dart: editor: pick from archive, title capped at 30, create
+01:43 +716: test/story_highlights_test.dart: editor: pick from archive, title capped at 30, create
+01:43 +717: test/story_highlights_test.dart: editor: pick from archive, title capped at 30, create
+01:43 +718: test/story_highlights_test.dart: editor: pick from archive, title capped at 30, create
+01:43 +719: test/story_highlights_test.dart: editor: pick from archive, title capped at 30, create
+01:44 +720: test/story_highlights_test.dart: editor: pick from archive, title capped at 30, create
+01:44 +721: test/ui_catalog_test.dart: every section fits a 320 px screen at text scale 1.3
+01:44 +722: test/story_highlights_test.dart: editor: failure is shown, nothing claims success
+01:44 +723: test/ui_kit_nav_test.dart: the top bar goes back with an arrow, not a home icon
+01:45 +724: test/ui_kit_nav_test.dart: the top bar goes back with an arrow, not a home icon
+01:45 +725: test/ui_kit_nav_test.dart: the top bar goes back with an arrow, not a home icon
+01:45 +726: test/ui_kit_states_test.dart: an error says what happened and offers a retry
+01:45 +727: test/story_highlights_test.dart: editor (edit): rename, delete keeps the story
+01:45 +728: test/story_highlights_test.dart: editor (edit): rename, delete keeps the story
+01:45 +729: test/story_highlights_test.dart: editor (edit): rename, delete keeps the story
+01:45 +730: test/story_highlights_test.dart: editor (edit): rename, delete keeps the story
+01:45 +731: test/story_highlights_test.dart: editor (edit): rename, delete keeps the story
+01:46 +732: test/story_highlights_test.dart: editor (edit): rename, delete keeps the story
+01:46 +733: test/story_highlights_test.dart: editor (edit): rename, delete keeps the story
+01:46 +734: test/story_highlights_test.dart: editor (edit): rename, delete keeps the story
+01:46 +735: test/story_highlights_test.dart: editor (edit): rename, delete keeps the story
+01:46 +736: test/story_highlights_test.dart: editor (edit): rename, delete keeps the story
+01:46 +737: test/ui_kit_test.dart: a status is shown with an icon, never by colour alone
+01:47 +738: test/ui_kit_test.dart: a status is shown with an icon, never by colour alone
+01:47 +739: test/ui_kit_test.dart: a status is shown with an icon, never by colour alone
+01:47 +740: test/ui_kit_test.dart: a status is shown with an icon, never by colour alone
+01:47 +741: test/ui_kit_test.dart: a status is shown with an icon, never by colour alone
+01:47 +742: test/story_highlights_test.dart: viewer: owner adds the story to a new highlight
+01:47 +743: test/story_highlights_test.dart: viewer: owner adds the story to a new highlight
+01:47 +744: test/story_highlights_test.dart: viewer: owner adds the story to a new highlight
+01:47 +745: test/story_highlights_test.dart: viewer: owner adds the story to a new highlight
+01:47 +746: test/story_highlights_test.dart: viewer: owner adds the story to a new highlight
+01:47 +747: test/story_highlights_test.dart: viewer: owner adds the story to a new highlight
+01:47 +748: test/story_highlights_test.dart: viewer: owner adds the story to a new highlight
+01:47 +749: test/story_highlights_test.dart: viewer: owner adds the story to a new highlight
+01:47 +750: test/story_highlights_test.dart: viewer: owner adds the story to a new highlight
+01:47 +751: test/story_highlights_test.dart: viewer: owner adds the story to a new highlight
+01:47 +752: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:47 +753: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +754: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +755: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +756: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +757: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +758: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +759: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +760: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +761: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +762: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +763: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +764: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +765: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +766: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +767: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +768: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +769: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +770: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +771: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +772: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:48 +773: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:49 +774: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:49 +775: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:49 +776: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:49 +777: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:49 +778: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:49 +779: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:49 +780: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:49 +781: test/upload_test.dart: pick from gallery, validate, publish with progress
+01:49 +782: All tests passed!

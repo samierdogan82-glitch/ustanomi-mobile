@@ -1,0 +1,28 @@
+{
+	"$schema": "https://biomejs.dev/schemas/2.6.8/schema.json",
+	"files": {
+		"includes": [
+			"www/**",
+			"admin/*.js",
+			"admin/*.css",
+			"admin/*.html",
+			"tests/**",
+			"scripts/**",
+			".agents/**/*.json",
+			"package.json",
+			"capacitor.config.json",
+			"biome.json",
+			"flutter_app/**/*.json",
+			"!!flutter_app/.dart_tool",
+			"!!flutter_app/build"
+		]
+	},
+	"formatter": {
+		"enabled": true,
+		"indentStyle": "tab",
+		"lineEnding": "auto"
+	},
+	"linter": {
+		"enabled": true
+	}
+}

@@ -1,0 +1,137 @@
+name: PHP API
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths: ['admin/**', 'api/**', 'includes/**', 'scripts/**', 'database/**', 'tests/php/**', 'tests/php_db/**', 'tests/e2e/**', '.github/workflows/php-api.yml']
+  pull_request:
+    paths: ['admin/**', 'api/**', 'includes/**', 'scripts/**', 'database/**', 'tests/php/**', 'tests/php_db/**', 'tests/e2e/**', '.github/workflows/php-api.yml']
+
+jobs:
+  check:
+    name: Lint & test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2' # matches production (PHP 8.2)
+          extensions: fileinfo, pdo_mysql
+          coverage: none
+      - name: Syntax check
+        run: find api includes scripts tests/php -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: No BOM in PHP files
+        run: |
+          if grep -rlI $'^\xEF\xBB\xBF' --include='*.php' api includes tests/php; then
+            echo "PHP files must be UTF-8 without BOM"; exit 1
+          fi
+      - name: Secret & migration consistency check
+        run: |
+          if grep -rnE 'BEGIN (RSA|EC|OPENSSH|PRIVATE) KEY|sk_live_|pk_live_|AIza[0-9A-Za-z_-]{35}|ghp_[0-9A-Za-z]{36}' api includes scripts admin; then
+            echo "Potential hardcoded secret detected"; exit 1
+          fi
+          ls database/migrations/*.sql | sort -c
+      - name: Unit tests
+        run: for t in tests/php/*_test.php; do echo "== $t"; php "$t" || exit 1; done
+
+  db-tests:
+    name: DB + HTTP tests
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root
+          MYSQL_DATABASE: ustanomi_test_ci
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-root"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_NAME: ustanomi_test_ci
+      DB_USER: root
+      DB_PASS: ci-root
+      T1_BASE_URL: http://127.0.0.1:8099
+      E2E_BASE: http://127.0.0.1:8099
+      E2E_TMP: /tmp
+      PHP_CLI_SERVER_WORKERS: '8'
+      # avatar_upload_test: the main server has GD; a second one runs without it.
+      AVATAR_GD_BASE_URL: http://127.0.0.1:8099
+      AVATAR_NOGD_BASE_URL: http://127.0.0.1:8098
+      # Feature flags on, so the flagged code paths are exercised too.
+      USTANOMI_FEED_RANK: '1'
+      USTANOMI_FEED_PERSONAL: '1'
+      USTANOMI_HLS: '1'
+      # Test-only sign-in and payment: this database exists for one job.
+      USTANOMI_REVIEW_PHONES: '+905559999999'
+      USTANOMI_REVIEW_OTP: '246810'
+      ALLOW_FAKE_GATEWAY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2' # matches production (PHP 8.2)
+          extensions: fileinfo, pdo_mysql, gd, curl, mbstring
+          coverage: none
+      - name: Install age
+        run: sudo apt-get update && sudo apt-get install -y age
+      - name: Throwaway keys for this run
+        run: |
+          echo "ADMIN_TOTP_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          echo "USTANOMI_PAYOUT_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          echo "USTANOMI_ID_HASH_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+      - name: Load the schema into an empty database
+        run: mysql -h 127.0.0.1 -uroot -pci-root ustanomi_test_ci < database/schema.sql
+      - name: Configure isolated test profile
+        run: |
+          mkdir -p uploads
+          printf 'test' > ../.ustanomi-profile
+          echo "USTANOMI_ENV=test" >> "$GITHUB_ENV"
+          echo "USTANOMI_UPLOAD_ROOT=$PWD/uploads" >> "$GITHUB_ENV"
+          echo "USTANOMI_PAYMENT_PROVIDER=fake" >> "$GITHUB_ENV"
+          echo "USTANOMI_SMS_PROVIDER=fake" >> "$GITHUB_ENV"
+      - name: Start the API
+        run: |
+          PHP_CLI_SERVER_WORKERS=8 php -S 127.0.0.1:8099 -t . > /tmp/php-server.log 2>&1 &
+          # Same API with image decoding switched off: uploads must be refused there.
+          php -d disable_functions=imagecreatefromstring -S 127.0.0.1:8098 -t . > /tmp/php-server-nogd.log 2>&1 &
+          for i in $(seq 1 20); do
+            curl -fsS http://127.0.0.1:8099/api/csrf.php > /dev/null && curl -fsS http://127.0.0.1:8098/api/csrf.php > /dev/null && exit 0
+            sleep 1
+          done
+          echo "the API did not start"; cat /tmp/php-server.log; exit 1
+      - name: DB + HTTP tests
+        run: bash tests/php_db/run-all.sh
+      - name: Money E2E tests (UC-G-02 §8.3)
+        run: |
+          for m in payments_http.php hosted_checkout.php money_recovery.php money_admins.php settlement_http.php job_completion_http.php; do
+            echo "== tests/e2e/$m"
+            out="$(php "tests/e2e/$m" 2>&1)"
+            rc=$?
+            echo "$out" | tail -n 10
+            if [ "$rc" -ne 0 ] || echo "$out" | grep -q '^SKIPPED'; then
+              echo "FAIL money E2E $m (rc=$rc or SKIPPED)"; exit 1
+            fi
+          done
+      - name: Backup & restore age E2E
+        run: USTANOMI_REQUIRE_AGE=1 php tests/e2e/backup_restore_age_test.php
+      - name: Server log (on failure)
+        if: failure()
+        run: tail -n 80 /tmp/php-server.log
+
+  phpstan:
+    name: PHPStan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: fileinfo, pdo_mysql
+          tools: phpstan
+          coverage: none
+      - name: Analyse
+        run: phpstan analyse api includes --level=1 --no-progress --error-format=github

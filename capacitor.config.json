@@ -1,0 +1,57 @@
+{
+	"appId": "com.ustanomi.app",
+	"appName": "Ustanomi",
+	"webDir": "www",
+	"server": {
+		"androidScheme": "https",
+		"cleartext": false,
+		"errorPath": "offline.html",
+		"allowNavigation": [
+			"ustanomi-web-production.up.railway.app",
+			"ustanomi.com",
+			"*.ustanomi.com",
+			"www.paytr.com",
+			"sandbox-api.iyzipay.com",
+			"api.iyzipay.com"
+		]
+	},
+	"android": {
+		"allowMixedContent": false,
+		"captureInput": true,
+		"webContentsDebuggingEnabled": false,
+		"backgroundColor": "#FFFFFF"
+	},
+	"ios": {
+		"contentInset": "automatic",
+		"backgroundColor": "#FFFFFF",
+		"limitsNavigationsToAppBoundDomains": true,
+		"scheme": "Ustanomi"
+	},
+	"plugins": {
+		"SplashScreen": {
+			"launchShowDuration": 1200,
+			"launchAutoHide": true,
+			"backgroundColor": "#0E1726",
+			"androidSplashResourceName": "splash",
+			"androidScaleType": "CENTER_CROP",
+			"showSpinner": false
+		},
+		"StatusBar": {
+			"style": "LIGHT",
+			"backgroundColor": "#FFFFFF",
+			"overlaysWebView": false
+		},
+		"Keyboard": {
+			"resize": "body",
+			"style": "LIGHT",
+			"resizeOnFullScreen": true
+		},
+		"PushNotifications": {
+			"presentationOptions": ["badge", "sound", "alert"]
+		},
+		"LocalNotifications": {
+			"smallIcon": "ic_launcher_foreground",
+			"iconColor": "#153E49"
+		}
+	}
+}

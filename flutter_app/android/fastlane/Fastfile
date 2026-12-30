@@ -1,0 +1,53 @@
+# Play Store lanes. Run from flutter_app/android:
+#   bundle exec fastlane android validate
+#   bundle exec fastlane android internal
+#   bundle exec fastlane android listing
+# The signed AAB must exist first (flutter build appbundle --release, see
+# docs/ANDROID_SIGNING.md). Needs SUPPLY_JSON_KEY = path to the Play Console
+# service account JSON (docs/STORE_UPLOAD.md).
+#
+# validate / internal never touch the store listing; only `listing` uploads
+# the texts in fastlane/metadata, and only as a draft change.
+
+default_platform(:android)
+
+AAB_PATH = "../build/app/outputs/bundle/release/app-release.aab"
+
+platform :android do
+  desc "Check the AAB with Google Play without publishing anything"
+  lane :validate do
+    upload_to_play_store(
+      track: "internal",
+      aab: AAB_PATH,
+      validate_only: true,
+      skip_upload_metadata: true,
+      skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+
+  desc "Upload the AAB to the internal testing track as a draft"
+  lane :internal do
+    upload_to_play_store(
+      track: "internal",
+      release_status: "draft",
+      aab: AAB_PATH,
+      skip_upload_metadata: true,
+      skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+
+  desc "Upload the Turkish store texts (title, short and full description) only"
+  lane :listing do
+    upload_to_play_store(
+      skip_upload_aab: true,
+      skip_upload_apk: true,
+      skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+end

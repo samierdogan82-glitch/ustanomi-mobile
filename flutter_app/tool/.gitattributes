@@ -1,0 +1,2 @@
+build_release.sh text eol=lf
+test_build_release.sh text eol=lf

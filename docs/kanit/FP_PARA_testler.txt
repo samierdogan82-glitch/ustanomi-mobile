@@ -1,0 +1,243 @@
+FP-PARA · 19.12.2026 · 379b61f tabanındaki yerel değişiklikler
+PHP 8.2.36 / MySQL 8.0.46 / Windows · Dış HTTP kapalı, localhost ve sentetik veriler.
+Çıktı seçkisi · Zaman damgaları, yerel yollar ve tekrar eden profil kontrolleri çıkarıldı.
+
+python tests/e2e/isolated.py --php <php> --mysql-bin <mysql-bin> --scenario checkout_refund
+exit=0 · 55 PASS satırı (profil kontrolleri dahil)
+PASS production refuses missing or unsafe payment origin
+PASS isolated MySQL schema
+PASS customer: got a CSRF token
+PASS customer: send_otp ok (review bypass)
+PASS customer: verify_otp logs in and creates a lead
+PASS customer: got a lead id
+PASS get-token outside locks, changed offer rejected on reread
+PASS same key returns same pending job and live URL
+PASS same key rejects changed price
+PASS expired URL withheld, job retained
+PASS forged signature rejected
+PASS installment inquiry unavailable, HTTP 500 without OK
+PASS failure callback reopens checkout
+PASS rate limited webhook does not acknowledge
+PASS T1: exact quote in response
+PASS T1: checkout succeeds
+PASS T1: checkout returns a jobId
+PASS T1: exactly one escrow_transactions row exists
+PASS T1: provider = FAKE
+PASS T1: status = HELD
+PASS T1: webhook_verified = 0 (written directly, not by a webhook)
+PASS T1: amount_cents matches the offer (server-side, 165000)
+PASS E1: repeated checkout is accepted (idempotent replay)
+PASS E1: still exactly one escrow_transactions row after a repeat
+PASS admin A: logs in with TOTP
+PASS admin B: logs in with TOTP
+PASS admin A: refund request created
+PASS admin A: got an approval id
+PASS T1: admin refund (different admin, four-eyes) succeeds
+PASS T1: escrow_transactions.status = REFUNDED_TO_CUSTOMER
+PASS T1: refund_reference is set
+
+python tests/e2e/isolated.py --php <php> --mysql-bin <mysql-bin> --scenario payments
+exit=0 · 100 PASS satırı (profil kontrolleri dahil)
+PASS isolated MySQL schema
+PASS exact verified form
+PASS exact duplicate ignored
+PASS exact amount and source
+PASS exact one ledger split based on order
+PASS exact start permission
+PASS short verified form
+PASS short duplicate ignored
+PASS short amount and source
+PASS short no ledger
+PASS short start permission
+PASS excess verified form
+PASS excess duplicate ignored
+PASS excess amount and source
+PASS excess no ledger
+PASS excess start permission
+PASS valid verified form
+PASS valid duplicate ignored
+PASS valid amount and source
+PASS valid one ledger split based on order
+PASS valid start permission
+PASS offline verified form
+PASS failed inquiry leaves payment pending
+PASS offline duplicate ignored
+PASS offline amount and source
+PASS offline one ledger split based on order
+PASS offline start permission
+PASS late verified form
+PASS late duplicate ignored
+PASS late amount and source
+PASS late no ledger
+PASS late start permission
+PASS late charge exact refund basis
+PASS conflict verified form
+PASS conflict duplicate ignored
+PASS conflict amount and source
+PASS conflict no ledger
+PASS conflict start permission
+PASS only excess triggers provider inquiry
+PASS one audit per disputed amount
+PASS review survives expiry worker
+PASS Istanbul day boundary
+PASS reject invalid calendar day
+PASS no payable rows for reviewed payments
+PASS day report preserves split and reason
+PASS request A HTTP 201
+PASS approve A HTTP 403
+PASS approve B HTTP 200
+PASS approve B HTTP 409
+PASS accept actual collection, exact single ledger split
+PASS request A HTTP 201
+PASS approve A HTTP 403
+PASS approve B HTTP 409
+PASS concurrent executor excluded before HTTP
+PASS approve B HTTP 502
+PASS lost response is uncertain
+PASS no reference, executing, cannot reject
+PASS approve B HTTP 409
+PASS approve A HTTP 403
+PASS approve B HTTP 502
+PASS unknown status never resends
+PASS approve B HTTP 200
+PASS approve B HTTP 409
+PASS one full refund of actual collection, audited recovery
+PASS request A HTTP 201
+PASS approve B HTTP 409
+PASS empty status permits one send, reference durable despite final state change
+PASS approve B HTTP 200
+PASS finish with saved reference never resends
+PASS approve B HTTP 409
+PASS refund cannot exceed actual collection
+PASS approve B HTTP 502
+PASS approve B HTTP 200
+PASS partial refund response lost, only one refund and one decision
+PASS three different approval references
+
+python tests/e2e/isolated.py --php <php> --mysql-bin <mysql-bin> --scenario settlement
+exit=0 · 94 PASS satırı (profil kontrolleri dahil)
+PASS isolated MySQL schema
+PASS full customer opens dispute
+PASS full repeat refused
+PASS full one provider refund
+PASS finance_job A HTTP 200
+PASS full refund leaves no pro share or commission
+PASS partial customer opens dispute
+PASS partial repeat refused
+PASS partial one provider refund
+PASS finance_job A HTTP 200
+PASS partial settlement uses corrected fee and prior refund
+PASS record_settlement C HTTP 403
+PASS record_settlement A HTTP 403
+PASS payout_create A HTTP 409
+PASS record_settlement A HTTP 409
+PASS record_settlement A HTTP 409
+PASS record_settlement A HTTP 409
+PASS preview_settlement A HTTP 200
+PASS preview does not finalize money
+PASS record_settlement A HTTP 200
+PASS record_settlement A HTTP 200
+PASS same settlement replay
+PASS record_settlement A HTTP 409
+PASS finance_job A HTTP 200
+PASS partial gross conserved
+PASS record_settlement A HTTP 200
+PASS finance_job A HTTP 200
+PASS exception visible with no withholding
+PASS T28 separate VAT and tax base
+PASS record_settlement A HTTP 200
+PASS finance_job A HTTP 200
+PASS T13 fees and tax exclude installment difference
+PASS payouts A HTTP 200
+PASS bank rows recheck evidence
+PASS payout_create A HTTP 409
+PASS open_chargeback A HTTP 409
+PASS open_chargeback A HTTP 200
+PASS finance_job A HTTP 200
+PASS chargeback before release and settlement
+PASS close_chargeback A HTTP 200
+PASS open_chargeback A HTTP 200
+PASS payouts A HTTP 200
+PASS pre-batch chargeback excluded from payable
+PASS payout_create A HTTP 409
+PASS open chargeback blocks bank eligibility
+PASS close_chargeback A HTTP 200
+PASS rejected claim unblocks payment
+PASS payout_mark_paid B HTTP 422
+PASS one kurus mismatch cannot mark paid
+PASS payout_mark_paid B HTTP 200
+PASS payout_mark_paid B HTTP 409
+PASS open_chargeback A HTTP 200
+PASS open_chargeback B HTTP 200
+PASS same case different operator retains owner
+PASS open_chargeback B HTTP 409
+PASS payouts A HTTP 200
+PASS one open case visible in queue
+PASS finance_job A HTTP 200
+PASS case matches bank and refund
+PASS close_chargeback B HTTP 409
+PASS close_chargeback A HTTP 409
+PASS close_chargeback A HTTP 200
+PASS close_chargeback A HTTP 200
+PASS close replay ignored
+PASS open_chargeback B HTTP 200
+PASS repeat after closure cannot reopen
+PASS payouts A HTTP 200
+PASS closed case removed from queue
+PASS one closed case, no new refund or transfer
+
+python tests/e2e/isolated.py --php <php> --mysql-bin <mysql-bin> --scenario payout_export
+exit=0 · 32 PASS satırı (profil kontrolleri dahil)
+PASS isolated MySQL schema
+PASS CSV contains decrypted fixture IBAN
+PASS one pro one CSV row 1056,00
+PASS PAYOUT_BANK_FILE_EXPORTED recorded once with correct actor and totals
+PASS eligible profile without IBAN returns PAYOUT_PROFILE_MISSING 409
+PASS failed export emits no export audit
+PASS open case blocks approved bank file and export audit
+
+php -d extension=pdo_sqlite -d disable_functions=curl_exec,curl_multi_exec,mail -d allow_url_fopen=0 tests/php/<dosya>
+19 dosya · 492 PASS satırı · 0 FAIL
+admin_money_test.php exit=0
+checkout_agreement_test.php exit=0
+checkout_consent_test.php exit=0
+checkout_guards_test.php exit=0
+checkout_intent_test.php exit=0
+dispute_resolved_notification_test.php exit=0
+environment_test.php exit=0
+escrow_jobs_test.php exit=0
+payment_copy_test.php exit=0
+payment_expiry_test.php exit=0
+payment_gateway_test.php exit=0
+payment_legacy_webhook_test.php exit=0
+payout_batch_test.php exit=0
+payout_change_test.php exit=0
+payout_test.php exit=0
+paytr_callback_test.php exit=0
+paytr_gateway_test.php exit=0
+refund_wiring_test.php exit=0
+settlement_test.php exit=0
+
+PASS requester cannot execute their own proposal
+PASS dispute decision needs an open dispute
+PASS manual release of a disputed job is refused
+PASS expiry inquiry outside transaction
+PASS unknown or paid order never expires
+PASS only the payment past the grace period expires
+PASS legacy webhook disabled for PayTR (410)
+PASS conservation violation detected
+PASS one kurus excess blocked
+PASS split never loses a kurus
+PASS refund amount is decimal TL
+PASS ambiguous refund status blocked
+PASS confirmed refund matched by reference and amount
+PASS one unnumbered legacy approval matched to provider number
+
+node --test tests/admin*.test.mjs · exit=0
+ℹ tests 45
+ℹ pass 45
+ℹ fail 0
+ℹ skipped 0
+biome check . · exit=0
+Checked 41 files in 138ms. No fixes applied.
+php -l · 27 PHP dosyası, 0 sözdizimi hatası

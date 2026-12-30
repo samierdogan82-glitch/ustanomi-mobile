@@ -1,0 +1,20 @@
+﻿{
+    "created":  "2026-12-30T11:36:47.1048383+03:00",
+    "source":  "c:\\IS_MERKEZI\\02_PROJELER\\ustanomi-wt-unified-rc1",
+    "sourceHead":  "1e9adce107d6a62b122a3289ae50188540b4eddc",
+    "owner":  "Antigravity-T10",
+    "pendingThreeFiles":  [
+                              {
+                                  "path":  "flutter_app/lib/app/router.dart",
+                                  "sha256":  "FB7EBDB22934044A6EFF7F98863F4D0E1CE7FAF4EC336F6C9B0D26EA38D78ED6"
+                              },
+                              {
+                                  "path":  "flutter_app/lib/features/profile/settings_preview_screens.dart",
+                                  "sha256":  "ECE4FC108C91CF8E154CA176AE581127BA8ED088CB03B22C3F4B5ABBC95D4C04"
+                              },
+                              {
+                                  "path":  "flutter_app/test/ust150_t10_098_105_test.dart",
+                                  "sha256":  "8097A6FCD9A0F229BF8A78F0CCB5874E9170CB63583DB4D30835C760B372A941"
+                              }
+                          ]
+}

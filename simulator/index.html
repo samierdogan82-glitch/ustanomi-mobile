@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<meta name="theme-color" content="#15120E">
+	<link rel="icon" href="/www/favicon.svg" type="image/svg+xml">
+	<title>Ustanomi Canlı Mobil Simülatör</title>
+	<style>
+		:root {
+			--bg: #0A0F1D;
+			--panel: #111827;
+			--panel-2: #161F33;
+			--line: #24304A;
+			--fg: #F8FAFC;
+			--muted: #94A3B8;
+			--amber: #F6B21C;
+			--amber-ink: #1C1404;
+			--ok: #22C55E;
+			--warn: #F59E0B;
+		}
+		*, *::before, *::after { box-sizing: border-box; }
+		html, body {
+			margin: 0;
+			width: 100%;
+			min-height: 100dvh;
+			overflow-x: hidden;
+			background: radial-gradient(circle at top right, #18233E 0%, var(--bg) 60%);
+			color: var(--fg);
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+			font-size: 14px;
+			line-height: 1.45;
+		}
+		button, select, input, a.btn {
+			font-family: inherit;
+			font-size: 16px;
+			min-height: 44px;
+			min-width: 44px;
+			touch-action: manipulation;
+			border-radius: 10px;
+			border: 1px solid var(--line);
+			background: var(--panel-2);
+			color: var(--fg);
+			cursor: pointer;
+			text-decoration: none;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 8px;
+			padding: 0 12px;
+			transition: border-color .15s ease, background-color .15s ease, transform .1s ease;
+		}
+		button:hover, select:hover, a.btn:hover { border-color: var(--amber); }
+		button:active, a.btn:active { transform: translateY(1px); }
+		button.primary, a.btn.primary {
+			background: var(--amber);
+			color: var(--amber-ink);
+			border-color: var(--amber);
+			font-weight: 700;
+		}
+		button.active {
+			border-color: var(--amber);
+			background: rgba(246, 178, 28, 0.16);
+			color: #FDE68A;
+		}
+		.shell {
+			min-height: 100dvh;
+			display: grid;
+			grid-template-rows: auto 1fr;
+			padding-top: env(safe-area-inset-top, 0px);
+			padding-bottom: env(safe-area-inset-bottom, 0px);
+		}
+		.topbar {
+			position: sticky;
+			top: 0;
+			z-index: 20;
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			justify-content: space-between;
+			gap: 10px;
+			padding: 10px 16px;
+			background: rgba(10, 15, 29, 0.92);
+			backdrop-filter: blur(10px);
+			border-bottom: 1px solid var(--line);
+		}
+		.brand {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			font-weight: 700;
+			font-size: 16px;
+			letter-spacing: -0.01em;
+		}
+		.badge {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			padding: 4px 10px;
+			border-radius: 999px;
+			font-size: 12px;
+			font-weight: 600;
+			background: rgba(34, 197, 94, 0.14);
+			color: #86EFAC;
+			border: 1px solid rgba(34, 197, 94, 0.35);
+		}
+		.badge.warn {
+			background: rgba(245, 158, 11, 0.14);
+			color: #FDE68A;
+			border-color: rgba(245, 158, 11, 0.35);
+		}
+		.controls {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 8px;
+		}
+		.workspace {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) 340px;
+			gap: 16px;
+			padding: 16px;
+			align-items: start;
+		}
+		@media (max-width: 1040px) {
+			.workspace { grid-template-columns: 1fr; }
+		}
+		.stage {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			gap: 12px;
+			min-height: calc(100dvh - 110px);
+			padding: 12px;
+			background: rgba(17, 24, 39, 0.55);
+			border: 1px solid var(--line);
+			border-radius: 18px;
+		}
+		.route-bar {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 6px;
+			justify-content: center;
+			max-width: 100%;
+		}
+		.route-bar button {
+			min-height: 44px;
+			font-size: 13px;
+			padding: 0 10px;
+		}
+		.device-wrap {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			width: 100%;
+			overflow: auto;
+			padding: 6px 0;
+		}
+		.phone-shell {
+			position: relative;
+			background: #05070E;
+			border: 3px solid #2A354D;
+			border-radius: 44px;
+			padding: 14px;
+			box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65), inset 0 0 0 2px #1B2438;
+			transform-origin: top center;
+			transition: width .2s ease, height .2s ease, border-radius .2s ease;
+		}
+		.phone-shell.tablet {
+			border-radius: 20px;
+			padding: 10px;
+		}
+		.notch {
+			position: absolute;
+			top: 22px;
+			left: 50%;
+			transform: translateX(-50%);
+			width: 112px;
+			height: 24px;
+			border-radius: 999px;
+			background: #05070E;
+			z-index: 5;
+			pointer-events: none;
+			border: 1px solid #1E293B;
+		}
+		.phone-shell.tablet .notch,
+		.phone-shell.compact .notch { display: none; }
+		.screen {
+			width: 100%;
+			height: 100%;
+			border-radius: 32px;
+			overflow: hidden;
+			background: #0A0F1D;
+		}
+		.phone-shell.tablet .screen { border-radius: 12px; }
+		.screen iframe {
+			width: 100%;
+			height: 100%;
+			border: 0;
+			display: block;
+			background: #0A0F1D;
+		}
+		.sidebar {
+			display: flex;
+			flex-direction: column;
+			gap: 12px;
+		}
+		.card {
+			background: var(--panel);
+			border: 1px solid var(--line);
+			border-radius: 16px;
+			padding: 14px;
+		}
+		.card h2 {
+			margin: 0 0 8px;
+			font-size: 14px;
+			text-transform: uppercase;
+			letter-spacing: 0.04em;
+			color: var(--amber);
+		}
+		.meta-grid {
+			display: grid;
+			grid-template-columns: auto 1fr;
+			gap: 6px 10px;
+			font-size: 13px;
+		}
+		.meta-grid dt { color: var(--muted); }
+		.meta-grid dd { margin: 0; font-weight: 600; word-break: break-word; }
+		.qr-box {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			gap: 10px;
+			padding: 12px;
+			background: #FFFFFF;
+			color: #0A0F1D;
+			border-radius: 12px;
+		}
+		.qr-url {
+			font-size: 12px;
+			font-weight: 600;
+			word-break: break-all;
+			text-align: center;
+			color: #0F172A;
+		}
+		.cmd {
+			margin-top: 8px;
+			padding: 10px;
+			border-radius: 10px;
+			background: #070B14;
+			border: 1px solid var(--line);
+			font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+			font-size: 12px;
+			color: #E2E8F0;
+			overflow-x: auto;
+			white-space: pre-wrap;
+			word-break: break-word;
+		}
+		.hint {
+			font-size: 12px;
+			color: var(--muted);
+			margin: 6px 0 0;
+		}
+	</style>
+</head>
+<body>
+	<div class="shell">
+		<header class="topbar">
+			<div class="brand">
+				<img src="/www/favicon.svg" alt="Ustanomi" width="30" height="30" style="border-radius:8px;display:block;">
+				<span>Ustanomi Canlı Simülatör</span>
+				<span id="statusBadge" class="badge">Bağlı</span>
+			</div>
+
+			<div class="controls">
+				<label for="sourceSelect" class="sr-only" style="position:absolute;left:-9999px;">Kaynak</label>
+				<select id="sourceSelect" aria-label="Kaynak Seçimi">
+					<option value="local">Yerel Derleme (/app/)</option>
+					<option value="hot">Canlı Hot-Reload (:8767)</option>
+					<option value="admin">Yönetim Paneli (/admin/)</option>
+				</select>
+
+				<label for="deviceSelect" class="sr-only" style="position:absolute;left:-9999px;">Cihaz</label>
+				<select id="deviceSelect" aria-label="Cihaz Boyutu">
+					<option value="iphone">iPhone 16 Pro (393×852)</option>
+					<option value="android">Android Galaxy/Pixel (412×915)</option>
+					<option value="compact">Küçük Telefon (320×568)</option>
+					<option value="tablet">Tablet / Web (960×700)</option>
+				</select>
+
+				<label for="zoomSelect" class="sr-only" style="position:absolute;left:-9999px;">Ölçek</label>
+				<select id="zoomSelect" aria-label="Ekran Ölçeği">
+					<option value="0.85">Ölçek %85</option>
+					<option value="1">Ölçek %100</option>
+					<option value="0.72">Ölçek %72</option>
+				</select>
+
+				<button id="reloadBtn" type="button" class="primary">Yenile</button>
+				<a id="liveLink" class="btn" href="https://ustanomi.com/app/" target="_blank" rel="noopener">Canlı Web ↗</a>
+			</div>
+		</header>
+
+		<main class="workspace">
+			<section class="stage" aria-label="Cihaz Önizleme Alanı">
+				<nav class="route-bar" aria-label="Hızlı Ekran Geçişleri">
+					<button type="button" data-route="/#/onboarding">001 Karşılama</button>
+					<button type="button" data-route="/#/login">002 Giriş</button>
+					<button type="button" data-route="/#/menu">007 Ana Menü</button>
+					<button type="button" data-route="/#/feed">011 Akış</button>
+					<button type="button" data-route="/#/explore">Keşfet</button>
+					<button type="button" data-route="/#/requests">Talepler</button>
+					<button type="button" data-route="/#/jobs">İşler (Havuz)</button>
+					<button type="button" data-route="/#/messages">Mesajlar</button>
+					<button type="button" data-route="/#/profile">Profil</button>
+					<button type="button" data-route="/#/debug/ui">UI Katalog</button>
+				</nav>
+
+				<div class="device-wrap">
+					<div id="phoneShell" class="phone-shell" style="width:421px;height:880px;">
+						<div class="notch" aria-hidden="true"></div>
+						<div class="screen">
+							<iframe id="simFrame" title="Ustanomi Mobil Önizleme" src="/app/"></iframe>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<aside class="sidebar">
+				<section class="card">
+					<h2>Anlık Durum</h2>
+					<dl class="meta-grid">
+						<dt>Dal / Commit</dt>
+						<dd id="metaGit">—</dd>
+						<dt>Derleme</dt>
+						<dd id="metaBuild">—</dd>
+						<dt>Hot-Reload</dt>
+						<dd id="metaHot">Kontrol ediliyor…</dd>
+						<dt>Demo OTP Kodu</dt>
+						<dd>123456</dd>
+					</dl>
+				</section>
+
+				<section class="card">
+					<h2>Gerçek Telefondan Aç (Wi-Fi)</h2>
+					<div class="qr-box">
+						<div id="qrCanvas" aria-label="Telefondan açmak için QR kod"></div>
+						<div id="qrUrl" class="qr-url">http://127.0.0.1:8766/app/</div>
+					</div>
+					<p class="hint">Aynı Wi-Fi ağındaki telefon kamerasıyla okutup doğrudan gerçek cihazda test edebilirsin.</p>
+				</section>
+
+				<section class="card">
+					<h2>Anlık Güncelleme Komutları</h2>
+					<p class="hint">Kod değiştikçe anında görmek için:</p>
+					<div class="cmd">.\scripts\start-simulator.ps1 -Watch</div>
+					<p class="hint">Yeni derleme alıp yerel + QR önizleme açmak için:</p>
+					<div class="cmd">.\scripts\start-simulator.ps1 -Rebuild</div>
+				</section>
+			</aside>
+		</main>
+	</div>
+
+	<script src="/_sim/qrcode.min.js"></script>
+	<script>
+		const DEVICES = {
+			iphone:  { w: 393, h: 852, cls: "" },
+			android: { w: 412, h: 915, cls: "" },
+			compact: { w: 320, h: 568, cls: "compact" },
+			tablet:  { w: 960, h: 700, cls: "tablet" }
+		};
+
+		const frame = document.getElementById("simFrame");
+		const shell = document.getElementById("phoneShell");
+		const sourceSelect = document.getElementById("sourceSelect");
+		const deviceSelect = document.getElementById("deviceSelect");
+		const zoomSelect = document.getElementById("zoomSelect");
+		const reloadBtn = document.getElementById("reloadBtn");
+		const statusBadge = document.getElementById("statusBadge");
+		const metaGit = document.getElementById("metaGit");
+		const metaBuild = document.getElementById("metaBuild");
+		const metaHot = document.getElementById("metaHot");
+		const qrCanvas = document.getElementById("qrCanvas");
+		const qrUrlEl = document.getElementById("qrUrl");
+
+		let currentRoute = "/#/feed";
+		let hotBase = "http://127.0.0.1:8767";
+		let lastQrUrl = "";
+
+		function applyDevice() {
+			const spec = DEVICES[deviceSelect.value] || DEVICES.iphone;
+			const zoom = parseFloat(zoomSelect.value || "0.85");
+			const pad = spec.cls === "tablet" ? 20 : 28;
+			shell.className = `phone-shell ${spec.cls}`.trim();
+			shell.style.width = `${spec.w + pad}px`;
+			shell.style.height = `${spec.h + pad}px`;
+			shell.style.transform = `scale(${zoom})`;
+			shell.style.marginBottom = `-${Math.round((spec.h + pad) * (1 - zoom))}px`;
+		}
+
+		function getBaseUrl() {
+			const mode = sourceSelect.value;
+			if (mode === "hot") return `${hotBase}/`;
+			if (mode === "admin") return "/admin/";
+			return "/app/";
+		}
+
+		function navigateFrame(route) {
+			if (route) currentRoute = route;
+			const base = getBaseUrl();
+			if (sourceSelect.value === "admin") {
+				frame.src = `/admin/?_t=${Date.now()}`;
+				return;
+			}
+			const hashPart = currentRoute.startsWith("/#") ? currentRoute.slice(1) : `#${currentRoute}`;
+			frame.src = `${base}?_t=${Date.now()}${hashPart}`;
+			for (const btn of document.querySelectorAll(".route-bar button")) {
+				btn.classList.toggle("active", btn.dataset.route === currentRoute);
+			}
+		}
+
+		function renderQr(url) {
+			if (url === lastQrUrl || typeof QRCode === "undefined") return;
+			lastQrUrl = url;
+			qrCanvas.innerHTML = "";
+			new QRCode(qrCanvas, {
+				text: url,
+				width: 164,
+				height: 164,
+				colorDark: "#0A0F1D",
+				colorLight: "#FFFFFF",
+				correctLevel: QRCode.CorrectLevel.M
+			});
+			qrUrlEl.textContent = url;
+		}
+
+		async function refreshMeta() {
+			try {
+				const res = await fetch("/_sim/meta.json", { cache: "no-store" });
+				if (!res.ok) throw new Error("meta failed");
+				const m = await res.json();
+				metaGit.textContent = `${m.gitBranch} @ ${m.gitCommit}`;
+				metaBuild.textContent = m.buildTime ? new Date(m.buildTime).toLocaleString("tr-TR") : "Derleme yok";
+				hotBase = `http://127.0.0.1:${m.hotPort || 8767}`;
+				if (m.hasHotServer) {
+					metaHot.textContent = `Açık (:${m.hotPort})`;
+					statusBadge.textContent = "Hot-Reload Hazır";
+					statusBadge.className = "badge";
+				} else {
+					metaHot.textContent = "Kapalı (Yerel Build Aktif)";
+					statusBadge.textContent = m.hasWebBuild ? "Yerel Build Aktif" : "Derleme Bekleniyor";
+					statusBadge.className = m.hasWebBuild ? "badge" : "badge warn";
+				}
+				const phoneHost = m.lanIp && m.lanIp !== "127.0.0.1" ? m.lanIp : window.location.hostname;
+				renderQr(`http://${phoneHost}:${m.port || window.location.port || 8766}/app/`);
+			} catch {
+				statusBadge.textContent = "Sunucu Bağlantısı Yok";
+				statusBadge.className = "badge warn";
+			}
+		}
+
+		deviceSelect.addEventListener("change", applyDevice);
+		zoomSelect.addEventListener("change", applyDevice);
+		sourceSelect.addEventListener("change", () => navigateFrame());
+		reloadBtn.addEventListener("click", () => navigateFrame());
+		for (const btn of document.querySelectorAll(".route-bar button")) {
+			btn.addEventListener("click", () => {
+				if (sourceSelect.value === "admin") sourceSelect.value = "local";
+				navigateFrame(btn.dataset.route);
+			});
+		}
+
+		applyDevice();
+		refreshMeta();
+		setInterval(refreshMeta, 5000);
+	</script>
+</body>
+</html>

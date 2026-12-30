@@ -1,0 +1,65 @@
+name: ustanomi_flutter
+description: Ustanomi — Evrensel Hizmet, Yetenek Vitrin (Reels), Acil Is ve B2B Sanayi/Oto Parca Proforma & Escrow Pazaryeri (Flutter Native).
+publish_to: 'none'
+version: 2.4.0+26
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+dependencies:
+  camera: ^0.12.2
+  crypto: ^3.0.8
+  dio: ^5.11.1
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  # Same package flutter_riverpod already pulls in; needed only for the
+  # ProviderOrFamily type in lib/app/account_scope.dart.
+  riverpod: ^3.5.0
+  flutter_secure_storage: ^11.2.0
+  flutter_svg: ^2.5.1
+  go_router: ^18.1.4
+  image_picker: ^1.2.4
+  material_ui: ^1.11.1
+  path_provider: ^2.1.6
+  share_plus: ^13.3.1
+  sign_in_with_apple: ^8.2.0
+  video_player: ^2.14.1
+  video_thumbnail: # vendored copy of 0.5.6 (jcenter fix), see third_party/video_thumbnail/README.md
+    path: third_party/video_thumbnail
+  webview_flutter: ^4.14.1
+  firebase_core: ^5.2.0
+  firebase_messaging: ^17.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+  flutter_launcher_icons: ^0.14.4
+  flutter_native_splash: ^2.4.8
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/brand/
+
+# Brand assets come from tool/brand/gen_brand_assets.dart (run as a flutter test).
+flutter_launcher_icons:
+  image_path: assets/brand/icon.png
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  min_sdk_android: 23
+  adaptive_icon_background: "#1C1710"
+  adaptive_icon_foreground: assets/brand/icon_foreground.png
+  adaptive_icon_monochrome: assets/brand/icon_foreground.png
+
+flutter_native_splash:
+  color: "#1C1710"
+  image: assets/brand/splash.png
+  android: true
+  ios: true
+  web: false
+  android_12:
+    color: "#1C1710"
+    image: assets/brand/splash_android12.png

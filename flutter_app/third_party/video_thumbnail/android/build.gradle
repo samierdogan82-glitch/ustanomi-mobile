@@ -1,0 +1,21 @@
+// Vendored from pub.dev video_thumbnail 0.5.6 (MIT, see ../LICENSE).
+// Only this file differs from upstream: the original called jcenter() and
+// used lintOptions/compileSdkVersion, which Gradle 9 / AGP 9 removed.
+group = "xyz.justsoft.video_thumbnail"
+version = "0.5.6"
+
+apply plugin: "com.android.library"
+
+android {
+    namespace = "xyz.justsoft.video_thumbnail"
+    compileSdk = 35
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        minSdk = 21
+    }
+}

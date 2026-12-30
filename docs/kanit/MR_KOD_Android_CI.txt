@@ -1,0 +1,44 @@
+$ bash flutter_app/tool/test_build_release.sh (Flutter çağrısı test dublörüyle)
+PASS rejected six invalid API targets
+PASS rejected missing FCM configuration
+PASS apk API, FCM and version
+PASS appbundle API, FCM and version
+PASS ios API, FCM and version
+
+$ biome check .
+Checked 41 files in 190ms. No fixes applied.
+
+$ cd flutter_app/android && ./gradlew --offline :app:preReleaseBuild (key.properties ve test seçeneği yok)
+> Task :app:preReleaseBuild FAILED
+> Release signing requires android/key.properties. For a test APK only, set USTANOMI_ALLOW_DEBUG_APK=true.
+BUILD FAILED in 56s
+Beklenen ret doğrulandı.
+
+$ cd flutter_app && USTANOMI_ALLOW_DEBUG_APK=true flutter build apk --release --no-pub --dart-define=USTANOMI_API_BASE=https://test.ustanomi.com --dart-define=USTANOMI_PUBLIC_BASE_URL=https://test.ustanomi.com --dart-define=USTANOMI_GIFTS=false
+Running Gradle task 'assembleRelease'...                           73,7s
+√ Built build\app\outputs\flutter-apk\app-release.apk (67.6MB)
+
+$ aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk (Build Tools 36.0.0, paket, hedef, tüm izinler ve ABI satırları)
+package: name='com.ustanomi.app' versionCode='26' versionName='2.4.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+targetSdkVersion:'36'
+uses-permission: name='android.permission.INTERNET'
+uses-permission: name='android.permission.CAMERA'
+uses-permission: name='android.permission.RECORD_AUDIO'
+uses-permission: name='android.permission.POST_NOTIFICATIONS'
+uses-permission: name='android.permission.WAKE_LOCK'
+uses-permission: name='android.permission.ACCESS_NETWORK_STATE'
+uses-permission: name='com.google.android.c2dm.permission.RECEIVE'
+uses-permission: name='com.ustanomi.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+native-code: 'arm64-v8a' 'armeabi-v7a' 'x86_64'
+
+$ apksigner verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk (özet)
+Verifies
+Verified using v2 scheme (APK Signature Scheme v2): true
+Signer #1 certificate DN: C=US, O=Android, CN=Android Debug
+Signer #1 certificate SHA-256 digest: ed1c084a7354989f6e1ef4a842c5d1dc7be885a0bd6b8bb8fc12d5bd63ac71aa
+
+APK SHA-256 = E2917A48D9EECA64514EDA7F841A668EF086034CFA31960742EE7542575EC7F8
+APK assets/gifts/ = 0
+lib/arm64-v8a/libapp.so PASS test.ustanomi.com, no Railway, no gift route, 0/30 SVG
+lib/armeabi-v7a/libapp.so PASS test.ustanomi.com, no Railway, no gift route, 0/30 SVG
+lib/x86_64/libapp.so PASS test.ustanomi.com, no Railway, no gift route, 0/30 SVG

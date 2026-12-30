@@ -1,0 +1,2010 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+    <meta name="theme-color" content="#FFFFFF">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <title>Ustanomi</title>
+    <style>
+        :root {
+            --bg: #FFFFFF;
+            --fg: #262626;
+            --muted: #737373;
+            --line: #DBDBDB;
+            --soft: #EFEFEF;
+            --faint: #FAFAFA;
+            --blue: #0095F6;
+            --red: #ED4956;
+            --ok: #1F9D55;
+            --ring: linear-gradient(45deg, #FEDA75, #FA7E1E, #D62976, #962FBF, #4F5BD5);
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html {
+            width: 100%;
+            overflow-x: hidden;
+            -webkit-text-size-adjust: 100%;
+            background: var(--bg);
+        }
+
+        body {
+            margin: 0;
+            width: 100%;
+            min-height: 100dvh;
+            overflow-x: clip;
+            background: var(--bg);
+            color: var(--fg);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            font-size: 14px;
+            line-height: 1.35;
+            -webkit-font-smoothing: antialiased;
+            padding-top: env(safe-area-inset-top, 0px);
+            padding-bottom: calc(50px + env(safe-area-inset-bottom, 0px));
+        }
+
+        button { font-family: inherit; color: inherit; cursor: pointer; }
+        .app { width: 100%; max-width: 480px; margin: 0 auto; }
+        .num { font-variant-numeric: tabular-nums; }
+
+        svg.ico {
+            width: 24px;
+            height: 24px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            flex-shrink: 0;
+        }
+
+        /* Header */
+        .header {
+            position: sticky;
+            top: 0;
+            z-index: 30;
+            height: 48px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 12px;
+            background: var(--bg);
+            border-bottom: 1px solid var(--line);
+        }
+        .wordmark { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
+        .wordmark img { width: 28px; height: 28px; display: block; }
+        .header-actions { display: flex; gap: 6px; }
+        .icon-btn {
+            position: relative;
+            width: 40px;
+            height: 40px;
+            display: grid;
+            place-items: center;
+            background: none;
+            border: 0;
+            padding: 0;
+        }
+        .dot {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: var(--red);
+            border: 2px solid var(--bg);
+        }
+
+        /* Stories */
+        .stories {
+            display: flex;
+            gap: 14px;
+            overflow-x: auto;
+            padding: 12px 12px 10px;
+            scrollbar-width: none;
+        }
+        .stories::-webkit-scrollbar, .chips::-webkit-scrollbar { display: none; }
+        .story { flex: 0 0 68px; width: 68px; text-align: center; background: none; border: 0; padding: 0; position: relative; }
+        .ring { padding: 2px; border-radius: 50%; background: var(--ring); position: relative; }
+        .ring.live-ring { background: linear-gradient(45deg, #FF0069, #ED4956, #FFB400); padding: 2.5px; }
+        .ring.off { background: var(--line); }
+        .live-pill {
+            position: absolute;
+            left: 50%;
+            bottom: -4px;
+            transform: translateX(-50%);
+            padding: 1px 6px;
+            border-radius: 4px;
+            background: var(--red);
+            color: #fff;
+            border: 1.5px solid var(--bg);
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            line-height: 1.2;
+            white-space: nowrap;
+        }
+        /* Live work stream strip */
+        .live-strip {
+            display: flex;
+            gap: 10px;
+            overflow-x: auto;
+            padding: 2px 12px 12px;
+            border-bottom: 1px solid var(--line);
+            scrollbar-width: none;
+        }
+        .live-strip::-webkit-scrollbar { display: none; }
+        .live-card {
+            flex: 0 0 256px;
+            width: 256px;
+            padding: 10px 12px;
+            border-radius: 12px;
+            border: 1px solid var(--line);
+            background: var(--faint);
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .live-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+        .live-tag-red {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 7px;
+            border-radius: 4px;
+            background: var(--red);
+            color: #fff;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+        }
+        .live-tag-red::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+        .live-card-title { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .live-card-stage { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .live-card-foot { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--blue); padding-top: 2px; }
+        .ring .in {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 2px solid var(--bg);
+            background: var(--soft);
+            display: grid;
+            place-items: center;
+            font-weight: 600;
+            color: var(--fg);
+        }
+        .story .ring { width: 66px; height: 66px; margin-bottom: 4px; }
+        .story-lbl { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+        .chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 12px 12px; scrollbar-width: none; }
+        .chip {
+            flex: 0 0 auto;
+            height: 32px;
+            padding: 0 14px;
+            border: 0;
+            border-radius: 8px;
+            background: var(--soft);
+            font-size: 14px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .chip.active { background: var(--fg); color: #fff; }
+
+        /* Views */
+        .view { display: none; width: 100%; }
+        .view.active { display: block; }
+
+        /* Feed posts */
+        .post { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+        .post-head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+        .post-head .ring { width: 36px; height: 36px; }
+        .post-head .in { font-size: 11px; }
+        .who { flex: 1; min-width: 0; }
+        .handle { font-weight: 600; display: flex; align-items: center; gap: 4px; }
+        .handle span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .vf { width: 14px; height: 14px; flex-shrink: 0; }
+
+        .media {
+            position: relative;
+            aspect-ratio: 1 / 1;
+            display: grid;
+            place-items: center;
+            color: rgba(255, 255, 255, 0.92);
+        }
+        .media svg { width: 72px; height: 72px; stroke-width: 1.2; }
+        .tone-0 { background: #37474F; }
+        .tone-1 { background: #5D4037; }
+        .tone-2 { background: #455A64; }
+        .tone-3 { background: #4E6E58; }
+        .tone-4 { background: #6A4C6E; }
+        .tone-5 { background: #8A6D3B; }
+        .price-tag {
+            position: absolute;
+            left: 12px;
+            bottom: 12px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: #fff;
+            color: #000;
+            font-weight: 600;
+        }
+        .live-tag {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            background: rgba(0, 0, 0, 0.55);
+            color: #fff;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .cta-bar {
+            width: 100%;
+            min-height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 12px;
+            border: 0;
+            background: var(--blue);
+            color: #fff;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        .cta-bar svg { width: 18px; height: 18px; }
+        .actions { display: flex; align-items: center; gap: 4px; padding: 4px 4px 0; }
+        .actions .spacer { flex: 1; }
+        .likes { padding: 0 12px; font-weight: 600; }
+        .caption {
+            padding: 2px 12px 0;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .note-line { padding: 4px 12px 0; font-size: 12px; color: var(--muted); }
+
+        /* Lists (acil, sanayi) */
+        .note { padding: 10px 12px; background: var(--faint); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+        .note b { color: var(--fg); font-weight: 600; }
+        .item { display: flex; align-items: center; gap: 12px; padding: 12px; border-bottom: 1px solid var(--line); }
+        .item .ring { width: 48px; height: 48px; flex-shrink: 0; }
+        .item .main { flex: 1; min-width: 0; }
+        .title { font-weight: 600; word-break: break-word; }
+        .item .sub { white-space: normal; }
+        .btn-blue {
+            min-height: 32px;
+            padding: 0 16px;
+            border: 0;
+            border-radius: 8px;
+            background: var(--blue);
+            color: #fff;
+            font-weight: 600;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .btn-grey {
+            min-height: 32px;
+            padding: 0 14px;
+            border: 0;
+            border-radius: 8px;
+            background: var(--soft);
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .btn-block { width: 100%; min-height: 44px; font-size: 14px; border-radius: 8px; }
+        .tender { padding: 12px; border-bottom: 1px solid var(--line); }
+        .tender .quote { margin: 10px 0; padding: 10px 12px; border-radius: 8px; background: var(--faint); border: 1px solid var(--line); }
+        .empty { padding: 32px 12px; text-align: center; color: var(--muted); }
+        .empty .btn-grey { margin-top: 10px; }
+
+        /* Profile */
+        .p-top { display: flex; align-items: center; gap: 24px; padding: 16px 12px 8px; }
+        .p-top .ring { width: 86px; height: 86px; flex-shrink: 0; }
+        .p-top .in { font-size: 24px; }
+        .stats { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); text-align: center; }
+        .stats b { display: block; font-size: 16px; font-weight: 700; }
+        .stats span { font-size: 13px; }
+        .p-bio { padding: 0 12px; }
+        .p-bio .name { font-weight: 600; }
+        .p-bio .muted { color: var(--muted); }
+        .status-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px 0; }
+        .status-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            height: 28px;
+            padding: 0 10px;
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            background: var(--bg);
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .status-btn::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+        .status-btn.closed::before { background: var(--red); }
+        .p-actions { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr); gap: 6px; padding: 12px; }
+        .p-actions button { min-height: 34px; border: 0; border-radius: 8px; font-weight: 600; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .p-actions .primary { background: var(--blue); color: #fff; }
+        .p-actions .secondary { background: var(--soft); }
+        .highlights { display: flex; gap: 16px; overflow-x: auto; padding: 4px 12px 14px; scrollbar-width: none; }
+        .highlights::-webkit-scrollbar { display: none; }
+        .hl { flex: 0 0 64px; text-align: center; font-size: 12px; }
+        .hl .circle {
+            width: 60px;
+            height: 60px;
+            margin: 0 auto 4px;
+            border-radius: 50%;
+            border: 1px solid var(--line);
+            background: var(--faint);
+            display: grid;
+            place-items: center;
+            font-weight: 600;
+        }
+        .hl span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); }
+        .tabs button {
+            height: 44px;
+            display: grid;
+            place-items: center;
+            background: none;
+            border: 0;
+            border-top: 1px solid transparent;
+            margin-top: -1px;
+            color: var(--muted);
+        }
+        .tabs button.active { color: var(--fg); border-top-color: var(--fg); }
+        .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
+        .tile { position: relative; aspect-ratio: 1 / 1; padding: 8px; display: flex; flex-direction: column; justify-content: flex-end; color: #fff; overflow: hidden; }
+        .tile .cap { font-size: 12px; font-weight: 600; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .tile .pr { font-size: 11px; opacity: 0.9; }
+        .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border-bottom: 1px solid var(--line); }
+        .row .main { min-width: 0; }
+        .row .amt { font-weight: 600; white-space: nowrap; }
+        .stat2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+        .stat2 div { padding: 12px; }
+        .stat2 div + div { border-left: 1px solid var(--line); }
+        .stat2 b { display: block; font-size: 18px; margin-top: 2px; }
+        .stat2 span { color: var(--muted); font-size: 12px; }
+        .pad { padding: 12px; }
+
+        /* Chat */
+        .chat-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+        .chat-head .ring { width: 40px; height: 40px; }
+        .thread { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+        .bubble { max-width: 78%; padding: 8px 12px; border-radius: 18px; word-break: break-word; }
+        .bubble.sent { align-self: flex-end; background: #3797F0; color: #fff; }
+        .bubble.recv { align-self: flex-start; background: var(--soft); }
+        .offer { align-self: flex-start; width: 86%; border: 1px solid var(--line); border-radius: 16px; padding: 12px; }
+        .offer .amt { font-size: 20px; font-weight: 700; margin: 2px 0 10px; }
+        .chat-input { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
+        .link-btn { background: none; border: 0; color: var(--blue); font-weight: 600; padding: 0 6px; }
+
+        /* Forms */
+        .input {
+            width: 100%;
+            min-width: 0;
+            min-height: 44px;
+            padding: 10px 12px;
+            margin-bottom: 8px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--faint);
+            color: var(--fg);
+            font-family: inherit;
+            font-size: 16px;
+        }
+        .input:focus { outline: none; border-color: #A8A8A8; }
+        .chat-input .input { margin: 0; border-radius: 22px; }
+        .form { padding: 16px 12px; }
+        .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+        .seg button { height: 40px; background: none; border: 0; border-bottom: 1px solid transparent; margin-bottom: -1px; color: var(--muted); font-weight: 600; }
+        .seg button.active { color: var(--fg); border-bottom-color: var(--fg); }
+        .help { font-size: 12px; color: var(--muted); margin: -2px 0 8px; }
+        .feedback { margin-top: 10px; font-size: 13px; font-weight: 600; word-break: break-word; }
+        .danger { background: none; border: 0; color: var(--red); font-weight: 600; padding: 12px 0 0; }
+        .checks { display: flex; flex-wrap: wrap; gap: 14px; margin: 4px 0 14px; color: var(--muted); }
+        .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+        .two .input { margin: 0; }
+        .two { margin-bottom: 8px; }
+        .field-lbl { font-size: 12px; color: var(--muted); margin: 4px 0 4px; display: block; }
+
+        /* Sheets */
+        .backdrop { position: fixed; inset: 0; z-index: 60; display: none; align-items: flex-end; justify-content: center; background: rgba(0, 0, 0, 0.65); }
+        .backdrop.open { display: flex; }
+        .sheet {
+            width: 100%;
+            max-width: 480px;
+            max-height: 88dvh;
+            overflow-y: auto;
+            background: var(--bg);
+            border-radius: 12px 12px 0 0;
+            padding: 8px 12px calc(16px + env(safe-area-inset-bottom, 0px));
+        }
+        .handle-bar { width: 36px; height: 4px; margin: 0 auto 10px; border-radius: 99px; background: var(--line); }
+        .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+        .sheet-head strong { font-size: 16px; }
+        canvas.sig { width: 100%; height: 150px; display: block; touch-action: none; background: var(--faint); border: 1px dashed #A8A8A8; border-radius: 8px; margin-bottom: 10px; }
+
+        /* Story viewer */
+        .story-view { background: #000; color: #fff; align-items: stretch; }
+        .story-card { width: 100%; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; padding: calc(12px + env(safe-area-inset-top, 0px)) 12px calc(16px + env(safe-area-inset-bottom, 0px)); }
+        .bar { height: 2px; background: rgba(255, 255, 255, 0.35); border-radius: 2px; overflow: hidden; margin-bottom: 12px; }
+        .bar i { display: block; width: 72%; height: 100%; background: #fff; }
+        .story-top { display: flex; align-items: center; gap: 10px; }
+        .story-top .ring { width: 40px; height: 40px; }
+        .story-top .in { background: #262626; color: #fff; border-color: #000; font-size: 12px; }
+        .story-top .grow { flex: 1; min-width: 0; }
+        .story-top .icon-btn { color: #fff; }
+        .story-body { flex: 1; display: flex; flex-direction: column; justify-content: center; text-align: center; padding: 0 12px; }
+        .story-title { font-size: 24px; font-weight: 700; line-height: 1.25; margin: 10px 0; }
+        .story-reply {
+            min-height: 44px;
+            border: 1px solid rgba(255, 255, 255, 0.7);
+            border-radius: 999px;
+            background: transparent;
+            color: #fff;
+            font-weight: 600;
+        }
+
+        /* Live work broadcast room & profession gift drawer */
+        .live-room { background: #0E1726; color: #fff; align-items: stretch; }
+        .live-wrap {
+            width: 100%;
+            max-width: 480px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: calc(10px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px));
+            position: relative;
+            overflow: hidden;
+        }
+        .live-head { display: flex; align-items: center; gap: 8px; }
+        .live-host {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex: 1;
+            min-width: 0;
+            padding: 4px 10px 4px 4px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.12);
+        }
+        .live-host .ring { width: 34px; height: 34px; flex-shrink: 0; }
+        .live-host .in { background: #1E293B; color: #fff; border-color: #0E1726; font-size: 11px; }
+        .live-host-meta { min-width: 0; flex: 1; }
+        .live-host-name { font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .live-host-sub { font-size: 11px; color: rgba(255, 255, 255, 0.75); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .live-stat-pill {
+            height: 26px;
+            padding: 0 9px;
+            border-radius: 6px;
+            background: rgba(255, 255, 255, 0.14);
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 12px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .live-stage-banner {
+            margin-top: 8px;
+            padding: 9px 11px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+        }
+        .live-stage-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: #FFB400; font-weight: 700; }
+        .live-stage-work { font-size: 13px; font-weight: 700; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .live-stage-step { font-size: 12px; color: rgba(255, 255, 255, 0.82); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .live-viewport {
+            flex: 1;
+            min-height: 170px;
+            margin: 10px 0;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: radial-gradient(circle at 50% 38%, #1E293B 0%, #0F172A 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            padding: 12px;
+            text-align: center;
+        }
+        .live-hud-top {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            color: rgba(255, 255, 255, 0.72);
+            font-weight: 600;
+        }
+        .live-emblem {
+            width: 78px;
+            height: 78px;
+            border-radius: 22px;
+            background: rgba(255, 180, 0, 0.14);
+            border: 1.5px solid rgba(255, 180, 0, 0.45);
+            display: grid;
+            place-items: center;
+            color: #FFB400;
+            margin-bottom: 8px;
+        }
+        .live-emblem svg { width: 42px; height: 42px; }
+        .live-gift-banner {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 10px;
+            border-radius: 12px;
+            background: rgba(255, 180, 0, 0.18);
+            border: 1px solid rgba(255, 180, 0, 0.5);
+            margin-bottom: 8px;
+        }
+        .live-gift-ico {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: #FFB400;
+            color: #0E1726;
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+        }
+        .live-gift-ico svg { width: 22px; height: 22px; }
+        .live-gift-txt { flex: 1; min-width: 0; text-align: left; }
+        .live-gift-txt b { display: block; font-size: 12px; color: #FFB400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .live-gift-txt span { display: block; font-size: 12px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .live-combo-tag { font-size: 15px; font-weight: 800; color: #FFB400; flex-shrink: 0; }
+        .live-chat { display: flex; flex-direction: column; gap: 5px; max-height: 112px; overflow-y: auto; margin-bottom: 8px; scrollbar-width: none; }
+        .live-chat::-webkit-scrollbar { display: none; }
+        .live-msg {
+            align-self: flex-start;
+            max-width: 100%;
+            padding: 5px 10px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.1);
+            font-size: 12px;
+            line-height: 1.3;
+        }
+        .live-msg b { color: #93C5FD; margin-right: 4px; }
+        .live-msg.gift-msg { background: rgba(255, 180, 0, 0.18); border: 1px solid rgba(255, 180, 0, 0.38); }
+        .live-msg.gift-msg b { color: #FFB400; }
+        .live-bar { display: flex; align-items: center; gap: 8px; }
+        .live-input {
+            flex: 1;
+            min-width: 0;
+            height: 42px;
+            padding: 0 14px;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            font-size: 16px;
+        }
+        .live-input::placeholder { color: rgba(255, 255, 255, 0.65); }
+        .btn-gift {
+            height: 42px;
+            padding: 0 14px;
+            border: 0;
+            border-radius: 999px;
+            background: #FFB400;
+            color: #0E1726;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .btn-gift svg { width: 18px; height: 18px; }
+        .btn-live-hire {
+            height: 42px;
+            padding: 0 12px;
+            border: 0;
+            border-radius: 999px;
+            background: var(--blue);
+            color: #fff;
+            font-weight: 700;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .gift-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0 10px; }
+        .gift-card {
+            padding: 10px 6px;
+            border-radius: 12px;
+            border: 1.5px solid var(--line);
+            background: var(--faint);
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+        }
+        .gift-card.active { border-color: var(--blue); background: #F0F8FF; }
+        .gift-tier {
+            font-size: 9px;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 999px;
+            background: var(--soft);
+            color: var(--muted);
+            letter-spacing: 0.04em;
+        }
+        .gift-tier.LEGEND { background: #FEF3C7; color: #B45309; }
+        .gift-tier.PRO { background: #E0F2FE; color: #0369A1; }
+        .gift-ico-box {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            display: grid;
+            place-items: center;
+            background: #fff;
+            border: 1px solid var(--line);
+        }
+        .gift-ico-box svg { width: 26px; height: 26px; }
+        .gift-name { font-size: 12px; font-weight: 700; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+        .gift-coins { font-size: 12px; font-weight: 700; color: #B45309; }
+        .gift-tl { font-size: 11px; color: var(--muted); }
+        .combo-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+        .combo-group { display: flex; gap: 6px; }
+        .combo-btn {
+            height: 34px;
+            padding: 0 12px;
+            border-radius: 8px;
+            border: 1px solid var(--line);
+            background: var(--faint);
+            font-weight: 700;
+            font-size: 13px;
+        }
+        .combo-btn.active { background: var(--fg); color: #fff; border-color: var(--fg); }
+
+        /* Toast */
+        #toast-stack { position: fixed; top: calc(56px + env(safe-area-inset-top, 0px)); left: 0; right: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; padding: 0 12px; }
+        .toast { background: #262626; color: #fff; padding: 10px 16px; border-radius: 999px; font-weight: 600; font-size: 13px; max-width: 100%; text-align: center; }
+
+        /* Bottom navigation: icons only */
+        .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: var(--bg); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
+        .nav-inner { max-width: 480px; margin: 0 auto; height: 50px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+        .nav button { display: grid; place-items: center; background: none; border: 0; color: var(--fg); }
+        .actions .icon-btn.liked svg { fill: var(--red); stroke: var(--red); }
+        .actions .icon-btn.saved svg { fill: var(--fg); }
+        .nav .nav-inner button.active svg { stroke-width: 2.6; }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <header class="header">
+            <h1 class="wordmark"><img src="favicon.svg" alt="" width="28" height="28">Ustanomi</h1>
+            <div class="header-actions">
+                <button type="button" class="icon-btn" id="open-live-hub-btn" aria-label="Canlı yayınlar">
+                    <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+                    <span class="dot"></span>
+                </button>
+                <button type="button" class="icon-btn" id="open-filter-sheet-btn" aria-label="Filtre">
+                    <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+                </button>
+                <button type="button" class="icon-btn" id="open-dm-view-btn" aria-label="Mesajlar">
+                    <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 3 2 10.5l7.5 3L12.5 21z"/><path d="M22 3 9.5 13.5"/></svg>
+                    <span class="dot"></span>
+                </button>
+            </div>
+        </header>
+
+        <div id="discover-header-strip">
+            <section class="stories" id="stories-bar" aria-label="Hikâyeler ve canlı yayınlar"></section>
+            <section class="live-strip" id="live-now-strip" aria-label="İş başında canlı yayınlar"></section>
+            <nav class="chips" id="cluster-bar" aria-label="Kategoriler"></nav>
+        </div>
+
+        <main id="tab-reels" class="view active"><div id="reels-feed-list"></div></main>
+
+        <section id="tab-urgent" class="view">
+            <div class="note"><b id="smart-quote-badge">Tahmini aralık</b><br><span id="smart-quote-milestones" class="num"></span></div>
+            <div id="urgent-feed-list"></div>
+        </section>
+
+        <section id="tab-b2b" class="view"><div id="b2b-tenders-list"></div></section>
+
+        <section id="tab-profile" class="view">
+            <div class="status-row">
+                <span></span>
+                <button type="button" class="status-btn" id="pro-mode-toggle">Açık</button>
+            </div>
+            <div id="ig-profile-container"></div>
+        </section>
+
+        <section id="tab-auth" class="view">
+            <div class="form">
+                <div class="seg">
+                    <button type="button" class="auth-tab-btn active" data-auth-mode="kyc-register">Kayıt</button>
+                    <button type="button" class="auth-tab-btn" data-auth-mode="login">Giriş</button>
+                    <button type="button" class="auth-tab-btn" data-auth-mode="forgot">Şifre</button>
+                </div>
+
+                <div id="auth-pane-kyc-register">
+                    <select id="kyc-role-select" class="input" aria-label="Hesap türü">
+                        <option value="MASTER">Usta / Sanayici</option>
+                        <option value="CUSTOMER">Müşteri</option>
+                    </select>
+                    <input type="text" id="kyc-fullname" class="input" placeholder="Ad soyad" aria-label="Ad soyad">
+                    <input type="text" id="kyc-tckn" class="input" maxlength="11" inputmode="numeric" placeholder="T.C. kimlik no" aria-label="T.C. kimlik no">
+                    <div id="kyc-tckn-hint" class="help"></div>
+                    <input type="text" id="kyc-iban" class="input" maxlength="32" placeholder="TR IBAN" aria-label="IBAN">
+                    <input type="email" id="kyc-email" class="input" placeholder="E-posta" aria-label="E-posta">
+                    <input type="password" id="kyc-password" class="input" placeholder="Şifre" aria-label="Şifre">
+                    <div id="kyc-pwd-label" class="help"></div>
+                    <input type="checkbox" id="kyc-kvkk-check" checked hidden>
+                    <input type="checkbox" id="kyc-escrow-check" checked hidden>
+                    <input type="text" id="kyc-honeypot" name="_hp_website" value="" tabindex="-1" autocomplete="off" hidden>
+                    <button type="button" class="btn-blue btn-block" id="kyc-submit-btn">Hesap aç</button>
+                </div>
+
+                <div id="auth-pane-login" style="display:none;">
+                    <input type="email" id="login-email" class="input" placeholder="E-posta" aria-label="E-posta">
+                    <input type="password" id="login-password" class="input" placeholder="Şifre" aria-label="Şifre">
+                    <button type="button" class="btn-blue btn-block" id="login-submit-btn">Giriş yap</button>
+                </div>
+
+                <div id="auth-pane-forgot" style="display:none;">
+                    <div class="chat-input" style="padding:0 0 8px;border:0;">
+                        <input type="email" id="forgot-email" class="input" placeholder="E-posta" aria-label="E-posta">
+                        <button type="button" class="link-btn" id="forgot-send-otp-btn">Kod gönder</button>
+                    </div>
+                    <input type="text" id="forgot-otp-code" class="input" maxlength="6" placeholder="Doğrulama kodu" aria-label="Doğrulama kodu">
+                    <input type="password" id="forgot-new-password" class="input" placeholder="Yeni şifre" aria-label="Yeni şifre">
+                    <button type="button" class="btn-blue btn-block" id="forgot-reset-btn">Şifreyi yenile</button>
+                </div>
+
+                <div id="auth-feedback-box" class="feedback" aria-live="polite"></div>
+                <button type="button" class="danger" id="kvkk-delete-account-btn">Hesabımı sil</button>
+            </div>
+        </section>
+
+        <section id="tab-dm" class="view">
+            <div class="chat-head">
+                <div class="ring"><div class="in" style="font-size:13px;">MB</div></div>
+                <div class="who">
+                    <div class="handle"><span>maslak_bimmer_servis</span><svg class="vf" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#0095F6"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+                    <div class="sub">Aktif</div>
+                </div>
+            </div>
+            <div id="dm-thread-list" class="thread"></div>
+            <div class="chat-input">
+                <input type="text" id="dm-msg-input" class="input" placeholder="Mesaj yaz..." aria-label="Mesaj">
+                <button type="button" class="link-btn" id="dm-send-btn">Gönder</button>
+            </div>
+        </section>
+    </div>
+
+    <!-- Story viewer -->
+    <div class="backdrop story-view" id="story-modal">
+        <div class="story-card">
+            <div class="bar"><i></i></div>
+            <div class="story-top">
+                <div class="ring"><div class="in" id="story-modal-emoji">SU</div></div>
+                <div class="grow">
+                    <div id="story-modal-name" style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+                    <div id="story-modal-radar" style="font-size:12px;opacity:0.8;"></div>
+                </div>
+                <button type="button" class="icon-btn" id="close-story-modal-btn" aria-label="Kapat">
+                    <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                </button>
+            </div>
+            <div class="story-body">
+                <div id="story-modal-avail" style="font-size:13px;opacity:0.85;"></div>
+                <div id="story-modal-headline" class="story-title"></div>
+                <div id="story-modal-price" class="num" style="opacity:0.85;"></div>
+            </div>
+            <button type="button" class="story-reply" id="story-hire-dm-btn">Mesaj gönder</button>
+        </div>
+    </div>
+
+    <!-- Work-in-Progress Live Broadcast Room -->
+    <div class="backdrop live-room" id="live-modal">
+        <div class="live-wrap">
+            <div>
+                <div class="live-head">
+                    <div class="live-host">
+                        <div class="ring live-ring"><div class="in" id="live-host-initials">MB</div></div>
+                        <div class="live-host-meta">
+                            <div class="live-host-name" id="live-host-handle">maslak_bimmer_servis</div>
+                            <div class="live-host-sub" id="live-host-city">Maslak Oto Sanayi</div>
+                        </div>
+                    </div>
+                    <span class="live-tag-red">CANLI</span>
+                    <span class="live-stat-pill num" id="live-viewer-pill">418</span>
+                    <button type="button" class="icon-btn" id="close-live-modal-btn" aria-label="Kapat" style="color:#fff;">
+                        <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                    </button>
+                </div>
+
+                <div class="live-stage-banner">
+                    <div class="live-stage-top">
+                        <span>İŞ BAŞINDA CANLI</span>
+                        <span class="num" id="live-pool-counter">3.400 Jeton · 1.445 ₺ usta payı</span>
+                    </div>
+                    <div class="live-stage-work" id="live-work-title">BMW F30 N20 Triger Seti ve Sente Ayarı Canlı</div>
+                    <div class="live-stage-step" id="live-stage-label">Aşama 2/3 · Lazer Sente Kilit Kontrolü</div>
+                </div>
+            </div>
+
+            <div class="live-viewport">
+                <div class="live-hud-top">
+                    <span id="live-cluster-tag">Oto Sanayi ve Ekspertiz</span>
+                    <span class="num">1080p60 · 0.9sn</span>
+                </div>
+                <div class="live-emblem" id="live-center-emblem"></div>
+                <div style="font-weight:700;font-size:15px;" id="live-center-caption">Canlı Atölye ve Saha Yayını</div>
+                <div style="font-size:12px;color:rgba(255,255,255,0.72);margin-top:2px;" id="live-center-price">Hizmet başlangıç 4.500 ₺ · Ödemen iş onaylanana kadar PayTR'de bekler.</div>
+            </div>
+
+            <div>
+                <div class="live-gift-banner" id="live-gift-banner">
+                    <div class="live-gift-ico" id="live-gift-banner-ico"></div>
+                    <div class="live-gift-txt">
+                        <b id="live-gift-banner-title">Altın Piston · EFSANE</b>
+                        <span id="live-gift-banner-sub">kaan_filo gönderdi · +425 ₺ usta cüzdanına eklendi</span>
+                    </div>
+                    <div class="live-combo-tag num" id="live-gift-banner-combo">×1</div>
+                </div>
+
+                <div class="live-chat" id="live-chat-list" aria-live="polite"></div>
+
+                <div class="live-bar">
+                    <input type="text" id="live-chat-input" class="live-input" placeholder="Canlı yayına sor..." aria-label="Canlı yayın yorumu">
+                    <button type="button" class="btn-live-hire" id="live-hire-now-btn">Çalışalım</button>
+                    <button type="button" class="btn-gift" id="open-gift-sheet-btn">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>
+                        <span>Hediye</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Profession-Specific SVG Gift Drawer -->
+    <div class="backdrop" id="gift-sheet" style="z-index:75;">
+        <div class="sheet">
+            <div class="handle-bar"></div>
+            <div class="sheet-head">
+                <div>
+                    <strong>Mesleki Hediye Gönder</strong>
+                    <div class="sub num" id="gift-wallet-sub">Bakiye: 4.800 Jeton · %85 doğrudan usta cüzdanına</div>
+                </div>
+                <button type="button" class="link-btn" id="close-gift-sheet-btn">Kapat</button>
+            </div>
+            <nav class="chips" id="gift-cluster-tabs" aria-label="Meslek hediyeleri" style="padding:0 0 8px;"></nav>
+            <div class="gift-grid" id="gift-cards-grid"></div>
+            <div class="combo-row">
+                <div class="combo-group" id="gift-combo-group">
+                    <button type="button" class="combo-btn active" data-qty="1">×1</button>
+                    <button type="button" class="combo-btn" data-qty="5">×5</button>
+                    <button type="button" class="combo-btn" data-qty="10">×10</button>
+                </div>
+                <div class="sub num" id="gift-settlement-preview">Usta net payı: 42,5 ₺</div>
+            </div>
+            <button type="button" class="btn-blue btn-block" id="send-gift-confirm-btn">Hediye gönder</button>
+        </div>
+    </div>
+
+    <!-- Filter sheet -->
+    <div class="backdrop" id="filter-sheet">
+        <div class="sheet">
+            <div class="handle-bar"></div>
+            <div class="sheet-head">
+                <strong>Filtre</strong>
+                <button type="button" class="link-btn" id="close-filter-sheet-btn">Kapat</button>
+            </div>
+            <input type="search" id="market-search-input" class="input" placeholder="Ara" aria-label="Ara">
+            <div class="two">
+                <select id="market-city-select" class="input" aria-label="Şehir">
+                    <option value="ALL">Tüm şehirler</option>
+                    <option value="İstanbul">İstanbul</option>
+                    <option value="Ankara">Ankara</option>
+                    <option value="İzmir">İzmir</option>
+                    <option value="Berlin">Berlin</option>
+                    <option value="London">London</option>
+                </select>
+                <select id="filter-sort-select" class="input" aria-label="Sıralama">
+                    <option value="TRENDING">Popüler</option>
+                    <option value="PRICE_ASC">En uygun</option>
+                    <option value="FASTEST_ETA">En hızlı</option>
+                    <option value="DISTANCE_ASC">En yakın</option>
+                </select>
+            </div>
+            <div class="two">
+                <select id="filter-origin-select" class="input" aria-label="Parça türü">
+                    <option value="ALL">Tüm parçalar</option>
+                    <option value="ORIGINAL_OEM">Orijinal</option>
+                    <option value="CERTIFIED_EQUIVALENT">Muadil</option>
+                </select>
+                <select id="filter-distance-select" class="input" aria-label="Mesafe">
+                    <option value="0">Tüm mesafeler</option>
+                    <option value="5">5 km</option>
+                    <option value="15">15 km</option>
+                </select>
+            </div>
+            <label class="field-lbl" for="global-region-select">Para birimi</label>
+            <select id="global-region-select" class="input">
+                <option value="TR">₺ Türk lirası</option>
+                <option value="US">$ Dolar</option>
+                <option value="EU">€ Euro</option>
+            </select>
+            <div class="checks">
+                <label><input type="checkbox" id="filter-open-only"> Açık</label>
+                <label><input type="checkbox" id="filter-kyc-only" checked> Onaylı</label>
+                <label><input type="checkbox" id="filter-efatura-only"> e-Fatura</label>
+                <label><input type="checkbox" id="filter-installment-only"> Taksit</label>
+            </div>
+            <button type="button" class="btn-blue btn-block" id="apply-filters-btn">Uygula</button>
+        </div>
+    </div>
+
+    <!-- Create sheet -->
+    <div class="backdrop" id="create-sheet">
+        <div class="sheet">
+            <div class="handle-bar"></div>
+            <div class="sheet-head">
+                <strong>Yeni paylaşım</strong>
+                <button type="button" class="link-btn" id="close-create-sheet-btn">Kapat</button>
+            </div>
+            <input type="text" id="talent-title-input" class="input" placeholder="Ne yapıyorsun?" aria-label="Başlık">
+            <div class="chat-input" style="padding:0 0 8px;border:0;">
+                <input type="number" id="talent-price-input" class="input" placeholder="Fiyat (₺)" aria-label="Fiyat">
+                <button type="button" class="btn-blue" id="share-talent-btn" style="min-height:44px;">Paylaş</button>
+            </div>
+            <span class="field-lbl">Mağaza bağla</span>
+            <div class="chips" style="padding:0 0 10px;">
+                <button type="button" class="chip quick-import-preset" data-url="https://www.sahibinden.com/maslak-oto-sanayi-servis" data-title="Maslak Oto Sanayi">Sahibinden</button>
+                <button type="button" class="chip quick-import-preset" data-url="https://www.instagram.com/elif_visual_studio" data-title="Elif Visual Studio">Instagram</button>
+                <button type="button" class="chip quick-import-preset" data-url="https://www.tiktok.com/@selim_tesisat_pro" data-title="Selim Usta">TikTok</button>
+                <button type="button" class="chip quick-import-preset" data-url="https://www.google.com/maps/place/kaan_oto_kurtarma" data-title="Kaan Oto Kurtarma">Google Maps</button>
+            </div>
+            <div class="chat-input" style="padding:0;border:0;">
+                <input type="url" id="ext-sync-url-input" class="input" placeholder="Bağlantı yapıştır" aria-label="Bağlantı">
+                <button type="button" class="link-btn" id="ext-sync-pull-btn">Çek</button>
+            </div>
+            <div id="ext-sync-feedback" class="feedback" style="color:var(--ok);"></div>
+        </div>
+    </div>
+
+    <!-- Signature sheet -->
+    <div class="backdrop" id="signature-sheet">
+        <div class="sheet">
+            <div class="handle-bar"></div>
+            <div class="sheet-head">
+                <strong>Teslim imzası</strong>
+                <button type="button" class="link-btn" id="close-signature-sheet-btn">Kapat</button>
+            </div>
+            <canvas id="wet-signature-canvas" class="sig" width="360" height="150"></canvas>
+            <div class="two">
+                <button type="button" class="btn-grey btn-block" id="clear-signature-btn">Temizle</button>
+                <button type="button" class="btn-blue btn-block" id="confirm-signature-btn">Onayla</button>
+            </div>
+            <div id="signature-proof-feedback" class="feedback num" aria-live="polite"></div>
+        </div>
+    </div>
+
+    <div id="toast-stack" aria-live="polite"></div>
+
+    <nav class="nav" aria-label="Menü">
+        <div class="nav-inner">
+            <button type="button" class="tab-btn active" data-target="tab-reels" aria-label="Keşfet">
+                <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+            </button>
+            <button type="button" class="tab-btn" data-target="tab-urgent" aria-label="Acil işler">
+                <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            </button>
+            <button type="button" id="open-create-sheet-btn" aria-label="Paylaş">
+                <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/></svg>
+            </button>
+            <button type="button" class="tab-btn" data-target="tab-b2b" aria-label="Sanayi">
+                <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+            </button>
+            <button type="button" class="tab-btn" data-target="tab-profile" aria-label="Profil">
+                <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+            </button>
+        </div>
+    </nav>
+
+    <script type="module">
+        import {
+            buildFullScreenStoryDeck,
+            buildOmnichannelEngagementLinks,
+            buildWorkInProgressLiveStreamDeck,
+            calculateLiveGiftSettlementKurus,
+            calculateProWalletDashboard,
+            calculateSplitPaymentEscrow,
+            convertAndFormatGlobalPrice,
+            createDmProformaMessageCard,
+            createSealedProformaBidPayload,
+            createSignaturePad,
+            createTouchWetSignatureProof,
+            createWorkWithYouRequestPayload,
+            enqueueOfflineAction,
+            estimateArmutStyleSmartQuote,
+            evaluateAccountDeletionEligibility,
+            evaluateMobileViewportErgonomics,
+            evaluatePasswordStrength,
+            evaluateWafRateLimitAndHoneypot,
+            filterAndSearchMarketplace,
+            formatInstagramProShowcase,
+            generateGibEfaturaQrSummary,
+            getProfessionGiftCatalog,
+            initUstanomiNativeShell,
+            parseAndImportExternalCommerceProfile,
+            processLiveStreamGiftTransaction,
+            rankTalentShowcasePosts,
+            resolveEscrowDisputeCase,
+            resolveUniversalProfessionCluster,
+            sanitizeInAppChatMessage,
+            triggerHapticImpact,
+            UNIVERSAL_PROFESSION_CLUSTERS,
+            validateKycRegistrationPayload,
+            validateTurkishTckn,
+            verifyWaybillAndEscrowRelease
+        } from './capacitor-bridge.js';
+
+        const $ = (id) => document.getElementById(id);
+        const storiesBar = $('stories-bar');
+        const clusterBar = $('cluster-bar');
+        const reelsFeedList = $('reels-feed-list');
+        const urgentFeedList = $('urgent-feed-list');
+        const b2bListEl = $('b2b-tenders-list');
+        const igProfileContainer = $('ig-profile-container');
+        const proModeToggle = $('pro-mode-toggle');
+
+        let activeClusterCode = 'ALL';
+        let activeRegionCode = 'TR';
+        let activeProfileSubTab = 'GRID';
+        let customSyncedShowcase = null;
+        const availabilityCycle = ['OPEN', 'ON_DUTY_24_7', 'CLOSED'];
+        let currentModeIndex = 0;
+        const likedPosts = new Set();
+        const savedPosts = new Set();
+
+        const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const plain = (s) => String(s ?? '').replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, '').replace(/\s{2,}/g, ' ').trim();
+        const initials = (name) => plain(name).split(/\s+/).map((w) => w[0] || '').slice(0, 2).join('').toUpperCase();
+        const money = (tl) => {
+            const raw = convertAndFormatGlobalPrice(tl, activeRegionCode).formatted;
+            const sep = activeRegionCode === 'TR' ? '.' : ',';
+            return raw.replace(/\d{4,}/g, (m) => m.replace(/\B(?=(\d{3})+(?!\d))/g, sep));
+        };
+        const ICONS = {
+            heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
+            chat: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/>',
+            bookmark: '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
+            chevron: '<polyline points="9 6 15 12 9 18"/>',
+            dots: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+            grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
+            tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"/><circle cx="7" cy="7" r="1.2"/>',
+            wallet: '<rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20M16 15h2"/>',
+            camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+            wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/>',
+            car: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
+            laptop: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/>'
+        };
+        const svg = (name, cls = 'ico') => `<svg class="${cls}" aria-hidden="true" viewBox="0 0 24 24">${ICONS[name]}</svg>`;
+        const verified = '<svg class="vf" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#0095F6"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        const iconFor = (code) => ({ EVENTS_MEDIA: 'camera', AUTO_LOGISTICS: 'car', HOME_TECH: 'wrench' }[code] || 'laptop');
+
+        const discoverStrip = $('discover-header-strip');
+        function syncDiscoverStripVisibility(tabId) {
+            discoverStrip.style.display = tabId === 'tab-reels' || tabId === 'tab-urgent' ? 'block' : 'none';
+        }
+        function showView(id) {
+            document.querySelectorAll('.view').forEach((v) => {
+                v.classList.remove('active');
+            });
+            document.querySelectorAll('.tab-btn').forEach((b) => {
+                b.classList.toggle('active', b.dataset.target === id);
+            });
+            $(id)?.classList.add('active');
+            syncDiscoverStripVisibility(id);
+            window.scrollTo(0, 0);
+        }
+        function showToast(text) {
+            const item = document.createElement('div');
+            item.className = 'toast';
+            item.textContent = plain(text);
+            $('toast-stack').appendChild(item);
+            setTimeout(() => {
+                item.remove();
+            }, 2400);
+        }
+
+        const storyPros = [
+            { name: 'Selim Usta', open: true },
+            { name: 'Elif Studio', open: true },
+            { name: 'Kaan Oto', open: true },
+            { name: 'Maslak BMW', open: true },
+            { name: 'Seda Güzellik', open: true },
+            { name: 'Mert Bilişim', open: true },
+            { name: 'Burak Hoca', open: false }
+        ];
+
+        const reelsItems = [
+            { id: 'TALENT-201', handle: '@elif_visual_studio', clusterCode: 'EVENTS_MEDIA', cluster: 'Etkinlik ve medya', city: 'Beşiktaş', tone: 0, title: 'Marka, kafe ve düğün için 4K drone ve reels çekimi', priceTl: 2800, availability: 'Açık', isProOpen: true, likesCount: 1240, workRequestsCount: 48, lastHireFeedback: '' },
+            { id: 'TALENT-202', handle: '@maslak_bimmer_servis', clusterCode: 'AUTO_LOGISTICS', cluster: 'Oto sanayi', city: 'Maslak', tone: 1, title: 'Orijinal parça garantili motor, triger ve şanzıman bakımı', priceTl: 4500, availability: '7/24', isProOpen: true, likesCount: 890, workRequestsCount: 39, lastHireFeedback: '' },
+            { id: 'TALENT-203', handle: '@selim_tesisat_pro', clusterCode: 'HOME_TECH', cluster: 'Ev ve teknik servis', city: 'Kadıköy', tone: 2, title: 'Kırmadan termal kameralı su kaçağı tespiti ve kombi bakımı', priceTl: 850, availability: 'Açık', isProOpen: true, likesCount: 640, workRequestsCount: 35, lastHireFeedback: '' }
+        ];
+
+        const urgentPosts = [
+            { id: 'URG-101', clusterCode: 'HOME_TECH', urgencyBadgeTr: '30 dk', title: 'Kadıköy Moda ana su borusu kaçağı', description: 'Nöbetçi tesisatçı aranıyor.', city: 'İstanbul', district: 'Kadıköy', estimatedBudgetTl: 1200, offersCount: 3 },
+            { id: 'URG-102', clusterCode: 'AUTO_LOGISTICS', urgencyBadgeTr: '20 dk', title: 'Ataşehir mobil akü ve oto elektrik', description: 'Araç marş basmıyor, yerinde akü değişimi.', city: 'İstanbul', district: 'Ataşehir', estimatedBudgetTl: 1500, offersCount: 4 }
+        ];
+
+        const b2bTenders = [
+            {
+                id: 'TND-901',
+                tenderCategory: 'AUTO_REPAIR_PARTS',
+                title: '2021 BMW 320i triger seti ve ön fren değişimi',
+                spec: 'Orijinal parça ve işçilik',
+                city: 'Maslak Oto Sanayi',
+                sealedProformas: [
+                    createSealedProformaBidPayload({
+                        tenderId: 'TND-901',
+                        tenderCategory: 'AUTO_REPAIR_PARTS',
+                        supplierHandle: 'maslak_bimmer_servis',
+                        supplierCompanyTitle: 'Maslak Bimmer Özel Servis Ltd.',
+                        partsDescription: 'Orijinal triger ve fren seti',
+                        partOriginType: 'ORIGINAL_OEM',
+                        partsAmountTl: 14500,
+                        laborAmountTl: 4500,
+                        warrantyMonths: 12,
+                        deliveryDays: 1
+                    })
+                ]
+            }
+        ];
+
+        function getActiveSearchFilters() {
+            return {
+                query: $('market-search-input')?.value || '',
+                clusterCode: activeClusterCode,
+                city: $('market-city-select')?.value || 'ALL',
+                onlyOpenNow: Boolean($('filter-open-only')?.checked),
+                onlyKycVerified: Boolean($('filter-kyc-only')?.checked),
+                onlyEfatura: Boolean($('filter-efatura-only')?.checked),
+                onlyInstallment: Boolean($('filter-installment-only')?.checked),
+                maxDistanceKm: Number($('filter-distance-select')?.value || 0),
+                partOriginFilter: $('filter-origin-select')?.value || 'ALL',
+                sortBy: $('filter-sort-select')?.value || 'TRENDING'
+            };
+        }
+
+        const storyDeck = buildFullScreenStoryDeck(storyPros);
+        const liveDeck = buildWorkInProgressLiveStreamDeck();
+        const storyModal = $('story-modal');
+        const liveModal = $('live-modal');
+        const giftSheet = $('gift-sheet');
+        const liveNowStrip = $('live-now-strip');
+        let activeLiveStream = liveDeck[0];
+        let activeGiftCluster = activeLiveStream.clusterCode;
+        let selectedGiftCode = activeLiveStream.professionGifts[2]?.code || 'GOLDEN_PISTON';
+        let selectedGiftQty = 1;
+        let viewerCoinBalance = 4800;
+
+        const liveChatMessages = [
+            { handle: 'kaan_oto_filo', text: 'Sente kilit aparatı orijinal BMW özel takım mı usta?', isGift: false },
+            { handle: 'burak_34', text: 'İşçilik çok temiz, kolay gelsin.', isGift: false },
+            { handle: 'anadolu_lojistik', text: 'Altın Piston ×1 gönderdi (+425 ₺ usta payı)', isGift: true }
+        ];
+
+        function renderLiveChat() {
+            const box = $('live-chat-list');
+            if (!box) return;
+            box.innerHTML = '';
+            liveChatMessages.slice(-5).forEach((m) => {
+                const row = document.createElement('div');
+                row.className = `live-msg ${m.isGift ? 'gift-msg' : ''}`;
+                row.innerHTML = `<b>${esc(m.handle)}</b><span>${esc(m.text)}</span>`;
+                box.appendChild(row);
+            });
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function updateGiftPreview() {
+            const gifts = getProfessionGiftCatalog(activeGiftCluster);
+            const currentGift = gifts.find((g) => g.code === selectedGiftCode) || gifts[0];
+            if (!currentGift) return;
+            selectedGiftCode = currentGift.code;
+            const settlement = calculateLiveGiftSettlementKurus(currentGift.coins, selectedGiftQty);
+            $('gift-settlement-preview').textContent = `Usta net payı: ${money(settlement.creatorNetTl)}`;
+            $('send-gift-confirm-btn').textContent = `${currentGift.titleTr} ×${selectedGiftQty} gönder (${settlement.totalCoins} Jeton · ${money(settlement.grossTl)})`;
+        }
+
+        function renderGiftDrawer() {
+            const tabsEl = $('gift-cluster-tabs');
+            const gridEl = $('gift-cards-grid');
+            if (!tabsEl || !gridEl) return;
+            tabsEl.innerHTML = '';
+            const clusterLabels = [
+                ['AUTO_LOGISTICS', 'Oto Sanayi'],
+                ['HOME_TECH', 'Ev Teknik'],
+                ['EVENTS_MEDIA', 'Medya & Drone'],
+                ['DIGITAL_AI', 'Yazılım & AI'],
+                ['PERSONAL_WELLNESS', 'Bakım & Stil'],
+                ['EDUCATION_CONSULT', 'Mimari & Eğitim']
+            ];
+            for (const [code, label] of clusterLabels) {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = `chip ${activeGiftCluster === code ? 'active' : ''}`;
+                b.textContent = label;
+                b.addEventListener('click', () => {
+                    activeGiftCluster = code;
+                    const clusterGifts = getProfessionGiftCatalog(code);
+                    selectedGiftCode = clusterGifts[clusterGifts.length - 1]?.code || clusterGifts[0]?.code;
+                    renderGiftDrawer();
+                });
+                tabsEl.appendChild(b);
+            }
+
+            gridEl.innerHTML = '';
+            const gifts = getProfessionGiftCatalog(activeGiftCluster);
+            const tierLabels = { STANDARD: 'STANDART', PRO: 'PRO', LEGEND: 'EFSANE' };
+            for (const g of gifts) {
+                const card = document.createElement('button');
+                card.type = 'button';
+                card.className = `gift-card ${g.code === selectedGiftCode ? 'active' : ''}`;
+                card.innerHTML = `
+                    <span class="gift-tier ${esc(g.tier)}">${esc(tierLabels[g.tier] || g.tier)}</span>
+                    <div class="gift-ico-box" style="color:${esc(g.accentHex)};border-color:${esc(g.accentHex)}44;">${g.svgMarkup}</div>
+                    <span class="gift-name">${esc(g.titleTr)}</span>
+                    <span class="gift-coins num">${g.coins} Jeton</span>
+                    <span class="gift-tl num">${esc(money(g.priceTl))}</span>
+                `;
+                card.addEventListener('click', () => {
+                    selectedGiftCode = g.code;
+                    renderGiftDrawer();
+                });
+                gridEl.appendChild(card);
+            }
+            $('gift-wallet-sub').textContent = `Bakiye: ${viewerCoinBalance.toLocaleString('tr-TR')} Jeton · %85 doğrudan usta cüzdanına`;
+            updateGiftPreview();
+        }
+
+        function openLiveStreamViewer(stream) {
+            activeLiveStream = stream || liveDeck[0];
+            activeGiftCluster = activeLiveStream.clusterCode;
+            const gifts = getProfessionGiftCatalog(activeGiftCluster);
+            const topGift = gifts[gifts.length - 1] || gifts[0];
+            selectedGiftCode = topGift.code;
+
+            $('live-host-initials').textContent = initials(activeLiveStream.displayName);
+            $('live-host-handle').textContent = activeLiveStream.handle;
+            $('live-host-city').textContent = activeLiveStream.city;
+            $('live-viewer-pill').textContent = `${activeLiveStream.viewerCount} izleyici`;
+            $('live-pool-counter').textContent = `${activeLiveStream.totalGiftsCoins.toLocaleString('tr-TR')} Jeton · ${money(activeLiveStream.totalGiftsNetTl)} usta payı`;
+            $('live-work-title').textContent = activeLiveStream.workTitleTr;
+            $('live-stage-label').textContent = activeLiveStream.currentStageLabelTr;
+            $('live-cluster-tag').textContent = activeLiveStream.clusterTitleTr;
+            $('live-center-emblem').innerHTML = topGift.svgMarkup;
+            $('live-center-caption').textContent = `${activeLiveStream.displayName} · İş Başında`;
+            $('live-center-price').textContent = `Başlangıç ${money(activeLiveStream.startingServicePriceTl)} · Ödemen iş onaylanana kadar PayTR'de bekler.`;
+            $('live-gift-banner-ico').innerHTML = topGift.svgMarkup;
+            $('live-gift-banner-title').textContent = `${topGift.titleTr} · ${topGift.tier === 'LEGEND' ? 'EFSANE' : 'PRO'}`;
+            $('live-gift-banner-sub').textContent = `anadolu_lojistik gönderdi · +${money(topGift.creatorNetTl)} usta cüzdanında`;
+            $('live-gift-banner-combo').textContent = '×1';
+            renderLiveChat();
+            renderGiftDrawer();
+            liveModal.classList.add('open');
+        }
+
+        $('open-live-hub-btn')?.addEventListener('click', () => openLiveStreamViewer(liveDeck[0]));
+        $('close-live-modal-btn')?.addEventListener('click', () => {
+            giftSheet.classList.remove('open');
+            liveModal.classList.remove('open');
+        });
+        $('open-gift-sheet-btn')?.addEventListener('click', () => {
+            renderGiftDrawer();
+            giftSheet.classList.add('open');
+        });
+        $('close-gift-sheet-btn')?.addEventListener('click', () => giftSheet.classList.remove('open'));
+        document.querySelectorAll('#gift-combo-group .combo-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                selectedGiftQty = Number(btn.dataset.qty || 1);
+                document.querySelectorAll('#gift-combo-group .combo-btn').forEach((b) => {
+                    b.classList.toggle('active', b === btn);
+                });
+                updateGiftPreview();
+            });
+        });
+
+        $('send-gift-confirm-btn')?.addEventListener('click', () => {
+            const tx = processLiveStreamGiftTransaction({
+                streamId: activeLiveStream.streamId,
+                giftCode: selectedGiftCode,
+                senderUserId: 101,
+                streamerUserId: activeLiveStream.streamerUserId,
+                senderHandle: 'siz_destekci',
+                quantity: selectedGiftQty
+            });
+            if (!tx.valid) {
+                showToast(tx.messageTr);
+                return;
+            }
+            const gifts = getProfessionGiftCatalog(activeGiftCluster);
+            const g = gifts.find((item) => item.code === tx.giftCode) || gifts[0];
+            activeLiveStream.totalGiftsCoins += tx.totalCoins;
+            activeLiveStream.totalGiftsNetTl = Number((activeLiveStream.totalGiftsNetTl + tx.creatorNetTl).toFixed(2));
+            viewerCoinBalance = Math.max(0, viewerCoinBalance - tx.totalCoins);
+
+            $('live-pool-counter').textContent = `${activeLiveStream.totalGiftsCoins.toLocaleString('tr-TR')} Jeton · ${money(activeLiveStream.totalGiftsNetTl)} usta payı`;
+            $('live-gift-banner-ico').innerHTML = g.svgMarkup;
+            $('live-gift-banner-title').textContent = `${tx.giftTitleTr} · ${tx.tier === 'LEGEND' ? 'EFSANE' : tx.tier === 'PRO' ? 'PRO' : 'STANDART'}`;
+            $('live-gift-banner-sub').textContent = `${tx.senderHandle} gönderdi · +${money(tx.creatorNetTl)} usta cüzdanında`;
+            $('live-gift-banner-combo').textContent = tx.comboBadgeTr;
+
+            liveChatMessages.push({
+                handle: tx.senderHandle,
+                text: `${tx.giftTitleTr} ${tx.comboBadgeTr} gönderdi (+${money(tx.creatorNetTl)} usta payı)`,
+                isGift: true
+            });
+            renderLiveChat();
+            renderLiveNowStrip();
+            giftSheet.classList.remove('open');
+            triggerHapticImpact('MEDIUM');
+            showToast(`${tx.giftTitleTr} ${tx.comboBadgeTr} gönderildi`);
+        });
+
+        $('live-chat-input')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && e.target.value.trim()) {
+                const checked = sanitizeInAppChatMessage(e.target.value, false);
+                liveChatMessages.push({ handle: 'siz', text: checked.cleanMessage, isGift: false });
+                e.target.value = '';
+                renderLiveChat();
+            }
+        });
+        $('live-hire-now-btn')?.addEventListener('click', () => {
+            const req = createWorkWithYouRequestPayload({
+                talentPostId: activeLiveStream.streamId,
+                proHandle: activeLiveStream.handle,
+                customerId: 101,
+                offeredBudgetTl: activeLiveStream.startingServicePriceTl,
+                note: `${activeLiveStream.workTitleTr} canlı yayınından randevu talebi`
+            });
+            showToast(`Canlı yayından çalışma talebi iletildi (${money(req.proNetShareTl)} net)`);
+        });
+
+        function renderLiveNowStrip() {
+            if (!liveNowStrip) return;
+            liveNowStrip.innerHTML = '';
+            const visibleStreams = activeClusterCode === 'ALL'
+                ? liveDeck
+                : liveDeck.filter((s) => s.clusterCode === activeClusterCode);
+            const list = visibleStreams.length > 0 ? visibleStreams : liveDeck;
+            for (const s of list) {
+                const card = document.createElement('button');
+                card.type = 'button';
+                card.className = 'live-card';
+                card.innerHTML = `
+                    <div class="live-card-top">
+                        <span class="live-tag-red">CANLI · İŞ BAŞINDA</span>
+                        <span class="sub num">${s.viewerCount} izleyici</span>
+                    </div>
+                    <div class="live-card-title">${esc(s.displayName)} · ${esc(s.workTitleTr)}</div>
+                    <div class="live-card-stage">${esc(s.currentStageLabelTr)}</div>
+                    <div class="live-card-foot">
+                        <span class="num">${s.totalGiftsCoins.toLocaleString('tr-TR')} Jeton hediye</span>
+                        <span>Canlı izle ›</span>
+                    </div>
+                `;
+                card.addEventListener('click', () => openLiveStreamViewer(s));
+                liveNowStrip.appendChild(card);
+            }
+        }
+
+        function openStoryViewer(s) {
+            $('story-modal-emoji').textContent = initials(s.name);
+            $('story-modal-name').textContent = s.name;
+            $('story-modal-radar').textContent = plain(s.radarDistanceLabelTr);
+            $('story-modal-avail').textContent = plain(s.availabilityBadgeTr);
+            $('story-modal-headline').textContent = plain(s.headlineTr);
+            $('story-modal-price').textContent = `Başlangıç ${money(s.startingPriceTl)}`;
+            storyModal.classList.add('open');
+        }
+        $('close-story-modal-btn')?.addEventListener('click', () => storyModal.classList.remove('open'));
+        $('story-hire-dm-btn')?.addEventListener('click', () => {
+            storyModal.classList.remove('open');
+            $('open-dm-view-btn')?.click();
+        });
+
+        function renderStories() {
+            storiesBar.innerHTML = '';
+            liveDeck.slice(0, 3).forEach((liveItem) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'story';
+                btn.innerHTML = `<div class="ring live-ring"><div class="in">${esc(initials(liveItem.displayName))}</div><span class="live-pill">CANLI</span></div><span class="story-lbl">${esc(liveItem.displayName)}</span>`;
+                btn.addEventListener('click', () => openLiveStreamViewer(liveItem));
+                storiesBar.appendChild(btn);
+            });
+            storyDeck.forEach((s) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'story';
+                btn.innerHTML = `<div class="ring ${s.isOpen ? '' : 'off'}"><div class="in">${esc(initials(s.name))}</div></div><span class="story-lbl">${esc(s.name)}</span>`;
+                btn.addEventListener('click', () => openStoryViewer(s));
+                storiesBar.appendChild(btn);
+            });
+        }
+
+        function renderClusters() {
+            clusterBar.innerHTML = '';
+            const make = (code, label) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `chip ${activeClusterCode === code ? 'active' : ''}`;
+                btn.textContent = label;
+                btn.addEventListener('click', () => {
+                    activeClusterCode = code;
+                    renderClusters();
+                    renderLiveNowStrip();
+                    renderReels();
+                    renderUrgentFeed();
+                });
+                clusterBar.appendChild(btn);
+            };
+            make('ALL', 'Tümü');
+            for (const c of UNIVERSAL_PROFESSION_CLUSTERS) {
+                make(c.code, plain(c.titleTr.split(',')[0]));
+            }
+        }
+
+        function renderReels() {
+            reelsFeedList.innerHTML = '';
+            const ranked = rankTalentShowcasePosts(filterAndSearchMarketplace(reelsItems, getActiveSearchFilters()));
+            if (ranked.length === 0) {
+                reelsFeedList.innerHTML = '<div class="empty">Gönderi bulunamadı.</div>';
+                return;
+            }
+            for (const r of ranked) {
+                const item = reelsItems.find((x) => x.id === r.id) || r;
+                const liked = likedPosts.has(item.id);
+                const saved = savedPosts.has(item.id);
+                const el = document.createElement('article');
+                el.className = 'post';
+                el.innerHTML = `
+                    <div class="post-head">
+                        <div class="ring"><div class="in">${esc(initials(item.handle.replace('@', '').replace(/_/g, ' ')))}</div></div>
+                        <div class="who">
+                            <div class="handle"><span>${esc(item.handle.replace('@', ''))}</span>${verified}</div>
+                            <div class="sub">${esc(item.cluster)} · ${esc(item.city || '')}</div>
+                        </div>
+                        <span class="icon-btn" style="width:32px;">${svg('dots')}</span>
+                    </div>
+                    <div class="media tone-${(item.tone ?? 0) % 6}">
+                        ${svg(iconFor(item.clusterCode))}
+                        <span class="live-tag">${esc(plain(String(item.availability).split('•')[0]))}</span>
+                        <span class="price-tag num">${esc(money(item.priceTl))}</span>
+                    </div>
+                    <button type="button" class="cta-bar hire-main-btn"><span>Seninle çalışmak istiyorum</span>${svg('chevron')}</button>
+                    <div class="actions">
+                        <button type="button" class="icon-btn like-btn ${liked ? 'liked' : ''}" aria-label="Beğen">${svg('heart')}</button>
+                        <button type="button" class="icon-btn dm-btn" aria-label="Mesaj">${svg('chat')}</button>
+                        <span class="spacer"></span>
+                        <button type="button" class="icon-btn save-btn ${saved ? 'saved' : ''}" aria-label="Kaydet">${svg('bookmark')}</button>
+                    </div>
+                    <div class="likes num">${Number(item.likesCount).toLocaleString('tr-TR')} beğenme</div>
+                    <div class="caption"><b>${esc(item.handle.replace('@', ''))}</b> ${esc(item.title)}</div>
+                    ${item.lastHireFeedback ? `<div class="note-line">${esc(item.lastHireFeedback)}</div>` : ''}
+                `;
+
+                el.querySelector('.like-btn').addEventListener('click', async () => {
+                    if (likedPosts.has(item.id)) {
+                        likedPosts.delete(item.id);
+                        item.likesCount -= 1;
+                    } else {
+                        likedPosts.add(item.id);
+                        item.likesCount += 1;
+                        triggerHapticImpact('LIGHT');
+                        await enqueueOfflineAction('LIKE_TALENT_POST', { talentPostId: item.id });
+                    }
+                    renderReels();
+                });
+                el.querySelector('.save-btn').addEventListener('click', () => {
+                    if (savedPosts.has(item.id)) {
+                        savedPosts.delete(item.id);
+                    } else {
+                        savedPosts.add(item.id);
+                        showToast('Kaydedildi');
+                    }
+                    renderReels();
+                });
+                el.querySelector('.dm-btn').addEventListener('click', () => $('open-dm-view-btn')?.click());
+                el.querySelector('.hire-main-btn').addEventListener('click', async () => {
+                    const req = createWorkWithYouRequestPayload({
+                        talentPostId: item.id,
+                        proHandle: item.handle,
+                        skillTitle: item.title,
+                        offeredBudgetTl: item.priceTl,
+                        customerNote: 'Sizinle çalışmak istiyorum.'
+                    });
+                    item.workRequestsCount += 1;
+                    item.lastHireFeedback = `Talep iletildi · ${req.requestCode}`;
+                    triggerHapticImpact('MEDIUM');
+                    showToast('Talep iletildi');
+                    await enqueueOfflineAction('DIRECT_WORK_WITH_YOU_REQUEST', req);
+                    renderReels();
+                });
+                reelsFeedList.appendChild(el);
+            }
+        }
+
+        function renderUrgentFeed() {
+            urgentFeedList.innerHTML = '';
+            const activeCluster = UNIVERSAL_PROFESSION_CLUSTERS.find((c) => c.code === activeClusterCode);
+            const quote = estimateArmutStyleSmartQuote({
+                professionQuery: activeCluster ? activeCluster.titleTr : 'tesisat',
+                scopeSize: 'SMALL',
+                urgencyCode: 'EMERGENCY_30M',
+                regionCode: activeRegionCode
+            });
+            const ms = calculateSplitPaymentEscrow(quote.recommendedPriceTl).milestonesTl;
+            $('smart-quote-badge').textContent = `Tahmini ${plain(quote.formattedRange)}`;
+            $('smart-quote-milestones').textContent = `Ödeme 3 etapta: ${money(ms[0])} · ${money(ms[1])} · ${money(ms[2])}`;
+
+            const filtered = filterAndSearchMarketplace(urgentPosts, getActiveSearchFilters());
+            if (filtered.length === 0) {
+                urgentFeedList.innerHTML = '<div class="empty">Acil iş yok.<br><button type="button" class="btn-grey" id="reset-urgent-filter-btn">Sıfırla</button></div>';
+                $('reset-urgent-filter-btn')?.addEventListener('click', () => {
+                    activeClusterCode = 'ALL';
+                    renderClusters();
+                    renderReels();
+                    renderUrgentFeed();
+                });
+                return;
+            }
+            for (const post of filtered) {
+                const row = document.createElement('article');
+                row.className = 'item';
+                row.innerHTML = `
+                    <div class="ring"><div class="in">${esc(initials(post.district))}</div></div>
+                    <div class="main">
+                        <div class="title">${esc(post.title)}</div>
+                        <div class="sub">${esc(post.district)} · ${esc(plain(post.urgencyBadgeTr))} · <span class="num">~${esc(money(post.estimatedBudgetTl))}</span> · ${post.offersCount} teklif</div>
+                    </div>
+                    <button type="button" class="btn-blue urgent-bid-btn">Teklif ver</button>
+                `;
+                row.querySelector('.urgent-bid-btn').addEventListener('click', () => {
+                    post.offersCount += 1;
+                    triggerHapticImpact('LIGHT');
+                    showToast('Teklifin iletildi');
+                    renderUrgentFeed();
+                });
+                urgentFeedList.appendChild(row);
+            }
+        }
+
+        function renderB2bTenders() {
+            b2bListEl.innerHTML = '';
+            for (const t of b2bTenders) {
+                const p = t.sealedProformas[0];
+                const card = document.createElement('article');
+                card.className = 'tender';
+                card.innerHTML = `
+                    <div class="title">${esc(t.title)}</div>
+                    <div class="sub" style="white-space:normal;">${esc(t.city)} · ${esc(t.spec)}</div>
+                    <div class="quote">
+                        <div style="font-weight:600;">${esc(p.supplierCompanyTitle)}</div>
+                        <div class="sub" style="white-space:normal;">${esc(p.partsDescription)} · ${p.warrantyMonths} ay garanti</div>
+                        <div class="num" style="font-weight:700;margin-top:4px;">${esc(money(p.financials.grandTotalTl))} <span style="font-weight:400;color:var(--muted);">KDV dahil</span></div>
+                    </div>
+                    <button type="button" class="btn-blue btn-block b2b-send-prf-btn">Teklif ver</button>
+                `;
+                card.querySelector('.b2b-send-prf-btn').addEventListener('click', (e) => {
+                    triggerHapticImpact('MEDIUM');
+                    e.currentTarget.textContent = 'Teklif iletildi';
+                    e.currentTarget.disabled = true;
+                });
+                b2bListEl.appendChild(card);
+            }
+        }
+
+        const walletJobs = [
+            { id: 'JOB-801', title: 'BMW F30 triger ve fren seti', amountTl: 19000, state: 'SHIPPED_WAYBILL', waybillCode: 'YK-90887766' },
+            { id: 'JOB-802', title: 'Kadıköy su kaçağı ve kombi bakımı', amountTl: 2250, state: 'RELEASED_TO_IBAN', waybillCode: null },
+            { id: 'JOB-803', title: 'Beşiktaş kafe drone çekimi', amountTl: 3200, state: 'RELEASED_TO_IBAN', waybillCode: null }
+        ];
+
+        function renderWalletSubTabHtml() {
+            const summary = calculateProWalletDashboard(walletJobs);
+            const rows = summary.jobs.map((j) => {
+                const done = j.state === 'RELEASED_TO_IBAN';
+                return `<div class="row"><div class="main"><div class="title">${esc(j.title)}</div><div class="sub">${done ? 'Hesaba aktarıldı' : `Kargo ${esc(j.waybillCode)} · teslimde açılır`}</div></div><span class="amt num">${esc(money(j.proNetShareTl))}</span></div>`;
+            }).join('');
+            return `
+                <div class="stat2">
+                    <div><span>Hesaba geçen</span><b class="num">${esc(money(summary.releasedToIbanNetTl))}</b></div>
+                    <div><span>Havuzda</span><b class="num">${esc(money(summary.heldInPoolNetTl))}</b></div>
+                </div>
+                ${rows}
+                <div class="pad"><button type="button" class="btn-blue btn-block" id="open-signature-sheet-btn">Teslimi imzayla onayla</button></div>
+            `;
+        }
+
+        let dmEscrowLocked = false;
+        const dmMessages = [
+            { sender: 'CUSTOMER', text: '2021 BMW 320i triger ve ön fren için fiyatınız nedir?' },
+            {
+                sender: 'PRO',
+                proforma: createDmProformaMessageCard({
+                    senderHandle: 'maslak_bimmer_servis',
+                    recipientHandle: 'musteri_kadikoy',
+                    serviceOrPartTitle: 'Orijinal triger seti, fren ve işçilik',
+                    partsAmountTl: 14500,
+                    laborAmountTl: 4500,
+                    etaOrDeliveryLabel: 'Bugün teslim',
+                    warrantyMonths: 12,
+                    isAcceptedInEscrow: false
+                })
+            }
+        ];
+
+        function renderDmThread() {
+            const listEl = $('dm-thread-list');
+            listEl.innerHTML = '';
+            for (const m of dmMessages) {
+                if (m.proforma) {
+                    const p = m.proforma;
+                    const card = document.createElement('div');
+                    card.className = 'offer';
+                    card.innerHTML = `
+                        <div class="sub">Teklif · ${p.warrantyMonths} ay garanti</div>
+                        <div class="title">${esc(p.serviceOrPartTitle)}</div>
+                        <div class="amt num">${esc(money(p.totalAmountTl))}</div>
+                        <button type="button" class="${dmEscrowLocked ? 'btn-grey' : 'btn-blue'} btn-block dm-approve-escrow-btn" ${dmEscrowLocked ? 'disabled' : ''}>${dmEscrowLocked ? 'Ödeme onaylandı' : 'Ödemeyi onayla'}</button>
+                    `;
+                    card.querySelector('.dm-approve-escrow-btn').addEventListener('click', () => {
+                        dmEscrowLocked = true;
+                        triggerHapticImpact('MEDIUM');
+                        showToast("Ödemen iş onaylanana kadar PayTR'de bekler.");
+                        renderDmThread();
+                    });
+                    listEl.appendChild(card);
+                } else {
+                    const bubble = document.createElement('div');
+                    bubble.className = `bubble ${m.sender === 'CUSTOMER' ? 'sent' : 'recv'}`;
+                    bubble.textContent = m.text;
+                    listEl.appendChild(bubble);
+                }
+            }
+        }
+
+        $('open-dm-view-btn')?.addEventListener('click', () => {
+            showView('tab-dm');
+            renderDmThread();
+        });
+        $('dm-send-btn')?.addEventListener('click', () => {
+            const input = $('dm-msg-input');
+            if (!input?.value?.trim()) return;
+            const checked = sanitizeInAppChatMessage(input.value, dmEscrowLocked);
+            dmMessages.push({ sender: 'CUSTOMER', text: checked.blockedLeakAttempt ? `${checked.cleanMessage} (${plain(checked.warningTr)})` : checked.cleanMessage });
+            input.value = '';
+            renderDmThread();
+        });
+
+        function renderInstagramProfile() {
+            const baseProfile = customSyncedShowcase || {
+                handle: 'selim_ustanomi',
+                displayName: 'Selim Karaca',
+                professionTitle: 'Tesisat, kombi ve akıllı ev uzmanı',
+                clusterId: 'home_technical',
+                city: 'İstanbul',
+                district: 'Kadıköy',
+                rating: 4.9,
+                completedJobsCount: 342,
+                followersCount: 2890,
+                responseTimeMinutes: 3,
+                priceMenu: [
+                    { title: 'Termal kameralı su kaçağı tespiti', priceTl: 850, pricingType: 'FIXED', durationLabel: '45 dk' },
+                    { title: 'Kombi ve petek kimyasal bakım', priceTl: 1400, pricingType: 'FIXED', durationLabel: '90 dk' },
+                    { title: 'Saatlik usta işçiliği', priceTl: 650, pricingType: 'HOURLY', durationLabel: '60 dk' }
+                ],
+                mediaGrid: [
+                    { id: 'm1', mediaType: 'REEL_VIDEO', caption: 'Termal tespit', priceTagTl: 850 },
+                    { id: 'm2', mediaType: 'BEFORE_AFTER_PHOTO', caption: 'Banyo yenileme', priceTagTl: 14500 },
+                    { id: 'm3', mediaType: 'REEL_VIDEO', caption: 'Akıllı termostat', priceTagTl: 950 },
+                    { id: 'm4', mediaType: 'BEFORE_AFTER_PHOTO', caption: 'Kombi kolektör', priceTagTl: 3200 },
+                    { id: 'm5', mediaType: 'REEL_VIDEO', caption: 'Acil vana', priceTagTl: 1100 },
+                    { id: 'm6', mediaType: 'BEFORE_AFTER_PHOTO', caption: 'MYK belgelerim', priceTagTl: 0 }
+                ]
+            };
+            const profile = formatInstagramProShowcase({
+                ...baseProfile,
+                availabilityConfig: { manualMode: availabilityCycle[currentModeIndex], openHour: 8, closeHour: 20, currentHour: 14 }
+            });
+
+            const status = profile.availability.status;
+            proModeToggle.textContent = status === 'OPEN' ? 'Açık' : status === 'ON_DUTY_24_7' ? '7/24' : 'Kapalı';
+            proModeToggle.classList.toggle('closed', status === 'CLOSED');
+
+            const highlightsHtml = profile.storyHighlights.map((h) => `<div class="hl"><div class="circle">${esc(initials(h.title))}</div><span>${esc(plain(h.title))}</span></div>`).join('');
+            const gridHtml = profile.mediaGrid.map((m, i) => `
+                <div class="tile tone-${i % 6}">
+                    <div class="cap">${esc(plain(m.caption))}</div>
+                    <div class="pr num">${m.priceTagTl > 0 ? esc(money(m.priceTagTl)) : 'Belge'}</div>
+                </div>`).join('');
+            const pricesHtml = profile.priceMenu.map((pm) => `
+                <div class="row"><div class="main"><div class="title">${esc(pm.title)}</div><div class="sub">${esc(pm.durationLabel)}</div></div><span class="amt num">${esc(money(pm.effectivePriceTl))}</span></div>`).join('');
+
+            const body = activeProfileSubTab === 'GRID' ? `<div class="grid3">${gridHtml}</div>` : activeProfileSubTab === 'PRICES' ? pricesHtml : renderWalletSubTabHtml();
+            const tab = (key, icon, label) => `<button type="button" class="${activeProfileSubTab === key ? 'active' : ''}" data-subtab="${key}" aria-label="${label}">${svg(icon)}</button>`;
+
+            igProfileContainer.innerHTML = `
+                <div class="p-top">
+                    <div class="ring ${status === 'CLOSED' ? 'off' : ''}"><div class="in">${esc(initials(profile.displayName))}</div></div>
+                    <div class="stats">
+                        <div><b class="num">${profile.metrics.completedJobsCount}</b><span>İş</span></div>
+                        <div><b class="num">${Number(profile.metrics.followersCount).toLocaleString('tr-TR')}</b><span>Takipçi</span></div>
+                        <div><b class="num">${profile.metrics.rating}</b><span>Puan</span></div>
+                    </div>
+                </div>
+                <div class="p-bio">
+                    <div class="name" style="display:flex;align-items:center;gap:4px;">${esc(profile.displayName)}${verified}</div>
+                    <div class="muted">${esc(profile.professionTitle)}</div>
+                    <div class="muted">${esc(plain(profile.locationLabel))}</div>
+                </div>
+                <div class="p-actions">
+                    <button type="button" class="primary" id="ig-hire-btn">Çalışalım</button>
+                    <button type="button" class="secondary" id="ig-connect-store-btn">Mağaza bağla</button>
+                    <button type="button" class="secondary" id="ig-kyc-btn">Doğrula</button>
+                </div>
+                <div class="highlights">${highlightsHtml}</div>
+                <div class="tabs">${tab('GRID', 'grid', 'Vitrin')}${tab('PRICES', 'tag', 'Fiyatlar')}${tab('WALLET', 'wallet', 'Cüzdan')}</div>
+                ${body}
+            `;
+
+            igProfileContainer.querySelectorAll('.tabs button').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    activeProfileSubTab = btn.dataset.subtab;
+                    renderInstagramProfile();
+                });
+            });
+            $('ig-hire-btn')?.addEventListener('click', (e) => {
+                triggerHapticImpact('MEDIUM');
+                e.currentTarget.textContent = 'İstek gönderildi';
+            });
+            $('ig-connect-store-btn')?.addEventListener('click', () => $('create-sheet').classList.add('open'));
+            $('ig-kyc-btn')?.addEventListener('click', () => showView('tab-auth'));
+            $('open-signature-sheet-btn')?.addEventListener('click', () => $('signature-sheet')?.classList.add('open'));
+        }
+
+        // Signature
+        const signatureSheet = $('signature-sheet');
+        const sigCanvas = $('wet-signature-canvas');
+        const sigFeedback = $('signature-proof-feedback');
+        const sigPad = sigCanvas ? createSignaturePad(sigCanvas) : null;
+        $('close-signature-sheet-btn')?.addEventListener('click', () => signatureSheet.classList.remove('open'));
+        $('clear-signature-btn')?.addEventListener('click', () => {
+            sigPad?.clear();
+            sigFeedback.textContent = '';
+        });
+        $('confirm-signature-btn')?.addEventListener('click', async () => {
+            const proof = sigPad && !sigPad.isEmpty()
+                ? sigPad.getProof('JOB-801', 'Selim Karaca teslim onayı')
+                : createTouchWetSignatureProof({ jobId: 'JOB-801', signerName: 'Selim Karaca teslim onayı', strokePointsCount: 28, boundingBoxWidth: 180, boundingBoxHeight: 64 });
+            sigFeedback.style.color = proof.valid ? 'var(--ok)' : 'var(--red)';
+            sigFeedback.textContent = plain(proof.messageTr);
+            if (proof.valid) {
+                walletJobs[0].state = 'RELEASED_TO_IBAN';
+                triggerHapticImpact('MEDIUM');
+                showToast('Teslim onaylandı');
+                await enqueueOfflineAction('WET_SIGNATURE_ESCROW_RELEASE', proof);
+                renderInstagramProfile();
+            }
+        });
+
+        // Sheets
+        const filterSheet = $('filter-sheet');
+        const createSheet = $('create-sheet');
+        $('open-filter-sheet-btn').addEventListener('click', () => filterSheet.classList.add('open'));
+        $('close-filter-sheet-btn').addEventListener('click', () => filterSheet.classList.remove('open'));
+        $('apply-filters-btn').addEventListener('click', () => {
+            filterSheet.classList.remove('open');
+            renderReels();
+            renderUrgentFeed();
+        });
+        $('open-create-sheet-btn').addEventListener('click', () => createSheet.classList.add('open'));
+        $('close-create-sheet-btn').addEventListener('click', () => createSheet.classList.remove('open'));
+        document.querySelectorAll('.backdrop:not(.story-view)').forEach((b) => {
+            b.addEventListener('click', (e) => {
+                if (e.target === b) b.classList.remove('open');
+            });
+        });
+
+        proModeToggle.addEventListener('click', () => {
+            currentModeIndex = (currentModeIndex + 1) % availabilityCycle.length;
+            triggerHapticImpact('LIGHT');
+            renderInstagramProfile();
+        });
+
+        $('global-region-select').addEventListener('change', (e) => {
+            activeRegionCode = e.target.value;
+            renderReels();
+            renderUrgentFeed();
+            renderB2bTenders();
+            renderInstagramProfile();
+        });
+
+        $('share-talent-btn').addEventListener('click', () => {
+            const titleEl = $('talent-title-input');
+            const priceEl = $('talent-price-input');
+            if (!titleEl.value || titleEl.value.trim().length < 4) return;
+            const cluster = resolveUniversalProfessionCluster(titleEl.value);
+            reelsItems.unshift({
+                id: `TALENT-${Date.now()}`,
+                handle: '@ustanomi_uzman',
+                clusterCode: cluster.code,
+                cluster: plain(cluster.titleTr.split(',')[0]),
+                city: '',
+                tone: reelsItems.length % 6,
+                title: titleEl.value.trim(),
+                priceTl: Math.max(100, Number(priceEl.value) || cluster.startingPriceTl),
+                availability: 'Açık',
+                isProOpen: true,
+                likesCount: 0,
+                workRequestsCount: 0,
+                lastHireFeedback: ''
+            });
+            titleEl.value = '';
+            priceEl.value = '';
+            createSheet.classList.remove('open');
+            showToast('Paylaşıldı');
+            renderReels();
+        });
+
+        // Store import
+        const extUrlInput = $('ext-sync-url-input');
+        const extFeedback = $('ext-sync-feedback');
+        let presetTitleHint = '';
+        document.querySelectorAll('.quick-import-preset').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                extUrlInput.value = btn.dataset.url || '';
+                presetTitleHint = btn.dataset.title || '';
+                $('ext-sync-pull-btn').click();
+            });
+        });
+        $('ext-sync-pull-btn').addEventListener('click', () => {
+            try {
+                const imported = parseAndImportExternalCommerceProfile({ sourceUrl: (extUrlInput.value || '').trim(), rawTitle: presetTitleHint || undefined });
+                presetTitleHint = '';
+                customSyncedShowcase = imported.showcaseProfile;
+                const links = buildOmnichannelEngagementLinks({ proHandle: imported.showcaseProfile.handle, title: imported.showcaseProfile.displayName });
+                extFeedback.style.color = 'var(--ok)';
+                extFeedback.textContent = `${plain(imported.connectorNameTr)} bağlandı (${links.proHandle})`;
+                renderInstagramProfile();
+            } catch {
+                extFeedback.style.color = 'var(--red)';
+                extFeedback.textContent = 'Geçerli bir bağlantı gir.';
+            }
+        });
+
+        // Auth
+        const authFeedback = $('auth-feedback-box');
+        document.querySelectorAll('.auth-tab-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const mode = btn.dataset.authMode;
+                document.querySelectorAll('.auth-tab-btn').forEach((b) => {
+                    b.classList.toggle('active', b === btn);
+                });
+                $('auth-pane-kyc-register').style.display = mode === 'kyc-register' ? 'block' : 'none';
+                $('auth-pane-login').style.display = mode === 'login' ? 'block' : 'none';
+                $('auth-pane-forgot').style.display = mode === 'forgot' ? 'block' : 'none';
+                authFeedback.textContent = '';
+            });
+        });
+        const tcknInput = $('kyc-tckn');
+        const tcknHint = $('kyc-tckn-hint');
+        tcknInput.addEventListener('input', () => {
+            const val = tcknInput.value.replace(/\D/g, '');
+            tcknInput.value = val;
+            if (val.length === 11) {
+                const ok = validateTurkishTckn(val);
+                tcknHint.style.color = ok ? 'var(--ok)' : 'var(--red)';
+                tcknHint.textContent = ok ? 'Kimlik doğrulandı' : 'Geçersiz kimlik numarası';
+            } else {
+                tcknHint.textContent = '';
+            }
+        });
+        const pwdInput = $('kyc-password');
+        const pwdLabel = $('kyc-pwd-label');
+        pwdInput.addEventListener('input', () => {
+            const res = evaluatePasswordStrength(pwdInput.value);
+            pwdLabel.style.color = res.isStrong ? 'var(--ok)' : 'var(--muted)';
+            pwdLabel.textContent = pwdInput.value ? plain(res.labelTr) : '';
+        });
+        $('kyc-submit-btn').addEventListener('click', () => {
+            const waf = evaluateWafRateLimitAndHoneypot({ honeypotValue: $('kyc-honeypot')?.value || '' });
+            if (!waf.allowed) {
+                authFeedback.style.color = 'var(--red)';
+                authFeedback.textContent = 'İstek engellendi.';
+                return;
+            }
+            const result = validateKycRegistrationPayload({
+                fullName: $('kyc-fullname').value,
+                tckn: tcknInput.value,
+                iban: $('kyc-iban').value,
+                email: $('kyc-email').value,
+                password: pwdInput.value,
+                accountRole: $('kyc-role-select').value,
+                kvkkAccepted: true,
+                escrowContractAccepted: true
+            });
+            authFeedback.style.color = result.valid ? 'var(--ok)' : 'var(--red)';
+            authFeedback.textContent = result.valid ? `${plain(result.kycBadgeTr)} (${result.maskedTckn})` : plain(result.messageTr);
+        });
+        $('kvkk-delete-account-btn')?.addEventListener('click', () => {
+            const check = evaluateAccountDeletionEligibility({ userId: 101, activeEscrowStatuses: dmEscrowLocked ? ['WORK_IN_PROGRESS'] : ['CUSTOMER_APPROVED_RELEASED'] });
+            const efatura = generateGibEfaturaQrSummary({ proformaRefCode: 'PRF-2026', subtotalTl: 1000 });
+            const waybill = verifyWaybillAndEscrowRelease({ carrierCode: 'YURTICI', trackingNumber: 'YK-90887766', buyerDeliveryConfirmed: true, hasSignatureOrOtp: true });
+            const arb = resolveEscrowDisputeCase({ totalEscrowAmountTl: 1000, hasCustomerWetSignatureOrOtp: true });
+            authFeedback.style.color = check.canDeleteAccount ? 'var(--ok)' : 'var(--muted)';
+            authFeedback.textContent = `${plain(check.messageTr)} (${waybill.carrierCode} · ${efatura.customizationId} · ${arb.resolutionDecision})`;
+        });
+
+        document.querySelectorAll('.tab-btn[data-target]').forEach((btn) => {
+            btn.addEventListener('click', () => showView(btn.dataset.target));
+        });
+
+        initUstanomiNativeShell({
+            onNetworkChange(status) {
+                if (!status.connected) window.location.replace('offline.html');
+            }
+        });
+        if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
+            navigator.serviceWorker.register('sw.js').catch(() => {});
+        }
+
+        renderStories();
+        renderLiveNowStrip();
+        renderClusters();
+        renderReels();
+        renderUrgentFeed();
+        renderB2bTenders();
+        renderInstagramProfile();
+
+        // Deep links for visual verification
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('tab')) showView(params.get('tab'));
+        if (params.get('prices') === '1') { activeProfileSubTab = 'PRICES'; renderInstagramProfile(); }
+        if (params.get('wallet') === '1') { activeProfileSubTab = 'WALLET'; renderInstagramProfile(); }
+        if (params.get('story') === '1') openStoryViewer(storyDeck[0]);
+        if (params.get('live') === '1') openLiveStreamViewer(liveDeck[0]);
+        if (params.get('gift') === '1') {
+            openLiveStreamViewer(liveDeck[0]);
+            giftSheet.classList.add('open');
+        }
+        if (params.get('dm') === '1') $('open-dm-view-btn')?.click();
+        if (params.get('sheet') === 'filter') filterSheet.classList.add('open');
+        if (params.get('sheet') === 'create') createSheet.classList.add('open');
+        if (params.get('sheet') === 'signature') signatureSheet.classList.add('open');
+
+        evaluateMobileViewportErgonomics({
+            viewportWidthPx: window.innerWidth,
+            documentScrollWidthPx: document.documentElement.scrollWidth,
+            minTapTargetPx: 44,
+            inputFontSizePx: 16,
+            hasSafeAreaInsets: true
+        });
+    </script>
+</body>
+</html>

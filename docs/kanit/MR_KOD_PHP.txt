@@ -1,0 +1,2915 @@
+PHP 8.2.36 | CLI + gd, exif, fileinfo, pdo_sqlite, sqlite3 | yapay kimlik ve telefon örnekleri maskelendi.
+$ for t in tests/php/*_test.php (her dosya için php ile ayrı süreç)
+== tests/php/account_deletion_test.php
+PASS email is per-user placeholder
+PASS email nonce validated
+PASS phone fits VARCHAR(20) and is not digits
+PASS rejects bad user id
+PASS table order
+PASS users row is last
+PASS leads clear phone on all and details only on unpaid leads
+PASS KYC scans and IBAN removed
+PASS service_requests untouched
+PASS escrow_transactions untouched
+PASS ledger_transactions untouched
+PASS pro_offers untouched
+PASS user_consents untouched
+PASS posts marked DELETED with deleted_at
+PASS stories marked DELETED
+PASS comments marked DELETED
+PASS comment counter only counts VISIBLE
+PASS followers_count never negative
+PASS follows removed both ways
+PASS likes_count fixed before likes deleted
+PASS dm bodies blanked, rows kept
+PASS only own messages blanked
+PASS pro profile deleted (handle freed)
+PASS sign-in identities deleted
+PASS push tokens deleted
+PASS users: full_name param
+PASS users: email/phone params
+PASS users: deactivated
+PASS users: deleted_at stamped
+PASS users: password cleared
+PASS users: bio cleared
+PASS users: avatar cleared
+PASS users: handle freed, city cleared
+PASS users: scoped to the id
+PASS users: no DELETE
+PASS every statement binds exactly its placeholders and the user id
+PASS no literal user id in sql
+PASS live user keeps name and handle
+PASS deleted user renders placeholder
+PASS deleted user has no handle, no badges
+PASS deleted user keeps id for thread code
+PASS missing row is deleted too
+PASS deleted_at alone is enough
+PASS person payload is JSON-safe
+PASS customer with pool money is blocked
+PASS pro with pool money is blocked
+PASS pro with an unpaid payout is blocked
+PASS pro paid out, customer done: deletable
+PASS account_delete_now refuses before touching anything
+PASS S-3 collects MEB_MYK_CERTIFICATE and unpaid LEAD_PHOTO files, keeps paid LEAD_PHOTO
+PASS S-3/SD-3 deletes Class A(a) all customer addresses, A(b) pro WORKSHOP address, A(c) unpaid details/photo, A(d) MEB cert; preserves paid details & other customer address
+PASS user endpoint uses the shared deletion
+PASS admin deletion needs a recorded request
+PASS admin deletion is the full one (content, files, sessions)
+PASS admin deletion is SUPER_ADMIN only and audited
+PASS recording a request needs users.delete and a reason
+PASS queue uses the same blocker as the deletion
+
+All tests passed.
+== tests/php/admin_hardening_test.php
+PASS money permission cools off for 24 h
+PASS after 24 h it works
+PASS non-money permissions never cool off
+PASS TOTP code maps to its step
+PASS wrong code: no step
+PASS auth refuses a step already used
+PASS admin changes need a reason
+PASS linked app user must exist
+PASS last SUPER_ADMIN cannot be demoted/deactivated
+PASS role change restarts the cooling-off
+PASS TOTP reset exists and ends sessions
+PASS only a duplicate e-mail is reported as such
+== tests/php/admin_money_test.php
+PASS requester cannot execute their own proposal
+PASS a second admin can
+PASS partial settlement releases to the pro
+PASS full refund target
+PASS dispute decision needs an open dispute
+PASS kuruş must add up
+PASS amount changed since the request
+PASS manual release of a disputed job is refused
+PASS manual release from work in progress is fine
+PASS one open approval per job (checked under the row lock)
+PASS decide only proposes (PENDING), nothing moves
+PASS self-dealing audit survives the rollback
+PASS dispute list joins the case and reports the job rate
+PASS dispute list flags an open four-eyes approval
+PASS evidence viewer needs disputes.view
+PASS evidence viewer only serves files of a disputed job
+PASS evidence viewer re-validates the stored name
+PASS evidence views are audited, never cached
+== tests/php/apple_identity_token_test.php
+PASS valid token: sub returned
+PASS valid token: e-mail returned
+PASS valid token: private relay flagged
+PASS signed by another key -> refused
+PASS tampered payload -> refused
+PASS unknown kid -> refused
+PASS alg none -> refused
+PASS alg HS256 -> refused
+PASS wrong issuer -> refused
+PASS wrong audience -> refused
+PASS expired -> refused
+PASS issued in the future -> refused
+PASS missing subject -> refused
+PASS nonce mismatch -> refused
+PASS empty server nonce -> refused
+PASS garbage -> refused
+PASS empty JWKS -> refused
+PASS error code carries no token data
+
+All tests passed.
+== tests/php/auth_sessions_test.php
+PASS token is 64 hex
+PASS tokens are random
+PASS hash is sha256 of the token
+PASS malformed tokens rejected
+PASS device label keeps a readable UA
+PASS device label strips markup and caps length
+PASS no UA -> empty label
+PASS live token rotates
+PASS unknown token invalid
+PASS expired token
+PASS expiry exactly now counts as expired
+PASS logged-out token invalid
+PASS rotated a moment ago -> race (app parallel refresh)
+PASS rotated long ago -> reused (theft)
+PASS inactive user
+PASS missing user
+PASS suspended user
+PASS ttl is 30 days
+
+ALL PASS
+== tests/php/avatar_test.php
+PASS fixture really carries the EXIF marker
+PASS returns JPEG bytes
+PASS EXIF / GPS marker removed
+PASS longest side scaled to 512
+PASS small photos are not upscaled
+PASS not an image -> null
+PASS empty -> null
+PASS stored name is random hex + .jpg
+PASS two names differ
+
+All tests passed.
+== tests/php/backup_encryption_test.php
+PASS SD-6 backup.sh always streams through age with zero plaintext fallback
+PASS SD-6 backup.sh mentions USTANOMI_ID_HASH_KEY, USTANOMI_PAYOUT_KEY, ADMIN_TOTP_KEY
+PASS restore.sh auto-detects .age vs legacy archives and streams decryption
+PASS SD-4/SD-7 DEPLOY_CYBERPANEL env template includes USTANOMI_ID_HASH_KEY and runs retention after backup
+PASS ND-6 backup.sh and restore.sh use --defaults-file="$CNF" (never --defaults-extra-file)
+PASS SD-6 backup.sh fails closed without recipient and creates no folder
+SKIP: age binary not installed locally (real age round-trip requires Linux/CI or VPS)
+
+All tests passed.
+== tests/php/business_profile_test.php
+PASS categories: known codes, once, in order
+PASS categories: none valid is refused
+PASS categories: non-array is refused
+PASS website: https kept
+PASS website: empty is null
+PASS website: http refused
+PASS website: javascript: refused
+PASS website: credentials refused
+PASS unverified business is not shown
+PASS missing row is not shown
+PASS verified_at alone is not enough (review_status decides)
+PASS status PENDING is not public
+PASS status NEEDS_INFO is not public
+PASS status REJECTED is not public
+PASS status DISABLED is not public
+PASS verified, brand mark not approved: legal name only, no mark
+PASS verified view: names as stored
+PASS verified view: unknown category dropped, request category kept
+PASS verified view: says no outside service link
+PASS view never carries price or stock
+PASS request category text fits leads.category (80)
+PASS profile returns the verified business view
+PASS account deletion removes the business profile
+PASS only the CLI sets/verifies (no web endpoint)
+== tests/php/business_review_test.php
+PASS PENDING -> verify -> VERIFIED
+PASS repeat verify on VERIFIED is a no-op
+PASS REJECTED cannot be verified directly
+PASS PENDING cannot be disabled
+PASS VERIFIED -> disable -> DISABLED
+PASS DISABLED -> reopen -> PENDING
+PASS unknown decision
+PASS a client "verified" flag is not a decision
+PASS decisions offered from PENDING
+PASS decisions offered from VERIFIED
+PASS every target is a known status
+PASS only verify may skip the reason
+PASS list/detail need business.view
+PASS writes need business.decide and the admin CSRF header
+PASS status never comes from the client
+PASS row is locked, version checked, audit in the same transaction
+PASS admins cannot decide their own business
+PASS RBAC: SUPPORT and FINANCE cannot decide
+PASS CLI goes through the same decision function
+PASS migration keeps earlier verified rows verified, brand stays draft
+PASS .htaccess: one exact policy file is allowed, before the includes/ deny
+PASS .htaccess: includes/ deny is case-insensitive
+PASS policy file holds no secrets
+== tests/php/checkout_agreement_test.php
+PASS parties, service and offer are kept
+PASS price split adds up to the total (kuruş)
+PASS both checkout documents and the terms version are named
+PASS the cancellation terms shown on the sheet are kept
+PASS checkout text matches the saved snapshot
+PASS long free text is capped
+PASS hash is SHA-256 hex
+PASS same snapshot, same hash
+PASS any edit changes the hash
+PASS stored with parties, offer and version
+PASS stored JSON matches its stored hash
+PASS one copy per job (a second insert is refused)
+PASS checkout stores the copy right after the consents, in the same transaction
+PASS the copy uses the server-side price and split
+PASS receipt only for a party of the job
+PASS no receipt without a completed payment
+PASS receipt returns the stored copy and its hash
+
+ALL PASS
+== tests/php/checkout_consent_test.php
+PASS all accepted, current version
+PASS string flags accepted
+PASS int flags accepted
+PASS missing preInfoAccepted
+PASS false distanceContractAccepted
+PASS stale termsVersion (old app → update message)
+PASS missing termsVersion
+PASS "yes"/"on" are not true
+PASS null payload reports all fields
+PASS empty array reports all fields
+PASS string payload reports all fields
+PASS envelope code
+PASS envelope first message is pre-info
+PASS envelope has three field errors
+PASS two checkout docs
+PASS checkout docs differ from sign-in docs
+PASS app knows slug on-bilgilendirme
+PASS legal/on-bilgilendirme.html published
+PASS app knows slug mesafeli-sozlesme
+PASS legal/mesafeli-sozlesme.html published
+PASS one row per document
+PASS row slugs
+PASS rows carry user, version and job
+PASS ip is cut to 45 chars
+PASS schema has service_request_id on user_consents
+PASS migration exists
+
+All tests passed.
+== tests/php/checkout_guards_test.php
+PASS recheck locks profile until checkout completes
+PASS checkout re-checks the pro payout profile
+PASS payout check happens before the provider is asked to charge
+PASS payout check reads the offer owner, not the payer
+PASS a not-ready profile blocks acceptance
+PASS a ready profile passes
+PASS same eligibility at bid time
+PASS offers have a 10 TL floor
+PASS the app uses the same floor
+
+ALL PASS
+== tests/php/checkout_intent_test.php
+PASS no redirect needed -> funds counted as held immediately
+PASS 3DS redirect required -> job waits at PENDING_PAYMENT
+PASS checkout.php exists
+PASS checkout.php starts the charge through the gateway
+PASS checkout.php asks initializeCheckout for the intent
+PASS checkout.php uses the pure decision for the job status
+PASS checkout.php branches on requiresAction before writing the ledger
+PASS checkout.php returns paymentUrl when a redirect is required
+PASS paymentUrl is not HTML-escaped (webview URL, & must stay &)
+PASS checkout.php (G2) writes the escrow_transactions row
+PASS checkout.php (G2) writes it after the ledger insert
+PASS checkout.php (G2) commits only after the escrow_transactions insert
+PASS checkout.php (G2) uses escrow_transaction_row() to build the row
+PASS escrow_transaction_row throws on a non-positive amount
+PASS escrow_transaction_row throws on an empty reference
+PASS escrow_transaction_row provider is FAKE (only gateway implemented today)
+PASS escrow_transaction_row keeps the provider reference
+PASS escrow_transaction_row truncates the reference to the column width (120)
+PASS escrow_transaction_row amount is the exact kuruş figure
+PASS escrow_transaction_row starts HELD
+PASS escrow_transaction_row is not webhook-verified (checkout wrote it directly)
+PASS provider-enum migration file exists
+PASS provider-enum migration adds FAKE
+PASS schema.sql mirrors the FAKE provider value
+
+All tests passed.
+== tests/php/close_friends_test.php
+PASS audience: empty is PUBLIC
+PASS audience: close friends (any case)
+PASS audience: unknown rejected
+PASS request id: uuid ok
+PASS request id: junk rejected
+PASS access sql rejects bad placeholders
+PASS private media goes through the endpoint
+PASS public media also checks visibility
+PASS private media URL carries no file name
+PASS no range: whole file
+PASS bytes=0-9
+PASS bytes=90- runs to the end
+PASS bytes=-10 is the last ten
+PASS end past size is clipped
+PASS start past size: unsatisfiable
+PASS garbage header: whole file
+PASS public story: everyone sees it
+PASS private story: A (owner) sees it
+PASS private story: B (on the list) sees it
+PASS private story: C (not on the list) does not
+PASS private story: guests do not
+PASS C added later: still no access to the older story
+PASS C sees stories posted after being added
+PASS B removed: access ends at once
+PASS removing B does not touch C
+PASS blocked C loses access
+PASS owner keeps access throughout
+PASS feed and pro queries apply the access rule
+PASS empty list: refused with CLOSE_FRIENDS_EMPTY, not posted publicly
+PASS audience snapshot taken at publish
+PASS private media stored outside the public folder
+PASS retry key returns the existing story (also on a race)
+PASS views, votes and answers check access
+PASS list: own only, blocked users hidden
+PASS add: target must exist and not be blocked
+PASS media: login, access rule, block, expiry, uniform 404
+PASS media: never shared-cached (shared streamer)
+PASS .htaccess denies the private folder (any letter case)
+PASS block removes close friends both ways
+== tests/php/comment_threads_test.php
+PASS reply to a top-level comment attaches to it
+PASS reply to a reply attaches to the top-level comment
+PASS parent on another post is rejected
+PASS deleted parent is rejected
+PASS hidden parent is rejected
+PASS missing parent is rejected
+PASS post owner pins a top-level comment
+PASS someone else cannot pin
+PASS guest cannot pin
+PASS a reply cannot be pinned
+PASS a deleted comment cannot be pinned
+PASS missing comment cannot be pinned
+PASS row: ids are ints
+PASS row: name and body escaped
+PASS row: handle gets @
+PASS row: counts and flags
+PASS row: guest never owns, defaults are zero
+PASS comment rows carry the author id (block from the comment)
+PASS comment list is top-level only
+PASS pinned comment comes first
+PASS viewer placeholder appears once in the column list
+PASS replies need a visible parent and post
+PASS replies hide blocked users
+PASS comment like is rate limited and idempotent
+PASS comment like respects blocks
+PASS pin checks ownership with a uniform 404
+PASS one pinned comment per post
+PASS deleting a top-level comment removes its replies
+PASS comments_count drops by every removed comment
+PASS reply root goes through comment_reply_root
+== tests/php/consent_test.php
+PASS version is a date with an optional revision
+PASS current version accepted
+PASS padded version accepted
+PASS older version rejected
+PASS older legal revision requires new consent
+PASS pre-W07 terms require new consent
+PASS null version rejected
+PASS empty version rejected
+PASS kLegalVersion matches
+PASS iso date parsed
+PASS turkish date parsed
+PASS slash date parsed
+PASS impossible date rejected
+PASS future date rejected
+PASS garbage rejected
+PASS year before 1900 rejected
+PASS 18 today is adult
+PASS 18 tomorrow is not
+PASS 17 is not adult
+PASS 40 is adult
+PASS age of future date is 0
+PASS bad format age is 0
+PASS minimal valid payload
+PASS string true accepted, birth date normalised
+PASS missing ageConfirmed is an error
+PASS false ageConfirmed is an error
+PASS stale termsVersion is an error
+PASS stale termsVersion says: update the app
+PASS payload carries current version + appUpdateRequired
+PASS checkout consent: stale version also says update
+PASS missing termsVersion is an error
+PASS missing termsVersion is a consent error, not an app update
+PASS empty payload reports both fields
+PASS minor is rejected
+PASS minor birth date is not kept
+PASS minor message
+PASS unparseable birth date is an error, not underage
+PASS no version needs consent
+PASS null version needs consent
+PASS old version needs consent
+PASS current version does not
+PASS envelope status error
+PASS envelope code
+PASS envelope message is first error
+PASS envelope keeps field errors
+PASS envelope merges extra
+PASS envelope is JSON-safe
+PASS ip from REMOTE_ADDR
+PASS ip placeholder when unknown
+
+All tests passed.
+== tests/php/content_report_test.php
+PASS normalises type, reason and id
+PASS collapses whitespace in details
+PASS rejects unknown type
+PASS accepts DM_MESSAGE
+PASS accepts JOB_REVIEW
+PASS rejects LIVE_STREAM (not in app yet)
+PASS rejects zero id
+PASS rejects non-numeric id
+PASS rejects unknown reason
+PASS OTHER needs details
+PASS OTHER with details passes
+PASS details capped at 500
+PASS DM: recipient reports, sender is the owner
+PASS DM: sender gets own id (caller rejects self-report)
+PASS DM: third party is treated as not found
+PASS DM: missing row is not found
+PASS DM: anonymous reporter is not found
+
+All tests passed.
+== tests/php/crash_reports_test.php
+PASS email removed
+PASS phone removed
+PASS iban removed
+PASS tckn-like digits removed
+PASS url query removed
+PASS bearer token removed
+PASS long secret removed
+PASS ordinary text kept
+PASS same error with different numbers groups together
+PASS different kind is a different group
+PASS different top frame is a different group
+PASS quoted values normalized
+PASS fingerprint is sha256 hex
+PASS valid report accepted
+PASS message scrubbed in row
+PASS platform lower-cased
+PASS os version kept
+PASS unknown kind rejected
+PASS empty message rejected
+PASS bad version rejected
+PASS missing version rejected
+PASS unknown platform becomes other
+PASS message capped at 500 chars (multibyte safe)
+PASS stack capped
+PASS os version stripped of markup
+
+ALL PASS
+== tests/php/dispute_resolved_notification_test.php
+PASS the shared notifier exists
+PASS executed dispute decision is announced
+PASS customer and pro are both told, once each
+PASS the partial split is in the text
+PASS the link opens the dispute of that job
+PASS manual refund sends no dispute notification
+PASS pending decision sends nothing
+PASS no pro on the job: customer only
+PASS unknown approval sends nothing
+PASS escrow.php notifies after executing
+PASS disputes.php notifies after executing
+PASS disputes.php has no second copy of the notification
+
+ALL PASS
+== tests/php/dm_guards_test.php
+PASS thread history pages with beforeId and reports hasMore
+PASS inbox lists 100 threads
+PASS a blocked pair cannot open the thread by link
+PASS read marker never beyond the newest message
+PASS proforma amount is capped
+PASS message, media link and read marker are one transaction
+PASS one unread NEW_MESSAGE notification per conversation
+== tests/php/dm_reactions_replies_test.php
+PASS allowed emoji
+PASS other emoji rejected
+PASS text rejected
+PASS grouped per message in the fixed order
+PASS counts
+PASS mine is the viewer's own
+PASS unknown emoji from the DB never leaves
+PASS no reactions: no entry
+PASS photo without caption gets the placeholder
+PASS photo caption kept
+PASS empty text message still rejected
+PASS own file name gives the access-checked URL
+PASS traversal / other names rejected
+PASS react is rate limited
+PASS react checks the emoji
+PASS react: participants only, uniform 404
+PASS one reaction per person (upsert)
+PASS reply must be in the same thread
+PASS photo token: own, unsent upload only
+PASS token is consumed
+PASS reply quote of a removed message is hidden
+PASS blocks still apply before any of it
+PASS upload: CSRF, rate limit, login
+PASS upload: validated and re-encoded
+PASS upload: owner recorded
+PASS account deletion drops own chat photos and reactions
+== tests/php/dm_requests_test.php
+PASS stranger to a customer: request
+PASS stranger pro to a customer: request
+PASS customer to a pro: main box (a lead)
+PASS pro to a pro: request
+PASS I wrote in it: main
+PASS I follow them: main
+PASS a job / lead / offer between us: main
+PASS accepted: main
+PASS declined, nothing new: hidden
+PASS declined, then a new message: back
+PASS not declined: shown
+PASS I wrote: iWrote
+PASS I follow: iFollow
+PASS job: hasDeal
+PASS offer on my lead: hasDeal
+PASS my lead targets them: hasDeal
+PASS accepted thread: accepted
+PASS a stranger has no facts
+PASS deal is seen from both sides
+PASS no others: empty
+PASS request answer: participants only
+PASS request answer: accept / decline only
+PASS decline remembers the last message
+PASS inbox flags requests and hides declined
+PASS badge counts the main box only
+PASS thread says whether it is a request
+PASS notification says "mesaj isteği"
+== tests/php/env_file_test.php
+PASS reads plain value
+PASS strips double quotes, keeps = in value
+PASS strips single quotes
+PASS ignores invalid keys
+PASS existing env wins
+PASS loads only once
+PASS direct HTTPS=on is detected
+PASS HTTPS=off over port 80 is HTTP
+PASS port 443 is detected as HTTPS
+PASS X-Forwarded-Proto spoofed without TRUST_PROXY is ignored
+PASS X-Forwarded-Proto=https behind TRUST_PROXY=true is honored
+PASS init_secure_session sets session.cookie_secure ini dynamically
+PASS DEPLOY_CYBERPANEL documents sodium, openssl and curl PHP extensions
+PASS DEPLOY_CYBERPANEL documents ADMIN_TOTP_KEY and PayTR env variables
+
+All tests passed.
+== tests/php/environment_test.php
+PASS test simulated payment
+PASS test refuses PayTR
+PASS test blocks Netgsm
+PASS test blocks Iletimerkezi
+PASS test blocks FCM
+PASS test requires separate storage
+PASS development simulated payment
+PASS development refuses PayTR
+PASS development blocks Netgsm
+PASS development blocks Iletimerkezi
+PASS development blocks FCM
+PASS development requires separate storage
+PASS production refuses FakeGateway
+PASS production refuses PayTR test
+PASS unknown profile refused
+== tests/php/escrow_jobs_test.php
+PASS job code kept
+PASS customer is lead owner
+PASS master is offer pro
+PASS amount in kuruş
+PASS starts with funds held
+PASS title and description copied
+PASS description falls back to title
+PASS job code truncated to column width
+PASS zero amount rejected
+PASS pro starts work
+PASS pro cannot release
+PASS customer releases or disputes
+PASS customer cannot start work, only dispute (K15)
+PASS K15: state machine allows dispute before start
+PASS K15: owner may dispute a never-started job
+PASS K15: pro cannot dispute before start
+PASS T25: delivery review after 7 days
+PASS K15: mark_done action exists and sets work_done_at
+PASS K15: release marks escrow_transactions RELEASED_TO_MASTER
+PASS T25: scheduled reviews cannot release money
+PASS disputed: customer may still release
+PASS released is final
+PASS no one refunds from the app (panel only)
+PASS K1: stranger cannot mark paid
+PASS K1: even the owner cannot mark paid
+PASS O9: ADMIN has no moves for FUNDS_HELD_IN_POOL
+PASS O9: even an ADMIN party cannot release FUNDS_HELD_IN_POOL
+PASS O9: even an ADMIN party cannot release FUNDS_HELD_IN_POOL
+PASS O9: even an ADMIN party cannot release FUNDS_HELD_IN_POOL
+PASS O9: ADMIN has no moves for WORK_IN_PROGRESS
+PASS O9: even an ADMIN party cannot release WORK_IN_PROGRESS
+PASS O9: even an ADMIN party cannot release WORK_IN_PROGRESS
+PASS O9: even an ADMIN party cannot release WORK_IN_PROGRESS
+PASS O9: ADMIN has no moves for DISPUTED
+PASS O9: even an ADMIN party cannot release DISPUTED
+PASS O9: even an ADMIN party cannot release DISPUTED
+PASS O9: even an ADMIN party cannot release DISPUTED
+PASS K1: app admin cannot mark paid
+PASS K1: no refund from the app
+PASS assigned pro starts work
+PASS other pro cannot start
+PASS owner releases
+PASS other customer cannot release
+PASS K13: customer who became a pro still releases their job
+PASS the job pro cannot release
+PASS pro cannot dispute via app
+PASS valid dispute payload
+PASS snake_case reason accepted
+PASS missing reason rejected
+PASS unknown reason rejected
+PASS short description rejected
+PASS description counts unicode chars
+PASS whitespace does not count
+PASS overlong description rejected
+PASS both errors reported
+PASS all reason codes have a label
+PASS unknown reason label falls back
+PASS empty reply rejected
+PASS reply accepted
+PASS overlong reply rejected
+PASS reply only while open
+PASS full release resolves for pro
+PASS full refund resolves for customer
+PASS partial resolves as split
+PASS timeline has three steps
+PASS opened step done with reason label
+PASS reply pending
+PASS decision pending
+PASS reply step done
+PASS decision step done with note
+PASS empty evidence gives full per-party quota
+PASS customer reaching 5 is capped
+PASS pro still has 5 remaining slots when customer exhausted all 5
+PASS pro with 2 DB rows has 3 remaining even with 7 total job files
+PASS dispute_evidence_limit_error blocks at cap and allows below cap
+PASS upload_document checks authorization before DAMAGE_REPORT queries and uses dispute_evidence_limit_error
+PASS escrow_jobs dispute GET returns per-viewer quota fields and marks mine on evidence
+
+All tests passed.
+== tests/php/feed_affinity_test.php
+PASS off by default
+PASS personal alone is not enough
+PASS on with both flags
+PASS today counts fully
+PASS one half-life halves
+PASS negative age is treated as today
+PASS no events, no interests
+PASS strongest cluster is 1.0 and first
+PASS others are a share of it
+PASS one quote request outweighs many views
+PASS old interest fades behind a recent one
+PASS noise below the floor is dropped
+PASS blank clusters and zero weights are ignored; a cluster that nets negative is dropped
+PASS "not interested" pulls a cluster below one it used to lead
+PASS one "not interested" does not erase a strong interest
+PASS the filter sql rejects a bad placeholder
+PASS at most 8 clusters are kept
+PASS scores stay within 0..1
+PASS case, spaces and Turkish I do not matter
+PASS different cities differ
+PASS empty city has no key
+PASS nothing known changes nothing
+PASS full affinity is the stated gain
+PASS same city helps more than following
+PASS seen posts sink below unseen ones even with full affinity elsewhere equal
+PASS affinity is clamped
+PASS taste cannot lift a post past one four times better
+
+ALL PASS
+== tests/php/feed_assembly_test.php
+PASS no candidates, empty feed
+PASS with nothing known the quality order is kept
+PASS every candidate appears exactly once
+PASS deterministic
+PASS unscored posts take part, behind scored ones
+PASS an interest lifts a close runner-up
+PASS but not a far weaker post
+PASS same city lifts a close runner-up, whatever the letter case
+PASS a followed pro gets a small lift
+PASS an already-seen post sinks
+PASS no home city means no city boost for anyone
+PASS one pro never fills more than two slots in a row while others exist
+PASS when only that pro is left the rest still appears
+PASS at most three in a row from one cluster while others exist
+PASS a feed of a single cluster is still served in order
+PASS the 10th slot goes to an unfamiliar cluster
+PASS the slots before it follow the personal order
+PASS an unfamiliar post already seen is not used for discovery
+PASS with nothing unfamiliar the slot is a normal one
+PASS discovery takes the best-quality unfamiliar post
+PASS snapshot key depends on viewer and filters
+PASS a fresh snapshot is used
+PASS an old snapshot is not
+PASS a snapshot for other filters is not
+PASS garbage in the session is ignored
+
+ALL PASS
+== tests/php/feed_filters_studio_test.php
+PASS empty query parses clean defaults
+PASS all 12 filter dimensions parsed accurately
+PASS snapshot key changes when filter signature changes
+PASS cheapest sort orders ascending by starting_price_kurus
+PASS fastest sort orders ascending by response_time_minutes
+PASS sound catalog has Atölye and Sektör tracks
+PASS studio metadata normalizes and masks phone numbers in text stickers
+PASS studio metadata rejects out-of-range speed
+PASS talent_feed.php exposes repostsCount, soundTitle, studio and trust badge fields
+PASS social.php blocks self-repost and returns reposted in state
+
+All tests passed.
+== tests/php/feed_paging_test.php
+PASS empty scope is foryou
+PASS foryou accepted
+PASS following accepted, case/space tolerant
+PASS unknown scope rejected
+PASS injected scope rejected
+PASS empty cursor is first page
+PASS numeric cursor
+PASS negative cursor rejected
+PASS non-numeric cursor rejected
+PASS float cursor rejected
+PASS cursor above max rejected
+PASS cursor at max accepted
+PASS extra row means another page
+PASS next page offset advances
+PASS full page without extra row is last
+PASS short page is last
+PASS empty page is last
+PASS never points past max offset
+PASS foryou orders by trending
+PASS following orders newest first
+PASS both orders end with a unique tiebreak
+PASS following filter is EXISTS on pro_follows
+PASS following filter binds the viewer once
+PASS following filter matches the post author
+PASS following filter rejects bad placeholder
+PASS signed-in key ignores the session
+PASS signed-in key is per user
+PASS guest key is per session
+PASS guest and user keys never collide
+PASS key is a sha256 hex
+PASS raw session id is not stored
+PASS guest without session gets no key
+PASS malformed session id gets no key
+PASS record_view action exists
+PASS record_view is rate limited
+PASS record_view dedupes with INSERT IGNORE
+PASS own videos never count
+PASS only visible videos count
+PASS counter moves only on a new row
+PASS POST body is CSRF-checked before actions
+PASS feed returns viewsCount
+== tests/php/feed_rank_test.php
+PASS off by default
+PASS on with =1
+PASS only "1" switches it on
+PASS unranked foryou keeps the trending order
+PASS ranked foryou leads with rank_score, then trending
+PASS ranked order still ends with a unique tiebreak
+PASS following ignores ranking
+PASS no data gives the prior rate
+PASS a quote request outweighs a like
+PASS save > comment > like
+PASS same actions over more views is a lower rate
+PASS 2 likes on 2 views does not beat 200 likes on 1000 views
+PASS likes without counted views are not a 100% rate
+PASS rate is capped
+PASS negative counters are treated as zero
+PASS new post has full recency
+PASS after one half-life the decaying part is halved
+PASS very old posts keep the evergreen floor
+PASS recency never rises with age
+PASS plain author is neutral
+PASS verified helps
+PASS two reviews move nothing yet
+PASS a good rating helps, a poor one does not hurt below neutral
+PASS score is positive and finite
+PASS older is lower, all else equal
+PASS more requests is higher
+PASS open reports push down
+PASS verified, well-rated author is higher
+PASS a brand-new post gets the exploration boost
+PASS the boost ends after the window
+PASS a fresh post that converts beats a months-old hit
+PASS a dead old post ranks below a new one with no data
+PASS deterministic
+
+ALL PASS
+== tests/php/feed_stats_test.php
+PASS per thousand
+PASS no views: no rate rather than a made-up zero
+PASS completion percent
+PASS no watches: no percent
+PASS completions never exceed watches
+PASS one row per day, newest first
+PASS every metric is present on every day
+PASS rates are derived
+PASS a day with views but no requests is 0.0, not empty
+PASS a day without views has no rate
+PASS dates outside the window are ignored
+PASS month boundaries are handled
+PASS negative counts are treated as zero
+
+ALL PASS
+== tests/php/feed_watch_test.php
+PASS a normal watch passes through
+PASS numeric strings are accepted
+PASS a swipe past is not a watch
+PASS nothing above the cap is believed
+PASS garbage is rejected
+PASS 90% of the video is complete
+PASS 89% is not
+PASS looping past the end is complete
+PASS unknown length falls back to time on screen
+PASS a photo post uses the fallback even with a stray duration
+PASS no watch data is neutral
+PASS more finishers than usual lifts
+PASS fewer than usual lowers
+PASS two watches barely move it
+PASS bounded to roughly +/-20%
+PASS completions never exceed watches
+PASS a score without watch data is unchanged by the new factor
+PASS a post people finish outranks the same post people abandon
+PASS watch time cannot outweigh quote requests
+
+ALL PASS
+== tests/php/follow_lists_test.php
+PASS pro row: id is int
+PASS pro row: handle gets @
+PASS pro row: can be followed
+PASS pro row: follow state
+PASS pro row: avatar passed through
+PASS customer row: no handle
+PASS customer row: cannot be followed
+PASS customer row: not following
+PASS customer row: no avatar
+PASS name is HTML-escaped
+PASS handle is HTML-escaped
+PASS empty handle counts as none
+PASS lists exist
+PASS lists come after the auth gate
+PASS lists are the caller's own (bound to the session user)
+PASS lists take no handle / user id from the request
+PASS suspended and deleted users are hidden
+PASS lists are capped
+PASS state returns followed authors
+== tests/php/gateway_factory_guard_test.php
+PASS 1) ALLOW_FAKE_GATEWAY unset + default provider -> throws
+PASS 2) ALLOW_FAKE_GATEWAY=1 + provider 'fake' -> FakeGateway
+PASS 3) ALLOW_FAKE_GATEWAY=0 + provider 'fake' -> throws
+PASS 4) ALLOW_FAKE_GATEWAY=1 + provider 'iyzico' -> throws (no silent fallback to fake)
+PASS 5a) ALLOW_FAKE_GATEWAY=1 + empty provider -> throws
+PASS 5b) ALLOW_FAKE_GATEWAY=1 + typo'd provider -> throws
+PASS 6a) ALLOW_FAKE_GATEWAY='true' -> throws (not the literal "1")
+PASS 6b) ALLOW_FAKE_GATEWAY='yes' -> throws
+PASS 6c) ALLOW_FAKE_GATEWAY=' 1 ' (padded) -> throws
+PASS 7) error message is non-empty
+PASS 7) error message does not leak ALLOW_FAKE_GATEWAY
+PASS 7) error message does not leak USTANOMI_PAYMENT_PROVIDER
+PASS 7) error message does not leak any env value (fake/iyzico/0/1/true/yes)
+PASS 8) gateway_factory.php has no UTF-8 BOM
+PASS 8) this test file has no UTF-8 BOM
+
+All tests passed.
+== tests/php/handle_ownership_test.php
+PASS pro posts as their own handle
+PASS pro handle copied to the account
+PASS no profile: the account gets kullanici_<id>
+PASS older posts are renamed
+PASS a taken default gets a suffix
+PASS another account's handle is taken
+PASS api/talent_feed.php: handle from author_handle()
+PASS api/talent_feed.php: no client/pro_handle handle
+PASS api/talent_video_upload.php: handle from author_handle()
+PASS api/talent_video_upload.php: no client/pro_handle handle
+PASS api/talent_photo_upload.php: handle from author_handle()
+PASS api/talent_photo_upload.php: no client/pro_handle handle
+PASS share_talent: no fake like/trending, rate limited
+PASS showcase: no upsert on the unique handle
+PASS showcase: existing profile updated by user_id only
+PASS showcase: taken handle refused
+== tests/php/hashtags_mentions_test.php
+PASS lowercases ASCII
+PASS İ becomes i
+PASS I becomes ı
+PASS keeps Turkish letters
+PASS digits and _ allowed
+PASS one char is too short
+PASS punctuation rejected
+PASS over 50 chars rejected
+PASS finds tags in order, distinct
+PASS stops at punctuation
+PASS a#b is not a tag
+PASS HTML entity is not a tag
+PASS capped at SOCIAL_MAX_HASHTAGS
+PASS finds handles, distinct, lowercased
+PASS e-mail is not a mention
+PASS one char is too short
+PASS capped at SOCIAL_MAX_MENTIONS
+PASS MENTION is a storable type
+PASS MENTION can be muted
+PASS feed tag goes through normalize_hashtag
+PASS feed filters on talent_post_hashtags with a bound tag
+PASS invalid tag is a 400
+PASS share_talent indexes tags + mentions
+PASS video upload indexes tags + mentions
+PASS post edit re-derives tags
+PASS comments notify mentions
+PASS mentions skip the author and blocks
+PASS mentions skip suspended / deleted pros
+== tests/php/health_test.php
+PASS branch ref file
+PASS packed ref
+PASS detached head
+PASS no git dir -> null
+PASS garbage head -> null
+PASS unknown ref -> null
+PASS git worktree (.git file + commondir)
+PASS all applied
+PASS one pending
+PASS nothing applied
+PASS extra applied rows ignored
+PASS migration files sorted, sql only
+PASS ok
+PASS pending
+PASS db down wins
+PASS real repo: every shipped migration is a .sql file name
+PASS all media tools ready
+PASS missing webp marks imagesReady false
+PASS missing ffmpeg marks videoReady false
+PASS R-7 health endpoint never shells out
+PASS R-7 health_find_binary resolves PATH without shell
+PASS ND-5 case 1: valid USTANOMI_FFPROBE wins
+PASS ND-5 case 2: invalid USTANOMI_FFPROBE returns null
+PASS ND-5 case 3: sibling next to ffmpeg beats PATH
+PASS ND-5 case 4: falls back to PATH when no sibling exists
+
+ALL PASS
+== tests/php/identity_hash_upgrade_test.php
+PASS missing USTANOMI_ID_HASH_KEY throws naming env var
+PASS short identity hash key rejected
+PASS SD-2 chained HMAC over v1 sha256 matches direct identity_hash and rotates with key
+PASS identity_hash_upgrade rejects non-hex input
+PASS dry-run counts v1 rows without mutating
+PASS SD-2 apply upgrades all v1 rows in-place with zero plaintext
+PASS re-run is idempotent with 0 remaining v1 rows
+PASS UNIQUE collision aborts without mutating and reports internal user IDs only
+
+All tests passed.
+== tests/php/kyc_test.php
+PASS valid tckn [test numarası]
+PASS valid tckn [test numarası]
+PASS valid tckn [test numarası]
+PASS valid tckn [test numarası]
+PASS valid tckn [test numarası]
+PASS spaces are ignored
+PASS wrong 10th digit
+PASS wrong 11th digit
+PASS leading zero
+PASS too short
+PASS too long
+PASS letters
+PASS all same digits
+PASS mask keeps only last two digits
+PASS tckn_hash throws when key missing
+PASS hash is keyed HMAC-SHA256 of the digits (not raw SHA-256)
+PASS tckn_hash matches tax_id_hash for same input and key
+PASS good payload has no errors
+PASS values normalised
+PASS document ids deduplicated as ints
+PASS tckn checksum enforced
+PASS handle required
+PASS title required
+PASS city required
+PASS consent must be boolean true
+PASS documents required
+PASS bad document id
+PASS too many documents
+PASS name rules reused
+PASS documents ok
+PASS foreign document rejected
+PASS missing document rejected
+PASS wrong category rejected
+PASS id card required
+PASS slots pick id card + first certificate
+PASS slots without certificate
+PASS status map
+PASS customer may apply
+PASS rejected pro may re-apply
+PASS pending pro may not
+PASS approved pro may not
+PASS admin may not
+PASS payload carries kyc status
+PASS customer payload is NONE
+
+All tests passed.
+== tests/php/lead_schedule_test.php
+PASS UTC persisted
+PASS public fields exclude private address
+PASS legacy projections
+PASS integer budget
+PASS known district
+PASS Meram survey spans dates, no customer address
+PASS K3-2 30-day exact range allowed
+PASS not a district
+PASS wrong city
+PASS invalid budget
+PASS zero budget
+PASS past
+PASS not aligned
+PASS over 30 days
+PASS unknown location
+PASS unknown kind
+PASS workshop must not send address
+PASS private text
+PASS no address
+PASS empty area
+== tests/php/lead_target_test.php
+PASS no target -> nulls, no error
+PASS ints pass through
+PASS numeric strings accepted
+PASS whole float accepted
+PASS empty strings mean no target
+PASS zero refused
+PASS negative refused
+PASS text refused
+PASS sql-ish refused
+PASS bad post id refused even with good pro
+PASS post without pro is dropped
+PASS verified pro accepted
+PASS missing row is 404
+PASS deleted account is 404
+PASS inactive account is 404
+PASS self target refused
+PASS customer is not a pro
+PASS admin is not a pro
+PASS suspended pro refused with 409
+PASS unverified pro refused
+PASS block in either direction is 403
+PASS messages are Turkish
+PASS visibility sql uses both placeholders once
+PASS visibility sql keeps untargeted open leads
+PASS visibility sql keeps assigned leads
+PASS visibility sql quotes the state with double quotes
+PASS same placeholder twice refused
+PASS bad placeholder refused
+PASS owner sees own lead
+PASS other customer does not
+PASS any pro sees an untargeted open lead
+PASS target pro sees the targeted lead
+PASS other pro does not see the targeted lead
+PASS owner still sees the targeted lead
+PASS assigned pro keeps seeing a closed lead
+PASS pro does not see a closed unassigned lead
+PASS admin sees everything
+PASS anonymous sees nothing
+PASS NEW_LEAD_FOR_YOU is a marketplace event
+PASS NEW_LEAD is a storable type
+PASS type is NEW_LEAD
+PASS title says it is personal
+PASS body names customer, lead and city
+PASS body fits the column
+PASS link opens the pro view of the lead
+PASS link is a known route
+PASS works without context
+PASS customer is never notified about own lead
+
+All tests passed.
+== tests/php/leads_test.php
+PASS expires 14 days after creation
+PASS open lead before deadline is not expired
+PASS open lead at deadline is expired
+PASS open lead after deadline is expired
+PASS null expires_at never expires
+PASS accepted lead does not expire
+PASS cancelled lead does not expire
+PASS effective state EXPIRED after deadline
+PASS effective state unchanged before deadline
+PASS owner may cancel an open lead
+PASS stranger may not cancel
+PASS stranger gets 403
+PASS anonymous may not cancel
+PASS accepted offer blocks cancel with 409
+PASS OFFER_ACCEPTED state blocks cancel
+PASS already cancelled is 409
+PASS expired lead cannot be cancelled
+PASS draft can be dropped too (never published, nothing to notify)
+PASS max 5 photos
+PASS 8 MB limit
+PASS jpeg/png/webp only
+PASS 5th photo allowed
+PASS 6th photo refused with 409
+PASS oversize refused
+PASS exact limit allowed
+PASS empty file refused
+PASS pdf refused
+PASS webp allowed, case-insensitive
+PASS limit message names the count
+PASS photo url is the access-checked endpoint
+PASS rejects php name
+PASS rejects pdf name
+PASS rejects traversal
+PASS rejects null
+PASS photos grouped by lead in order
+PASS bad names and lead 0 dropped
+PASS empty rows give empty map
+PASS LEAD_CANCELLED is a marketplace event
+PASS cancel notification names the lead
+PASS cancel notification sends pros to requests
+PASS cancel notification type is storable
+PASS actor is never notified
+
+All tests passed.
+== tests/php/live_gifts_test.php
+PASS HOME_TECH has 4 own gifts
+PASS HOME_TECH also offers the universal gifts
+PASS HOME_TECH list is cheapest first
+PASS AUTO_LOGISTICS has 4 own gifts
+PASS AUTO_LOGISTICS also offers the universal gifts
+PASS AUTO_LOGISTICS list is cheapest first
+PASS DIGITAL_AI has 4 own gifts
+PASS DIGITAL_AI also offers the universal gifts
+PASS DIGITAL_AI list is cheapest first
+PASS EVENTS_MEDIA has 4 own gifts
+PASS EVENTS_MEDIA also offers the universal gifts
+PASS EVENTS_MEDIA list is cheapest first
+PASS ARTS_CREATIVE has 4 own gifts
+PASS ARTS_CREATIVE also offers the universal gifts
+PASS ARTS_CREATIVE list is cheapest first
+PASS PERSONAL_WELLNESS has 4 own gifts
+PASS PERSONAL_WELLNESS also offers the universal gifts
+PASS PERSONAL_WELLNESS list is cheapest first
+PASS EDUCATION_CONSULT has 4 own gifts
+PASS EDUCATION_CONSULT also offers the universal gifts
+PASS EDUCATION_CONSULT list is cheapest first
+PASS Altın Piston is the top car-mechanic gift
+PASS every gift has a positive integer price and a known tier
+PASS gift codes fit the ledger column (40)
+PASS universal gift allowed on any stream
+PASS cluster gift allowed on its own cluster
+PASS cluster gift refused on another cluster
+PASS unknown gift refused
+PASS app gift catalog matches the server one
+PASS every gift has an icon file
+PASS sending stays closed without a coin wallet
+PASS endpoint checks the guard before writing to the ledger
+
+All tests passed.
+== tests/php/marketplace_notifications_test.php
+PASS NEW_OFFER has the 4 keys
+PASS NEW_OFFER type is storable
+PASS NEW_OFFER title fits the column
+PASS NEW_OFFER body fits the column
+PASS NEW_OFFER link passes notification_deep_link_ok
+PASS NEW_OFFER link is a known app route
+PASS NEW_OFFER works without context
+PASS OFFER_ACCEPTED has the 4 keys
+PASS OFFER_ACCEPTED type is storable
+PASS OFFER_ACCEPTED title fits the column
+PASS OFFER_ACCEPTED body fits the column
+PASS OFFER_ACCEPTED link passes notification_deep_link_ok
+PASS OFFER_ACCEPTED link is a known app route
+PASS OFFER_ACCEPTED works without context
+PASS OFFER_REJECTED has the 4 keys
+PASS OFFER_REJECTED type is storable
+PASS OFFER_REJECTED title fits the column
+PASS OFFER_REJECTED body fits the column
+PASS OFFER_REJECTED link passes notification_deep_link_ok
+PASS OFFER_REJECTED link is a known app route
+PASS OFFER_REJECTED works without context
+PASS LEAD_CANCELLED has the 4 keys
+PASS LEAD_CANCELLED type is storable
+PASS LEAD_CANCELLED title fits the column
+PASS LEAD_CANCELLED body fits the column
+PASS LEAD_CANCELLED link passes notification_deep_link_ok
+PASS LEAD_CANCELLED link is a known app route
+PASS LEAD_CANCELLED works without context
+PASS LEAD_EXPIRED has the 4 keys
+PASS LEAD_EXPIRED type is storable
+PASS LEAD_EXPIRED title fits the column
+PASS LEAD_EXPIRED body fits the column
+PASS LEAD_EXPIRED link passes notification_deep_link_ok
+PASS LEAD_EXPIRED link is a known app route
+PASS LEAD_EXPIRED works without context
+PASS NEW_LEAD_FOR_YOU has the 4 keys
+PASS NEW_LEAD_FOR_YOU type is storable
+PASS NEW_LEAD_FOR_YOU title fits the column
+PASS NEW_LEAD_FOR_YOU body fits the column
+PASS NEW_LEAD_FOR_YOU link passes notification_deep_link_ok
+PASS NEW_LEAD_FOR_YOU link is a known app route
+PASS NEW_LEAD_FOR_YOU works without context
+PASS JOB_STARTED has the 4 keys
+PASS JOB_STARTED type is storable
+PASS JOB_STARTED title fits the column
+PASS JOB_STARTED body fits the column
+PASS JOB_STARTED link passes notification_deep_link_ok
+PASS JOB_STARTED link is a known app route
+PASS JOB_STARTED works without context
+PASS JOB_DONE has the 4 keys
+PASS JOB_DONE type is storable
+PASS JOB_DONE title fits the column
+PASS JOB_DONE body fits the column
+PASS JOB_DONE link passes notification_deep_link_ok
+PASS JOB_DONE link is a known app route
+PASS JOB_DONE works without context
+PASS JOB_REVIEW_DUE has the 4 keys
+PASS JOB_REVIEW_DUE type is storable
+PASS JOB_REVIEW_DUE title fits the column
+PASS JOB_REVIEW_DUE body fits the column
+PASS JOB_REVIEW_DUE link passes notification_deep_link_ok
+PASS JOB_REVIEW_DUE link is a known app route
+PASS JOB_REVIEW_DUE works without context
+PASS JOB_APPROVED has the 4 keys
+PASS JOB_APPROVED type is storable
+PASS JOB_APPROVED title fits the column
+PASS JOB_APPROVED body fits the column
+PASS JOB_APPROVED link passes notification_deep_link_ok
+PASS JOB_APPROVED link is a known app route
+PASS JOB_APPROVED works without context
+PASS JOB_DISPUTED has the 4 keys
+PASS JOB_DISPUTED type is storable
+PASS JOB_DISPUTED title fits the column
+PASS JOB_DISPUTED body fits the column
+PASS JOB_DISPUTED link passes notification_deep_link_ok
+PASS JOB_DISPUTED link is a known app route
+PASS JOB_DISPUTED works without context
+PASS JOB_RESOLVED has the 4 keys
+PASS JOB_RESOLVED type is storable
+PASS JOB_RESOLVED title fits the column
+PASS JOB_RESOLVED body fits the column
+PASS JOB_RESOLVED link passes notification_deep_link_ok
+PASS JOB_RESOLVED link is a known app route
+PASS JOB_RESOLVED works without context
+PASS KYC_APPROVED has the 4 keys
+PASS KYC_APPROVED type is storable
+PASS KYC_APPROVED title fits the column
+PASS KYC_APPROVED body fits the column
+PASS KYC_APPROVED link passes notification_deep_link_ok
+PASS KYC_APPROVED link is a known app route
+PASS KYC_APPROVED works without context
+PASS KYC_REJECTED has the 4 keys
+PASS KYC_REJECTED type is storable
+PASS KYC_REJECTED title fits the column
+PASS KYC_REJECTED body fits the column
+PASS KYC_REJECTED link passes notification_deep_link_ok
+PASS KYC_REJECTED link is a known app route
+PASS KYC_REJECTED works without context
+PASS PAYOUT_SENT has the 4 keys
+PASS PAYOUT_SENT type is storable
+PASS PAYOUT_SENT title fits the column
+PASS PAYOUT_SENT body fits the column
+PASS PAYOUT_SENT link passes notification_deep_link_ok
+PASS PAYOUT_SENT link is a known app route
+PASS PAYOUT_SENT works without context
+PASS payout sent names the amount
+PASS payout sent cannot be muted
+PASS NEW_LIKE is storable and mutable
+PASS new offer sends the customer to the offer list
+PASS accepted sends the pro to jobs
+PASS rejected sends the pro to the pro view of the lead
+PASS JOB_STARTED links to /jobs
+PASS JOB_APPROVED links to /jobs
+PASS JOB_RESOLVED links to /jobs
+PASS dispute sends the pro to the dispute screen
+PASS dispute without a numeric id falls back to jobs
+PASS /jobs/17/dispute is a known route
+PASS KYC links to profile
+PASS new offer type
+PASS accepted/rejected have their own types
+PASS job events are JOB_STATUS
+PASS kyc is SYSTEM
+PASS money helper
+PASS new offer body carries pro, lead and price
+PASS partial settlement body carries both amounts
+PASS full refund wording
+PASS kyc rejection carries the reason
+PASS new offer without price has no separator
+PASS unknown event throws
+PASS actor excluded
+PASS null and zero dropped
+PASS empty when only actor
+PASS /jobs ok
+PASS /profile ok
+PASS offers route ok
+PASS pro offer route ok
+PASS unknown route refused by the list
+PASS external refused
+PASS traversal refused
+
+All tests passed.
+== tests/php/marketplace_test.php
+PASS TRENDING kept
+PASS PRICE_ASC kept
+PASS FASTEST_ETA kept
+PASS RATING_DESC kept
+PASS PRICE alias
+PASS RESPONSE_TIME alias
+PASS RATING alias
+PASS lower case + spaces normalised
+PASS PRICE_DESC kept
+PASS MOST_HIRED kept
+PASS NEWEST kept
+PASS MOST_LIKED kept
+PASS eight canonical codes
+PASS unknown falls back to trending
+PASS empty falls back to trending
+PASS null falls back to trending
+PASS injection attempt falls back to trending
+PASS TRENDING sql starts with ORDER BY
+PASS TRENDING sql has no LIMIT
+PASS TRENDING sql has no placeholders
+PASS RATING_DESC sql starts with ORDER BY
+PASS RATING_DESC sql has no LIMIT
+PASS RATING_DESC sql has no placeholders
+PASS FASTEST_ETA sql starts with ORDER BY
+PASS FASTEST_ETA sql has no LIMIT
+PASS FASTEST_ETA sql has no placeholders
+PASS PRICE_ASC sql starts with ORDER BY
+PASS PRICE_ASC sql has no LIMIT
+PASS PRICE_ASC sql has no placeholders
+PASS PRICE_DESC sql starts with ORDER BY
+PASS PRICE_DESC sql has no LIMIT
+PASS PRICE_DESC sql has no placeholders
+PASS MOST_HIRED sql starts with ORDER BY
+PASS MOST_HIRED sql has no LIMIT
+PASS MOST_HIRED sql has no placeholders
+PASS MOST_LIKED sql starts with ORDER BY
+PASS MOST_LIKED sql has no LIMIT
+PASS MOST_LIKED sql has no placeholders
+PASS NEWEST sql starts with ORDER BY
+PASS NEWEST sql has no LIMIT
+PASS NEWEST sql has no placeholders
+PASS PRICE_ASC orders by price ascending
+PASS FASTEST_ETA orders by response time ascending
+PASS RATING_DESC orders by rating_avg descending
+PASS RATING_DESC breaks ties on rating_count
+PASS TRENDING orders by trending_score then likes
+PASS PRICE_DESC orders by price descending
+PASS MOST_HIRED orders by work requests
+PASS NEWEST orders by created_at then id
+PASS MOST_LIKED orders by likes
+PASS work mode normalised
+PASS unknown work mode → null
+PASS ONSITE request also matches HYBRID pros
+PASS REMOTE request also matches HYBRID pros
+PASS WORKSHOP is exact
+PASS null work mode adds nothing
+PASS work mode sql has no placeholders
+PASS media type normalised
+PASS min int absent/zero/text → null
+PASS min int floored and clamped
+PASS ranked TRENDING keeps what the user sorted by first
+PASS ranked TRENDING uses rank_score before trending_score
+PASS unranked TRENDING never mentions rank_score
+PASS ranked RATING_DESC keeps what the user sorted by first
+PASS ranked RATING_DESC uses rank_score before trending_score
+PASS unranked RATING_DESC never mentions rank_score
+PASS ranked FASTEST_ETA keeps what the user sorted by first
+PASS ranked FASTEST_ETA uses rank_score before trending_score
+PASS unranked FASTEST_ETA never mentions rank_score
+PASS ranked PRICE_ASC keeps what the user sorted by first
+PASS ranked PRICE_ASC uses rank_score before trending_score
+PASS unranked PRICE_ASC never mentions rank_score
+PASS ranked PRICE_DESC keeps what the user sorted by first
+PASS ranked PRICE_DESC uses rank_score before trending_score
+PASS unranked PRICE_DESC never mentions rank_score
+PASS ranked MOST_HIRED keeps what the user sorted by first
+PASS ranked MOST_HIRED uses rank_score before trending_score
+PASS unranked MOST_HIRED never mentions rank_score
+PASS ranked MOST_LIKED keeps what the user sorted by first
+PASS ranked MOST_LIKED uses rank_score before trending_score
+PASS unranked MOST_LIKED never mentions rank_score
+PASS ranked TRENDING leads with the quality score
+PASS NEWEST is the same either way
+PASS unranked default is unchanged
+PASS unknown code sorts like trending
+PASS PRICE alias sorts like PRICE_ASC
+PASS RESPONSE_TIME alias sorts like FASTEST_ETA
+PASS sort sql uses no single quotes
+PASS absent → null
+PASS empty → null
+PASS zero → null (no filter)
+PASS negative → null
+PASS non-numeric → null
+PASS 4 parsed
+PASS 4.5 parsed
+PASS Turkish decimal comma parsed
+PASS clamped to 5
+PASS float input accepted
+PASS empty query adds nothing
+PASS query sql uses six distinct placeholders
+PASS no placeholder bound twice
+PASS params match placeholders
+PASS params wrapped in % and trimmed
+PASS query sql searches title, description and handle
+PASS query sql also searches profession, city and district
+PASS LIKE wildcards typed by the user are escaped
+PASS query params escape wildcards
+PASS OPEN is open
+PASS 24/7 is open
+PASS CLOSED is closed
+PASS AUTO open inside hours
+PASS AUTO closed at close_hour and before open
+PASS unknown mode (no profile) is closed
+PASS TRT hour is UTC+3
+PASS empty service adds nothing
+PASS service sql uses :s1/:s2 (distinct from :q1..:q3)
+PASS service params trimmed, collapsed and wrapped
+PASS service sql does not match the handle
+PASS query + service can share one statement
+PASS text filter trims and collapses
+PASS ALL means no filter
+PASS text filter cut at 80 chars
+PASS null text filter is empty
+PASS price absent → null
+PASS price empty → null
+PASS price zero → null
+PASS price negative → null
+PASS price text → null
+PASS 2500 TL → 250000 kuruş
+PASS thousands dot accepted
+PASS decimal comma accepted
+PASS thousands dot + decimal comma
+PASS decimal point accepted
+PASS float input accepted
+PASS range both set
+PASS reversed range swapped (typo, not empty)
+PASS range with one end open
+PASS response absent → null
+PASS response zero → null
+PASS response text → null
+PASS response 60 kept
+PASS response fraction floored
+PASS response clamped to a week
+PASS open-now sql has no placeholders
+PASS open-now keeps OPEN and 24/7
+PASS open-now counts AUTO inside its hours (TRT = UTC+3)
+PASS profession filter bound to profession_title
+PASS district needs its city
+PASS service filter wired
+PASS price range both ends
+PASS response-time filter wired
+PASS 7/24 filter wired
+PASS open-now uses the helper
+PASS response carries professionTitle
+PASS response carries isOpenNow from the shared rule
+PASS no invented response time
+PASS work mode filter wired
+PASS warranty, reviews, hires filters wired
+PASS media type and join-date filters wired
+PASS response carries workMode, warrantyMonths, mediaType
+PASS no invented city/district defaults
+
+All tests passed.
+== tests/php/media_quarantine_test.php
+PASS moved one file
+PASS gone from the public folder
+PASS kept under _removed
+PASS SD-5 quarantine stamps fresh mtime on move
+PASS path traversal ignored
+PASS only a complete HLS directory can move
+PASS HLS directory moved once
+PASS post delete quarantines its files
+PASS story delete quarantines its file
+== tests/php/messaging_test.php
+PASS plain mobile
+PASS +90 with spaces
+PASS dashes and dots
+PASS spaced digits
+PASS parentheses
+PASS landline
+PASS IBAN compact
+PASS IBAN spaced
+PASS email
+PASS normal message untouched
+PASS thread code orders ids
+PASS participants parsed
+PASS rejects reversed ids
+PASS rejects same ids
+PASS rejects junk
+PASS rejects empty body
+PASS keeps newlines, strips control chars
+PASS preview trims and shortens
+PASS in-app link ok
+PASS external link refused
+PASS protocol-relative refused
+PASS reveal states are escrow-held states
+PASS badge counts main-box unread
+PASS muted thread does not count in the badge
+PASS request does not count in the badge
+PASS empty inbox badge is 0
+PASS thread without a muted key counts (older rows)
+
+All tests passed.
+== tests/php/n03_auth_test.php
+PASS canonical TR mobile
+PASS contact text masked
+PASS canonical TR mobile
+PASS contact text masked
+PASS canonical TR mobile
+PASS contact text masked
+PASS canonical TR mobile
+PASS contact text masked
+PASS invalid OTP destination
+PASS invalid OTP destination
+PASS invalid OTP destination
+PASS invalid OTP destination
+PASS invalid OTP destination
+PASS invalid OTP destination
+PASS invalid OTP destination
+PASS invalid OTP destination
+PASS invalid OTP destination
+PASS invalid OTP destination
+PASS invalid OTP destination
+PASS invalid OTP destination
+PASS invalid OTP destination
+PASS quote text protected on write
+PASS historical revision masked on read
+PASS OTP removed from older crash reports
+PASS admin target opaque and stable
+PASS rotation changes pseudonym
+PASS no plaintext fallback and P-2 no APP_KEY/DB_PASS fallback without ADMIN_TOTP_KEY
+PASS safe audit and log calls me
+PASS safe audit and log calls stories
+PASS safe audit and log calls upload_document
+PASS safe audit and log calls apple_login
+PASS safe audit and log calls send_otp
+PASS safe audit and log calls client_log
+PASS no registration, password login or reset write path
+PASS no plaintext OTP session field or oldest account selection
+PASS N03-DESTEK admin phone review queue and SUPER_ADMIN-gated resolution
+PASS N03-DESTEK repair CLI is dry-run by default and audits repairs
+PASS S-2 sub_merchants dropped from schema and migration present
+== tests/php/n03_media_test.php
+PASS no direct story file access
+PASS post media goes through visibility gate
+PASS explicit stream mapping, no input tags or chapters
+PASS explicit stream mapping, no input tags or chapters
+PASS explicit stream mapping, no input tags or chapters
+PASS explicit stream mapping, no input tags or chapters
+PASS explicit stream mapping, no input tags or chapters
+PASS missing encoder has no delivery
+PASS invalid image rejected
+PASS input contains GPS
+PASS jpeg pixels only
+PASS png pixels only
+PASS webp pixels only
+PASS M-2 orientation 6 rotates 20x10 -> 10x20
+PASS M-2 sanitize_upload_image rotates JPEG before stripping EXIF
+PASS O9/BD-2 no app-role ADMIN bypass in any api/*.php
+== tests/php/offer_trust_test.php
+PASS both per-lead offer queries add the pro trust columns
+PASS trust: handle, rating, verification, finished jobs
+PASS finished jobs count only released ones
+PASS every offer row gets the trust fields
+PASS leads report live offers (pending or accepted)
+PASS jobs name the other party
+
+ALL PASS
+== tests/php/offer_versions_test.php
+PASS laborKurus
+PASS materialKurus
+PASS travelKurus
+PASS taxKurus
+PASS totalKurus
+PASS kind
+PASS validHours
+PASS exclusions
+PASS old version
+PASS missing
+PASS string version
+PASS wrong total
+PASS float total
+PASS legacy
+PASS pending
+PASS expired
+PASS price drift
+PASS declined
+PASS estimate
+PASS exact current after expired proposal
+== tests/php/otp_lockout_test.php
+PASS attempt 1 does not lock yet
+PASS attempt 2 does not lock yet
+PASS attempt 3 does not lock yet
+PASS attempt 4 does not lock yet
+PASS attempt at the threshold locks
+PASS attempt past the threshold still locks
+PASS threshold is a sane positive number
+PASS send limit is a sane positive number
+PASS send window is at least the IP-keyed window (300s)
+PASS window_start aligns to the configured window
+PASS window_start never lands after now
+PASS send_otp checks the phone-keyed limit
+PASS send_otp responds OTP_PHONE_LOCKED when exceeded
+PASS verify_otp tracks the attempt counter
+PASS verify_otp responds OTP_LOCKED when exceeded
+PASS verify_otp never logs the code (still true after the lockout change)
+
+All tests passed.
+== tests/php/payment_copy_test.php
+PASS payment wording (275 files)
+PASS kullanim-kosullari
+PASS on-bilgilendirme
+PASS mesafeli-sozlesme
+PASS in-app legal wording
+== tests/php/payment_expiry_test.php
+PASS success after expiry -> LATE_SUCCESS (kept for refund)
+PASS failed after expiry -> DUPLICATE (nothing to do)
+PASS a second success after LATE_PAID -> DUPLICATE (idempotent)
+PASS expiry never turns into a hold: failed job cannot receive funds
+PASS only FAILED/EXPIRED are fail statuses
+PASS dry run lists the abandoned job and changes nothing
+PASS only the payment past the grace period expires
+PASS escrow row EXPIRED, not marked as provider-verified
+PASS job PAYMENT_FAILED and its code freed for a new attempt
+PASS lead reopened for offers
+PASS accepted offer back to PENDING, others untouched
+PASS payment within the grace keeps its lock
+PASS held money is never touched
+PASS running again changes nothing (idempotent)
+PASS late success kept as LATE_PAID with the charged amount
+PASS late charge is recorded at the actual amount, never inflated
+PASS the job stays failed: no money enters the pool
+PASS callback applies LATE_SUCCESS inside its transaction
+PASS cron is CLI only and supports a dry run
+PASS recording a refund needs FINANCE, CSRF and a reason
+PASS only a LATE_PAID row can be marked refunded, under lock
+PASS the refund record is audited with the amount
+PASS a provider refund reference is required
+
+ALL PASS
+== tests/php/payment_gateway_test.php
+PASS empty provider throws without ALLOW_FAKE_GATEWAY
+PASS unknown provider throws even with ALLOW_FAKE_GATEWAY=1
+PASS explicit fake + ALLOW_FAKE_GATEWAY=1 selects fake
+PASS fake checkout succeeds
+PASS fake checkout needs no redirect
+PASS fake checkout has no payment url
+PASS fake checkout reference is traceable
+PASS fake checkout recorded
+PASS fake retrieveStatus reports held for its own reference
+PASS fake retrieveStatus is null for an unknown reference
+PASS fake refund succeeds
+PASS fake refund reference is non-empty
+PASS fake refund recorded
+PASS reset clears checkouts
+PASS reset clears refunds
+PASS fake webhook signature matches verify_webhook_hmac
+PASS fake webhook signature rejects a wrong one
+PASS payment_webhook.php exists
+PASS payment_webhook.php verifies through the gateway
+PASS payment_webhook.php no longer calls verify_webhook_hmac directly
+
+All tests passed.
+== tests/php/payout_batch_test.php
+PASS amount tr format
+PASS amount pads kurus
+PASS formula cell neutralised
+PASS plain cell kept
+PASS no provider approval, no bank rows
+PASS no missing profiles
+PASS one row per pro
+PASS pro 2 summed (88000 + 17601)
+PASS iban decrypted
+PASS iban normalised (no spaces)
+PASS description carries batch code
+PASS rows total equals batch net
+PASS draft profile reported missing
+PASS no profile reported missing
+PASS job without pro reported missing as 0
+PASS csv starts with utf-8 bom
+PASS csv header
+PASS csv row 1
+PASS csv neutralises formula in name
+PASS csv has header + 2 rows
+PASS reference ok
+PASS reference too short
+PASS reference rejects spaces/quotes
+PASS remove failed ok
+PASS failed item gone
+PASS totals recomputed and conserved
+PASS no failures keeps all
+PASS all failed leaves empty
+PASS unknown tx rejected
+PASS conservation violation detected
+PASS net by pro sums and skips no-pro
+
+ALL PASS
+PASS no decision: held amount split 88/12
+PASS partial settlement: only the decided share is payable
+PASS partial settlement: payable + refund = held
+== tests/php/payout_change_test.php
+PASS valid VKN
+PASS VKN with a wrong check digit is refused
+PASS tax id kind: bad VKN is neither
+PASS IBAN/tax change refused while money is on its way
+PASS owner is told about a change
+PASS payout TCKN must match KYC
+== tests/php/payout_test.php
+PASS valid TR iban
+PASS spaces and lower case are tolerated
+PASS wrong check digits
+PASS one digit changed
+PASS too short
+PASS too long
+PASS foreign iban refused
+PASS letters in body refused
+PASS mask keeps TR+check and last 4
+PASS mask length equals iban length
+PASS mask of a short value is all stars
+PASS last4
+PASS tckn recognised
+PASS tckn with spaces
+PASS bad tckn checksum refused
+PASS vkn recognised
+PASS 9 digits refused
+PASS 12 digits refused
+PASS letters refused
+PASS tax hash fails closed when identity hash key missing
+PASS tax hash is keyed HMAC-SHA256 of digits (not raw SHA-256)
+PASS key decodes to 32 bytes
+PASS blob is nonce+tag+ciphertext
+PASS blob fits VARBINARY(255)
+PASS blob does not contain the iban
+PASS round trip
+PASS encrypt normalises the iban
+PASS fresh nonce per call
+PASS tampered blob throws
+PASS wrong key throws
+PASS truncated blob throws
+PASS missing env key throws a message naming the var
+PASS short key refused
+PASS non-base64 key refused
+PASS env key is used when no key is passed
+PASS good payload has no errors
+PASS values normalised
+PASS vkn payload accepted
+PASS short name refused
+PASS long name refused
+PASS 150 chars accepted
+PASS missing name refused
+PASS bad tax id refused
+PASS bad iban refused
+PASS empty payload has three errors
+PASS errors carry no values for the failed field
+PASS no row is not ready
+PASS READY is ready
+PASS ACTIVE is ready
+PASS DRAFT is not ready
+PASS PROVIDER_PENDING is not ready
+PASS REJECTED is not ready
+PASS first save -> READY
+PASS provider NONE -> READY
+PASS provider set -> PROVIDER_PENDING
+PASS legacy key when no row
+PASS legacy key when provider NONE
+PASS legacy key when provider set but key empty
+PASS provider key wins
+PASS payload is masked only
+PASS payload fields
+PASS payload never leaks the iban
+PASS placeholder for explicit fake testing only
+PASS no provider blocks real checkout and mobile ready flag
+PASS matching accepted provider and route
+PASS changed offer binding blocks checkout
+PASS requires provider
+PASS requires status
+PASS requires sub_merchant_key
+PASS requires transfer_method
+PASS requires provider_acceptance_ref
+PASS requires provider_accepted_at
+PASS renewed acceptance changes binding
+PASS no acceptance reference or merchant key in mobile profile
+
+All tests passed.
+== tests/php/paytr_callback_test.php
+PASS pending payment can fail
+PASS pending payment can be held
+PASS failed payment is terminal
+PASS held funds cannot fail
+PASS success on pending -> HOLD
+PASS unverified excess blocked
+PASS confirmed surcharge accepted
+PASS one kurus excess blocked
+PASS tiny amounts stay exact
+PASS exact query result matches
+PASS reject inconsistent test_mode
+PASS reject inconsistent merchant_oid
+PASS reject inconsistent currency
+PASS reject inconsistent payment_total
+PASS reject inconsistent payment_amount
+PASS reject inconsistent taksit
+PASS reject inconsistent returns
+PASS reject inconsistent status
+PASS less than price -> AMOUNT_MISMATCH
+PASS failed on pending -> FAIL
+PASS repeat success after HOLD -> DUPLICATE
+PASS late failed after HOLD -> DUPLICATE (money stays held)
+PASS repeat failed after FAIL -> DUPLICATE
+PASS unknown merchant_oid -> UNKNOWN_ORDER
+PASS charged but job moved on -> LATE_SUCCESS (refund, never drop)
+PASS failed but job moved on -> STATE_CONFLICT
+PASS unknown status -> UNKNOWN_STATUS
+PASS return urls under /payment/return
+PASS phone placeholder email replaced
+PASS buyer keeps name/phone/city
+PASS buyer ok url
+PASS real email kept
+PASS missing email -> placeholder
+PASS pending row is PENDING and unverified
+PASS pending row needs a reference
+PASS failed job code fits request_code(32)
+PASS split is kurus-exact
+PASS split never loses a kurus
+PASS fake provider code
+PASS paytr provider code
+PASS K3-3 failed WORKSHOP payment removes workshop snapshot from lead_addresses
+PASS K3-3 failed CUSTOMER payment keeps customer private address in lead_addresses
+
+ALL PASS
+== tests/php/paytr_gateway_test.php
+PASS merchant_oid strips dashes
+PASS merchant_oid max 64
+PASS kurus to decimal
+PASS kurus to decimal pads
+PASS kurus to decimal small
+PASS placeholder email
+PASS callback hash matches reference
+PASS callback verifies
+PASS malformed signed callback amount rejected
+PASS malformed signed callback amount rejected
+PASS malformed signed callback amount rejected
+PASS malformed signed callback amount rejected
+PASS malformed signed callback amount rejected
+PASS array field rejected
+PASS tampered amount rejected
+PASS tampered status rejected
+PASS missing hash rejected
+PASS empty secret rejected
+PASS verifyWebhookSignature reads form body
+PASS verifyWebhookSignature rejects json body
+PASS basket encodes title, decimal price, qty
+PASS token hash matches reference
+PASS amount sent in kurus
+PASS test mode on by default
+PASS no secret in request
+PASS checkout without buyer fails closed
+PASS checkout requires 3DS
+PASS provider reference is merchant_oid
+PASS payment url is iframe url
+PASS token endpoint called
+PASS token failure is a failure intent
+PASS garbage reply is a failure intent
+PASS refund ok
+PASS refund amount is decimal TL
+PASS refund hash matches reference
+PASS refund error is a failure
+PASS zero refund rejected without a call
+PASS status success is HELD
+PASS status hash matches reference
+PASS status not found is null
+PASS status transport failure is ERROR
+PASS paytr without credentials throws
+PASS paytr with credentials selected
+PASS live mode only when PAYTR_TEST_MODE=0
+PASS any other value stays test mode
+
+ALL PASS
+== tests/php/photo_posts_test.php
+PASS keeps photos[i] order
+PASS single file layout accepted
+PASS empty slots are skipped
+PASS no photos: error
+PASS only empty slots: error
+PASS 11 photos: error
+PASS 10 photos: ok
+PASS nested arrays rejected
+PASS own file name gives a URL
+PASS path traversal rejected
+PASS other extensions rejected
+PASS null stays null
+PASS re-encoded to JPEG
+PASS longest side capped at 1440
+PASS avatar default still 512
+PASS garbage is refused
+PASS video post: no photos
+PASS photo post: photos in position order
+PASS bad stored names never reach the client
+PASS CSRF, honeypot, rate limit, login
+PASS every photo validated and re-encoded before any write
+PASS re-encoded at the photo size
+PASS written files removed when the DB insert fails
+PASS stored as a PHOTO post
+PASS hashtags + mentions
+PASS feed returns photos
+PASS profile lists return photos
+== tests/php/post_gifts_test.php
+PASS no level below 100 likes / 5 jobs
+PASS bronze at 100 likes
+PASS bronze at 5 jobs with few likes
+PASS silver at 1000 likes
+PASS silver at 25 jobs
+PASS gold at 10000 likes
+PASS gold at 100 jobs
+PASS unverified pro never receives
+PASS bronze unlocks standard only
+PASS silver adds pro
+PASS gold unlocks all
+PASS null level unlocks nothing
+PASS catalog is the cluster ladder + universal gifts
+PASS standard gift open at silver
+PASS pro gift open at silver
+PASS legend gift locked at silver
+PASS catalog cheapest first
+PASS every cluster of the app has a ladder
+PASS universal gift allowed at bronze
+PASS legend gift refused at bronze
+PASS legend gift allowed at gold
+PASS other cluster gift refused
+PASS nothing allowed without a level
+PASS unknown gift refused
+PASS progress below bronze names bronze next
+PASS silver post points at gold
+PASS gold has no next level
+PASS unverified flagged
+PASS split 1x1 conserves kuruş
+PASS split 5x3 conserves kuruş
+PASS split 10x7 conserves kuruş
+PASS split 333x1 conserves kuruş
+PASS split 1000x100 conserves kuruş
+PASS 15% fee rounded half up (1 jeton → 50 kuruş → fee 8)
+PASS 100 jeton → 5000 kuruş → fee 750, net 4250
+PASS sending stays closed without a wallet
+PASS endpoint checks the guard before writing to the ledger
+PASS endpoint refuses self-gifting
+PASS endpoint checks the level before the ledger
+PASS endpoint hides hidden/suspended posts
+PASS GET returns the ladder with lock flags
+PASS feed omits giftLevel when gifts are disabled
+PASS feed omits totalGiftCoins when gifts are disabled
+PASS feed omits giftCoinsTotal when gifts are disabled
+PASS profile omits giftLevel when gifts are disabled
+PASS profile omits totalGiftCoins when gifts are disabled
+PASS profile omits giftCoinsTotal when gifts are disabled
+PASS profile post omits giftLevel when gifts are disabled
+PASS profile post omits totalGiftCoins when gifts are disabled
+PASS profile post omits giftCoinsTotal when gifts are disabled
+PASS profile preserves job and like counts
+PASS migration adds the ledger and the post total
+PASS schema has the ledger and the post total
+PASS app knows BRONZE thresholds
+PASS app knows SILVER thresholds
+PASS app knows GOLD thresholds
+PASS app gates sending behind USTANOMI_GIFTS on a real server
+
+All tests passed.
+== tests/php/private_media_test.php
+PASS lead owner sees the photo
+PASS a pro sees an open lead photo
+PASS another customer does not
+PASS guest does not
+PASS targeted lead: other pro does not
+PASS accepted lead: assigned pro still sees
+PASS accepted lead: other pro no longer
+PASS evidence: both parties
+PASS evidence: nobody else
+PASS ID_CARD never served here, not even to its owner
+PASS CERTIFICATE never served here, not even to its owner
+PASS KYC_DOCUMENT never served here, not even to its owner
+PASS lead photo URL goes through media.php
+PASS .htaccess denies uploads/documents and uploads/dm
+PASS documents folder denies everything
+PASS dev router denies them too
+PASS evidence URLs go through media.php
+== tests/php/pro_details_test.php
+PASS valid hours
+PASS string hours accepted
+PASS midnight close (24) ok
+PASS unknown mode rejected
+PASS close before open rejected
+PASS equal hours rejected
+PASS out of range rejected
+PASS non-numeric rejected
+PASS invalid input yields no values
+PASS item kept as stored shape
+PASS numeric string price ok, 2 decimals
+PASS unknown pricing type -> FIXED
+PASS empty title rejected
+PASS 61-char title rejected
+PASS 60-char title ok
+PASS zero / negative / huge price rejected
+PASS non-numeric price rejected
+PASS control chars stripped from title
+PASS angle brackets are stripped, ampersand kept
+PASS unknown keys are not stored
+PASS non-array row rejected
+PASS valid menu
+PASS empty menu is valid (clears it)
+PASS one bad row rejects the whole menu and names the row
+PASS more than 12 rows rejected
+PASS 12 rows ok
+PASS non-list rejected
+PASS null / empty / garbage read as empty
+PASS unusable stored rows are skipped
+PASS read is capped at 12
+PASS AUTO inside hours
+PASS AUTO outside hours
+PASS OPEN / 24-7 always, CLOSED never
+PASS istanbul hour is UTC+3
+
+ALL PASS
+== tests/php/pro_public_test.php
+PASS reject invalid handle 0
+PASS reject invalid handle 1
+PASS reject invalid handle 2
+PASS reject invalid handle 3
+PASS reject invalid handle 4
+PASS reject invalid handle 5
+PASS reject invalid handle 6
+PASS reject invalid handle 7
+PASS reject invalid handle 8
+PASS reject invalid handle 9
+PASS reject invalid handle 10
+PASS accept length 2
+PASS accept length 7
+PASS accept length 64
+PASS exact allowlist, handle fallback, nested menu, unescaped ampersands
+PASS no private fields
+PASS partial match
+PASS missing account
+PASS case-insensitive collation cannot bypass exact match
+PASS hidden is_suspended=1
+PASS hidden is_active=0
+PASS hidden deleted_at='2026-01-01'
+PASS hidden deletion_requested_at='2026-01-01'
+PASS hidden role='CUSTOMER'
+PASS bad legacy price JSON
+PASS phone masked
+== tests/php/profession_catalog_parity_test.php
+PASS professions.dart defines kProfessionClusters
+PASS parsed non-empty Dart profession catalog
+PASS every Dart profession maps into PHP SERVICE_PROFESSIONS
+PASS every PHP SERVICE_PROFESSIONS entry exists in Dart kProfessionClusters
+
+All tests passed.
+== tests/php/profile_test.php
+PASS name whitespace collapsed
+PASS city kept
+PASS customer may pick a handle, pro fields ignored
+PASS name too short
+PASS name with markup rejected
+PASS city too long
+PASS bad handle rejected (dot)
+PASS handle normalised
+PASS title trimmed
+PASS unknown custom title rejected
+PASS amp normalized in professionTitle
+PASS R-6 catalog professionTitle stays unescaped and legacy free-text is escaped
+PASS Mobilya Montaj kept distinct from Özel Mobilya & İç Mimari
+PASS WORKSHOP requires workshopAddress when empty sent
+PASS empty optional fields are omitted
+PASS district trimmed and kept
+PASS district absent → not in values
+PASS district empty → cleared ('')
+PASS district too long rejected
+PASS district with markup rejected
+PASS customers may set a district too (future use)
+PASS work mode upper-cased and kept
+PASS warranty months kept
+PASS warranty as digit string accepted
+PASS warranty 0 clears
+PASS warranty over 60 rejected
+PASS warranty negative / text rejected
+PASS unknown work mode rejected
+PASS absent work mode / warranty untouched
+PASS customers ignore work mode
+PASS K3 primary area for legacy clients
+PASS invalid districts
+PASS invalid districts
+PASS invalid districts
+PASS invalid districts
+PASS non-pro cannot set coverage
+PASS payload carries workMode and warrantyMonths
+PASS payload defaults work mode to ONSITE
+PASS migration adds work_mode and warranty_months
+PASS schema: pro_social_profiles.district has no placeholder default
+PASS migration drops the Kadıköy placeholder
+PASS me.php stores district on update and become_pro
+PASS me.php loads district
+PASS me.php stores and loads work mode + warranty
+PASS schema has work_mode + warranty_months
+PASS payload escapes name
+PASS payload returns unescaped catalog professionTitle and match flag
+PASS payload masks phone
+PASS payload carries district ("" when unset)
+PASS payload escapes district
+PASS payload prefixes handle
+PASS payload without profile
+PASS short phone fully masked
+PASS bio accepted for any role, trimmed
+PASS empty bio clears it (null)
+PASS no bio key -> bio untouched
+PASS bio over 300 chars refused
+PASS bio with markup refused
+PASS payload carries escaped bio
+PASS payload carries counts as ints
+PASS payload without stats: zeros and null bio
+PASS no avatar -> avatarUrl null
+PASS avatar -> public /uploads/avatars URL
+PASS odd stored name is never turned into a URL
+
+All tests passed.
+== tests/php/push_test.php
+PASS service account read, default token_uri
+PASS incomplete service account rejected
+PASS missing file rejected
+PASS jwt has three parts
+PASS jwt claims: issuer, scope, audience, one hour
+PASS jwt signature verifies with the public key
+PASS access token traded with a jwt-bearer grant
+PASS token failure throws without echoing the body
+PASS title/body unescaped for the lock screen
+PASS data carries id, type and link as strings
+PASS badge and channel set
+PASS 200 ok
+PASS UNREGISTERED drops the token
+PASS invalid registration token drops it
+PASS other invalid argument is a failed message
+PASS sender mismatch drops the token
+PASS 401 is our credentials
+PASS 429, 503 and network error retry
+PASS backoff doubles: 1, 2, 4 minutes
+PASS a user with a device gets a queued push
+PASS a user without a device: in-app only, no queue row
+PASS a muted type is neither stored nor pushed
+PASS a rolled-back action pushes nothing
+PASS worker sends to every device of the user
+PASS delivered row marked SENT, dead token removed
+PASS nothing due: no FCM call, no token fetched
+PASS 503: stays PENDING with a later attempt
+PASS not resent before its time
+PASS last attempt failing marks it DEAD
+PASS 401 stops the run and keeps the row as it was
+push worker: FCM refused our credentials (HTTP 401)
+PASS a push older than an hour expires unsent
+PASS inactive account: no FCM call
+PASS device removed before sending: DEAD "no device", no call
+PASS prune removes finished rows older than a week only
+PASS worker is CLI only and single-instance
+PASS worker never prints the service account
+PASS schema has push_outbox with cascades
+
+ALL PASS
+== tests/php/refund_wiring_test.php
+PASS executor calls the gateway refund
+PASS executor refunds whenever customer_refund_kurus > 0 (full or partial)
+PASS executor writes refund_reference
+PASS refund happens after commit (outside the DB transaction)
+PASS admin/escrow.php executes through it
+PASS admin/disputes.php executes through it
+PASS admin/disputes.php no longer refunds directly
+PASS migration exists
+PASS migration adds refund_reference to escrow_transactions
+PASS schema.sql exists
+PASS schema.sql declares refund_reference on escrow_transactions
+
+All tests passed.
+== tests/php/request_races_test.php
+PASS the early duplicate check and the race fallback share one reply
+PASS private address is part of the lead transaction
+PASS retry reads only after rolling back
+PASS a unique-key clash on the insert answers with the first lead
+PASS other insert errors still surface
+PASS evidence cap re-counted under a lock on the job
+PASS lead photo cap re-counted under a lock on the lead
+PASS over the cap: rolled back and the stored file removed
+PASS lock taken before the insert, released after it
+PASS a failed upload never leaves a transaction open
+
+ALL PASS
+== tests/php/retention_test.php
+PASS SD-4 retention durations match §2.5 specification exactly
+PASS retention never deletes from ledger_transactions
+PASS retention never deletes from escrow_transactions
+PASS retention never deletes from service_requests
+PASS retention never deletes from users
+PASS retention never deletes from user_consents
+PASS retention never deletes from admin_audit_log
+PASS retention never deletes from checkout_agreements
+PASS retention never deletes from payout_batches
+PASS retention never deletes from payout_settlements
+PASS SD-1 retention CLI calls defined retention_uploads_root() and requires CLI SAPI
+PASS dry-run counts all 10 expired classes without deleting
+PASS apply deletes exact expired counts across batches
+PASS SD-4 lead_addresses purged only on aged CANCELLED/EXPIRED lead
+PASS SD-4 Class B blanks text & removes evidence file while preserving service_requests row and amounts
+PASS fresh DB rows and protected tables preserved
+PASS orphan DM file deleted while fresh & attached DM files kept
+PASS aged quarantine media deleted, empty subdir pruned, fresh & _removed root preserved
+PASS second retention run is idempotent
+
+All tests passed.
+== tests/php/review_phone_test.php
+PASS parses comma list to digits
+PASS empty list matches nobody
+PASS garbage entries dropped
+PASS duplicates collapsed
+PASS e164 phone matches
+PASS national 05xx form matches
+PASS bare 5xx form matches
+PASS spaced form matches
+PASS other phone rejected
+PASS empty phone rejected
+PASS explicit empty env ignores getenv
+PASS six digit code accepted
+PASS padded code trimmed
+PASS short code rejected
+PASS non-digit code rejected
+PASS empty code rejected
+PASS review phone gets fixed code
+PASS normal phone gets null
+PASS review phone without code gets null
+PASS review phone with bad code gets null
+PASS review login accepted
+PASS review login trims code
+PASS wrong code refused
+PASS fixed code refused for other phone
+PASS refused when code unset
+PASS refused when list empty
+PASS send_otp uses the helper
+PASS verify_otp uses the helper
+PASS send_otp never logs the code
+PASS verify_otp never logs the code
+PASS masks contiguous 05xx mobile
+PASS masks +90 spaced mobile
+PASS masks 0090 mobile
+PASS masks parenthesized and dashed 0(5xx) mobile
+PASS masks bare spaced 5xx mobile
+PASS masks landline 0212 / 0312 format
+PASS preserves dates, prices, kurus and short numbers
+PASS preserves 11+ digit order/iban sequences without false slice
+PASS normalize_comment_body masks phone before DB insert
+PASS comment_row masks legacy unmasked phones on read
+PASS validate_review_payload masks phone in review comment
+PASS validate_review_reply masks phone in pro reply
+PASS review_row masks legacy phones in both comment and reply
+PASS api/social.php routes comments through normalize_comment_body and comment_row
+PASS api/reviews.php routes create/update/reply through validate_review_payload, validate_review_reply and review_row
+
+All tests passed.
+== tests/php/reviews_test.php
+PASS valid payload has no errors
+PASS stars cast to int
+PASS comment whitespace collapsed
+PASS empty comment becomes null
+PASS missing comment becomes null
+PASS stars 1 accepted
+PASS stars 0 rejected
+PASS stars 6 rejected
+PASS non-numeric stars rejected
+PASS float stars rejected
+PASS comment over 1000 chars rejected
+PASS comment of 1000 chars accepted
+PASS reply normalised
+PASS empty reply rejected
+PASS long reply rejected
+PASS customer of a released job may review
+PASS allowed has no reason
+PASS pro may not review own job
+PASS stranger may not review
+PASS stranger gets "not found" (no job leak)
+PASS anonymous may not review
+PASS missing job rejected
+PASS second review rejected
+PASS second review has its own reason
+PASS state PENDING_PAYMENT not reviewable
+PASS state FUNDS_HELD_IN_POOL not reviewable
+PASS state WORK_IN_PROGRESS not reviewable
+PASS state DISPUTED not reviewable
+PASS job without a pro not reviewable
+PASS reviewable states: released or refunded
+PASS a refunded job can still be rated
+PASS edit window is 30 days
+PASS REVIEW_SELECT loads party and job columns for ownership and edit checks
+PASS reviewer may update and delete; rating recomputed
+PASS a review older than the window cannot be changed
+PASS edited_at column migration + schema
+PASS dispute evidence needs a job, is capped per uploader and stops after the decision
+PASS decision notification opens the dispute screen
+PASS jobs carry a payment reference and time (receipt)
+PASS dispute GET carries the job itself
+PASS pro may reply once
+PASS reviewer may not reply
+PASS stranger may not reply
+PASS missing review rejected
+PASS second reply rejected
+PASS hidden review cannot be answered
+PASS rating sql updates pro_social_profiles
+PASS rating sql sets both columns
+PASS rating sql counts VISIBLE reviews only
+PASS rating sql binds :pro exactly once
+PASS rating sql uses double quotes inside single-quoted PHP
+PASS masks surname
+PASS masks multi-part surname
+PASS single name kept
+PASS empty name falls back
+PASS public viewer sees masked name
+PASS empty reply is null
+PASS stars cast
+PASS public viewer does not receive jobId or reviewerUserId keys
+PASS reviewer sees own full name, mine flag, jobId and reviewerUserId
+PASS pro sees full name, jobId and reviewerUserId
+PASS anonymous viewer masked and stripped of jobId/reviewerUserId
+
+All tests passed.
+== tests/php/schema_portable_test.php
+PASS schema.sql is readable
+PASS no CREATE DATABASE statement
+PASS no USE <db> statement
+PASS no hardcoded ustanomi_db name
+PASS still defines the users table
+
+All tests passed.
+== tests/php/service_warranty_test.php
+PASS empty cannot opt in
+PASS pro opt-in
+PASS old wording requires new terms
+PASS no claims in notes
+PASS app and API terms Ek garanti yok
+PASS snapshot freezes terms
+PASS hash protects terms
+PASS app and API terms 6 ay usta işçilik garantisi
+PASS snapshot freezes terms
+PASS hash protects terms
+== tests/php/session_lifetime_test.php
+PASS gc_maxlifetime is set from USTANOMI_SESSION_LIFETIME (30 days default)
+PASS cookie lifetime follows the same value
+PASS never below one hour
+PASS documented in the deploy guide
+
+All tests passed.
+== tests/php/session_login_test.php
+PASS user subject
+PASS ipv4 subject
+PASS ipv6 collapsed to /64
+PASS different /64 differ
+PASS empty ip handled
+PASS window start aligned
+PASS same window within period
+PASS next window after period
+PASS window of 0 seconds does not divide by zero
+PASS ignores XFF by default
+PASS uses first XFF hop behind proxy
+PASS rejects garbage XFF
+PASS e164 from '+90 532 123 45 67'
+PASS e164 from '0532 123 45 67'
+PASS e164 from '[test numarası]'
+PASS e164 from '[test numarası]'
+PASS placeholder email is deterministic
+PASS display name uses last 4
+PASS unusable hash verifies nothing obvious
+
+All tests passed.
+== tests/php/settlement_test.php
+PASS T13 post-commission share 220000, bank net 215417
+PASS commission leaves tax base unchanged
+PASS documented exception
+PASS EXEMPTION_REASON_REQUIRED
+PASS TAX_STATUS_REQUIRED
+PASS INVALID_DOCUMENT_REFERENCE
+PASS INVALID_DOCUMENT_REFERENCE
+PASS INVALID_KURUS
+PASS INVALID_SETTLEMENT_BASE
+PASS NONPOSITIVE_BANK_NET
+PASS round half up only at final kurus
+PASS PARTIAL_BANK_TRANSFER_RESULT
+PASS BANK_AMOUNT_MISMATCH
+PASS bank result and notification agree
+PASS failed transfer returned in full
+PASS file uses net after deductions
+== tests/php/sms_fallback_test.php
+PASS disabled without the env switch
+PASS only exactly "1" enables it
+PASS enabled with 1
+PASS NEW_OFFER is sms eligible
+PASS NEW_OFFER is a known marketplace event
+PASS OFFER_ACCEPTED is sms eligible
+PASS OFFER_ACCEPTED is a known marketplace event
+PASS JOB_APPROVED is sms eligible
+PASS JOB_APPROVED is a known marketplace event
+PASS JOB_DISPUTED is sms eligible
+PASS JOB_DISPUTED is a known marketplace event
+PASS JOB_RESOLVED is sms eligible
+PASS JOB_RESOLVED is a known marketplace event
+PASS PAYOUT_SENT is sms eligible
+PASS PAYOUT_SENT is a known marketplace event
+PASS OFFER_REJECTED never becomes an sms
+PASS LEAD_CANCELLED never becomes an sms
+PASS NEW_LEAD_FOR_YOU never becomes an sms
+PASS JOB_STARTED never becomes an sms
+PASS KYC_APPROVED never becomes an sms
+PASS NEW_LIKE never becomes an sms
+PASS NEW_MESSAGE never becomes an sms
+PASS NEW_FOLLOWER never becomes an sms
+PASS text wraps the title
+PASS turkish letters transliterated
+PASS ascii only
+PASS fits one segment (160)
+PASS empty title still says something
+PASS NEW_OFFER sms has no amount or person name
+PASS OFFER_ACCEPTED sms has no amount or person name
+PASS JOB_APPROVED sms has no amount or person name
+PASS JOB_DISPUTED sms has no amount or person name
+PASS JOB_RESOLVED sms has no amount or person name
+PASS PAYOUT_SENT sms has no amount or person name
+PASS turkish mobile ok
+PASS landline / foreign / raw rejected
+PASS unread after the delay -> SEND
+PASS before the delay -> WAIT
+PASS read -> SKIP_READ (even before the delay)
+PASS older than a day -> SKIP_STALE
+PASS user gone -> SKIP_USER
+PASS suspended -> SKIP_USER
+PASS inactive -> SKIP_USER
+PASS opted out -> SKIP_OPTOUT
+PASS bad phone -> SKIP_PHONE
+PASS third sms today still goes
+PASS daily limit reached -> SKIP_QUOTA
+PASS same notification already texted -> SKIP_DUPLICATE
+PASS opted-out user is settled at once, not kept waiting
+PASS limits as agreed (10 min, 3 a day)
+
+ALL PASS
+== tests/php/sms_sender_test.php
+PASS fake sender reports ok
+PASS fake sender records the send
+PASS reset clears the log
+PASS unset provider defaults to fake
+PASS unknown provider falls back to fake
+PASS explicit fake selects fake
+PASS netgsm without env throws
+PASS netgsm selected via factory once env is set
+PASS netgsm request strips the leading + from gsmno
+PASS netgsm request carries the sender header
+PASS netgsm request never drops the message
+PASS iletimerkezi without env throws
+PASS iletimerkezi selected via factory once env is set
+PASS iletimerkezi request never sets iys for OTP
+PASS iletimerkezi request carries the number without +
+PASS iletimerkezi request never drops the message
+PASS send_otp.php exists
+PASS send_otp has a reviewCode if/else split
+PASS non-review branch calls the real sender
+PASS review branch never calls the real sender
+
+All tests passed.
+== tests/php/social_guards_test.php
+PASS dotted mention does not hit a shorter handle
+PASS plain mention still works
+PASS trailing dot is punctuation
+PASS e-mail is not a mention
+PASS like/save refuse a blocked pair
+PASS follow checks the account is not suspended or closed
+PASS follow notification at most once a day per follower
+PASS post owner may delete comments under their post
+PASS a verified phone signs in its owner even over another session
+PASS the old session data is dropped on switch
+PASS phone rate limit fails closed
+PASS photo post: retry key returns the existing post
+PASS photo post: key validated
+PASS migration adds the unique key
+PASS schema.sql has it too
+PASS a clip deleted by its owner can be shared again
+PASS poster and trim runs have a timeout
+PASS work_with_you is retired
+PASS feed carries author name, city, rating, badge, comment count
+PASS feed skips text-only rows
+== tests/php/social_test.php
+PASS trims comment
+PASS strips control chars, keeps newline
+PASS collapses blank lines
+PASS rejects empty
+PASS rejects too long
+PASS accepts 500 multibyte chars
+PASS id from string
+PASS id rejects zero/negative/sql
+PASS handle strips @ and lowercases
+PASS handle rejects path
+PASS id list dedupes and caps
+PASS increment sql
+PASS decrement floors at zero
+PASS rejects injected column
+PASS toggles are like/save/repost/follow
+PASS save has no counter
+PASS repost increments reposts_count on talent_reposts
+PASS post update trims and strips control chars
+PASS post update price in kuruş
+PASS post update price defaults to zero
+PASS post update rejects short title
+PASS post update rejects 181-char title
+PASS post update accepts 1500-char description
+PASS post update rejects 1501-char description
+PASS post update rejects negative price
+PASS post update rejects non-numeric price
+PASS post update rejects absurd price
+PASS owner of visible post may modify
+PASS other user may not modify
+PASS hidden post is not editable by owner
+PASS deleted post is not editable again
+PASS missing post is not editable
+PASS anonymous may not modify
+PASS comment reports accepted
+
+All tests passed.
+== tests/php/stories_test.php
+PASS image url
+PASS video url
+PASS rejects php name
+PASS rejects traversal
+PASS caption collapses whitespace
+PASS caption capped
+PASS expires after 24 h
+PASS four groups
+PASS own group first
+PASS own stories count as seen
+PASS unseen group before seen ones
+PASS seen groups newest first
+PASS stories keep chronological order
+PASS handle gets @
+PASS empty input
+PASS feed keeps the newest 500 and re-orders oldest first
+PASS view and delete are rate limited
+PASS retry key is honoured before the daily create limit
+PASS audience snapshot is inside the story transaction
+PASS viewers action is owner-only and newest first
+PASS feed carries the owner-only view count
+PASS feed caption is escaped like the create reply
+PASS owner sees viewCount
+PASS others never see viewCount
+PASS STORY reportable
+
+All tests passed.
+== tests/php/story_highlights_test.php
+PASS title trimmed, one line
+PASS long Turkish title (30) ok
+PASS title over 30 rejected
+PASS empty title rejected
+PASS ids: distinct positive ints
+PASS ids: junk rejected
+PASS ids: over the limit rejected
+PASS chosen cover used when visible
+PASS hidden chosen cover: falls back to a visible story
+PASS count is the visible count only
+PASS no visible item: visitor sees nothing
+PASS owner still sees an empty highlight
+PASS close-friends cover flagged for the cookie
+PASS expired story stays playable from a highlight
+PASS owner sees everything
+PASS close friend B sees the private item
+PASS outsider C: private item hidden
+PASS mixed: C gets a visible cover, not the private one
+PASS only-private highlight: C is shown nothing
+PASS private media URL never names the file
+PASS C added later: still no access to the older private story
+PASS B removed from the list: private item gone at once
+PASS remove from one highlight only
+PASS deleting a highlight keeps the story
+PASS deleted story no longer opens from a highlight
+PASS own_story_ids: only mine and not deleted
+PASS own_story_ids: someone else gets nothing
+PASS own_highlight: owner yes, other no
+PASS writes are owner-only with a uniform 404
+PASS create/add accept only my own stories
+PASS writes are rate limited
+PASS cover must be an item of the highlight
+PASS delete removes the collection only
+PASS a block hides all highlights
+PASS list goes through highlight_view
+PASS one highlight: 404 when nothing is visible
+PASS archive is the owner's own only
+PASS expired private media: owner or highlight only, access rule still applies
+PASS a retried create returns the first highlight (clientRequestId)
+PASS duplicate item links are ignored
+PASS migration: one highlight per (owner, request key)
+PASS titles go out as plain JSON text, not HTML-escaped
+== tests/php/story_stickers_test.php
+PASS no sticker: null
+PASS text sticker
+PASS unknown colour falls back to white
+PASS y is clamped to 0.1..0.9
+PASS missing y defaults to 0.7
+PASS poll keeps two options
+PASS poll with one option rejected
+PASS poll with three options rejected
+PASS empty option rejected
+PASS long option rejected
+PASS empty text rejected
+PASS over 80 chars rejected
+PASS control characters become spaces
+PASS unknown type rejected
+PASS broken JSON rejected
+PASS extra keys never stored
+PASS stored broken sticker reads as none
+PASS counts per option
+PASS my vote
+PASS bad option index ignored
+PASS feed story has its sticker
+PASS vote: rate limited, POLL story only, blocks respected
+PASS vote: once per person
+PASS vote: owner cannot vote, option 0/1 only
+PASS answer: QUESTION story only, rate limited
+PASS answers: owner only, uniform 404
+PASS answers hide blocked users
+PASS create validates the sticker
+PASS expired stories take no votes / answers
+== tests/php/suspension_test.php
+PASS flag 1 is suspended
+PASS flag "1" is suspended
+PASS flag 0 is not
+PASS missing column is not
+PASS reason alone does not suspend
+PASS status error
+PASS success false
+PASS errorCode
+PASS legacy error key
+PASS reason as message
+PASS default message when null
+PASS default message when blank
+PASS message capped at 500
+PASS payload is JSON-safe
+PASS filter references column
+PASS filter checks flag
+PASS filter is a NOT EXISTS
+PASS bare column accepted
+PASS rejects injected column
+PASS destroy without session is silent
+
+All tests passed.
+== tests/php/test_deployment_test.php
+PASS valid test site
+PASS valid G3 site
+PASS other panel tenant
+PASS panel suffix
+PASS panel wrong site
+PASS panel remote host
+PASS wrong profile
+PASS unrelated uploads
+PASS remote database
+PASS production database
+PASS panel prefix
+PASS root user
+PASS missing password
+PASS production origin
+PASS plain HTTP
+PASS real gateway
+PASS fake gateway disabled
+PASS real SMS
+PASS SMS fallback
+PASS push enabled
+PASS payment key present
+PASS missing marker
+== tests/php/user_blocks_test.php
+PASS filter is a NOT EXISTS on user_blocks
+PASS filter names the author column
+PASS filter names the viewer placeholder
+PASS placeholder appears exactly once
+PASS both directions are covered
+PASS unaliased column accepted
+PASS rejects injected author column
+PASS rejects placeholder without colon
+PASS rejects placeholder with spaces
+PASS distinct placeholders compose
+PASS helpers exist
+
+All tests passed.
+== tests/php/video_delivery_test.php
+PASS duration in ms from the container
+PASS codecs and size read
+PASS iPhone HEVC needs a transcode
+PASS H.264/AAC MP4 is only remuxed (faststart)
+PASS no audio track is fine for a remux
+PASS other containers are transcoded
+PASS audio only: not a video
+PASS garbage: null
+PASS zero duration: null
+PASS transcode: H.264 high 4.1, yuv420p, AAC, faststart
+PASS transcode: capped at 1080 px tall, even sizes
+PASS paths escaped
+PASS remux: stream copy + faststart, no encoder
+PASS ffprobe asks for json format + streams
+PASS timeout wraps the command and kills after a grace period
+PASS timeout at least 10 s
+PASS no timeout tool: command as is
+PASS ffmpeg time limit is 3 minutes
+PASS showcase: server measures the duration
+PASS showcase: measured after the trim, before the DB row
+PASS showcase: too long → file removed, 400
+PASS showcase: delivered file name/mime/size are what is stored
+PASS stories: video measured and delivered too
+PASS stories: shown duration is the measured one
+PASS deploy guide names ffprobe and timeout
+== tests/php/video_hls_test.php
+PASS off by default
+PASS off: no extra columns, no url even for a ready row
+PASS on with =1
+PASS on: columns are selected with the prefix
+PASS a bad prefix selects nothing
+PASS ready row gets the master playlist url
+PASS pending, failed and unqueued rows get none
+PASS an unexpected folder name never reaches a url
+PASS new folder names are 32 hex and differ
+PASS a 1080x1920 portrait source gets 720p and 480p
+PASS widths keep the aspect ratio and are even
+PASS landscape works too
+PASS a 480p source is never upscaled to 720p
+PASS a tiny source gets one stream at its own size
+PASS odd sizes are rounded to even
+PASS an unmeasured source gets nothing
+PASS scales to the rendition height
+PASS H.264 main + AAC stereo
+PASS bitrate, peak and buffer follow the rendition
+PASS a keyframe at every segment start
+PASS VOD playlist with 4 s segments
+PASS segment and playlist paths carry the rendition name
+PASS paths are shell-quoted
+PASS audio is optional (silent clips still convert)
+PASS a hostile rendition name cannot leave the folder
+PASS starts with the HLS header
+PASS lists both renditions, tallest first
+PASS resolution and bandwidth per rendition
+PASS declares the codecs
+PASS one rendition gives a valid one-stream playlist
+
+ALL PASS
+== tests/php/video_trim_test.php
+PASS no trim fields: null
+PASS valid range
+PASS ints accepted
+PASS only one end: rejected
+PASS end before start: rejected
+PASS negative start: rejected
+PASS non-numeric: rejected
+PASS under 1 s: rejected
+PASS exactly 1 s: ok
+PASS over the max length: rejected
+PASS a 60 s window of a longer video: ok
+PASS times in seconds
+PASS no re-encode
+PASS input path escaped
+PASS output path escaped
+PASS no stdin, overwrite
+PASS poster time is passed through
+PASS trim range parsed before the file is read
+PASS no ffmpeg + trim: 503 TRIM_UNAVAILABLE
+PASS a different trim is not a duplicate
+PASS dedupe key is stored
+PASS failed trim removes the file
+PASS size and duration follow the clip
+PASS cover time shifts into the clip
+== tests/php/video_upload_test.php
+PASS mp4 isom
+PASS mp4 mp42
+PASS iPhone mov
+PASS 3gp
+PASS unknown brand rejected
+PASS jpeg rejected
+PASS php polyglot rejected
+PASS short header rejected
+PASS tiny ftyp box rejected
+PASS m4v alias
+PASS mov unchanged
+PASS ini size message
+PASS non-uploaded file rejected
+PASS ini size error surfaces
+PASS url uses PUBLIC_BASE_URL
+PASS url rejects traversal
+PASS url rejects php
+PASS url null passthrough
+PASS jpeg poster
+PASS png poster
+PASS webp poster
+PASS gif rejected as poster
+PASS mp4 rejected as poster
+PASS poster url
+PASS poster url rejects traversal
+PASS ffmpeg: one frame at 0.5s
+PASS ffmpeg: paths quoted
+PASS ffmpeg: width clamped
+PASS missing ffmpeg is null, not an error
+PASS no ffmpeg: generation is false
+PASS M-5 probe_video never mixes stderr into JSON via 2>&1
+
+All tests passed.
+
+passed=92 failed=0
+
+Windows | MySQL 8.0.46 | geçici ustanomi_e2e_mr | çevrim içi servis kullanılmadı. Yerel iki HTTP süreci ve sahte ödeme/SMS sağlayıcıları.
+$ php tests/php_db/author_columns_test.php
+PASS follow (200)
+PASS followers list (200)
+PASS following list (200)
+PASS state (200)
+PASS state knows the follow
+PASS own profile numbers (200)
+PASS feed for you (200)
+PASS feed following (200)
+PASS following feed holds the followed post
+PASS explore search (200)
+PASS public profile (200)
+PASS profile contains the fixture post
+PASS feed omits giftLevel and coin totals
+PASS profile omits giftLevel and coin totals
+PASS like (200)
+PASS save (200)
+PASS liked list (200)
+PASS saved list (200)
+PASS comment (201)
+PASS comments list (200)
+PASS pin comment (post owner) (200)
+PASS delete comment (post owner) (200)
+PASS record view (200)
+PASS record watch (200)
+PASS not interested (200)
+PASS report a post (201)
+PASS gift summary (200)
+PASS update post (owner) (200)
+PASS text post create (201)
+PASS the new post belongs to its author
+PASS story strip (200)
+PASS stories of one account (200)
+PASS mark viewed (200)
+PASS poll vote (200)
+PASS viewers (owner) (200)
+PASS answers (owner) (200)
+PASS archive (owner) (200)
+PASS highlights of an account (200)
+PASS highlight create (owner) (201)
+PASS highlight stories (200)
+PASS highlight items (owner) (200)
+PASS report a story (201)
+PASS story media reaches the row (404)
+PASS delete story (owner) (200)
+PASS message inbox (200)
+PASS delete post (owner) (200)
+PASS delete account (200)
+PASS the follow went with the account
+PASS the deleted account gave its handle back
+
+ALL PASSED
+
+$ bash tests/php_db/run-all.sh
+PASS  admin_user_counters_test.php
+PASS  apple_login_test.php
+PASS  author_columns_test.php
+PASS  avatar_upload_test.php
+PASS  business_admin_test.php
+PASS  client_log_test.php
+PASS  customer_profile_test.php
+PASS  customer_story_test.php
+PASS  dispute_four_eyes_test.php
+PASS  dm_mute_test.php
+PASS  explore_rank_test.php
+PASS  feed_affinity_test.php
+PASS  feed_assembly_test.php
+PASS  feed_controls_test.php
+PASS  feed_rank_test.php
+PASS  feed_stats_test.php
+PASS  feed_watch_test.php
+PASS  g6_schema_raw_load_test.php
+SKIP  g7_dashboard_revenue_test.php  (SKIPPED: no users row to attach fixture service_requests to.)
+PASS  g9_dashboard_payout_test.php
+PASS  like_notification_test.php
+PASS  marketplace_filters_test.php
+PASS  n03_saklama_db_test.php
+PASS  notification_prefs_test.php
+PASS  otp_login_only_test.php
+PASS  payout_paid_test.php
+PASS  pro_details_test.php
+PASS  profile_stats_test.php
+PASS  session_refresh_test.php
+PASS  sms_fallback_test.php
+PASS  t1_checkout_refund_test.php
+PASS  user_handle_test.php
+PASS  user_identities_schema_test.php
+PASS  video_hls_test.php
+
+passed: 33  skipped: 1  failed: 0
+
+G6 şemayı yeniden kurunca örnek kullanıcı kalmadı. Atlanan G7 ayrı bir geçici şemada kullanıcı oluşturularak çalıştırıldı.
+$ php tests/php_db/g7_dashboard_revenue_test.php
+PASS admin: logs in with TOTP
+PASS dashboard: request succeeds
+PASS G7: revenue_today_kurus excludes REFUNDED_TO_CUSTOMER (expected 200000, got 200000)
+PASS G7: revenue_week_kurus excludes REFUNDED_TO_CUSTOMER (expected 200000, got 200000)
+INFO held_in_pool_kurus (tüm DB, sadece bu fixture değil) = 100000
+
+All tests passed.

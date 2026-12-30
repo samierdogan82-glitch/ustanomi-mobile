@@ -1,0 +1,9 @@
+# FP-PARA · 19.12.2026 · codex/finans-para · taban 379b61f
+- [Test çıktıları](FP_PARA_testler.txt) · MySQL 8.0.46 ve PHP 8.2.36 ile izole ortamda checkout_refund, payments, settlement ve payout_export çıkış kodları 0. PHP 19 dosya, Node 45 test ve Biome geçti.
+- FP-K1 · Kayıp yanıtta EXECUTING korunur. İlk talebi oluşturan admin kurtaramaz. İkinci adminin gerekçeli kurtarması kaydedilir. Sahte HTTP ile tam ve kısmi iade başına tek gönderim, eşzamanlı yürütücüye 409 doğrulandı.
+- [PayTR İade API](https://dev.paytr.com/iade-api) ve [Durum Sorgu](https://dev.paytr.com/durum-sorgu) reference_no alanını belgeler. [Hata kodları](https://dev.paytr.com/hata-kodlari) dahil mükerrer referansın reddi teyit edilemedi. Yalnız doğrulanmış boş returns listesinde yeniden gönderilir. Gecikmeli görünürlük riski için canlı öncesi PayTR yazılı teyidi gerekir.
+- FP-O1 ve FP-D2 · Taksit sorgusu kesilince 500 ve PENDING. İncelemede iki farklı admin fiilî tahsilatı kabul eder veya tamamını iade eder. Son kilitli okumada durum değişirse numara korunur, işlem tamamlanmaz.
+- FP-O2 ve FP-O3 · Aynı kullanıcı, anahtar ve teklifte aynı iş ve geçerli 30 dakikalık adres döner. Süresi geçen adres gizlenir. Kilitsiz get-token sırasında değişen teklif ikinci okumada reddedildi.
+- FP-O4 · Havuzda, parti öncesinde ve ödeme sonrasında itiraz denendi. Açık dosya hakedişi ve onaylı banka dosyası ihracını engelledi. Reddedilen itiraz engeli kaldırdı. Borç kaydında ödeme kapalı kalır.
+- FP-D1, D4, D5, D7 ve D8 · Eski uç 410. Süre dolumunda yalnız 004 ile kapatma. Tam sayı kuruş hesabı, sahte imza, geçersiz geçiş, iade sınırı, hız sınırı ve üretimde zorunlu HTTPS USTANOMI_PUBLIC_BASE_URL kontrolleri geçti.
+- [Geçiş](../../database/migrations/2027_01_19_finans_para.sql) yalnız geçici yerel veritabanlarında çalıştı. API kopyasında PayTR taşıyıcısı sahte, dış HTTP kapalı. Gerçek ödeme, iade, sunucu veya yayın işlemi yapılmadı.

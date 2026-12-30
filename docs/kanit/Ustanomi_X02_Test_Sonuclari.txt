@@ -1,0 +1,116 @@
+15 Aralık 2026 · Yerel PHP / MySQL · f7acc4b + codex/p0-yerel-test çalışma kopyası
+tests/e2e/isolated.py · Son başarılı çalıştırmaların şema yüklemesinden sonraki PASS satırları
+Ödeme ve SMS taklit edildi. Canlı hesap kullanılmadı.
+
+--- appointment (40) ---
+PASS CANCELLED only the customer
+PASS CANCELLED customer request
+PASS CANCELLED no repeat, start or parallel dispute
+PASS CANCELLED funds held
+PASS CANCELLED approval 0
+PASS CANCELLED approval 1
+PASS CANCELLED approval 2
+PASS CANCELLED exactly one full refund
+PASS CANCELLED two notices per party
+PASS PRO_ABSENT only the customer
+PASS PRO_ABSENT customer request
+PASS PRO_ABSENT no repeat, start or parallel dispute
+PASS PRO_ABSENT funds held
+PASS PRO_ABSENT approval 0
+PASS PRO_ABSENT approval 1
+PASS PRO_ABSENT approval 2
+PASS PRO_ABSENT exactly one full refund
+PASS PRO_ABSENT two notices per party
+PASS after pilot window no synthetic consent
+PASS pending approval locks start and cancellation
+PASS customer absent only assigned pro
+PASS absence stops start
+PASS past proposal blocked
+PASS future proposal
+PASS cannot self accept or accept stale date
+PASS decline keeps absence
+PASS pro withdraws own proposal
+PASS other party accepts
+PASS agreed UTC date, cleared issue
+PASS no early start or no-show
+PASS start on agreed date, no later cancellation
+PASS no charge on reschedule
+PASS race 0 single outcome
+PASS race 1 single outcome
+PASS race 2 single outcome
+PASS race 3 single outcome
+PASS race 4 single outcome
+PASS race 5 single outcome
+PASS race 6 single outcome
+PASS race 7 single outcome
+
+--- pilot (47) ---
+PASS one customer, two distinct pros
+PASS talent_video_upload HTTP 201
+PASS talent_feed HTTP 200
+PASS video belongs to pro A
+PASS video is on the local server
+PASS feed serves the original MP4
+PASS leads HTTP 201
+PASS T07 target and source preserved
+PASS pro_offers HTTP 403 LEAD_TARGETED_TO_OTHER_PRO
+PASS other pro cannot bid
+PASS pro_offers HTTP 201
+PASS checkout HTTP 409
+PASS X04 stale merchant cannot create a payment
+PASS checkout HTTP 200
+PASS T13 fake payment 2500 = 300 + 2200
+PASS checkout HTTP 200
+PASS retry returns same transaction
+PASS leads HTTP 409 LEAD_HAS_ACCEPTED_OFFER
+PASS X02 accepted lead cannot cancel a paid job
+PASS escrow_jobs HTTP 409
+PASS escrow_jobs HTTP 200
+PASS T26 separate consent required
+PASS escrow_jobs HTTP 403
+PASS escrow_jobs HTTP 409
+PASS escrow_jobs HTTP 409
+PASS escrow_jobs HTTP 200
+PASS escrow_jobs HTTP 409
+PASS escrow_jobs HTTP 200
+PASS escrow_jobs HTTP 200
+PASS T26 stored consent readable after start
+PASS escrow_jobs HTTP 200
+PASS escrow_jobs HTTP 200
+PASS reviews HTTP 201
+PASS reviews HTTP 403
+PASS one review and one approved fake transaction
+PASS leads HTTP 201
+PASS pro_offers HTTP 201
+PASS pro_offers HTTP 201
+PASS T08 two independent bids on open lead
+PASS leads HTTP 200
+PASS X02 closing an open lead has no refund
+PASS X04 fake funds excluded
+PASS X04 checkout and acceptance match
+PASS X04 local test cannot authorize export
+PASS X04 only the matching batch can export
+PASS X04 revoked acceptance blocks approved batch
+PASS A02 API flow
+
+--- job_completion (20) ---
+PASS pro cannot dispute a job before start
+PASS customer disputes a never-started job
+PASS dispute case opened, money still held
+PASS customer cannot mark done
+PASS another pro gets 404
+PASS assigned pro marks done
+PASS marking twice keeps the first time, one notification
+PASS cannot mark a disputed job done
+PASS GET shows work_done_at and review_after_days
+PASS review command succeeds
+PASS dry-run does not queue
+PASS review command succeeds
+PASS review command succeeds
+PASS before day seven no review
+PASS unanswered job queued without approval
+PASS one reminder for the customer
+PASS no reminder for disputed, early or pending jobs
+PASS job with a pending admin refund is left alone
+PASS disputed job is never auto-released
+PASS explicit approval after reminder releases held funds
