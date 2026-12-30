@@ -1163,7 +1163,7 @@ class _CheckoutConsentSheetState extends State<CheckoutConsentSheet> {
                       Text(
                         '${offer.estimatedDuration}'
                         '${offer.warrantyLabel.isNotEmpty ? ' · ${offer.warrantyLabel}' : ''} · '
-                        'Teslimi onaylayana kadar ödeme bekler. İş başlamadan İşlerim üzerinden tam iadeyle iptal edebilirsin.',
+                        'Teslimi onaylayana kadar ödeme bekler. Yanıt vermezsen teslim incelemeye alınır. İş başlamadan İşlerim üzerinden tam iadeyle iptal edebilirsin. Erken başlama için ayrı onayın gerekir.',
                         style: TextStyle(color: c.textMuted, fontSize: 12.5),
                       ),
                       const SizedBox(height: 8),

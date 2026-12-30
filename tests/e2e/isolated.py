@@ -274,7 +274,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--mysql-bin", required=True, type=Path)
     parser.add_argument("--php", required=True, type=Path)
-    parser.add_argument("--scenario", choices=["pilot", "story_highlights", "n03_auth", "n03_saklama", "backup_restore", "job_completion", "appointment", "checkout_refund", "payments", "settlement", "payout_export"], default="pilot")
+    parser.add_argument("--scenario", choices=["pilot", "story_highlights", "n03_auth", "n03_saklama", "t10_account_logout", "backup_restore", "job_completion", "appointment", "checkout_refund", "payments", "settlement", "payout_export"], default="pilot")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ustanomi-test-") as work:
         run(Path(work), args.php.resolve(), args.mysql_bin.resolve(), [args.scenario])

@@ -1,9 +1,14 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ustanomi_flutter/app/router.dart';
 import 'package:ustanomi_flutter/app/theme.dart';
+import 'package:ustanomi_flutter/core/network/api_client.dart';
 import 'package:ustanomi_flutter/core/session/session_store.dart';
 import 'package:ustanomi_flutter/features/auth/auth_controller.dart';
 import 'package:ustanomi_flutter/features/auth/auth_repository.dart';
@@ -1086,4 +1091,204 @@ void main() {
     expect(social.calls, isEmpty);
     expect(account.calls, isEmpty);
   });
+
+  test(
+      'HTTP adapter contract: ApiAccountRepository 409/500/200-without-ticket and ApiAuthRepository logout',
+      () async {
+    final List<String> paths = <String>[];
+    int mode = 409;
+    final _HttpMockAdapter adapter = _HttpMockAdapter((RequestOptions opt) {
+      paths.add(opt.path);
+      if (opt.path.contains('delete_account')) {
+        if (mode == 409) {
+          return _httpJson(<String, Object?>{
+            'status': 'error',
+            'errorCode': 'ACTIVE_ESCROW_BLOCKS_DELETION',
+            'message': 'Bekleyen ödemeniz var.',
+          }, status: 409);
+        }
+        if (mode == 500) {
+          return _httpJson(<String, Object?>{
+            'status': 'error',
+            'errorCode': 'SERVER_ERROR',
+            'message': 'Sunucu geçici olarak yanıt veremiyor.',
+          }, status: 500);
+        }
+        return _httpJson(<String, Object?>{
+          'status': 'ok',
+          'message': 'Hesabınız kalıcı olarak silindi.',
+        }, status: 200);
+      }
+      if (opt.path.contains('me.php')) {
+        if (mode == 503) {
+          return _httpJson(<String, Object?>{
+            'status': 'error',
+            'message': 'Sunucu erişilemiyor.',
+          }, status: 503);
+        }
+        return _httpJson(<String, Object?>{'status': 'ok'}, status: 200);
+      }
+      return _httpJson(<String, Object?>{'csrf_token': 'tok-1'}, status: 200);
+    });
+    final Dio dio = Dio(BaseOptions(baseUrl: 'https://api.ustanomi.test'))
+      ..httpClientAdapter = adapter;
+    final MemorySessionStore store = MemorySessionStore();
+    final ApiClient api = ApiClient(dio, store: store);
+    await api.useSession(
+      const <String, String>{'PHPSESSID': 'sess-a'},
+      'csrf-a',
+      refreshToken: 'ref-a',
+    );
+    final ApiAccountRepository realAccount = ApiAccountRepository(api);
+    final ApiAuthRepository realAuth = ApiAuthRepository(api);
+
+    // 409 preserves session and raises ACTIVE_ESCROW_BLOCKS_DELETION
+    mode = 409;
+    await expectLater(
+      realAccount.deleteAccount(),
+      throwsA(isA<ApiException>()
+          .having((ApiException e) => e.statusCode, 'status', 409)
+          .having((ApiException e) => e.errorCode, 'code',
+              'ACTIVE_ESCROW_BLOCKS_DELETION')),
+    );
+    expect(api.hasSession, isTrue);
+
+    // 500 preserves session
+    mode = 500;
+    await expectLater(
+      realAccount.deleteAccount(),
+      throwsA(isA<ApiException>()
+          .having((ApiException e) => e.statusCode, 'status', 500)),
+    );
+    expect(api.hasSession, isTrue);
+
+    // 200 resets session and has no HS-* ticket code
+    mode = 200;
+    final String okMsg = await realAccount.deleteAccount();
+    expect(okMsg, 'Hesabınız kalıcı olarak silindi.');
+    expect(okMsg.contains('HS-'), isFalse);
+    expect(api.hasSession, isFalse);
+
+    // ApiAuthRepository logout clears local session even on 503 server failure
+    await api.useSession(
+      const <String, String>{'PHPSESSID': 'sess-b'},
+      'csrf-b',
+      refreshToken: 'ref-b',
+    );
+    final _FixedAuthController auth = _FixedAuthController(_kCustomerUser);
+    final ProviderContainer container = ProviderContainer(
+      overrides: <Object>[
+        apiClientProvider.overrideWithValue(api),
+        sessionStoreProvider.overrideWithValue(store),
+        authRepositoryProvider.overrideWithValue(realAuth),
+        authControllerProvider.overrideWith(() => auth),
+      ].cast(),
+    );
+    addTearDown(container.dispose);
+
+    mode = 503;
+    await container.read(authControllerProvider.notifier).logout();
+    expect(container.read(authControllerProvider).isLoggedIn, isFalse);
+    expect(api.hasSession, isFalse);
+    expect(paths.any((String p) => p.contains('delete_account')), isTrue);
+    expect(paths.any((String p) => p.contains('me.php')), isTrue);
+  });
+
+  testWidgets(
+      '104 widget keeps dialog open on 409/500 and sync 200-without-ticket and never shows HS-142',
+      (WidgetTester tester) async {
+    final _FixedAuthController auth = _FixedAuthController(_kCustomerUser);
+    final _RecordingSocialRepository social = _RecordingSocialRepository();
+    final _RecordingAccountRepository account = _RecordingAccountRepository();
+    int scenario = 409;
+    bool proceeded105 = false;
+
+    await tester.pumpWidget(_wrapWithSize(
+      Builder(
+        builder: (BuildContext ctx) => FilledButton(
+          key: const Key('open-http-104'),
+          onPressed: () => showDeleteAccount104Sheet(
+            ctx,
+            onSubmitDeleteRequest: () async {
+              if (scenario == 409) {
+                return const DeleteRequestReceipt105(
+                  serverConfirmed: false,
+                  serverMessage: 'Bekleyen ödemeniz var.',
+                );
+              }
+              if (scenario == 500) {
+                return const DeleteRequestReceipt105(
+                  serverConfirmed: false,
+                  serverMessage: 'Sunucu geçici olarak yanıt veremiyor.',
+                );
+              }
+              return const DeleteRequestReceipt105(
+                serverConfirmed: false,
+                serverMessage: 'Hesabınız kalıcı olarak silindi.',
+              );
+            },
+            onProceed: (_) => proceeded105 = true,
+          ),
+          child: const Text('open'),
+        ),
+      ),
+      authController: auth,
+      socialRepo: social,
+      accountRepo: account,
+    ));
+
+    await tester.tap(find.byKey(const Key('open-http-104')));
+    await tester.pumpAndSettle();
+
+    scenario = 409;
+    await tester.tap(find.byKey(const Key('delete-104-proceed')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('delete-104-server-required-error')),
+        findsOneWidget);
+    expect(find.textContaining('Bekleyen ödemeniz var.'), findsOneWidget);
+    expect(find.textContaining('HS-142'), findsNothing);
+    expect(proceeded105, isFalse);
+
+    scenario = 500;
+    await tester.tap(find.byKey(const Key('delete-104-proceed')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sunucu geçici olarak yanıt veremiyor.'),
+        findsOneWidget);
+    expect(proceeded105, isFalse);
+
+    scenario = 200;
+    await tester.tap(find.byKey(const Key('delete-104-proceed')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Hesabınız kalıcı olarak silindi.'),
+        findsOneWidget);
+    expect(find.textContaining('HS-142'), findsNothing);
+    expect(proceeded105, isFalse);
+  });
 }
+
+typedef _HttpHandler = ResponseBody Function(RequestOptions options);
+
+class _HttpMockAdapter implements HttpClientAdapter {
+  _HttpMockAdapter(this._handler);
+  final _HttpHandler _handler;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async =>
+      _handler(options);
+
+  @override
+  void close({bool force = false}) {}
+}
+
+ResponseBody _httpJson(Map<String, Object?> body, {int status = 200}) =>
+    ResponseBody.fromString(
+      jsonEncode(body),
+      status,
+      headers: <String, List<String>>{
+        Headers.contentTypeHeader: <String>['application/json'],
+      },
+    );

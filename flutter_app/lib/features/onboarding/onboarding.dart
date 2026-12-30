@@ -148,7 +148,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               const SizedBox(height: 12),
               Text(
                 'İlk açılışta kayıt ve misafir deneyimi birbirinden ayrılır. '
-                'Ödemen iş onaylanana kadar PayTR güvenli havuzunda bekler.',
+                'Ödeme, iş onaylanana kadar PayTR\'de bekler.',
                 style: Theme.of(sheet)
                     .textTheme
                     .bodyMedium

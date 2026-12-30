@@ -432,7 +432,7 @@ class DisputePreview075Screen extends ConsumerWidget {
               children: <Widget>[
                 if (!canOpenDispute) ...<Widget>[
                   Text(
-                    'İtirazı yalnız ilgili işin müşterisi açık havuz/işlem aşamasında başlatabilir.',
+                    'İtirazı yalnız ilgili işin müşterisi açık ödeme/işlem aşamasında başlatabilir.',
                     key: const Key('dispute-075-guard-note'),
                     style: TextStyle(
                       color: c.accentCoral,
