@@ -44,6 +44,9 @@ ServerSignature Off
 
     # Static web app lives in /www: serve it at the root for every path that
     # is not an API / admin / uploads / legal request.
+    # Explicit root rule required for OpenLiteSpeed (the docRoot itself is -d).
+    RewriteRule ^$ /www/index.html [L]
+
     RewriteCond %{REQUEST_URI} !^/(api|admin|uploads|legal|www)(/|$)
     RewriteCond %{DOCUMENT_ROOT}/www%{REQUEST_URI} -f
     RewriteRule ^(.*)$ /www/$1 [L]

@@ -2,13 +2,14 @@
 <html lang="tr">
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 	<title>Ustanomi Yönetim Paneli</title>
 	<link rel="icon" href="../www/favicon.svg" type="image/svg+xml">
 	<link rel="stylesheet" href="vendor/tabulator_simple.min.css">
 	<link rel="stylesheet" href="admin.css">
 </head>
 <body>
+	<a class="skip-link" href="#main-content">İçeriğe geç</a>
 	<div class="admin-layout">
 		<aside class="sidebar" aria-label="Yönetim Menüsü">
 			<div class="brand-row" style="padding:4px 8px 12px;border-bottom:1px solid var(--line);margin-bottom:6px;">
@@ -53,7 +54,7 @@
 				</div>
 			</header>
 
-			<main class="content">
+			<main class="content" id="main-content" tabindex="-1">
 				<!-- a. Gösterge Paneli -->
 				<section class="view-pane active" id="view-dashboard">
 					<div class="card">
@@ -88,7 +89,7 @@
 						<div class="card-head">
 							<h2>Kullanıcılar &amp; Ustalar</h2>
 							<div class="toolbar">
-								<input type="search" id="user-search-input" class="input" placeholder="Ad veya e-posta ara...">
+								<input type="search" id="user-search-input" class="input" placeholder="Ad veya e-posta ara..." aria-label="Ad veya e-posta ara">
 								<select id="user-role-filter" class="select" aria-label="Rol filtresi">
 									<option value="">Tüm Roller</option>
 									<option value="MASTER">Usta / Sanayici</option>
@@ -255,7 +256,7 @@
 							<div class="toolbar">
 								<button type="button" class="btn btn-sm" id="export-payable-csv-btn">Hak Ediş CSV İndir</button>
 								<button type="button" class="btn btn-sm" id="export-commission-csv-btn">Komisyon CSV İndir</button>
-								<label>İstanbul günü <input type="date" id="paytr-report-day"></label>
+								<label>İstanbul günü <input type="date" id="paytr-report-day" class="input"></label>
 								<button type="button" class="btn btn-sm" id="export-paytr-btn">PayTR gün sonu CSV</button>
 								<button type="button" class="btn btn-sm btn-primary" id="create-payout-batch-btn">Seçililerden Ödeme Paketi Oluştur</button>
 							</div>
@@ -370,7 +371,7 @@
 		</div>
 	</div>
 
-	<div class="modal-backdrop" id="admin-modal" role="dialog" aria-modal="true">
+	<div class="modal-backdrop" id="admin-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
 		<div class="modal-card">
 			<div class="card-head">
 				<h3 id="modal-title">İşlem</h3>

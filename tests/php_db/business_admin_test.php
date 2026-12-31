@@ -17,8 +17,13 @@ require_once __DIR__ . '/../../includes/consent.php';
 load_env_file(getenv('USTANOMI_ENV_FILE') ?: null);
 
 $base = rtrim((string)getenv('E2E_BASE'), '/');
-if (getenv('DB_HOST') !== '127.0.0.1' || getenv('DB_PORT') !== '3307'
-    || !str_starts_with((string)getenv('DB_NAME'), 'ustanomi_e2e')
+$dbPort = (string)getenv('DB_PORT');
+$dbName = (string)getenv('DB_NAME');
+$isolatedPortOk = $dbPort === '3307' || (getenv('USTANOMI_ENV') === 'test'
+    && preg_match('/^ustanomi_e2e_[a-f0-9]{10}$/D', $dbName) === 1
+    && (int)$dbPort > 1024 && (int)$dbPort <= 65535);
+if (getenv('DB_HOST') !== '127.0.0.1' || !$isolatedPortOk
+    || !str_starts_with($dbName, 'ustanomi_e2e')
     || !preg_match('#^http://127\.0\.0\.1:\d+$#', $base) || !function_exists('curl_init')) {
     echo "SKIPPED: needs the isolated local e2e DB + server (expected in CI).\n";
     exit(0);

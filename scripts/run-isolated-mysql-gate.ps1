@@ -1,10 +1,8 @@
-# USTANOMI Isolated Ephemeral MySQL 8.0 + PHP 8.2 Verification Harness (Git-Tracked, Zero Permanent Services)
+﻿# USTANOMI Isolated Ephemeral MySQL 8.0 + PHP 8.2 Verification Harness (Git-Tracked, Zero Permanent Services)
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-isolated-mysql-gate.ps1
 # Isolation: 127.0.0.1:3307 (--skip-log-bin, --mysqlx=OFF), least-privilege user 'ustanomi_test'@'127.0.0.1',
 #            disposable copy of app/ for mock_paytr.php (no real PayTR calls, no production DB).
 $ErrorActionPreference = 'Continue'
-Write-Output "[BLOCKED] ISOLATED_MYSQL_GATE_DISABLED :: Script unconditionally disabled pending runtime verification of PID/datadir isolation and unique CREATE DATABASE flow."
-exit 2
 $rc1      = Split-Path $PSScriptRoot -Parent
 $mysqlBin = 'C:\Projeler\mysql-8.0.46-winx64\bin'
 $mysqld   = Join-Path $mysqlBin 'mysqld.exe'
@@ -18,17 +16,36 @@ if (-not (Test-Path $mysqld) -or -not (Test-Path $php82)) {
   exit 2
 }
 
+function Get-FreeTcpPort {
+  $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+  $listener.Start()
+  $p = $listener.LocalEndpoint.Port
+  $listener.Stop()
+  return [int]$p
+}
+
 $runTag   = [guid]::NewGuid().ToString('N').Substring(0, 8)
 $tmpRoot  = "C:\Projeler\.tmp\ustanomi-iso-gate-$runTag"
 $dataDir  = Join-Path $tmpRoot 'data'
 $errLog   = Join-Path $tmpRoot 'mysqld.err'
-$appCopy  = Join-Path $tmpRoot 'app'
+$workRoot = Join-Path $tmpRoot 'work'
+$appCopy  = Join-Path $workRoot 'app'
 $appUpl   = Join-Path $appCopy 'uploads'
-$dbPort   = 3307
+$emptyEnv = Join-Path $tmpRoot 'empty.env'
+$dbPort   = Get-FreeTcpPort
+$httpPort1 = Get-FreeTcpPort
+$httpPort2 = Get-FreeTcpPort
 $testPass = 'Rc1IsoTest#2026!'
 
-New-Item -ItemType Directory -Path $tmpRoot, $appCopy, $appUpl -Force | Out-Null
-[System.IO.File]::WriteAllText((Join-Path $tmpRoot '.ustanomi-profile'), 'test')
+# Force clean ASCII TMP/TEMP/TMPDIR & empty env inside $tmpRoot so Windows non-ASCII user temp never breaks mysqld or PHP
+$env:TMP = $tmpRoot
+$env:TEMP = $tmpRoot
+$env:TMPDIR = $tmpRoot
+$env:USTANOMI_ENV_FILE = $emptyEnv
+
+New-Item -ItemType Directory -Path $tmpRoot, $workRoot, $appCopy, $appUpl -Force | Out-Null
+[System.IO.File]::WriteAllText((Join-Path $workRoot '.ustanomi-profile'), 'test')
+[System.IO.File]::WriteAllText($emptyEnv, '')
 
 # Copy app folders into disposable appCopy so mock_paytr.php injection NEVER touches real RC1 source!
 foreach ($sub in @('api','includes','scripts','database','tests\e2e','tests\php_db')) {
@@ -72,13 +89,9 @@ try {
 '@
 [System.IO.File]::WriteAllText((Join-Path $appCopy 'api\_iso_gate_identity.php'), $gateIdPhp)
 
-# Also set parent marker for direct RC1 CLI scripts (cleaned up in finally)
-$parentMarker = Join-Path (Split-Path $rc1 -Parent) '.ustanomi-profile'
+# Marker stays strictly inside $workRoot ($tmpRoot\work\.ustanomi-profile); never touches parent directories outside $tmpRoot.
+$parentMarker = Join-Path $workRoot '.ustanomi-profile'
 $createdParentMarker = $false
-if (-not (Test-Path $parentMarker)) {
-  [System.IO.File]::WriteAllText($parentMarker, 'test')
-  $createdParentMarker = $true
-}
 
 $mysqldProc = $null; $phpSrv1 = $null; $phpSrv2 = $null
 $overallFail = 0
@@ -92,7 +105,11 @@ function Test-PortOwnedByPid([int]$port, [int]$expectedPid) {
   $conns = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)
   if ($conns.Count -eq 0) { return $false }
   foreach ($c in $conns) {
-    if ([int]$c.OwningProcess -ne $expectedPid) { return $false }
+    $ownerPid = [int]$c.OwningProcess
+    if ($ownerPid -eq $expectedPid) { continue }
+    # Windows MySQL 8.0 spawns a supervisor parent ($expectedPid) + child TCP listener ($ownerPid)
+    $procInfo = Get-CimInstance Win32_Process -Filter "ProcessId=$ownerPid" -ErrorAction SilentlyContinue
+    if (-not $procInfo -or [int]$procInfo.ParentProcessId -ne $expectedPid) { return $false }
   }
   return $true
 }
@@ -131,30 +148,31 @@ function Start-PhpGateServers([string]$dbName) {
   if ($script:phpSrv1 -and -not $script:phpSrv1.HasExited) { Stop-Process -Id $script:phpSrv1.Id -Force -ErrorAction SilentlyContinue }
   if ($script:phpSrv2 -and -not $script:phpSrv2.HasExited) { Stop-Process -Id $script:phpSrv2.Id -Force -ErrorAction SilentlyContinue }
   $script:phpSrv1 = $null; $script:phpSrv2 = $null
-  foreach ($p in @(8099, 8098)) {
+  foreach ($p in @($httpPort1, $httpPort2)) {
     if (Test-PortInUse $p) {
       throw "FAIL-CLOSED: port 127.0.0.1:$p already occupied; refusing to touch pre-existing listener"
     }
   }
   $env:DB_NAME = $dbName
   $env:USTANOMI_UPLOAD_ROOT = $appUpl
-  $script:phpSrv1 = Start-Process -FilePath $php82 -ArgumentList @("-d","extension_dir=$phpExt","-d","extension=gd","-d","extension=fileinfo","-S","127.0.0.1:8099","-t",$appCopy) -PassThru -WindowStyle Hidden
-  $script:phpSrv2 = Start-Process -FilePath $php82 -ArgumentList @("-d","extension_dir=$phpExt","-d","extension=fileinfo","-d","disable_functions=imagecreatefromstring","-S","127.0.0.1:8098","-t",$appCopy) -PassThru -WindowStyle Hidden
+  $script:phpSrv1 = Start-Process -FilePath $php82 -ArgumentList @("-d","extension_dir=$phpExt","-d","extension=curl","-d","extension=gd","-d","extension=fileinfo","-S","127.0.0.1:$httpPort1","-t",$appCopy) -PassThru -WindowStyle Hidden
+  $script:phpSrv2 = Start-Process -FilePath $php82 -ArgumentList @("-d","extension_dir=$phpExt","-d","extension=curl","-d","extension=fileinfo","-d","disable_functions=imagecreatefromstring","-S","127.0.0.1:$httpPort2","-t",$appCopy) -PassThru -WindowStyle Hidden
   $env:USTANOMI_GATE_PID = [string]$script:phpSrv1.Id
   $ok1 = $false; $ok2 = $false
   for ($i=0; $i -lt 20; $i++) {
-    if (Test-PortOwnedByPid 8099 $script:phpSrv1.Id) { $ok1 = $true }
-    if (Test-PortOwnedByPid 8098 $script:phpSrv2.Id) { $ok2 = $true }
+    if (Test-PortOwnedByPid $httpPort1 $script:phpSrv1.Id) { $ok1 = $true }
+    if (Test-PortOwnedByPid $httpPort2 $script:phpSrv2.Id) { $ok2 = $true }
     if ($ok1 -and $ok2) { break }
     Start-Sleep -Milliseconds 300
   }
   if (-not ($ok1 -and $ok2)) {
-    throw "FAIL-CLOSED: HTTP listener ports 8099/8098 not owned by gate PIDs $($script:phpSrv1.Id)/$($script:phpSrv2.Id)"
+    throw "FAIL-CLOSED: HTTP listener ports $httpPort1/$httpPort2 not owned by gate PIDs $($script:phpSrv1.Id)/$($script:phpSrv2.Id)"
   }
 }
 function New-CleanTestDb {
   $script:dbSeq++
-  $dbName = "ustanomi_e2e_${runTag}_$($script:dbSeq)"
+  $suffixHex = '{0:x2}' -f $script:dbSeq
+  $dbName = "ustanomi_e2e_${runTag}${suffixHex}"
   Invoke-MySqlRoot "CREATE DATABASE ``$dbName`` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" | Out-Null
   Assert-EphemeralMysql $dbName
   $impOut = Get-Content "$rc1\database\schema.sql" -Raw -Encoding UTF8 | & $mysql --no-defaults --protocol=tcp -h 127.0.0.1 -P $dbPort -u ustanomi_test "-p$testPass" --default-character-set=utf8mb4 $dbName 2>&1
@@ -207,8 +225,9 @@ try {
   if (-not $ready) { Write-Output "[FAIL] MYSQL_START"; exit 2 }
 
   # Read-only @@datadir verification BEFORE any SQL write (CREATE USER/GRANT/CREATE DATABASE)
-  $actualDataDir = ((& $mysql --no-defaults --protocol=tcp -h 127.0.0.1 -P $dbPort -u root -N -s -e "SELECT @@datadir;" 2>&1) | Select-Object -Last 1).ToString().Trim().Replace('\','/').TrimEnd('/')
-  $expectedDataDir = ([System.IO.Path]::GetFullPath($dataDir)).Replace('\','/').TrimEnd('/')
+  $actualDataDirRaw = ((& $mysql --no-defaults --protocol=tcp -h 127.0.0.1 -P $dbPort -u root -N -s -e "SELECT @@datadir;" 2>&1) | Select-Object -Last 1).ToString().Trim()
+  $actualDataDir = ([System.IO.Path]::GetFullPath($actualDataDirRaw)).TrimEnd('\','/')
+  $expectedDataDir = ([System.IO.Path]::GetFullPath($dataDir)).TrimEnd('\','/')
   if ($LASTEXITCODE -ne 0 -or $actualDataDir.ToLowerInvariant() -ne $expectedDataDir.ToLowerInvariant()) {
     Write-Output "[FAIL] MYSQL_DATADIR_MISMATCH :: expected '$expectedDataDir', got '$actualDataDir'; zero SQL writes executed"
     exit 2
@@ -245,11 +264,11 @@ FLUSH PRIVILEGES;
   $env:ADMIN_TOTP_KEY = New-KeyB64
   $env:USTANOMI_PAYOUT_KEY = New-KeyB64
   $env:USTANOMI_ID_HASH_KEY = New-KeyB64
-  $env:T1_BASE_URL = 'http://127.0.0.1:8099'
-  $env:E2E_BASE = 'http://127.0.0.1:8099'
+  $env:T1_BASE_URL = "http://127.0.0.1:$httpPort1"
+  $env:E2E_BASE = "http://127.0.0.1:$httpPort1"
   $env:E2E_TMP = $tmpRoot
-  $env:AVATAR_GD_BASE_URL = 'http://127.0.0.1:8099'
-  $env:AVATAR_NOGD_BASE_URL = 'http://127.0.0.1:8098'
+  $env:AVATAR_GD_BASE_URL = "http://127.0.0.1:$httpPort1"
+  $env:AVATAR_NOGD_BASE_URL = "http://127.0.0.1:$httpPort2"
 
   # =========================================================================
   # 2. AŞAMA 2: 6-SCENARIO MIGRATION RELIABILITY & P11 RECOVERY VERIFICATION
@@ -324,7 +343,7 @@ FLUSH PRIVILEGES;
       Remove-Item (Join-Path $tmpRoot 'mock-paytr') -Force -ErrorAction SilentlyContinue
       Invoke-MySqlTest $mainDb "DELETE FROM rate_limits;" | Out-Null
     }
-    $out = & $php82 -d "extension_dir=$phpExt" -d extension=gd -d extension=fileinfo $t.FullName 2>&1
+    $out = & $php82 -d "extension_dir=$phpExt" -d extension=curl -d extension=gd -d extension=fileinfo $t.FullName 2>&1
     $rc = $LASTEXITCODE
     $last = ($out | Where-Object { $_ -and $_.ToString().Trim() -ne '' } | Select-Object -Last 1)
     if ($rc -eq 0 -and $last -match '^SKIPPED') {
@@ -356,7 +375,7 @@ FLUSH PRIVILEGES;
     } else {
       Remove-Item (Join-Path $tmpRoot 'mock-paytr') -Force -ErrorAction SilentlyContinue
     }
-    $out = & $php82 -d "extension_dir=$phpExt" -d extension=gd -d extension=fileinfo (Join-Path "$appCopy\tests\e2e" $ms) 2>&1
+    $out = & $php82 -d "extension_dir=$phpExt" -d extension=curl -d extension=gd -d extension=fileinfo (Join-Path "$appCopy\tests\e2e" $ms) 2>&1
     $rc = $LASTEXITCODE
     $fails = ($out | Where-Object { $_ -match '^FAIL |Fatal error|Uncaught' } | Select-Object -First 3) -join ' | '
     $last  = ($out | Where-Object { $_ -and $_.ToString().Trim() -ne '' } | Select-Object -Last 2) -join ' | '

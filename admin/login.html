@@ -2,13 +2,14 @@
 <html lang="tr">
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 	<title>Ustanomi Yönetim Paneli — Giriş</title>
 	<link rel="icon" href="../www/favicon.svg" type="image/svg+xml">
 	<link rel="stylesheet" href="admin.css">
 </head>
 <body>
-	<main class="login-shell">
+	<a class="skip-link" href="#login-main">İçeriğe geç</a>
+	<main class="login-shell" id="login-main" tabindex="-1">
 		<section class="login-card" aria-label="Yönetici Girişi">
 			<div class="brand-row">
 				<img src="../www/favicon.svg" alt="" width="32" height="32">
@@ -33,12 +34,12 @@
 			<form id="step-totp" style="display:none;">
 				<div class="field">
 					<label for="login-totp">2FA Doğrulama Kodu (6 haneli TOTP)</label>
-					<input type="text" id="login-totp" class="input num" inputmode="numeric" maxlength="6" pattern="\d{6}" required placeholder="000000">
+					<input type="text" id="login-totp" class="input num" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" required placeholder="000000">
 				</div>
 				<button type="submit" class="btn btn-primary" style="width:100%;">Oturumu aç</button>
 			</form>
 
-			<div id="login-feedback" class="feedback" role="alert"></div>
+			<div id="login-feedback" class="feedback" role="alert" aria-live="assertive"></div>
 		</section>
 	</main>
 

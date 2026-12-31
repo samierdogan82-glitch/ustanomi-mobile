@@ -379,15 +379,18 @@ class _ExploreHeader extends StatelessWidget {
       child: Row(
         children: <Widget>[
           Expanded(
-            child: Text(
-              'Keşfet',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: context.colors.textPrimary,
-                letterSpacing: -0.3,
+            child: Semantics(
+              header: true,
+              child: Text(
+                'Keşfet',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: context.colors.textPrimary,
+                  letterSpacing: -0.3,
+                ),
               ),
             ),
           ),
@@ -398,6 +401,7 @@ class _ExploreHeader extends StatelessWidget {
                 key: const Key('explore-area-clear'),
                 onPressed: onClearArea,
                 style: TextButton.styleFrom(
+                  minimumSize: const Size(44, 44),
                   visualDensity: VisualDensity.compact,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                 ),
@@ -406,7 +410,7 @@ class _ExploreHeader extends StatelessWidget {
               ),
             ),
           ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 165),
+            constraints: const BoxConstraints(maxWidth: 165, minHeight: 44),
             child: Semantics(
               button: true,
               label: 'Bölge: $areaLabel',
@@ -416,7 +420,7 @@ class _ExploreHeader extends StatelessWidget {
                 borderRadius: BorderRadius.circular(20),
                 child: Padding(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
@@ -577,12 +581,15 @@ class _CategoriesTab extends StatelessWidget {
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
       sliver: SliverList.list(children: <Widget>[
-        Text(
-          'İhtiyacına göre ara',
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            color: context.colors.textPrimary,
+        Semantics(
+          header: true,
+          child: Text(
+            'İhtiyacına göre ara',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: context.colors.textPrimary,
+            ),
           ),
         ),
         const SizedBox(height: 12),
@@ -602,56 +609,64 @@ class _CategoriesTab extends StatelessWidget {
                     endIndent: 16,
                     color: context.colors.borderSubtle,
                   ),
-                InkWell(
-                  key: Key(_kCategoriesList[i].keyName),
-                  borderRadius: BorderRadius.vertical(
-                    top: i == 0 ? const Radius.circular(18) : Radius.zero,
-                    bottom: i == _kCategoriesList.length - 1
-                        ? const Radius.circular(18)
-                        : Radius.zero,
-                  ),
-                  onTap: () {
-                    final _CategoryEntry entry = _kCategoriesList[i];
-                    if (entry.clusterCode != null) {
-                      onCluster(entry.clusterCode!);
-                    } else if (entry.profession != null) {
-                      onProfession(entry.profession!);
-                    }
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 15),
-                    child: Row(
-                      children: <Widget>[
-                        Icon(_kCategoriesList[i].icon,
-                            size: 20, color: context.colors.textMuted),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                _kCategoriesList[i].title,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: context.colors.textPrimary,
-                                ),
+                Semantics(
+                  button: true,
+                  label:
+                      '${_kCategoriesList[i].title}, ${_kCategoriesList[i].subtitle}',
+                  child: InkWell(
+                    key: Key(_kCategoriesList[i].keyName),
+                    borderRadius: BorderRadius.vertical(
+                      top: i == 0 ? const Radius.circular(18) : Radius.zero,
+                      bottom: i == _kCategoriesList.length - 1
+                          ? const Radius.circular(18)
+                          : Radius.zero,
+                    ),
+                    onTap: () {
+                      final _CategoryEntry entry = _kCategoriesList[i];
+                      if (entry.clusterCode != null) {
+                        onCluster(entry.clusterCode!);
+                      } else if (entry.profession != null) {
+                        onProfession(entry.profession!);
+                      }
+                    },
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 56),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 15),
+                        child: Row(
+                          children: <Widget>[
+                            Icon(_kCategoriesList[i].icon,
+                                size: 20, color: context.colors.textMuted),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    _kCategoriesList[i].title,
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: context.colors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    _kCategoriesList[i].subtitle,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: context.colors.textMuted,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 3),
-                              Text(
-                                _kCategoriesList[i].subtitle,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: context.colors.textMuted,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                            Icon(Icons.chevron_right_rounded,
+                                color: context.colors.textMuted),
+                          ],
                         ),
-                        Icon(Icons.chevron_right_rounded,
-                            color: context.colors.textMuted),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -2012,13 +2027,18 @@ class _ResultsGrid extends StatelessWidget {
             final MarketplaceItem item = items[i];
             return EntranceAnimation(
               index: i,
-              child: GestureDetector(
-                key: Key('explore-card-${item.id}'),
-                behavior: HitTestBehavior.opaque,
-                onTap: item.handle.isEmpty
-                    ? null
-                    : () => context.push('/pro/${item.handle}'),
-                child: Pressable(child: _ProGridCard(item: item)),
+              child: Pressable(
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: Key('explore-card-${item.id}'),
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: item.handle.isEmpty
+                        ? null
+                        : () => context.push('/pro/${item.handle}'),
+                    child: _ProGridCard(item: item),
+                  ),
+                ),
               ),
             );
           },
@@ -2034,19 +2054,25 @@ class _SkeletonList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final int cols =
+        (MediaQuery.sizeOf(context).width / 220).floor().clamp(2, 4);
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: cols,
           mainAxisSpacing: 16,
           crossAxisSpacing: 12,
           childAspectRatio: 0.78,
         ),
         delegate: SliverChildBuilderDelegate(
-          (BuildContext _, int __) =>
-              const ShimmerBox(height: 180, radius: UstanomiTokens.radiusMd),
-          childCount: 4,
+          (BuildContext _, int __) => Semantics(
+            label: 'Ustalar yükleniyor',
+            excludeSemantics: true,
+            child: const ShimmerBox(
+                height: 180, radius: UstanomiTokens.radiusMd),
+          ),
+          childCount: cols * 2,
         ),
       ),
     );
@@ -2067,6 +2093,7 @@ class _ProGridCard extends StatelessWidget {
         item.proName.isNotEmpty ? item.proName : item.title;
     final String place = item.district.isNotEmpty ? item.district : item.city;
     return Semantics(
+      button: item.handle.isNotEmpty,
       label:
           '$primaryName, ${item.category}, $place'
           '${item.ratingCount > 0 ? ', puan ${formatRating(item.ratingAvg)}' : ''}'
@@ -2111,8 +2138,8 @@ class _ProGridCard extends StatelessWidget {
             ),
             if (item.verifiedKyc) ...<Widget>[
               const SizedBox(width: 4),
-              const Icon(Icons.verified_rounded,
-                  size: 16, color: Color(0xFF1D9BF0)),
+              Icon(Icons.verified_rounded,
+                  size: 16, color: context.colors.info),
             ],
           ]),
           const SizedBox(height: 2),
@@ -2169,16 +2196,23 @@ class _Message extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Text(text,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: context.colors.textMuted)),
-        ),
-        if (action != null) action!,
-      ]),
+    return Semantics(
+      liveRegion: true,
+      child: Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Text(text,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: context.colors.textMuted)),
+          ),
+          if (action != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: action!,
+            ),
+        ]),
+      ),
     );
   }
 }

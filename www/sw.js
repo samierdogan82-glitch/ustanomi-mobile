@@ -1,11 +1,11 @@
 /**
  * Ustanomi Production PWA Service Worker (`pwa-workbox-lifecycle` skill compliant)
  * - Precaches core offline app shell (`index.html`, `offline.html`, `capacitor-bridge.js`, `manifest.json`)
- * - Strictly enforces NetworkOnly on dynamic API endpoints (`/api/*`, `*.php`)
+ * - Strictly enforces NetworkOnly on dynamic API/admin/auth/uploads endpoints (`/api/*`, `/admin/*`, `/auth/*`, `/uploads/*`, `*.php`)
  * - Stale-While-Revalidate on static shell assets with offline navigation fallback
  */
 
-const CACHE_NAME = "ustanomi-shell-v2.7";
+const CACHE_NAME = "ustanomi-shell-v2.8";
 const PRECACHE_ASSETS = [
 	"/index.html",
 	"/offline.html",
@@ -46,8 +46,14 @@ self.addEventListener("fetch", (event) => {
 	}
 	const url = new URL(req.url);
 
-	// NetworkOnly guard for dynamic API or PHP endpoints
-	if (url.pathname.startsWith("/api/") || url.pathname.endsWith(".php")) {
+	// Strict NetworkOnly guard for dynamic API, admin, auth, uploads, or PHP endpoints
+	if (
+		url.pathname.startsWith("/api/") ||
+		url.pathname.startsWith("/admin/") ||
+		url.pathname.startsWith("/auth/") ||
+		url.pathname.startsWith("/uploads/") ||
+		url.pathname.endsWith(".php")
+	) {
 		return;
 	}
 

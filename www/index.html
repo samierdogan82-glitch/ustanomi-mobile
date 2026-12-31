@@ -7,24 +7,89 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-    <title>Ustanomi</title>
+    <title>Ustanomi — Türkiye'nin Usta ve Hizmet Platformu</title>
+    <meta name="description" content="Ustanomi ile tamirat, tadilat, elektrik, tesisat, nakliye ve sanayi hizmetlerinde doğrulanmış ustalara ulaşın, teklifleri karşılaştırın ve güvenli işlem adımlarını takip edin.">
+    <meta name="robots" content="index,follow">
+    <link rel="canonical" href="https://www.ustanomi.com/">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="tr_TR">
+    <meta property="og:site_name" content="Ustanomi">
+    <meta property="og:title" content="Ustanomi — Türkiye'nin Usta ve Hizmet Platformu">
+    <meta property="og:description" content="Doğrulanmış ustalarla tanışın, hizmet kategorilerini inceleyin ve işinizi güvenle planlayın.">
+    <meta property="og:url" content="https://www.ustanomi.com/">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Ustanomi — Türkiye'nin Usta ve Hizmet Platformu">
+    <meta name="twitter:description" content="Tamirat, tadilat, elektrik, tesisat ve sanayi hizmetleri tek platformda.">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "name": "Ustanomi",
+          "url": "https://www.ustanomi.com/"
+        },
+        {
+          "@type": "WebSite",
+          "name": "Ustanomi",
+          "url": "https://www.ustanomi.com/",
+          "inLanguage": "tr-TR"
+        }
+      ]
+    }
+    </script>
     <style>
         :root {
-            --bg: #FFFFFF;
-            --fg: #262626;
-            --muted: #737373;
-            --line: #DBDBDB;
-            --soft: #EFEFEF;
-            --faint: #FAFAFA;
-            --blue: #0095F6;
-            --red: #ED4956;
-            --ok: #1F9D55;
-            --ring: linear-gradient(45deg, #FEDA75, #FA7E1E, #D62976, #962FBF, #4F5BD5);
+            --bg: #FAF7F2;
+            --fg: #1C1710;
+            --muted: #5C5347;
+            --line: #E6DDD0;
+            --soft: #EFE8DB;
+            --faint: #F3EDE3;
+            --blue: #9A5B04;
+            --cta: #F6B21C;
+            --on-cta: #1C1710;
+            --red: #B42318;
+            --ok: #1F6B4E;
+            --ring: linear-gradient(45deg, #F6B21C, #D17306, #9A5B04);
         }
 
         *, *::before, *::after {
             box-sizing: border-box;
             -webkit-tap-highlight-color: transparent;
+        }
+
+        .skip-link {
+            position: absolute;
+            left: -9999px;
+            top: 8px;
+            z-index: 100;
+            padding: 10px 16px;
+            border-radius: 8px;
+            background: var(--fg);
+            color: #FAF7F2;
+            font-weight: 700;
+            text-decoration: none;
+        }
+        .skip-link:focus { left: 12px; }
+
+        button:focus-visible,
+        a:focus-visible,
+        input:focus-visible,
+        select:focus-visible,
+        textarea:focus-visible,
+        [tabindex]:focus-visible {
+            outline: 2px solid var(--fg);
+            outline-offset: 2px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
         }
 
         html {
@@ -51,6 +116,10 @@
 
         button { font-family: inherit; color: inherit; cursor: pointer; }
         .app { width: 100%; max-width: 480px; margin: 0 auto; }
+        @media (min-width: 900px) {
+            .app { max-width: 720px; }
+            .nav-inner { max-width: 720px; }
+        }
         .num { font-variant-numeric: tabular-nums; }
 
         svg.ico {
@@ -82,8 +151,8 @@
         .header-actions { display: flex; gap: 6px; }
         .icon-btn {
             position: relative;
-            width: 40px;
-            height: 40px;
+            min-width: 44px;
+            min-height: 44px;
             display: grid;
             place-items: center;
             background: none;
@@ -255,10 +324,10 @@
             justify-content: space-between;
             padding: 0 12px;
             border: 0;
-            background: var(--blue);
-            color: #fff;
+            background: var(--cta);
+            color: var(--on-cta);
             font-size: 14px;
-            font-weight: 600;
+            font-weight: 700;
         }
         .cta-bar svg { width: 18px; height: 18px; }
         .actions { display: flex; align-items: center; gap: 4px; padding: 4px 4px 0; }
@@ -282,18 +351,18 @@
         .title { font-weight: 600; word-break: break-word; }
         .item .sub { white-space: normal; }
         .btn-blue {
-            min-height: 32px;
+            min-height: 44px;
             padding: 0 16px;
             border: 0;
             border-radius: 8px;
-            background: var(--blue);
-            color: #fff;
-            font-weight: 600;
+            background: var(--cta);
+            color: var(--on-cta);
+            font-weight: 700;
             white-space: nowrap;
             flex-shrink: 0;
         }
         .btn-grey {
-            min-height: 32px;
+            min-height: 44px;
             padding: 0 14px;
             border: 0;
             border-radius: 8px;
@@ -333,8 +402,8 @@
         .status-btn::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
         .status-btn.closed::before { background: var(--red); }
         .p-actions { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr); gap: 6px; padding: 12px; }
-        .p-actions button { min-height: 34px; border: 0; border-radius: 8px; font-weight: 600; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .p-actions .primary { background: var(--blue); color: #fff; }
+        .p-actions button { min-height: 44px; border: 0; border-radius: 8px; font-weight: 700; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .p-actions .primary { background: var(--cta); color: var(--on-cta); }
         .p-actions .secondary { background: var(--soft); }
         .highlights { display: flex; gap: 16px; overflow-x: auto; padding: 4px 12px 14px; scrollbar-width: none; }
         .highlights::-webkit-scrollbar { display: none; }
@@ -613,12 +682,12 @@
         }
         .btn-gift svg { width: 18px; height: 18px; }
         .btn-live-hire {
-            height: 42px;
-            padding: 0 12px;
+            min-height: 44px;
+            padding: 0 14px;
             border: 0;
             border-radius: 999px;
-            background: var(--blue);
-            color: #fff;
+            background: var(--cta);
+            color: var(--on-cta);
             font-weight: 700;
             white-space: nowrap;
             flex-shrink: 0;
@@ -687,6 +756,7 @@
     </style>
 </head>
 <body>
+    <a href="#tab-reels" class="skip-link">İçeriğe geç</a>
     <div class="app">
         <header class="header">
             <h1 class="wordmark"><img src="favicon.svg" alt="" width="28" height="28">Ustanomi</h1>
@@ -711,7 +781,7 @@
             <nav class="chips" id="cluster-bar" aria-label="Kategoriler"></nav>
         </div>
 
-        <main id="tab-reels" class="view active"><div id="reels-feed-list"></div></main>
+        <main id="tab-reels" class="view active" tabindex="-1"><div id="reels-feed-list"></div></main>
 
         <section id="tab-urgent" class="view">
             <div class="note"><b id="smart-quote-badge">Tahmini aralık</b><br><span id="smart-quote-milestones" class="num"></span></div>

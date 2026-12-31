@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Allow: /legal/
+Disallow: /api/
+Disallow: /admin/
+Disallow: /uploads/
+Disallow: /includes/
+Disallow: /database/
+Disallow: /tests/
+Disallow: /scripts/
+
+Sitemap: https://www.ustanomi.com/sitemap.xml
