@@ -6,31 +6,63 @@ import '../../app/motion.dart';
 import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
+import '../auth/auth_controller.dart';
+import 'payout_info.dart';
 import 'payout_profile.dart';
 
-/// Route of the payout form (root navigator).
 const String kPayoutProfilePathRoute = '/profile/payout';
 
-/// `/profile/payout`: legal name, TCKN/VKN and IBAN. Shows the masked IBAN
-/// once saved; the raw IBAN never comes back from the server.
-class PayoutProfileScreen extends ConsumerStatefulWidget {
-  const PayoutProfileScreen({super.key, this.onSaved});
-
-  /// Called after a successful save (the router pops by default).
-  final VoidCallback? onSaved;
-
-  @override
-  ConsumerState<PayoutProfileScreen> createState() =>
-      _PayoutProfileScreenState();
+int? _owner(AuthState auth, PayoutProfileRepository repo) {
+  if (auth.restoring || auth.isSuspended || auth.needsConsent) return null;
+  if (!auth.isLoggedIn &&
+      auth.user == null &&
+      repo is DemoPayoutProfileRepository) {
+    return 0;
+  }
+  return auth.isLoggedIn && auth.isPro && (auth.user?.id ?? 0) > 0
+      ? auth.user!.id
+      : null;
 }
 
-class _PayoutProfileScreenState extends ConsumerState<PayoutProfileScreen> {
-  final TextEditingController _name = TextEditingController();
-  final TextEditingController _taxId = TextEditingController();
-  final TextEditingController _iban = TextEditingController();
-  Map<String, String> _errors = const <String, String>{};
+class PayoutProfileScreen extends ConsumerWidget {
+  const PayoutProfileScreen({super.key, this.onSaved});
+  final VoidCallback? onSaved;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(authControllerProvider);
+    final repo = ref.watch(payoutProfileRepositoryProvider);
+    final id = _owner(auth, repo);
+    if (id == null) {
+      return Scaffold(
+          appBar: AppBar(
+              leading: backOrHome(context),
+              title: const Text('Ödeme bilgileri')),
+          body: Center(
+              child: auth.restoring
+                  ? const CircularProgressIndicator()
+                  : const Text(
+                      'Ödeme bilgileri için usta hesabınla giriş yap.')));
+    }
+    return _PayoutForm(key: ValueKey(id), owner: id, onSaved: onSaved);
+  }
+}
+
+class _PayoutForm extends ConsumerStatefulWidget {
+  const _PayoutForm({super.key, required this.owner, this.onSaved});
+  final int owner;
+  final VoidCallback? onSaved;
+  @override
+  ConsumerState<_PayoutForm> createState() => _PayoutFormState();
+}
+
+class _PayoutFormState extends ConsumerState<_PayoutForm> {
+  final _name = TextEditingController();
+  final _taxId = TextEditingController();
+  final _iban = TextEditingController();
+  Map<String, String> _errors = {};
   bool _saving = false;
   bool _seeded = false;
+  String? problem;
 
   @override
   void dispose() {
@@ -40,174 +72,210 @@ class _PayoutProfileScreenState extends ConsumerState<PayoutProfileScreen> {
     super.dispose();
   }
 
-  void _seed(PayoutProfile? p) {
-    if (_seeded || p == null) return;
-    _seeded = true;
-    _name.text = p.legalName;
-  }
-
-  PayoutProfileDraft _draft() => PayoutProfileDraft(
-      legalName: _name.text, taxId: _taxId.text, iban: _iban.text);
+  bool get current =>
+      mounted &&
+      _owner(ref.read(authControllerProvider),
+              ref.read(payoutProfileRepositoryProvider)) ==
+          widget.owner;
 
   Future<void> _save() async {
-    final PayoutProfileDraft draft = _draft();
-    final Map<String, String> errors = draft.validate();
-    setState(() => _errors = errors);
-    if (errors.isNotEmpty) return;
+    if (!current || _saving) return;
+    FocusScope.of(context).unfocus();
+    final draft = PayoutProfileDraft(
+        legalName: _name.text, taxId: _taxId.text, iban: _iban.text);
+    setState(() {
+      _errors = draft.validate();
+      problem = null;
+    });
+    if (_errors.isNotEmpty) return;
     setState(() => _saving = true);
-    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     try {
       await ref.read(payoutProfileRepositoryProvider).save(draft);
-      ref.invalidate(payoutProfileProvider);
+      if (!mounted || !current) return;
       _taxId.clear();
       _iban.clear();
-      messenger.showSnackBar(
+      ref.invalidate(payoutProfileProvider);
+      ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Ödeme bilgileri kaydedildi.')));
-      if (!mounted) return;
-      final VoidCallback? onSaved = widget.onSaved;
-      if (onSaved != null) {
-        onSaved();
-      } else if (Navigator.of(context).canPop()) {
-        Navigator.of(context).pop();
+      if (widget.onSaved != null) {
+        widget.onSaved!();
+      } else if (ModalRoute.of(context)?.isCurrent == true &&
+          Navigator.canPop(context)) {
+        Navigator.pop(context);
       }
-    } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (e) {
+      if (!mounted || !current) return;
+      setState(() => problem = switch (e) {
+            ApiException(errorCode: 'PAYOUT_CHANGE_LOCKED') =>
+              'Ödeme aktarımı sürerken bilgilerini değiştiremezsin.',
+            ApiException(errorCode: 'TAX_ID_MISMATCH') =>
+              'Kimlik bilgini doğrulamada kullandığın numarayla karşılaştır.',
+            ApiException(statusCode: 429) =>
+              'Çok fazla deneme yaptın. Daha sonra tekrar dene.',
+            ApiException(statusCode: 401 || 403) =>
+              'Oturumunu ve usta yetkini kontrol et.',
+            _ => 'Kayıt doğrulanamadı. Bilgilerini kontrol edip tekrar dene.',
+          });
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (current) setState(() => _saving = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final AsyncValue<PayoutProfile?> profile = ref.watch(payoutProfileProvider);
-    _seed(profile.value);
-    final PayoutProfile? saved = profile.value;
-    return Scaffold(
-      appBar: AppBar(
-        leading: backOrHome(context),
-        title: const Text('Ödeme bilgileri'),
-        backgroundColor: context.colors.bgPrimary,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-        children: <Widget>[
-          if (profile.isLoading)
-            const ShimmerBox(height: 72)
-          else if (saved != null)
-            _SavedCard(profile: saved)
-          else
-            const _Banner(
-                text:
-                    'PayTR\'den ödeme alabilmeniz için IBAN, ad soyad '
-                    'veya unvan ve T.C. Kimlik No ya da Vergi No gerekir. Bilgiler '
-                    'şifreli saklanır; teklif vermek için zorunludur.'),
-          const SizedBox(height: 16),
-          Text(saved == null ? 'Bilgileri gir' : 'Bilgileri güncelle',
-              style:
-                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _name,
-            textCapitalization: TextCapitalization.words,
-            maxLength: PayoutProfileDraft.maxName,
-            decoration: InputDecoration(
-                labelText: 'Ad soyad / unvan',
-                hintText: 'IBAN sahibinin adı veya şirket unvanı',
-                counterText: '',
-                errorText: _errors['legalName']),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _taxId,
-            keyboardType: TextInputType.number,
-            maxLength: 11,
-            decoration: InputDecoration(
-                labelText: 'T.C. Kimlik No veya Vergi No',
-                hintText: '11 ya da 10 hane',
-                counterText: '',
-                errorText: _errors['taxId']),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _iban,
-            keyboardType: TextInputType.text,
-            textCapitalization: TextCapitalization.characters,
+    final profile = ref.watch(payoutProfileProvider);
+    final saved = profile.value;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final base = dark ? context.colors.bgElevated : Colors.white;
+    final line = dark ? Colors.white24 : const Color(0xffe8dcd0);
+    if (!_seeded && saved != null && !profile.isLoading && !profile.hasError) {
+      _seeded = true;
+      _name.text = saved.legalName;
+    }
+    void info() {
+      FocusScope.of(context).unfocus();
+      showPayoutInfo(context);
+    }
+
+    Widget field(
+        TextEditingController ctrl, String name, String label, IconData icon,
+        {String? hint}) {
+      final private = ctrl != _name;
+      final outline = OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: line));
+      return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: TextField(
+            controller: ctrl,
+            enabled: !_saving,
+            obscureText: private,
             autocorrect: false,
+            enableSuggestions: false,
+            keyboardType:
+                ctrl == _taxId ? TextInputType.number : TextInputType.text,
+            textCapitalization: ctrl == _iban
+                ? TextCapitalization.characters
+                : TextCapitalization.words,
+            textInputAction:
+                ctrl == _taxId ? TextInputAction.done : TextInputAction.next,
+            maxLength: ctrl == _name ? PayoutProfileDraft.maxName : null,
             decoration: InputDecoration(
-                labelText: 'IBAN',
-                hintText: 'TR00 0000 0000 0000 0000 0000 00',
-                errorText: _errors['iban']),
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _saving ? null : _save,
-            icon: _saving
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.lock_outline),
-            label: const Text('Kaydet'),
-          ),
-          const SizedBox(height: 8),
-          Text(
-              'IBAN AES-256 ile şifrelenir, yalnızca son 4 hanesi görünür. '
-              'Kimlik/vergi numarası özet (hash) olarak saklanır.',
-              style: TextStyle(color: context.colors.textMuted, fontSize: 12)),
-        ],
-      ),
-    );
-  }
-}
+                filled: true,
+                fillColor: base,
+                border: outline,
+                enabledBorder: outline,
+                prefixIcon: Icon(icon),
+                labelText: label,
+                hintText: hint,
+                counterText: '',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
+                errorMaxLines: 6,
+                errorText: _errors[name],
+                contentPadding:
+                    const EdgeInsets.symmetric(vertical: 22, horizontal: 12)),
+          ));
+    }
 
-class _SavedCard extends StatelessWidget {
-  const _SavedCard({required this.profile});
-  final PayoutProfile profile;
-
-  @override
-  Widget build(BuildContext context) {
-    final Color color = profile.isReady
-        ? context.colors.accentSecondary
-        : context.colors.amberText;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: context.colors.bgElevated,
-        borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
-      ),
-      child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(children: <Widget>[
-              Icon(Icons.account_balance_outlined, color: color, size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                  child: Text(profile.legalName,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700))),
-              PayoutStatusBadge(status: profile.status),
-            ]),
-            const SizedBox(height: 8),
-            Text(profile.ibanMasked, style: UstanomiTokens.tabularMono),
+    return Scaffold(
+      backgroundColor: dark ? null : const Color(0xfffcf9f5),
+      appBar: AppBar(
+          leading: backOrHome(context),
+          title: const Text('Ödeme bilgileri',
+              style: TextStyle(fontWeight: FontWeight.w800)),
+          backgroundColor: dark ? null : const Color(0xfffcf9f5),
+          actions: [
+            IconButton(
+                tooltip: 'Ödeme hesabı',
+                onPressed: _saving ? null : info,
+                icon: const Icon(Icons.info_outline))
           ]),
+      body: SafeArea(
+          child: Center(
+              child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 600),
+        child: profile.isLoading
+            ? const ShimmerBox(height: 72)
+            : profile.hasError
+                ? SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Text('Ödeme bilgileri yüklenemedi.'),
+                    TextButton(
+                        onPressed: () => ref.invalidate(payoutProfileProvider),
+                        child: const Text('Tekrar dene')),
+                  ]))
+                : CustomScrollView(slivers: [
+                    SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                        sliver: SliverList.list(children: [
+                          const Text(
+                              'Bilgiler herkese açık profilinde görünmez.',
+                              style: TextStyle(
+                                  fontSize: 16, fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 16),
+                          if (saved != null) ...[
+                            Text(saved.ibanMasked,
+                                style: UstanomiTokens.tabularMono),
+                            Align(
+                                alignment: Alignment.centerLeft,
+                                child: PayoutStatusBadge(status: saved.status)),
+                            const SizedBox(height: 8),
+                          ],
+                          Text(saved == null
+                              ? 'Bilgileri gir'
+                              : 'Bilgileri güncelle'),
+                          const SizedBox(height: 16),
+                          field(_name, 'legalName', 'Ad soyad / unvan',
+                              Icons.person_outline,
+                              hint: 'Hesap sahibi'),
+                          field(_iban, 'iban', 'IBAN', Icons.credit_card,
+                              hint: 'TR ile başlayan 26 karakter'),
+                          field(_taxId, 'taxId', 'T.C. Kimlik No veya Vergi No',
+                              Icons.lock_outline,
+                              hint: '11 ya da 10 hane'),
+                          Material(
+                              color: base,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                  side: BorderSide(color: line)),
+                              child: ListTile(
+                                  leading: const Icon(Icons.info_outline),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  title: const Text(
+                                      'Bu bilgilere neden ihtiyaç var?'),
+                                  onTap: _saving ? null : info)),
+                          if (problem != null)
+                            Semantics(
+                                liveRegion: true,
+                                child: Padding(
+                                    padding: const EdgeInsets.only(top: 12),
+                                    child: Text(problem!))),
+                        ])),
+                    SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Padding(
+                                padding: const EdgeInsets.all(20),
+                                child: FilledButton(
+                                  style: FilledButton.styleFrom(
+                                      backgroundColor: const Color(0xfffaa925),
+                                      foregroundColor: const Color(0xff211b15),
+                                      minimumSize:
+                                          const Size(double.infinity, 50)),
+                                  onPressed: _saving ? null : _save,
+                                  child: _saving
+                                      ? const CircularProgressIndicator(
+                                          semanticsLabel: 'Kaydediliyor')
+                                      : const Text('Kaydet',
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 16)),
+                                )))),
+                  ]),
+      ))),
     );
   }
-}
-
-class _Banner extends StatelessWidget {
-  const _Banner({required this.text});
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: context.colors.bgElevated,
-          borderRadius: BorderRadius.circular(UstanomiTokens.radiusMd),
-        ),
-        child: Text(text, style: TextStyle(color: context.colors.textMuted)),
-      );
 }
 
 /// Pill: Hazır / Eksik / Onay bekliyor / Reddedildi.
@@ -232,7 +300,15 @@ class PayoutStatusBadge extends StatelessWidget {
           borderRadius: BorderRadius.circular(999)),
       child: Text(PayoutStatus.label(s),
           style: TextStyle(
-              color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? color
+                  : PayoutStatus.isReady(s)
+                      ? const Color(0xff00523a)
+                      : s == PayoutStatus.rejected
+                          ? const Color(0xff852525)
+                          : const Color(0xff743900),
+              fontSize: 12,
+              fontWeight: FontWeight.w700)),
     );
   }
 }
@@ -293,8 +369,8 @@ Future<void> showPayoutRequiredSheet(BuildContext context,
             const SizedBox(height: 8),
             Text(
                 'PayTR\'den ödeme alabilmen için IBAN, ad soyad '
-                'veya unvan ve T.C. Kimlik No ya da Vergi No gerekir. Bir kez girince '
-                'tüm taleplere teklif verebilirsin.',
+                'veya unvan ve T.C. Kimlik No ya da Vergi No gerekir. Ödeme hesabının '
+                'uygunluğu ayrıca kontrol edilir.',
                 style: TextStyle(color: context.colors.textMuted)),
             const SizedBox(height: 16),
             FilledButton.icon(

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/ustanomi_domain.dart';
+import '../auth/auth_controller.dart';
 import 'tckn.dart';
 
 /// `pro_payout_profile.php`: GET the masked profile, POST an upsert.
@@ -74,7 +75,7 @@ class PayoutProfileDraft {
   static const int maxName = 150;
 
   String get normalizedName => legalName.trim().replaceAll(RegExp(r'\s+'), ' ');
-  String get normalizedTaxId => taxId.replaceAll(RegExp(r'\D'), '');
+  String get normalizedTaxId => taxId.replaceAll(RegExp(r'\s+'), '');
   String get normalizedIban =>
       iban.replaceAll(RegExp(r'\s+'), '').toUpperCase();
 
@@ -82,6 +83,7 @@ class PayoutProfileDraft {
   /// as the server's validate_vkn); null when neither.
   String? get taxIdKind {
     final String d = normalizedTaxId;
+    if (!RegExp(r'^[0-9]{10,11}$').hasMatch(d)) return null;
     if (UstanomiDomain.validateTurkishVkn(d)) return 'VKN';
     return isValidTckn(d) ? 'TCKN' : null;
   }
@@ -142,9 +144,30 @@ class ApiPayoutProfileRepository implements PayoutProfileRepository {
   final ApiClient _api;
 
   static PayoutProfile? _parse(Object? r) {
-    final Object? p = r is Map ? r['profile'] : null;
-    if (p is! Map) return null;
-    return PayoutProfile.fromJson(p.cast<String, Object?>());
+    final invalid = ApiException('Ödeme hesabı doğrulanamadı.');
+    if (r is! Map || r['status'] != 'ok' || !r.containsKey('profile')) {
+      throw invalid;
+    }
+    final p = r['profile'];
+    if (p == null) return null;
+    if (p is! Map<String, Object?> || p['legalName'] is! String) throw invalid;
+    final result = PayoutProfile.fromJson(p);
+    if (p['ibanMasked'] is! String ||
+        p['ibanLast4'] is! String ||
+        (p.containsKey('ready') && p['ready'] != result.isReady) ||
+        result.legalName.trim().isEmpty ||
+        !RegExp(r'^TR[0-9]{2}\*{18}[0-9]{4}$').hasMatch(result.ibanMasked) ||
+        result.ibanLast4 != result.ibanMasked.substring(22) ||
+        !const {
+          PayoutStatus.draft,
+          PayoutStatus.providerPending,
+          PayoutStatus.ready,
+          PayoutStatus.active,
+          PayoutStatus.rejected
+        }.contains(p['status'])) {
+      throw invalid;
+    }
+    return result;
   }
 
   @override
@@ -153,9 +176,17 @@ class ApiPayoutProfileRepository implements PayoutProfileRepository {
 
   @override
   Future<PayoutProfile> save(PayoutProfileDraft draft) async {
+    if (draft.validate().isNotEmpty) {
+      throw ApiException('Ödeme bilgilerini kontrol et.',
+          errorCode: 'VALIDATION_ERROR');
+    }
     final PayoutProfile? p =
         _parse(await _api.post(kPayoutProfilePath, draft.toJson()));
-    if (p == null) throw ApiException('Ödeme bilgileri kaydedilemedi.');
+    if (p == null ||
+        p.legalName != draft.normalizedName ||
+        p.ibanMasked != PayoutProfileDraft.maskIban(draft.normalizedIban)) {
+      throw ApiException('Ödeme bilgileri kaydedilemedi.');
+    }
     return p;
   }
 }
@@ -196,6 +227,7 @@ class DemoPayoutProfileRepository implements PayoutProfileRepository {
 
 final Provider<PayoutProfileRepository> payoutProfileRepositoryProvider =
     Provider<PayoutProfileRepository>((Ref ref) {
+  ref.watch(authControllerProvider.select((auth) => auth.user?.id));
   final ApiClient api = ref.watch(apiClientProvider);
   return api.isConfigured
       ? ApiPayoutProfileRepository(api)
@@ -204,5 +236,7 @@ final Provider<PayoutProfileRepository> payoutProfileRepositoryProvider =
 
 /// The pro's payout profile (null = not saved yet); invalidated after a save.
 final FutureProvider<PayoutProfile?> payoutProfileProvider =
-    FutureProvider<PayoutProfile?>(
-        (Ref ref) => ref.watch(payoutProfileRepositoryProvider).load());
+    FutureProvider<PayoutProfile?>((Ref ref) {
+  ref.watch(authControllerProvider.select((auth) => auth.user?.id));
+  return ref.watch(payoutProfileRepositoryProvider).load();
+});

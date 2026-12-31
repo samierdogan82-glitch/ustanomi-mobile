@@ -233,6 +233,20 @@ if ($method === 'POST') {
 
         $pdo->beginTransaction();
         try {
+            // Recheck eligibility under a per-account lock. Two signed-in devices
+            // may have read the same rejected or absent application above.
+            $owner = $pdo->prepare('SELECT role, is_verified_master, is_suspended FROM users WHERE id = ? FOR UPDATE');
+            $owner->execute([(int)$user['id']]);
+            $locked = $owner->fetch();
+            $review = $pdo->prepare('SELECT id, kyc_status FROM user_kyc_identities WHERE user_id = ? FOR UPDATE');
+            $review->execute([(int)$user['id']]);
+            $existingKyc = $review->fetch() ?: null;
+            if (!$locked || (int)$locked['is_suspended'] || (int)$locked['is_verified_master']
+                || !can_apply_for_pro($locked, $existingKyc['kyc_status'] ?? null)
+                || ($existingKyc && !in_array($existingKyc['kyc_status'], ['REJECTED', 'NONE'], true))) {
+                $pdo->rollBack();
+                json_response(['status'=>'error', 'errorCode'=>'KYC_ALREADY_SUBMITTED', 'message'=>'Başvuru durumunu kontrol et.'], 409);
+            }
             $dup = $pdo->prepare('SELECT user_id FROM user_kyc_identities WHERE tckn_sha256 IN (:h, :h1) AND user_id <> :id LIMIT 1');
             $dup->execute([':h' => $tcknHash, ':h1' => $legacyTcknHash, ':id' => $user['id']]);
             if ($dup->fetchColumn()) {

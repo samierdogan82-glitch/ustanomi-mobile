@@ -126,110 +126,101 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
-            child: LayoutBuilder(
-              builder: (BuildContext context, BoxConstraints constraints) {
-                final double minHeight =
-                    (constraints.maxHeight - 24).clamp(0.0, double.infinity);
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                  child: AnimatedSwitcher(
-                    duration: Motion.of(context, Motion.base),
-                    switchInCurve: Motion.enter,
-                    layoutBuilder: (Widget? currentChild,
-                            List<Widget> previousChildren) =>
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: AnimatedSwitcher(
+                duration: Motion.of(context, Motion.base),
+                switchInCurve: Motion.enter,
+                layoutBuilder:
+                    (Widget? currentChild, List<Widget> previousChildren) =>
                         Stack(
-                      alignment: Alignment.topCenter,
-                      children: <Widget>[
-                        ...previousChildren,
-                        if (currentChild != null) currentChild,
-                      ],
-                    ),
-                    transitionBuilder: (Widget child, Animation<double> a) =>
-                        FadeTransition(
-                      opacity: a,
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                                begin: const Offset(0.06, 0),
-                                end: Offset.zero)
-                            .animate(a),
-                        child: child,
-                      ),
-                    ),
-                    child: codeStep
-                        ? _CodeStep(
-                            key: const ValueKey<String>('code'),
-                            state: s,
-                            subtitle: subtitle,
-                            minHeight: minHeight,
-                            extraFooter: <Widget>[
-                              if (s.error != null) ...<Widget>[
-                                const SizedBox(height: 12),
-                                Semantics(
-                                  liveRegion: true,
-                                  child: Text(s.error!,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(color: c.accentCoral)),
-                                ),
-                              ],
-                              if (s.supportNeeded) ...<Widget>[
-                                const SizedBox(height: 8),
-                                const _SupportLink(),
-                              ],
-                            ],
-                          )
-                        : _PhoneStep(
-                            key: const ValueKey<String>('phone'),
-                            state: s,
-                            subtitle: subtitle,
-                            minHeight: minHeight,
-                            quote: quote,
-                            signUp: _signUp,
-                            initialServiceTitle: widget.initialServiceTitle,
-                            extraFooter: <Widget>[
-                              if (s.error != null) ...<Widget>[
-                                const SizedBox(height: 12),
-                                Semantics(
-                                  liveRegion: true,
-                                  child: Text(s.error!,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(color: c.accentCoral)),
-                                ),
-                              ],
-                              if (s.supportNeeded) ...<Widget>[
-                                const SizedBox(height: 8),
-                                const _SupportLink(),
-                              ],
-                              if (!quote) ...<Widget>[
-                                const SizedBox(height: 12),
-                                Wrap(
-                                  alignment: WrapAlignment.center,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: <Widget>[
-                                    Text(
-                                        _signUp
-                                            ? 'Hesabın var mı?'
-                                            : 'Hesabın yok mu?',
-                                        style: TextStyle(color: c.textMuted)),
-                                    TextButton(
-                                      onPressed: () =>
-                                          setState(() => _signUp = !_signUp),
-                                      child: Text(
-                                          _signUp ? 'Giriş yap' : 'Hesap oluştur',
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                              decoration:
-                                                  TextDecoration.underline)),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                              const SizedBox(height: 6),
-                              const _ConsentLine(),
-                            ],
-                          ),
+                  alignment: Alignment.topCenter,
+                  children: <Widget>[
+                    ...previousChildren,
+                    if (currentChild != null) currentChild,
+                  ],
+                ),
+                transitionBuilder: (Widget child, Animation<double> a) =>
+                    FadeTransition(
+                  opacity: a,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                            begin: const Offset(0.06, 0), end: Offset.zero)
+                        .animate(a),
+                    child: child,
                   ),
-                );
-              },
+                ),
+                child: codeStep
+                    ? _CodeStep(
+                        key: const ValueKey<String>('code'),
+                        state: s,
+                        subtitle: subtitle,
+                        extraFooter: <Widget>[
+                          if (s.error != null) ...<Widget>[
+                            const SizedBox(height: 12),
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(s.error!,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: c.accentCoral)),
+                            ),
+                          ],
+                          if (s.supportNeeded) ...<Widget>[
+                            const SizedBox(height: 8),
+                            const _SupportLink(),
+                          ],
+                        ],
+                      )
+                    : _PhoneStep(
+                        key: const ValueKey<String>('phone'),
+                        state: s,
+                        subtitle: subtitle,
+                        quote: quote,
+                        signUp: _signUp,
+                        initialServiceTitle: widget.initialServiceTitle,
+                        extraFooter: <Widget>[
+                          if (s.error != null) ...<Widget>[
+                            const SizedBox(height: 12),
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(s.error!,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: c.accentCoral)),
+                            ),
+                          ],
+                          if (s.supportNeeded) ...<Widget>[
+                            const SizedBox(height: 8),
+                            const _SupportLink(),
+                          ],
+                          if (!quote) ...<Widget>[
+                            const SizedBox(height: 12),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: <Widget>[
+                                Text(
+                                    _signUp
+                                        ? 'Hesabın var mı?'
+                                        : 'Hesabın yok mu?',
+                                    style: TextStyle(color: c.textMuted)),
+                                TextButton(
+                                  onPressed: () =>
+                                      setState(() => _signUp = !_signUp),
+                                  child: Text(
+                                      _signUp ? 'Giriş yap' : 'Hesap oluştur',
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          decoration:
+                                              TextDecoration.underline)),
+                                ),
+                              ],
+                            ),
+                          ],
+                          const SizedBox(height: 6),
+                          const _ConsentLine(),
+                        ],
+                      ),
+              ),
             ),
           ),
         ),
@@ -256,12 +247,43 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen> {
   }
 }
 
+// Keep the action clear of the navigation bar. The fields and consent
+// scroll independently, including when the keyboard shrinks the viewport.
+class _OtpStepLayout extends StatelessWidget {
+  const _OtpStepLayout({required this.content, required this.action});
+
+  final Widget content;
+  final Widget action;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Expanded(child: SingleChildScrollView(child: content)),
+            // Even a very short landscape viewport must not overflow.
+            ConstrainedBox(
+              constraints:
+                  BoxConstraints(maxHeight: constraints.maxHeight * 0.55),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(top: 12),
+                child: action,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _PhoneStep extends ConsumerStatefulWidget {
   const _PhoneStep({
     super.key,
     required this.state,
     required this.subtitle,
-    required this.minHeight,
     required this.quote,
     required this.signUp,
     this.initialServiceTitle,
@@ -269,7 +291,6 @@ class _PhoneStep extends ConsumerStatefulWidget {
   });
   final AuthState state;
   final String subtitle;
-  final double minHeight;
   final bool quote;
   final bool signUp;
   final String? initialServiceTitle;
@@ -315,141 +336,134 @@ class _PhoneStepState extends ConsumerState<_PhoneStep> {
         ref.watch(appleSignInVisibleProvider).value ?? false;
 
     return AutofillGroup(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: widget.minHeight),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: _OtpStepLayout(
+        content: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text(
-                  widget.subtitle,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyLarge
-                      ?.copyWith(color: c.textPrimary),
-                ),
-                const SizedBox(height: 18),
-                if (widget.quote) ...<Widget>[
-            _CardBox(
-              child: TextField(
-                controller: _title,
-                textInputAction: TextInputAction.next,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  labelText: 'Ne yaptırmak istiyorsunuz?',
-                  hintText: 'Örn. Salon boyası ve alçı tamiri',
-                  filled: false,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
+            Text(
+              widget.subtitle,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyLarge
+                  ?.copyWith(color: c.textPrimary),
+            ),
+            const SizedBox(height: 18),
+            if (widget.quote) ...<Widget>[
+              _CardBox(
+                child: TextField(
+                  controller: _title,
+                  textInputAction: TextInputAction.next,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    labelText: 'Ne yaptırmak istiyorsunuz?',
+                    hintText: 'Örn. Salon boyası ve alçı tamiri',
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          _CardBox(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                children: <Widget>[
-                  Icon(Icons.smartphone_outlined, color: c.textMuted, size: 22),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text('Cep telefonu',
-                            style: TextStyle(color: c.textMuted, fontSize: 12)),
-                        Row(
-                          children: <Widget>[
-                            Text(
-                              'TR +90 ',
-                              style: TextStyle(
-                                color: c.textPrimary,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            Expanded(
-                              child: TextField(
-                                controller: _phone,
-                                keyboardType: TextInputType.phone,
-                                autofillHints: const <String>[
-                                  AutofillHints.telephoneNumber
-                                ],
-                                textInputAction: TextInputAction.done,
+              const SizedBox(height: 12),
+            ],
+            _CardBox(
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Row(
+                  children: <Widget>[
+                    Icon(Icons.smartphone_outlined,
+                        color: c.textMuted, size: 22),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text('Cep telefonu',
+                              style:
+                                  TextStyle(color: c.textMuted, fontSize: 12)),
+                          Row(
+                            children: <Widget>[
+                              Text(
+                                'TR +90 ',
                                 style: TextStyle(
                                   color: c.textPrimary,
                                   fontSize: 16,
                                   fontWeight: FontWeight.w600,
                                 ),
-                                inputFormatters: <TextInputFormatter>[
-                                  FilteringTextInputFormatter.allow(
-                                      RegExp(r'[0-9+ ]')),
-                                  LengthLimitingTextInputFormatter(17),
-                                ],
-                                onSubmitted: (_) => _submit(),
-                                decoration: const InputDecoration(
-                                  isDense: true,
-                                  contentPadding:
-                                      EdgeInsets.symmetric(vertical: 6),
-                                  hintText: '5XX XXX XX XX',
-                                  filled: false,
-                                  border: InputBorder.none,
-                                  enabledBorder: InputBorder.none,
-                                  focusedBorder: InputBorder.none,
+                              ),
+                              Expanded(
+                                child: TextField(
+                                  controller: _phone,
+                                  keyboardType: TextInputType.phone,
+                                  autofillHints: const <String>[
+                                    AutofillHints.telephoneNumber
+                                  ],
+                                  textInputAction: TextInputAction.done,
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  inputFormatters: <TextInputFormatter>[
+                                    FilteringTextInputFormatter.allow(
+                                        RegExp(r'[0-9+ ]')),
+                                    LengthLimitingTextInputFormatter(17),
+                                  ],
+                                  onSubmitted: (_) => _submit(),
+                                  decoration: const InputDecoration(
+                                    isDense: true,
+                                    contentPadding:
+                                        EdgeInsets.symmetric(vertical: 6),
+                                    hintText: '5XX XXX XX XX',
+                                    filled: false,
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ],
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          _CardBox(
-            child: _SettingsCardRow(
-              icon: Icons.description_outlined,
-              label: 'Aydınlatma metni',
-              title: 'Verilerini nasıl kullanıyoruz?',
-              onTap: () => context.push('/legal/kvkk'),
-            ),
-          ),
-          if (appleVisible) ...<Widget>[
             const SizedBox(height: 12),
             _CardBox(
               child: _SettingsCardRow(
-                icon: Icons.person_outline,
-                title: kAppleButtonLabel,
-                onTap: widget.state.busy ? () {} : () => _startApple(context),
+                icon: Icons.description_outlined,
+                label: 'Aydınlatma metni',
+                title: 'Verilerini nasıl kullanıyoruz?',
+                onTap: () => context.push('/legal/kvkk'),
               ),
             ),
-          ],
-                if (!ref.read(apiClientProvider).isConfigured) ...<Widget>[
-                  const SizedBox(height: 12),
-                  Text('Demo modu: kod $kDemoOtp',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: c.textMuted, fontSize: 12)),
-                ],
-                ...widget.extraFooter,
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: _PrimaryButton(
-                label: widget.quote ? 'Kod gönder' : 'Kodu gönder',
-                busy: widget.state.busy,
-                onPressed: _submit,
+            if (appleVisible) ...<Widget>[
+              const SizedBox(height: 12),
+              _CardBox(
+                child: _SettingsCardRow(
+                  icon: Icons.person_outline,
+                  title: kAppleButtonLabel,
+                  onTap: widget.state.busy ? () {} : () => _startApple(context),
+                ),
               ),
-            ),
+            ],
+            if (!ref.read(apiClientProvider).isConfigured) ...<Widget>[
+              const SizedBox(height: 12),
+              Text('Demo modu: kod $kDemoOtp',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: c.textMuted, fontSize: 12)),
+            ],
+            ...widget.extraFooter,
           ],
+        ),
+        action: _PrimaryButton(
+          label: widget.quote ? 'Kod gönder' : 'Kodu gönder',
+          busy: widget.state.busy,
+          onPressed: _submit,
         ),
       ),
     );
@@ -498,12 +512,10 @@ class _CodeStep extends ConsumerStatefulWidget {
     super.key,
     required this.state,
     required this.subtitle,
-    required this.minHeight,
     this.extraFooter = const <Widget>[],
   });
   final AuthState state;
   final String subtitle;
-  final double minHeight;
   final List<Widget> extraFooter;
 
   @override
@@ -546,136 +558,126 @@ class _CodeStepState extends ConsumerState<_CodeStep> {
         at == null ? 0 : at.difference(DateTime.now()).inSeconds.clamp(0, 999);
     final String digits = _code.text;
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: widget.minHeight),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return _OtpStepLayout(
+      content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Text(
-                widget.subtitle,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyLarge
-                    ?.copyWith(color: c.textPrimary),
-              ),
-              const SizedBox(height: 18),
-              // Six individual digit boxes (UST-150 Ekran 003) backed by one
-        // synchronized TextField so keyboard autofill and widget tests both work.
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _focus.requestFocus(),
-          child: Stack(
-            alignment: Alignment.center,
-            children: <Widget>[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: <Widget>[
-                  for (int i = 0; i < 6; i++)
-                    Expanded(
-                      child: Container(
-                        height: 58,
-                        margin: EdgeInsets.only(right: i == 5 ? 0 : 8),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: c.bgSurface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: i == digits.length && _focus.hasFocus
-                                ? c.cta
-                                : c.borderSubtle,
-                            width:
-                                i == digits.length && _focus.hasFocus ? 2 : 1,
+          Text(
+            widget.subtitle,
+            style: Theme.of(context)
+                .textTheme
+                .bodyLarge
+                ?.copyWith(color: c.textPrimary),
+          ),
+          const SizedBox(height: 18),
+          // Six individual digit boxes (UST-150 Ekran 003) backed by one
+          // synchronized TextField so keyboard autofill and widget tests both work.
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _focus.requestFocus(),
+            child: Stack(
+              alignment: Alignment.center,
+              children: <Widget>[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    for (int i = 0; i < 6; i++)
+                      Expanded(
+                        child: Container(
+                          height: 58,
+                          margin: EdgeInsets.only(right: i == 5 ? 0 : 8),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: c.bgSurface,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: i == digits.length && _focus.hasFocus
+                                  ? c.cta
+                                  : c.borderSubtle,
+                              width:
+                                  i == digits.length && _focus.hasFocus ? 2 : 1,
+                            ),
                           ),
-                        ),
-                        child: Text(
-                          i < digits.length ? digits[i] : '',
-                          style: UstanomiTokens.tabularMono.copyWith(
-                            fontSize: 22,
-                            color: c.textPrimary,
+                          child: Text(
+                            i < digits.length ? digits[i] : '',
+                            style: UstanomiTokens.tabularMono.copyWith(
+                              fontSize: 22,
+                              color: c.textPrimary,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
-              ),
-              Opacity(
-                opacity: 0.01,
-                child: TextField(
-                  controller: _code,
-                  focusNode: _focus,
-                  autofocus: true,
-                  showCursor: false,
-                  cursorColor: Colors.transparent,
-                  enableInteractiveSelection: false,
-                  style: const TextStyle(color: Colors.transparent),
-                  keyboardType: TextInputType.number,
-                  autofillHints: const <String>[AutofillHints.oneTimeCode],
-                  inputFormatters: <TextInputFormatter>[
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(6),
                   ],
-                  onChanged: (String v) {
-                    setState(() {});
-                    if (v.length == 6 && _accepted) _verify();
-                  },
                 ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        _CardBox(
-          child: Column(
-            children: <Widget>[
-              _SettingsCardRow(
-                icon: Icons.access_time,
-                title: 'Kodu tekrar gönder',
-                subtitle: wait > 0
-                    ? '00.${wait.toString().padLeft(2, '0')} sonra'
-                    : 'Şimdi yeni kod iste',
-                showChevron: wait == 0,
-                onTap: wait > 0 || widget.state.busy
-                    ? null
-                    : ref.read(authControllerProvider.notifier).resend,
-              ),
-              Divider(height: 1, color: c.borderSubtle),
-              _SettingsCardRow(
-                icon: Icons.edit_outlined,
-                title: 'Numarayı değiştir',
-                onTap: widget.state.busy
-                    ? null
-                    : ref.read(authControllerProvider.notifier).editPhone,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        ConsentCheckbox(
-          value: _accepted,
-          onChanged: (bool v) => setState(() => _accepted = v),
-        ),
-              if (!ref.read(apiClientProvider).isConfigured) ...<Widget>[
-                const SizedBox(height: 8),
-                Text('Demo modu: kod $kDemoOtp',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: c.textMuted, fontSize: 12)),
+                Opacity(
+                  opacity: 0.01,
+                  child: TextField(
+                    controller: _code,
+                    focusNode: _focus,
+                    autofocus: true,
+                    showCursor: false,
+                    cursorColor: Colors.transparent,
+                    enableInteractiveSelection: false,
+                    style: const TextStyle(color: Colors.transparent),
+                    keyboardType: TextInputType.number,
+                    autofillHints: const <String>[AutofillHints.oneTimeCode],
+                    inputFormatters: <TextInputFormatter>[
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(6),
+                    ],
+                    onChanged: (String v) {
+                      setState(() {});
+                      if (v.length == 6 && _accepted) _verify();
+                    },
+                  ),
+                ),
               ],
-              ...widget.extraFooter,
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 14),
-            child: _PrimaryButton(
-              label: 'Doğrula',
-              busy: widget.state.busy,
-              onPressed: _accepted ? _verify : null,
             ),
           ),
+          const SizedBox(height: 18),
+          _CardBox(
+            child: Column(
+              children: <Widget>[
+                _SettingsCardRow(
+                  icon: Icons.access_time,
+                  title: 'Kodu tekrar gönder',
+                  subtitle: wait > 0
+                      ? '00.${wait.toString().padLeft(2, '0')} sonra'
+                      : 'Şimdi yeni kod iste',
+                  showChevron: wait == 0,
+                  onTap: wait > 0 || widget.state.busy
+                      ? null
+                      : ref.read(authControllerProvider.notifier).resend,
+                ),
+                Divider(height: 1, color: c.borderSubtle),
+                _SettingsCardRow(
+                  icon: Icons.edit_outlined,
+                  title: 'Numarayı değiştir',
+                  onTap: widget.state.busy
+                      ? null
+                      : ref.read(authControllerProvider.notifier).editPhone,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          ConsentCheckbox(
+            value: _accepted,
+            onChanged: (bool v) => setState(() => _accepted = v),
+          ),
+          if (!ref.read(apiClientProvider).isConfigured) ...<Widget>[
+            const SizedBox(height: 8),
+            Text('Demo modu: kod $kDemoOtp',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.textMuted, fontSize: 12)),
+          ],
+          ...widget.extraFooter,
         ],
+      ),
+      action: _PrimaryButton(
+        label: 'Doğrula',
+        busy: widget.state.busy,
+        onPressed: _accepted ? _verify : null,
       ),
     );
   }
@@ -809,7 +811,8 @@ class _PrimaryButton extends StatelessWidget {
           ? SizedBox(
               width: 22,
               height: 22,
-              child: CircularProgressIndicator(strokeWidth: 2.5, color: c.onCta))
+              child:
+                  CircularProgressIndicator(strokeWidth: 2.5, color: c.onCta))
           : Text(label),
     );
   }

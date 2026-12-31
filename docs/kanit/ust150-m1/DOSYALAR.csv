@@ -1,0 +1,28 @@
+Paket;Git;Yol;Amaç
+02-bildirim;M;api/report_content.php;İki oturumun aynı açık kaydı kullanması ve önbellek kısıtı
+02-bildirim;A;api/report_status.php;Kayıt numarası ve oturum sahibiyle sınırlı sorgu
+03-kanit;A;docs/kanit/ust150-m1/135.png;Devir ve yerel kanıt
+03-kanit;A;docs/kanit/ust150-m1/136-takip.png;Devir ve yerel kanıt
+03-kanit;A;docs/kanit/ust150-m1/136.png;Devir ve yerel kanıt
+03-kanit;A;docs/kanit/ust150-m1/DALLAR.csv;Devir ve yerel kanıt
+03-kanit;A;docs/kanit/ust150-m1/DEVIR.md;Devir ve yerel kanıt
+03-kanit;A;docs/kanit/ust150-m1/DOSYALAR.csv;Devir ve yerel kanıt
+03-kanit;A;docs/kanit/ust150-m1/KANIT.md;Devir ve yerel kanıt
+03-kanit;A;docs/kanit/ust150-m1/KAYNAK.md;Devir ve yerel kanıt
+03-kanit;A;docs/kanit/ust150-m1/map_ust150.py;Devir ve yerel kanıt
+03-kanit;A;docs/kanit/ust150-m1/node-yerel.ps1;Devir ve yerel kanıt
+03-kanit;A;docs/kanit/ust150-m1/SOZLESME.md;Devir ve yerel kanıt
+03-kanit;A;docs/kanit/ust150-m1/UST150.csv;Devir ve yerel kanıt
+02-bildirim;M;flutter_app/lib/features/moderation/report_repository.dart;Makbuz, sözleşme doğrulaması, güvenli demo
+02-bildirim;M;flutter_app/lib/features/moderation/report_sheet.dart;Form, alındı, tekrar, takip ve profil engelleme
+02-bildirim;M;flutter_app/test/dm_report_test.dart;DM alıcı ekranı ve örnek kayıt ayrımı
+01-k3-t10;A;flutter_app/test/k3_services_test.dart;D-1812 eş ad kararıyla uyarlanmış beş K3 testi
+02-bildirim;A;flutter_app/test/report_receipt_test.dart;Repository, tekrar, hata, küçük ekran, yüzde 200 metin
+02-bildirim;M;flutter_app/test/report_test.dart;Açıklama ve cihaz kaydırması
+02-bildirim;A;flutter_app/tool/render_receipt_test.dart;Yerel görüntü ve engelleme iptal testi
+02-bildirim;M;includes/content-report.php;Tür, numara ve kamuya gösterilen durum doğrulaması
+02-bildirim;M;tests/e2e/isolated.py;report_receipt senaryosu için iki HTTP süreci
+01-k3-t10;M;tests/e2e/k3_services_http.php;Atölye testi için bağımsız müşteri
+01-k3-t10;M;tests/e2e/offer_versions_http.php;T10 için ikinci müşterinin iki ayrı cihazı
+02-bildirim;A;tests/e2e/report_receipt_http.php;Açık kayıt yarışı, erişim ve moderasyon kararı
+02-bildirim;M;tests/php/content_report_test.php;Numara ve durum birim kontrolleri

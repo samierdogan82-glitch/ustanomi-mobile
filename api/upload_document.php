@@ -159,12 +159,18 @@ try {
         ':size'     => $verified['size'],
         ':sha256'   => $verified['sha256'],
     ]);
+    // PDO MySQL can clear the connection's insert id on commit. Capture
+    // this exact row now, but expose it only after a successful commit.
+    $documentId = (int)$pdo->lastInsertId();
+    if ($documentId <= 0) {
+        throw new RuntimeException('Belge kaydı doğrulanamadı.');
+    }
     $pdo->commit();
     $committed = true;
 
     json_response([
         'success'         => true,
-        'id'              => (int)$pdo->lastInsertId(),
+        'id'              => $documentId,
         'stored_filename' => e($verified['stored_filename']),
         'url'             => $leadId !== null ? e((string)lead_photo_url($verified['stored_filename'])) : null,
         'detected_mime'   => e($verified['mime']),

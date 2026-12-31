@@ -52,10 +52,12 @@ void main() {
 
     await tester.tap(find.text('Uygulama dışında ödeme istiyor'));
     await tester.pump();
+    await tester.ensureVisible(send);
+    await tester.pumpAndSettle();
     await tester.tap(send);
     await tester.pumpAndSettle();
 
     expect(repo.sent, <String>['TALENT_POST:42:OFF_PLATFORM_PAYMENT']);
-    expect(find.textContaining('moderasyon ekibine'), findsOneWidget);
+    expect(find.textContaining('gönderilmedi.'), findsOneWidget);
   });
 }

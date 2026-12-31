@@ -1,468 +1,365 @@
-import 'dart:io';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme.dart';
+import '../../core/areas.dart';
 import '../../core/network/api_client.dart';
+import '../../core/professions.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_repository.dart';
-import '../requests/lead_models.dart';
 import 'kyc_documents_repository.dart';
 import 'pro_application.dart';
-import '../profile/service_fields.dart';
 
-/// Customer -> pro switch in three steps (`/become-pro`): identity (name +
-/// TCKN), profession (title / city / handle), documents + consent. Opens on
-/// the root navigator; on success the account is a MASTER waiting for review.
-class BecomeProScreen extends ConsumerStatefulWidget {
+part 'pro_application_fields.dart';
+part 'pro_review.dart';
+
+const _ink = Color(0xff211c17);
+const _muted = Color(0xff70675f);
+const _line = Color(0xffe7dbcd);
+const _green = Color(0xff18694d);
+const _gold = Color(0xfffda822);
+
+class BecomeProScreen extends ConsumerWidget {
   const BecomeProScreen({super.key, this.onSubmitted});
   final VoidCallback? onSubmitted;
 
-  static const List<String> stepTitles = <String>[
-    'Kimlik',
-    'Meslek',
-    'Belgeler'
-  ];
-
   @override
-  ConsumerState<BecomeProScreen> createState() => _BecomeProScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(authControllerProvider);
+    final user = auth.user;
+    if (auth.restoring) {
+      return const Scaffold(
+          body: Center(
+              child: CircularProgressIndicator(
+                  semanticsLabel: 'Oturum yükleniyor')));
+    }
+    if (!auth.isLoggedIn ||
+        auth.isSuspended ||
+        auth.needsConsent ||
+        user == null ||
+        !{'MASTER', 'CUSTOMER'}.contains(user.role) ||
+        user.id <= 0) {
+      return Scaffold(
+          appBar: AppBar(title: const Text('Usta ol')),
+          body: const Center(
+              child: Text('Başvuru için uygun bir oturum gerekli.')));
+    }
+    return Theme(
+        data: ThemeData(
+          scaffoldBackgroundColor: const Color(0xfffdfaf6),
+          colorScheme: ColorScheme.fromSeed(seedColor: _green).copyWith(
+              primary: _green,
+              onSurface: _ink,
+              surface: const Color(0xfffdfaf6)),
+          dividerColor: _line,
+          visualDensity: VisualDensity.standard,
+        ),
+        child: _Application(
+            key: ValueKey(user.id), user: user, onDone: onSubmitted));
+  }
 }
 
-class _BecomeProScreenState extends ConsumerState<BecomeProScreen> {
-  int _step = 0;
-  ProApplication _app = const ProApplication(city: 'Konya');
-  Map<String, String> _errors = const <String, String>{};
-  bool _busy = false;
-  late final TextEditingController _name;
-  late final TextEditingController _tckn;
-  late final TextEditingController _title;
-  late final TextEditingController _handle;
+class _Application extends ConsumerStatefulWidget {
+  const _Application({super.key, required this.user, this.onDone});
+  final AuthUser user;
+  final VoidCallback? onDone;
+  @override
+  ConsumerState<_Application> createState() => _ApplicationState();
+}
+
+class _ApplicationState extends ConsumerState<_Application> {
+  int step = 0;
+  bool busy = false, correcting = false;
+  double? progress;
+  final name = TextEditingController(),
+      number = TextEditingController(),
+      handle = TextEditingController(),
+      title = TextEditingController();
+  late ProApplication data;
+  Map<String, String> errors = const {};
+  bool get demo => ref.read(authRepositoryProvider) is DemoAuthRepository;
+  bool get reviewing =>
+      !widget.user.canApplyForPro || (widget.user.kycRejected && !correcting);
+  bool get active =>
+      mounted && ref.read(authControllerProvider).user?.id == widget.user.id;
+  ProApplication get draft => data.copyWith(
+      fullName: name.text,
+      tckn: number.text,
+      handle: handle.text,
+      professionTitle: title.text);
 
   @override
   void initState() {
     super.initState();
-    final AuthUser? u = ref.read(authControllerProvider).user;
-    _app = _app.copyWith(
-      fullName:
-          u == null || u.displayName == 'Kullanıcı' || u.displayName == 'Siz'
-              ? ''
-              : u.displayName,
-      city: (u?.city ?? '').isEmpty ? 'Konya' : u!.city,
-      professionTitle: u?.professionTitle ?? '',
-      handle: (u?.handle ?? '').replaceFirst('@', ''),
-    );
-    _name = TextEditingController(text: _app.fullName);
-    _tckn = TextEditingController();
-    _title = TextEditingController(text: _app.professionTitle);
-    _handle = TextEditingController(text: _app.handle);
+    final u = widget.user;
+    name.text =
+        {'Siz', 'Kullanıcı'}.contains(u.displayName) ? '' : u.displayName;
+    handle.text = (u.handle ?? '').replaceFirst('@', '');
+    title.text = u.professionTitle;
+    data = ProApplication(
+        city: kTurkeyCities.contains(u.city) ? u.city : 'Konya',
+        serviceDistricts:
+            kTurkeyCities.contains(u.city) ? u.serviceDistricts : const []);
   }
 
   @override
   void dispose() {
-    _name.dispose();
-    _tckn.dispose();
-    _title.dispose();
-    _handle.dispose();
+    for (final c in [name, number, title, handle]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  ProApplication get _draft => _app.copyWith(
-        fullName: _name.text,
-        tckn: _tckn.text,
-        professionTitle: _title.text,
-        handle: _handle.text,
-      );
-
-  void _next() {
-    final ProApplication d = _draft;
-    final Map<String, String> errors =
-        _step == 0 ? d.validateIdentity() : d.validateProfession();
-    setState(() {
-      _app = d;
-      _errors = errors;
-      if (errors.isEmpty) _step++;
-    });
+  void clearPrivate() {
+    number.clear();
+    data = data.copyWith(documents: const [], escrowConsent: false, tckn: '');
   }
 
-  void _back() => setState(() {
-        _app = _draft;
-        _errors = const <String, String>{};
-        _step--;
-      });
-
-  Future<void> _addDocument(String category) async {
-    final String? path = await ref.read(kycDocumentPickerProvider)();
-    if (path == null || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      final KycDocument doc =
-          await ref.read(kycDocumentsRepositoryProvider).upload(category, path);
-      if (!mounted) return;
+  void back() {
+    if (busy) return;
+    FocusScope.of(context).unfocus();
+    if (!reviewing && (step > 0 || correcting)) {
       setState(() {
-        _app = _app.copyWith(documents: <KycDocument>[
-          // One id card: a new scan replaces the previous one.
-          ..._app.documents
-              .where((KycDocument d) => !(d.isIdCard && doc.isIdCard)),
-          doc,
-        ]);
-        _errors = const <String, String>{};
+        if (step > 0) {
+          step--;
+        } else {
+          correcting = false;
+          clearPrivate();
+        }
+        errors = const {};
+        data = data.copyWith(escrowConsent: false);
       });
-    } on ApiException catch (e) {
-      if (mounted) {
-        setState(() => _errors = <String, String>{'form': e.message});
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
+    } else if (reviewing && widget.onDone != null) {
+      widget.onDone!();
+    } else if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      GoRouter.maybeOf(context)?.go('/profile');
     }
   }
 
-  void _removeDocument(KycDocument doc) => setState(() => _app = _app.copyWith(
-      documents:
-          _app.documents.where((KycDocument d) => d.id != doc.id).toList()));
-
-  Future<void> _submit() async {
-    final ProApplication d = _draft;
-    final Map<String, String> errors = d.validate();
+  Future<void> run(Future<void> Function() action) async {
+    if (busy || !active) return;
+    FocusScope.of(context).unfocus();
     setState(() {
-      _app = d;
-      _errors = errors;
+      busy = true;
+      errors = const {};
     });
-    if (errors.isNotEmpty) {
-      // A problem in an earlier step sends the user back to it.
-      if (d.validateIdentity().isNotEmpty) {
-        setState(() => _step = 0);
-      } else if (d.validateProfession().isNotEmpty) {
-        setState(() => _step = 1);
-      }
-      return;
-    }
-    setState(() => _busy = true);
-    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     try {
-      await ref.read(authControllerProvider.notifier).becomePro(d);
-      messenger.showSnackBar(const SnackBar(
-          content: Text('Başvurun alındı; inceleme sonucunu bildireceğiz.')));
-      if (!mounted) return;
-      if (widget.onSubmitted != null) {
-        widget.onSubmitted!();
-      } else if (Navigator.of(context).canPop()) {
-        Navigator.of(context).pop();
-      }
-    } on ApiException catch (e) {
-      if (!mounted) return;
+      await action();
+    } catch (e) {
+      if (!active) return;
+      final ex = e is ApiException ? e : null;
       setState(() {
-        _errors = <String, String>{'form': e.message};
-        if (e.errorCode == 'HANDLE_TAKEN') {
-          _errors = <String, String>{'handle': e.message};
-          _step = 1;
-        } else if (e.errorCode == 'TCKN_TAKEN') {
-          _errors = <String, String>{'tckn': e.message};
-          _step = 0;
+        if (ex?.errorCode == 'HANDLE_TAKEN') {
+          step = 1;
+          errors = {'handle': 'Bu kullanıcı adı alınmış.'};
+        } else if (ex?.errorCode == 'TCKN_TAKEN') {
+          step = 0;
+          number.clear();
+          errors = {'tckn': 'Kimlik bilgilerini kontrol et.'};
+        } else {
+          errors = {
+            'form': switch (ex?.statusCode) {
+              401 || 403 => 'Oturumunu ve başvuru yetkini kontrol et.',
+              409 => 'Başvuru durumun değişmiş olabilir. Profilini yenile.',
+              429 => 'Deneme sınırına ulaştın. Daha sonra tekrar dene.',
+              400 || 422 => 'Bilgileri ve belgeleri kontrol et.',
+              _ => 'İşlem doğrulanamadı. Bağlantını kontrol edip tekrar dene.',
+            }
+          };
         }
       });
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          busy = false;
+          progress = null;
+        });
+      }
     }
   }
 
+  Future<void> add(String category) => run(() async {
+        final path = await ref.read(kycDocumentPickerProvider)();
+        if (!active || path == null || !widget.user.canApplyForPro) return;
+        final repo = ref.read(kycDocumentsRepositoryProvider);
+        if ((demo && repo is ApiKycDocumentsRepository) ||
+            (!demo && repo is DemoKycDocumentsRepository)) {
+          throw ApiException('Dosya sağlayıcısı uyuşmuyor.');
+        }
+        final doc = await repo.upload(category, path, onProgress: (p) {
+          if (active && busy && p.isFinite) {
+            setState(() => progress = p.clamp(0.0, 1.0).toDouble());
+          }
+        });
+        if (!active) return;
+        if (doc.id <= 0 || doc.category != category) {
+          throw ApiException('Geçersiz belge.');
+        }
+        setState(() => data = data.copyWith(escrowConsent: false, documents: [
+              ...data.documents.where((d) => !(doc.isIdCard && d.isIdCard)),
+              doc
+            ]));
+      });
+
+  void change(ProApplication value) => setState(() {
+        data = value;
+        errors = const {};
+      });
+  void fix() => setState(() {
+        clearPrivate();
+        correcting = true;
+        step = 0;
+        errors = const {};
+      });
+  void next() {
+    if (busy || reviewing) return;
+    FocusScope.of(context).unfocus();
+    final submit = step == 2;
+    final value = draft;
+    final validation = step == 0
+        ? value.validateIdentity()
+        : step == 1
+            ? value.validateProfession()
+            : value.validate();
+    setState(() {
+      errors = validation;
+      if (validation.isNotEmpty) {
+        if (value.validateIdentity().isNotEmpty) {
+          step = 0;
+        } else if (value.validateProfession().isNotEmpty) {
+          step = 1;
+        }
+      } else if (step < 2) {
+        step++;
+        return;
+      }
+    });
+    if (!submit || validation.isNotEmpty || !value.escrowConsent) return;
+    run(() async {
+      await ref.read(authControllerProvider.notifier).becomePro(value);
+      if (active) {
+        setState(() {
+          clearPrivate();
+          correcting = false;
+          step = 0;
+        });
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final AuthState auth = ref.watch(authControllerProvider);
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => Navigator.of(context).canPop()
-                ? context.pop()
-                : context.go('/profile')),
-        title: const Text('Uzman hesabına geç'),
-        backgroundColor: context.colors.bgPrimary,
-      ),
-      body: !auth.isLoggedIn
-          ? Center(
-              child: FilledButton(
-                  onPressed: () => context.push('/login'),
-                  child: const Text('Giriş yap')))
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-              children: <Widget>[
-                _StepHeader(step: _step),
-                const SizedBox(height: 20),
-                ...switch (_step) {
-                  0 => _identityStep(),
-                  1 => _professionStep(),
-                  _ => _documentsStep(),
-                },
-                if (_errors['form'] != null) ...<Widget>[
-                  const SizedBox(height: 12),
-                  Text(_errors['form']!,
-                      style: TextStyle(color: context.colors.accentCoral)),
-                ],
-                const SizedBox(height: 24),
-                Row(children: <Widget>[
-                  if (_step > 0)
-                    TextButton(
-                        onPressed: _busy ? null : _back,
-                        child: const Text('Geri')),
-                  const Spacer(),
-                  FilledButton(
-                    onPressed: _busy ? null : (_step < 2 ? _next : _submit),
-                    child: _busy
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(_step < 2 ? 'Devam' : 'Başvuruyu gönder'),
-                  ),
+    final u = widget.user;
+    final status = reviewing;
+    final heading = status ? _reviewTitle(u) : 'Usta ol';
+    return PopScope(
+        canPop: !busy && (status || (step == 0 && !correcting)),
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) back();
+        },
+        child: Scaffold(
+            appBar: AppBar(
+                leading: IconButton(
+                    tooltip: 'Geri',
+                    onPressed: busy ? null : back,
+                    icon: const Icon(Icons.arrow_back_ios_new, size: 20)),
+                title: Text(heading,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                actions: [
+                  IconButton(
+                      tooltip: 'Başvuru bilgisi',
+                      icon: const Icon(Icons.info_outline),
+                      onPressed: () => _info(context))
                 ]),
-              ],
-            ),
-    );
-  }
-
-  List<Widget> _identityStep() => <Widget>[
-        Text(
-            'Kimlik bilgilerin yalnızca doğrulama için kullanılır; T.C. Kimlik Numaran saklanmaz, sadece özeti tutulur.',
-            style: TextStyle(color: context.colors.textMuted, fontSize: 13)),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _name,
-          textCapitalization: TextCapitalization.words,
-          decoration: InputDecoration(
-              labelText: 'Ad soyad', errorText: _errors['fullName']),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _tckn,
-          keyboardType: TextInputType.number,
-          maxLength: 11,
-          decoration: InputDecoration(
-              labelText: 'T.C. Kimlik No',
-              counterText: '',
-              errorText: _errors['tckn']),
-        ),
-      ];
-
-  List<Widget> _professionStep() => <Widget>[
-        ProfessionDropdown(
-          controller: _title,
-          errorText: _errors['professionTitle'],
-        ),
-        const SizedBox(height: 12),
-        DropdownMenu<String>(
-          initialSelection: _app.city.isEmpty ? null : _app.city,
-          label: const Text('Şehir'),
-          errorText: _errors['city'],
-          expandedInsets: EdgeInsets.zero,
-          onSelected: (String? v) => setState(() => _app = _app.copyWith(
-              city: v ?? '',
-              serviceDistricts: v == _app.city ? _app.serviceDistricts : [])),
-          dropdownMenuEntries: <DropdownMenuEntry<String>>[
-            for (final String c in kLeadCities)
-              DropdownMenuEntry<String>(value: c, label: c),
-          ],
-        ),
-        const SizedBox(height: 12),
-        ServiceDistrictField(
-            key: ValueKey(_app.city),
-            city: _app.city,
-            selected: _app.serviceDistricts,
-            error: _errors['serviceDistricts'],
-            onChanged: (v) =>
-                setState(() => _app = _app.copyWith(serviceDistricts: v))),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _handle,
-          decoration: InputDecoration(
-              labelText: 'Kullanıcı adı',
-              prefixText: '@',
-              helperText: 'Harf, rakam ve alt çizgi; profil adresin olur.',
-              errorText: _errors['handle']),
-        ),
-      ];
-
-  List<Widget> _documentsStep() {
-    final KycDocument? idCard =
-        _app.documents.where((KycDocument d) => d.isIdCard).firstOrNull;
-    final List<KycDocument> certs =
-        _app.documents.where((KycDocument d) => !d.isIdCard).toList();
-    final bool canAddMore = _app.documents.length < kKycMaxDocuments;
-    return <Widget>[
-      Text(
-          'Kimliğinin ön yüzünün fotoğrafı zorunlu; meslek, MEB/MYK ya da oda belgesi onayı hızlandırır.',
-          style: TextStyle(color: context.colors.textMuted, fontSize: 13)),
-      const SizedBox(height: 16),
-      _DocumentTile(
-        title: 'Kimlik fotoğrafı',
-        subtitle: idCard == null ? 'Zorunlu' : 'Yüklendi',
-        document: idCard,
-        onAdd: _busy ? null : () => _addDocument(KycDocumentCategory.idCard),
-        onRemove: idCard == null ? null : () => _removeDocument(idCard),
-        addLabel: idCard == null ? 'Kimlik fotoğrafı ekle' : 'Değiştir',
-      ),
-      if (_errors['documentIds'] != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(_errors['documentIds']!,
-              style:
-                  TextStyle(color: context.colors.accentCoral, fontSize: 12)),
-        ),
-      const SizedBox(height: 12),
-      for (final KycDocument c in certs)
-        _DocumentTile(
-          title: 'Belge',
-          subtitle: 'Yüklendi',
-          document: c,
-          onRemove: () => _removeDocument(c),
-        ),
-      if (canAddMore)
-        OutlinedButton.icon(
-          onPressed: _busy
-              ? null
-              : () => _addDocument(KycDocumentCategory.certificate),
-          icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-          label: const Text('Belge ekle (isteğe bağlı)'),
-        ),
-      const SizedBox(height: 16),
-      CheckboxListTile(
-        value: _app.escrowConsent,
-        contentPadding: EdgeInsets.zero,
-        controlAffinity: ListTileControlAffinity.leading,
-        title: const Text(
-            'KVKK aydınlatma metnini okudum. Ödeme koşullarını (%88 uzman / %12 platform) kabul ediyorum.',
-            style: TextStyle(fontSize: 13)),
-        subtitle: _errors['escrowConsent'] != null
-            ? Text(_errors['escrowConsent']!,
-                style:
-                    TextStyle(color: context.colors.accentCoral, fontSize: 12))
-            : null,
-        onChanged: (bool? v) =>
-            setState(() => _app = _app.copyWith(escrowConsent: v ?? false)),
-      ),
-      TextButton(
-        onPressed: () => context.push('/legal/kvkk'),
-        child: const Text('Metinleri oku'),
-      ),
-    ];
-  }
-}
-
-class _StepHeader extends StatelessWidget {
-  const _StepHeader({required this.step});
-  final int step;
-
-  @override
-  Widget build(BuildContext context) => Row(children: <Widget>[
-        for (int i = 0; i < BecomeProScreen.stepTitles.length; i++) ...<Widget>[
-          if (i > 0)
-            Expanded(
-                child: Container(
-                    height: 2,
-                    color: i <= step
-                        ? context.colors.accentAmber
-                        : context.colors.borderSubtle)),
-          Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-            CircleAvatar(
-              radius: 14,
-              backgroundColor: i <= step
-                  ? context.colors.accentAmber
-                  : context.colors.bgElevated,
-              child: i < step
-                  ? Icon(Icons.check, size: 16, color: context.colors.onAccent)
-                  : Text('${i + 1}',
-                      style: TextStyle(
-                          fontSize: 12,
-                          color: i <= step
-                              ? context.colors.onAccent
-                              : context.colors.textMuted)),
-            ),
-            const SizedBox(height: 4),
-            Text(BecomeProScreen.stepTitles[i],
-                style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: i == step ? FontWeight.w700 : FontWeight.w400,
-                    color: i == step
-                        ? context.colors.textPrimary
-                        : context.colors.textMuted)),
-          ]),
-        ],
-      ]);
-}
-
-class _DocumentTile extends StatelessWidget {
-  const _DocumentTile({
-    required this.title,
-    required this.subtitle,
-    this.document,
-    this.onAdd,
-    this.onRemove,
-    this.addLabel,
-  });
-  final String title;
-  final String subtitle;
-  final KycDocument? document;
-  final VoidCallback? onAdd;
-  final VoidCallback? onRemove;
-  final String? addLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final KycDocument? d = document;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-          color: context.colors.bgElevated,
-          borderRadius: BorderRadius.circular(12)),
-      child: Row(children: <Widget>[
-        ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: SizedBox(
-            width: 48,
-            height: 48,
-            child: d == null
-                ? ColoredBox(
-                    color: context.colors.bgSurface,
-                    child: Icon(Icons.badge_outlined,
-                        color: context.colors.textMuted))
-                : Image.file(File(d.localPath),
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => ColoredBox(
-                        color: context.colors.bgSurface,
-                        child: Icon(Icons.insert_drive_file_outlined,
-                            color: context.colors.textMuted))),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(title,
-                    style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text(subtitle,
-                    style: TextStyle(
-                        color: context.colors.textMuted, fontSize: 12)),
-                if (onAdd != null)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                        onPressed: onAdd,
-                        style: TextButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            minimumSize: const Size(0, 36)),
-                        child: Text(addLabel ?? 'Ekle')),
-                  ),
-              ]),
-        ),
-        if (onRemove != null)
-          IconButton(
-              tooltip: 'Kaldır',
-              icon: const Icon(Icons.close, size: 18),
-              onPressed: onRemove),
-      ]),
-    );
+            body: SafeArea(
+                child: Center(
+                    child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 560),
+                        child: LayoutBuilder(
+                            builder: (context, box) => SingleChildScrollView(
+                                key: ValueKey((status, step, u.kycStatus)),
+                                keyboardDismissBehavior:
+                                    ScrollViewKeyboardDismissBehavior.onDrag,
+                                child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                        minHeight: box.maxHeight),
+                                    child: Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                            20, 12, 20, 18),
+                                        child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              AbsorbPointer(
+                                                  absorbing: busy,
+                                                  child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .stretch,
+                                                      children: [
+                                                        if (demo)
+                                                          const Text(
+                                                              'Örnek mod • Gerçek belge kullanma. Başvuru gönderilmez.',
+                                                              style: TextStyle(
+                                                                  color:
+                                                                      _muted)),
+                                                        if (status)
+                                                          ...review(u)
+                                                        else
+                                                          ...form(),
+                                                        if (errors['form'] !=
+                                                            null)
+                                                          _error(
+                                                              errors['form']!),
+                                                      ])),
+                                              Padding(
+                                                  padding: const EdgeInsets.only(
+                                                      top: 24),
+                                                  child: FilledButton(
+                                                      key: const Key(
+                                                          'pro-primary'),
+                                                      onPressed: busy
+                                                          ? null
+                                                          : status
+                                                              ? reviewAction(u)
+                                                              : next,
+                                                      style: FilledButton.styleFrom(
+                                                          backgroundColor:
+                                                              _gold,
+                                                          foregroundColor: _ink,
+                                                          minimumSize:
+                                                              const Size.fromHeight(
+                                                                  52)),
+                                                      child: busy
+                                                          ? SizedBox.square(
+                                                              dimension: 22,
+                                                              child: CircularProgressIndicator(
+                                                                  value:
+                                                                      progress,
+                                                                  semanticsLabel:
+                                                                      'İşlem sürüyor',
+                                                                  strokeWidth:
+                                                                      2))
+                                                          : Text(
+                                                              status
+                                                                  ? reviewLabel(
+                                                                      u)
+                                                                  : const [
+                                                                      'Mesleğe geç',
+                                                                      'Belgelere geç',
+                                                                      'İncelemeye gönder'
+                                                                    ][step],
+                                                              textAlign: TextAlign
+                                                                  .center,
+                                                              style: const TextStyle(
+                                                                  fontWeight: FontWeight.bold,
+                                                                  fontSize: 16)))),
+                                            ]))))))))));
   }
 }

@@ -125,29 +125,29 @@ void main() {
         find.widgetWithText(TextField, 'Ad soyad'), 'Ayşe Yılmaz');
     await tester.enterText(
         find.widgetWithText(TextField, 'T.C. Kimlik No'), '10000000147');
-    await tester.tap(find.text('Devam'));
+    await tester.tap(find.byKey(const Key('pro-primary')));
     await tester.pump();
     expect(find.text('Geçersiz T.C. Kimlik Numarası.'), findsOneWidget);
     await tester.enterText(
         find.widgetWithText(TextField, 'T.C. Kimlik No'), '10000000146');
-    await tester.tap(find.text('Devam'));
+    await tester.tap(find.byKey(const Key('pro-primary')));
     await tester.pump();
 
     // Step 2: profession (city defaults to İstanbul).
     expect(find.widgetWithText(TextField, 'Meslek başlığı'), findsOneWidget);
-    await tester.tap(find.text('Devam'));
+    await tester.tap(find.byKey(const Key('pro-primary')));
     await tester.pump();
     expect(find.text('Meslek başlığı gerekli.'), findsOneWidget);
     await tester.enterText(
         find.widgetWithText(TextField, 'Meslek başlığı'), 'Boyacı');
     await tester.enterText(
         find.widgetWithText(TextField, 'Kullanıcı adı'), 'ayse_boya');
-    await tester.tap(find.text('Devam'));
+    await tester.tap(find.byKey(const Key('pro-primary')));
     await tester.pump();
 
     // Step 3: documents + consent.
-    expect(find.text('Başvuruyu gönder'), findsOneWidget);
-    await tester.tap(find.text('Başvuruyu gönder'));
+    expect(find.text('İncelemeye gönder'), findsOneWidget);
+    await tester.tap(find.text('İncelemeye gönder'));
     await tester.pump();
     expect(find.text('Kimlik belgenizi yükleyin.'), findsOneWidget);
     expect(c.read(authControllerProvider).isPro, isFalse);
@@ -157,10 +157,14 @@ void main() {
     expect(find.text('Yüklendi'), findsOneWidget);
     await tester.tap(find.byType(Checkbox));
     await tester.pump();
-    await tester.tap(find.text('Başvuruyu gönder'));
+    await tester.tap(find.text('İncelemeye gönder'));
     await _settle(tester);
     await _settle(tester);
 
+    expect(find.text('İnceleme sürüyor'), findsOneWidget);
+    expect(submitted, isFalse);
+    await tester.tap(find.text('Profile dön'));
+    await tester.pump();
     expect(submitted, isTrue);
     final AuthState s = c.read(authControllerProvider);
     expect(s.isPro, isTrue);

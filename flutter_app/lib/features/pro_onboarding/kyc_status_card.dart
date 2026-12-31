@@ -1,3 +1,4 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
@@ -119,6 +120,13 @@ class KycStatusCard extends StatelessWidget {
               Text(detail,
                   style:
                       TextStyle(color: context.colors.textMuted, fontSize: 13)),
+              if (status == KycStatus.pending &&
+                  GoRouter.maybeOf(context) != null)
+                OutlinedButton.icon(
+                  onPressed: () => context.push('/become-pro'),
+                  icon: const Icon(Icons.access_time, size: 18),
+                  label: const Text('Başvurumu takip et'),
+                ),
               if (status == KycStatus.rejected &&
                   onReapply != null) ...<Widget>[
                 const SizedBox(height: 10),

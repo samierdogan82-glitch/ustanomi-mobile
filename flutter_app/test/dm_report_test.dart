@@ -11,9 +11,9 @@ void main() {
       () async {
     final DemoReportRepository repo = DemoReportRepository();
     expect(kReportableTypes, contains('DM_MESSAGE'));
-    final String msg = await repo.report(
+    final Receipt msg = await repo.report(
         targetType: 'DM_MESSAGE', targetId: '3', reasonCode: 'ABUSE');
-    expect(msg, isNotEmpty);
+    expect(msg.number, 'BG-1');
     expect(repo.sent, <String>['DM_MESSAGE:3:ABUSE']);
     expect(
       () => repo.report(
@@ -53,16 +53,17 @@ void main() {
 
     await tester.tap(tile);
     await tester.pumpAndSettle();
-    expect(find.text('Neden şikâyet ediyorsunuz?'), findsOneWidget);
+    expect(find.text('Bu içeriği neden bildiriyorsun?'), findsOneWidget);
 
-    await tester.tap(find.text('Hakaret veya taciz'));
+    await tester.tap(find.text('Taciz ya da uygunsuz içerik'));
     await tester.pump();
     await tester.tap(find.widgetWithText(FilledButton, 'Şikâyet et'));
     await tester.pumpAndSettle();
 
     expect(reports.sent, <String>['DM_MESSAGE:3:ABUSE']);
-    expect(find.text('Şikâyetiniz alındı.'), findsOneWidget);
-    expect(find.text('Neden şikâyet ediyorsunuz?'), findsNothing);
+    expect(find.text('Örnek bildirim'), findsOneWidget);
+    expect(find.text('Şikâyetiniz alındı.'), findsNothing);
+    expect(find.text('Bu içeriği neden bildiriyorsun?'), findsNothing);
   });
 
   testWidgets('long-press on my own message offers nothing',

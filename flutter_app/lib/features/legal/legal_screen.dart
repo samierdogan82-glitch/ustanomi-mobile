@@ -1,9 +1,11 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/nav.dart';
 import '../../app/theme.dart';
 import '../../core/ustanomi_domain.dart';
 import '../requests/offer_models.dart';
+import 'document_library.dart';
 import 'legal_texts.dart';
 
 /// Renders one legal document from [kLegalDocs] (`/legal/:slug`).
@@ -34,10 +36,19 @@ class LegalScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (slug == librarySlug || slug == exampleSlug) {
+      return DocumentLibrary(example: slug == exampleSlug);
+    }
     final LegalDoc? doc = LegalDoc.bySlug(slug);
     return Scaffold(
       appBar: AppBar(
         leading: backOrHome(context),
+        actions: [
+          IconButton(
+              tooltip: 'Sözleşmeler ve gizlilik',
+              icon: const Icon(Icons.folder_open_outlined),
+              onPressed: () => context.push('/legal/$librarySlug'))
+        ],
         title: Text(doc?.title ?? 'Belge'),
         backgroundColor: context.colors.bgPrimary,
       ),

@@ -49,5 +49,16 @@ check('DM: third party is treated as not found', dm_report_owner_id($dm, 99) ===
 check('DM: missing row is not found', dm_report_owner_id(false, 3) === null && dm_report_owner_id(null, 3) === null);
 check('DM: anonymous reporter is not found', dm_report_owner_id($dm, 0) === null);
 
+check('receipt number', report_number_id('BG-104') === 104);
+foreach (['BG-0', 'BG-01', "BG-1\n", 'BG-9007199254740992', 'BG-1.1', '1', 1, [], null] as $index => $bad) {
+    check("invalid number $index", report_number_id($bad) === null);
+}
+check('open', report_public_state('OPEN') === 'PENDING');
+check('dismissed', report_public_state('DISMISSED') === 'NO_ACTION');
+foreach (['WARNED', 'DELETED', 'HIDDEN'] as $decision) {
+    check("private decision $decision", report_public_state($decision) === 'ACTION_TAKEN');
+}
+check('unknown fails closed', report_public_state('NEW') === null);
+
 echo PHP_EOL . ($failures === 0 ? 'All tests passed.' : "$failures test(s) failed.") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);

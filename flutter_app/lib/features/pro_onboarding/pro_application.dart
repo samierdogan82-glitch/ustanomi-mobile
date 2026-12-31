@@ -1,4 +1,5 @@
 import '../../core/professions.dart';
+import '../../core/areas.dart';
 import 'tckn.dart';
 
 /// KYC application state as me.php reports it (`kycStatus`).
@@ -62,7 +63,7 @@ class ProApplication {
   static final RegExp _handleRe = RegExp(r'^[a-z0-9_]{2,64}$');
 
   String get normalizedHandle =>
-      handle.trim().replaceFirst('@', '').toLowerCase();
+      handle.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();
 
   bool get hasIdCard => documents.any((KycDocument d) => d.isIdCard);
 
@@ -106,13 +107,28 @@ class ProApplication {
           'professionTitle': 'Meslek başlığı en fazla 140 karakter olabilir.'
         else if (!isKnownProfession(professionTitle))
           'professionTitle': 'Listeden geçerli bir meslek seçin.',
-        if (city.trim().isEmpty) 'city': 'Şehir seçin.',
+        if (!kTurkeyCities.contains(city.trim())) 'city': 'Şehir seçin.',
+        if (serviceDistricts.toSet().length != serviceDistricts.length ||
+            serviceDistricts.length > 81 ||
+            serviceDistricts.any((d) =>
+                !RegExp(r"^(?:19 )?[\p{L}][\p{L} .'-]{1,79}$", unicode: true)
+                    .hasMatch(d) ||
+                (districtsOf(city).isNotEmpty &&
+                    !districtsOf(city).contains(d))))
+          'serviceDistricts': 'Hizmet ilçelerini kontrol et.',
         if (!_handleRe.hasMatch(normalizedHandle))
           'handle': 'Kullanıcı adı 2-64 karakter; harf, rakam ve alt çizgi.',
       };
 
   /// Step 3 (documents + consent).
   Map<String, String> validateDocuments() => <String, String>{
+        if (documents.any((d) =>
+                d.id <= 0 ||
+                !{KycDocumentCategory.idCard, KycDocumentCategory.certificate}
+                    .contains(d.category)) ||
+            documents.map((d) => d.id).toSet().length != documents.length ||
+            documents.where((d) => d.isIdCard).length > 1)
+          'documentIds': 'Belgeleri kontrol et.',
         if (!hasIdCard) 'documentIds': 'Kimlik belgenizi yükleyin.',
         if (documents.length > kKycMaxDocuments)
           'documentIds': 'En fazla $kKycMaxDocuments belge eklenebilir.',

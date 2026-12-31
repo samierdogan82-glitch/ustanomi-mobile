@@ -18,6 +18,14 @@ const USTANOMI_REPORT_REASONS = ['SPAM', 'FRAUD', 'ABUSE', 'OFF_PLATFORM_PAYMENT
  */
 function parse_content_report(array $payload): array
 {
+    foreach (['targetType', 'reasonCode', 'details'] as $field) {
+        if (array_key_exists($field, $payload) && !is_string($payload[$field])) {
+            throw new InvalidArgumentException('Geçersiz bildirim.');
+        }
+    }
+    if (!is_int($payload['targetId'] ?? null) && !is_string($payload['targetId'] ?? null)) {
+        throw new InvalidArgumentException('Geçersiz içerik.');
+    }
     $type = strtoupper(trim((string)($payload['targetType'] ?? '')));
     if (!in_array($type, USTANOMI_REPORTABLE_TYPES, true)) {
         throw new InvalidArgumentException('Bu içerik türü şikâyet edilemez.');
@@ -64,4 +72,25 @@ function dm_report_owner_id($message, int $reporterId): ?int
         return $sender;
     }
     return null;
+}
+
+/** The number is a reference, never an authorization token. Keep it lossless on Web. */
+function report_number_id(mixed $value): ?int
+{
+    if (!is_string($value) || !preg_match('/^BG-([1-9][0-9]{0,15})$/D', $value, $matches)) {
+        return null;
+    }
+    $id = (int)$matches[1];
+    return $id <= 9007199254740991 ? $id : null;
+}
+
+/** Never expose the sanction, personal data, free text or internal notes. */
+function report_public_state(string $status): ?string
+{
+    return match ($status) {
+        'OPEN' => 'PENDING',
+        'WARNED', 'HIDDEN', 'DELETED' => 'ACTION_TAKEN',
+        'DISMISSED' => 'NO_ACTION',
+        default => null,
+    };
 }

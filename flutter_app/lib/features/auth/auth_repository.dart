@@ -96,7 +96,8 @@ class AuthUser {
 
   /// Customers, and pros whose application was rejected, may apply.
   bool get canApplyForPro =>
-      !isPro || kycStatus == KycStatus.none || kycRejected;
+      (role == 'CUSTOMER' || isPro) && !isVerifiedMaster &&
+      (kycStatus == KycStatus.none || kycRejected);
 
   factory AuthUser.fromJson(Map<String, Object?> j) => AuthUser(
         id: int.tryParse('${j['id'] ?? j['userId'] ?? 0}') ?? 0,

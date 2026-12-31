@@ -23,6 +23,11 @@ class ApiKycDocumentsRepository implements KycDocumentsRepository {
   @override
   Future<KycDocument> upload(String category, String filePath,
       {void Function(double progress)? onProgress}) async {
+    if (!{KycDocumentCategory.idCard, KycDocumentCategory.certificate}
+            .contains(category) ||
+        filePath.trim().isEmpty) {
+      throw ApiException('Belge türü veya dosya geçersiz.');
+    }
     final Object? r = await _api.upload(
       kKycUploadPath,
       fileField: 'document',
@@ -30,9 +35,13 @@ class ApiKycDocumentsRepository implements KycDocumentsRepository {
       fields: <String, Object?>{'doc_category': category},
       onProgress: onProgress,
     );
-    final int id = r is Map ? int.tryParse('${r['id'] ?? ''}') ?? 0 : 0;
-    if (id <= 0) throw ApiException('Belge yüklenemedi.');
-    return KycDocument(id: id, category: category, localPath: filePath);
+    final int id = r is Map && r['success'] == true
+        ? int.tryParse('${r['id'] ?? ''}') ?? 0
+        : 0;
+    if (id <= 0 || id > 9007199254740991) {
+      throw ApiException('Belge yüklenemedi.');
+    }
+    return KycDocument(id: id, category: category, localPath: '');
   }
 }
 
@@ -45,7 +54,7 @@ class DemoKycDocumentsRepository implements KycDocumentsRepository {
       {void Function(double progress)? onProgress}) async {
     await Future<void>.delayed(const Duration(milliseconds: 150));
     onProgress?.call(1);
-    return KycDocument(id: _nextId++, category: category, localPath: filePath);
+    return KycDocument(id: _nextId++, category: category, localPath: '');
   }
 }
 

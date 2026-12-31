@@ -11,6 +11,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/pdo-security-bootstrap.php';
 require_once __DIR__ . '/../includes/content-report.php';
 init_secure_session();
+header('Cache-Control: private, no-store');
 
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
     json_response(['status' => 'error', 'message' => 'Yalnızca POST desteklenir.'], 405);
@@ -58,30 +59,45 @@ if ($ownerId === (int)$user['id']) {
     json_response(['status' => 'error', 'message' => 'Kendi içeriğinizi şikâyet edemezsiniz.'], 400);
 }
 
-// One open report per reporter and target: repeated taps do not flood the queue.
-$dup = $pdo->prepare(
-    'SELECT id FROM moderation_reports
-     WHERE reporter_user_id = :uid AND target_type = :t AND target_id = :tid AND status = "OPEN" LIMIT 1'
-);
-$dup->execute([':uid' => $user['id'], ':t' => $report['target_type'], ':tid' => $report['target_id']]);
-if ($existing = $dup->fetch()) {
-    json_response(['status' => 'ok', 'reportId' => (int)$existing['id'], 'duplicate' => true,
-        'message' => 'Şikâyetiniz zaten inceleniyor.']);
-}
+// Serialize the open-check and insertion across separate sessions of the same account.
+$pdo->beginTransaction();
+try {
+    $lock = $pdo->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE');
+    $lock->execute([(int)$user['id']]);
+    if (!$lock->fetchColumn()) {
+        throw new RuntimeException('Missing reporter');
+    }
+    $dup = $pdo->prepare(
+        'SELECT id FROM moderation_reports
+         WHERE reporter_user_id = :uid AND target_type = :t AND target_id = :tid AND status = "OPEN" ORDER BY id DESC LIMIT 1 FOR UPDATE'
+    );
+    $dup->execute([':uid' => $user['id'], ':t' => $report['target_type'], ':tid' => $report['target_id']]);
+    if ($existing = $dup->fetch()) {
+        $pdo->commit();
+        json_response(['status' => 'ok', 'reportId' => (int)$existing['id'], 'duplicate' => true,
+            'message' => 'Şikâyetiniz zaten inceleniyor.']);
+    }
 
-$ins = $pdo->prepare(
-    'INSERT INTO moderation_reports (reporter_user_id, target_type, target_id, target_owner_user_id, reason_code, details, status, created_at)
-     VALUES (:uid, :t, :tid, :owner, :reason, :details, "OPEN", NOW())'
-);
-$ins->execute([
-    ':uid'     => $user['id'],
-    ':t'       => $report['target_type'],
-    ':tid'     => $report['target_id'],
-    ':owner'   => $ownerId,
-    ':reason'  => $report['reason_code'],
-    ':details' => $report['details'],
-]);
-$reportId = (int)$pdo->lastInsertId();
+    $ins = $pdo->prepare(
+        'INSERT INTO moderation_reports (reporter_user_id, target_type, target_id, target_owner_user_id, reason_code, details, status, created_at)
+         VALUES (:uid, :t, :tid, :owner, :reason, :details, "OPEN", NOW())'
+    );
+    $ins->execute([
+        ':uid'     => $user['id'],
+        ':t'       => $report['target_type'],
+        ':tid'     => $report['target_id'],
+        ':owner'   => $ownerId,
+        ':reason'  => $report['reason_code'],
+        ':details' => $report['details'],
+    ]);
+    $reportId = (int)$pdo->lastInsertId();
+    $pdo->commit();
+} catch (Throwable $error) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    json_response(['status' => 'error', 'message' => 'Bildirim kaydedilemedi. Tekrar dene.'], 503);
+}
 log_security_audit('CONTENT_REPORTED', $report['target_type'], (string)$report['target_id'],
     ['report_id' => $reportId, 'reason' => $report['reason_code']]);
 

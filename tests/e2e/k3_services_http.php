@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-if (!isset($search, $draft, $checkout, $pro, $other) || getenv('USTANOMI_ENV') !== 'test') {
+if (!isset($search, $draft, $checkout, $pro, $other, $second) || getenv('USTANOMI_ENV') !== 'test') {
     exit(2);
 }
 
@@ -33,11 +33,12 @@ call_api($cust,'leads',['targetProUserId'=>$other->id]+$multi,409);
 $cooling = call_api($cust,'leads',['category'=>'Klima & İklimlendirme']+$multi,201)['lead'];
 step('K3 old climate title matches only climate', count($search($other,$cooling['leadId']))===1
     && !$search($pro,$cooling['leadId']));
+// The workshop purchase uses the second fixture customer, independent of X09's checkout quota.
 $auto = ['serviceLocation'=>'WORKSHOP','category'=>'Oto Detailing & Kaplama','serviceTitle'=>'PPF kaplama',
     'visitKind'=>'START','details'=>'Araç yüzeyine film uygulanacak.'] + $multi;
-call_api($cust,'leads',$auto,400);
+call_api($second,'leads',$auto,400);
 unset($auto['privateAddress']);
-$autoLead = call_api($cust,'leads',$auto,201)['lead'];
+$autoLead = call_api($second,'leads',$auto,201)['lead'];
 $aid = $autoLead['leadId'];
 $trade = ['professionTitle'=>'Oto Detailing & Kaplama'] + $update;
 call_api($pro,'me',$trade);
@@ -56,16 +57,16 @@ $quote = call_api($pro,'pro_offers',['leadId'=>$aid]+$bid,201)['offer'];
 $buy = ['leadId'=>$aid,'offerId'=>$quote['offerId'],'subMerchantId'=>$quote['subMerchantId'],
     'idempotencyKey'=>bin2hex(random_bytes(12))]+$checkout;
 call_api($pro,'me',['professionTitle'=>'Tadilat & Dekorasyon']+$workshop);
-call_api($cust,'checkout',$buy,409);
+call_api($second,'checkout',$buy,409);
 call_api($pro,'me',$workshop);
-$paidId = call_api($cust,'checkout',$buy)['jobId'];
+$paidId = call_api($second,'checkout',$buy)['jobId'];
 call_api($pro,'me',['workshopAddress'=>'Yeni adres 43']+$workshop);
-foreach ([$cust, $pro] as $party) {
+foreach ([$second, $pro] as $party) {
     $paidJob = array_column(call_api($party,'escrow_jobs',null)['requests'],null,'id')[$paidId];
     step('K3 authorized party sees checkout snapshot', $paidJob['service_location']==='WORKSHOP'
         && $paidJob['private_address']===$address && $paidJob['visit_kind']==='START');
 }
-step('K3 multi-day calendar conflict', !$search($pro,call_api($cust,'leads',
+step('K3 multi-day calendar conflict', !$search($pro,call_api($second,'leads',
     ['slotStart'=>$startAt+2*86400,'slotEnd'=>$startAt+2*86400+3600]+$auto,201)['lead']['leadId']));
 // R-4: creating a pro_social_profiles row for the first time requires professionTitle (no silent default).
 $pdo->prepare("DELETE FROM pro_social_profiles WHERE user_id = ?")->execute([$other->id]);

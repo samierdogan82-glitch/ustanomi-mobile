@@ -114,15 +114,17 @@ step('T11 exact payment, replay and approved snapshot', $paid['totalKurus'] === 
     && array_column($snapshot['offer']['approvedChanges'], 'version') === [3]);
 call_api($pro, 'offer_revision', ['version'=>4,'baseVersion'=>3] + $proposal, 409);
 
-$first = $prepare($cust, 6 * 3600);
+// Use the other customer for this independent race. The previous customer can
+// already have exhausted the real checkout limit (20/min) in the X09 cases.
+$first = $prepare($second, 6 * 3600);
 $raceLead = $first['leadId'];
 $alt = call_api($other, 'pro_offers', ['leadId'=>$raceLead] + $bid, 201)['offer'];
 $another = ['offerId'=>$alt['offerId'],'subMerchantId'=>$alt['subMerchantId'],
     'idempotencyKey'=>bin2hex(random_bytes(12))] + $first;
-$device = new AppClient((string)getenv('E2E_SECOND'));
-$device->login($phones[0], $otp);
-step('T10 independent sessions same customer', $device->id === $cust->id);
-$requests = [$cust->handle('POST','/api/checkout.php',$first), $device->handle('POST','/api/checkout.php',$another)];
+$device = new AppClient($base); // $second already uses E2E_SECOND.
+$device->login($phones[3], $otp);
+step('T10 independent sessions same customer', $device->id === $second->id);
+$requests = [$second->handle('POST','/api/checkout.php',$first), $device->handle('POST','/api/checkout.php',$another)];
 $multi = curl_multi_init();
 foreach ($requests as $request) {
     curl_multi_add_handle($multi, $request);
@@ -136,7 +138,7 @@ do {
 $codes = array_map(fn ($h) => curl_getinfo($h, CURLINFO_RESPONSE_CODE), $requests);
 curl_multi_close($multi);
 sort($codes);
-foreach ([$cust, $device] as $client) {
+foreach ([$second, $device] as $client) {
     [$code, $view] = $client->req('GET', '/api/pro_offers.php?leadId=' . $raceLead);
     $winners = array_filter($view['offers'], fn ($o) => $o['state'] === 'ACCEPTED');
     step('T10 both devices see the same winner', $code === 200 && count($winners) === 1
