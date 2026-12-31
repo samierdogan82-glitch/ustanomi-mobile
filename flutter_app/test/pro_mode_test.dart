@@ -235,9 +235,8 @@ void main() {
       GoRoute(
           path: '/requests/:leadId/offers',
           builder: (_, GoRouterState s) {
-            final Object? label = s.extra is Lead
-                ? (s.extra! as Lead).serviceTitle
-                : s.extra;
+            final Object? label =
+                s.extra is Lead ? (s.extra! as Lead).serviceTitle : s.extra;
             return Scaffold(
                 body: Text('teklifler ${s.pathParameters['leadId']} $label'));
           }),

@@ -5,7 +5,8 @@ import 'package:ustanomi_flutter/app/main_menu_screen.dart';
 import 'package:ustanomi_flutter/app/theme.dart';
 
 void main() {
-  testWidgets('UST-150 007 Ana menü renders all five items and navigates to feed',
+  testWidgets(
+      'UST-150 007 Ana menü renders all five items and navigates to feed',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;

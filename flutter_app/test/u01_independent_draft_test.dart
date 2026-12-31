@@ -55,8 +55,7 @@ class _Draft023ConfigController extends Notifier<bool> {
 }
 
 final NotifierProvider<_Draft023ConfigController, bool>
-    _draft023SwitchProvider =
-    NotifierProvider<_Draft023ConfigController, bool>(
+    _draft023SwitchProvider = NotifierProvider<_Draft023ConfigController, bool>(
         _Draft023ConfigController.new);
 
 class _SingleTapGate {
@@ -457,7 +456,8 @@ void main() {
   });
 
   group('U01-H1 video connection loss, cover, retry, single player', () {
-    test('VideoPool keeps single controller per index and disposes old on retry',
+    test(
+        'VideoPool keeps single controller per index and disposes old on retry',
         () async {
       final VideoPool pool = VideoPool(demoFeed);
       await pool.focus(0);
@@ -533,7 +533,8 @@ void main() {
   });
 
   group('U02-U06 offline synthetic checks and gap mapping', () {
-    test('U02: wrong OTP keeps enterCode + serviceTitle and loginReturnPath keeps job route',
+    test(
+        'U02: wrong OTP keeps enterCode + serviceTitle and loginReturnPath keeps job route',
         () async {
       final ProviderContainer c = ProviderContainer(overrides: [
         authRepositoryProvider.overrideWithValue(DemoAuthRepository()),
@@ -585,7 +586,8 @@ void main() {
       expect(list.single.proposal, isNotNull);
     });
 
-    test('U04: AndroidManifest and Info.plist declare no background/GPS location permission',
+    test(
+        'U04: AndroidManifest and Info.plist declare no background/GPS location permission',
         () {
       final String manifest =
           File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
@@ -596,7 +598,8 @@ void main() {
       expect(plist.contains('NSLocationAlwaysUsageDescription'), isFalse);
     });
 
-    test('U05: EscrowSplitResult supports dynamic non-12% fee bps in domain model',
+    test(
+        'U05: EscrowSplitResult supports dynamic non-12% fee bps in domain model',
         () {
       const EscrowSplitResult custom = EscrowSplitResult(
         totalKurus: 100000,
@@ -605,8 +608,8 @@ void main() {
         platformRateBps: 1000,
         proRateBps: 9000,
       );
-      expect(custom.platformFeeKurus + custom.proPayoutKurus,
-          custom.totalKurus);
+      expect(
+          custom.platformFeeKurus + custom.proPayoutKurus, custom.totalKurus);
       expect(custom.platformRateBps, 1000);
       // Note: UstanomiDomain.calculateEscrowSplitKurus currently hardcodes
       // platformCommissionBps = 1200 (documented gap for U05).

@@ -454,7 +454,8 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
     final bool muted = widget.muted;
     final ThemeData rootTheme =
         Theme.of(Navigator.of(context, rootNavigator: true).context);
-    final UstanomiColors c = rootTheme.extension<UstanomiColors>() ?? context.colors;
+    final UstanomiColors c =
+        rootTheme.extension<UstanomiColors>() ?? context.colors;
     final String? choice = await showModalBottomSheet<String>(
       context: context,
       useRootNavigator: true,
@@ -467,110 +468,111 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
       builder: (BuildContext sheetContext) => Theme(
         data: rootTheme,
         child: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Text(
-                'Diğer işlemler',
-                style: Theme.of(sheetContext).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: c.textPrimary,
-                    ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${v.proName} — ${v.category.toLowerCase()} paylaşımı.',
-                style: TextStyle(color: c.textMuted, fontSize: 13),
-              ),
-              const SizedBox(height: 12),
-              _MoreTile(
-                value: 'save',
-                icon: saved ? Icons.star_rounded : Icons.star_border_rounded,
-                iconColor: saved ? c.cta : c.amberText,
-                title: saved ? 'Kaydedildi' : 'Kaydet',
-                subtitle: 'Koleksiyonuma ekle',
-              ),
-              Divider(height: 1, color: c.borderSubtle),
-              _MoreTile(
-                value: 'share',
-                icon: Icons.share_outlined,
-                iconColor: c.amberText,
-                title: 'Paylaş',
-              ),
-              Divider(height: 1, color: c.borderSubtle),
-              _MoreTile(
-                value: 'not_interested',
-                icon: Icons.visibility_off_outlined,
-                iconColor: c.amberText,
-                title: 'İlgilenmiyorum',
-              ),
-              if (giftsVisible) ...<Widget>[
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  'Diğer işlemler',
+                  style:
+                      Theme.of(sheetContext).textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: c.textPrimary,
+                          ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${v.proName} — ${v.category.toLowerCase()} paylaşımı.',
+                  style: TextStyle(color: c.textMuted, fontSize: 13),
+                ),
+                const SizedBox(height: 12),
+                _MoreTile(
+                  value: 'save',
+                  icon: saved ? Icons.star_rounded : Icons.star_border_rounded,
+                  iconColor: saved ? c.cta : c.amberText,
+                  title: saved ? 'Kaydedildi' : 'Kaydet',
+                  subtitle: 'Koleksiyonuma ekle',
+                ),
                 Divider(height: 1, color: c.borderSubtle),
                 _MoreTile(
-                  value: 'gift',
-                  icon: giftLevel == null
-                      ? Icons.card_giftcard_outlined
-                      : Icons.card_giftcard_rounded,
+                  value: 'share',
+                  icon: Icons.share_outlined,
                   iconColor: c.amberText,
-                  title: 'Hediye',
-                  subtitle: giftLevel == null
-                      ? 'Hediye seçenekleri'
-                      : '${giftLevel.label} seviye',
+                  title: 'Paylaş',
+                ),
+                Divider(height: 1, color: c.borderSubtle),
+                _MoreTile(
+                  value: 'not_interested',
+                  icon: Icons.visibility_off_outlined,
+                  iconColor: c.amberText,
+                  title: 'İlgilenmiyorum',
+                ),
+                if (giftsVisible) ...<Widget>[
+                  Divider(height: 1, color: c.borderSubtle),
+                  _MoreTile(
+                    value: 'gift',
+                    icon: giftLevel == null
+                        ? Icons.card_giftcard_outlined
+                        : Icons.card_giftcard_rounded,
+                    iconColor: c.amberText,
+                    title: 'Hediye',
+                    subtitle: giftLevel == null
+                        ? 'Hediye seçenekleri'
+                        : '${giftLevel.label} seviye',
+                  ),
+                ],
+                Divider(height: 1, color: c.borderSubtle),
+                _MoreTile(
+                  value: 'mute',
+                  icon: muted ? Icons.volume_up : Icons.volume_off,
+                  iconColor: c.amberText,
+                  title: muted ? 'Sesi aç' : 'Sesi kapat',
+                ),
+                // Own posts get edit / delete instead of report.
+                if (own) ...<Widget>[
+                  Divider(height: 1, color: c.borderSubtle),
+                  _MoreTile(
+                    value: 'edit',
+                    icon: Icons.edit_outlined,
+                    iconColor: c.amberText,
+                    title: 'Düzenle',
+                    subtitle: 'Başlık, açıklama ve başlangıç fiyatı',
+                  ),
+                  Divider(height: 1, color: c.borderSubtle),
+                  _MoreTile(
+                    value: 'delete',
+                    icon: Icons.delete_outline,
+                    title: 'Sil',
+                    color: c.accentCoral,
+                  ),
+                ] else ...<Widget>[
+                  Divider(height: 1, color: c.borderSubtle),
+                  _MoreTile(
+                    value: 'report',
+                    icon: Icons.flag_outlined,
+                    title: 'Gönderiyi bildir',
+                    color: c.accentCoral,
+                  ),
+                ],
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () => Navigator.of(sheetContext).pop(),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(50),
+                    backgroundColor: c.cta,
+                    foregroundColor: c.onCta,
+                    shape: const StadiumBorder(),
+                    textStyle: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                  child: const Text('Kapat'),
                 ),
               ],
-              Divider(height: 1, color: c.borderSubtle),
-              _MoreTile(
-                value: 'mute',
-                icon: muted ? Icons.volume_up : Icons.volume_off,
-                iconColor: c.amberText,
-                title: muted ? 'Sesi aç' : 'Sesi kapat',
-              ),
-              // Own posts get edit / delete instead of report.
-              if (own) ...<Widget>[
-                Divider(height: 1, color: c.borderSubtle),
-                _MoreTile(
-                  value: 'edit',
-                  icon: Icons.edit_outlined,
-                  iconColor: c.amberText,
-                  title: 'Düzenle',
-                  subtitle: 'Başlık, açıklama ve başlangıç fiyatı',
-                ),
-                Divider(height: 1, color: c.borderSubtle),
-                _MoreTile(
-                  value: 'delete',
-                  icon: Icons.delete_outline,
-                  title: 'Sil',
-                  color: c.accentCoral,
-                ),
-              ] else ...<Widget>[
-                Divider(height: 1, color: c.borderSubtle),
-                _MoreTile(
-                  value: 'report',
-                  icon: Icons.flag_outlined,
-                  title: 'Gönderiyi bildir',
-                  color: c.accentCoral,
-                ),
-              ],
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: () => Navigator.of(sheetContext).pop(),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(50),
-                  backgroundColor: c.cta,
-                  foregroundColor: c.onCta,
-                  shape: const StadiumBorder(),
-                  textStyle: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w700),
-                ),
-                child: const Text('Kapat'),
-              ),
-            ],
+            ),
           ),
         ),
-      ),
       ),
     );
     if (!mounted) return;
@@ -696,27 +698,28 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                         if (!useLocalSample)
                           Center(
                             child: c != null && c.value.hasError
-                              ? Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    const Icon(Icons.wifi_off,
-                                        color: Colors.white54, size: 48),
-                                    const SizedBox(height: 8),
-                                    const Text('Video yüklenemedi.',
-                                        style:
-                                            TextStyle(color: Colors.white70)),
-                                    if (widget.onRetry != null)
-                                      TextButton.icon(
-                                        onPressed: widget.onRetry,
-                                        icon: const Icon(Icons.refresh),
-                                        label: const Text('Tekrar dene'),
-                                        style: TextButton.styleFrom(
-                                            foregroundColor: Colors.white),
-                                      ),
-                                  ],
-                                )
-                              : const CircularProgressIndicator(strokeWidth: 2),
-                        ),
+                                ? Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      const Icon(Icons.wifi_off,
+                                          color: Colors.white54, size: 48),
+                                      const SizedBox(height: 8),
+                                      const Text('Video yüklenemedi.',
+                                          style:
+                                              TextStyle(color: Colors.white70)),
+                                      if (widget.onRetry != null)
+                                        TextButton.icon(
+                                          onPressed: widget.onRetry,
+                                          icon: const Icon(Icons.refresh),
+                                          label: const Text('Tekrar dene'),
+                                          style: TextButton.styleFrom(
+                                              foregroundColor: Colors.white),
+                                        ),
+                                    ],
+                                  )
+                                : const CircularProgressIndicator(
+                                    strokeWidth: 2),
+                          ),
                       ]),
           ),
         ),
@@ -785,8 +788,7 @@ class _FeedVideoPageState extends ConsumerState<FeedVideoPage>
                       ? null
                       : () => showCommentsSheet(context, v.id,
                           isOwner: own,
-                          subtitle:
-                              v.title.isNotEmpty ? v.title : v.category),
+                          subtitle: v.title.isNotEmpty ? v.title : v.category),
                   onSave: isLocal
                       ? null
                       : () {
@@ -843,13 +845,11 @@ Future<void> showSharePostSheet(BuildContext context, FeedVideo v) {
               children: <Widget>[
                 Text(
                   'Gönderiyi paylaş',
-                  style: Theme.of(sheetContext)
-                      .textTheme
-                      .headlineSmall
-                      ?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: c.textPrimary,
-                      ),
+                  style:
+                      Theme.of(sheetContext).textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: c.textPrimary,
+                          ),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -964,7 +964,8 @@ class _MoreTile extends StatelessWidget {
         ),
         subtitle: subtitle == null
             ? null
-            : Text(subtitle!, style: TextStyle(color: context.colors.textMuted)),
+            : Text(subtitle!,
+                style: TextStyle(color: context.colors.textMuted)),
         trailing: Icon(Icons.chevron_right_rounded,
             size: 20, color: context.colors.textMuted),
         onTap: () => Navigator.of(context).pop(value),

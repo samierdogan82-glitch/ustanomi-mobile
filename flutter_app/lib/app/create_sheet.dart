@@ -84,12 +84,15 @@ Future<void> showCreateSheet(BuildContext context) async {
                       'Öncesini ve sonrasını göster', kPhotoUploadRoute),
                   if (showProStory) ...<Widget>[
                     Divider(height: 1, color: sc.borderSubtle),
-                    item(Icons.add, kCreateStory,
-                        'Usta hesabınla paylaş', '/stories/new'),
+                    item(Icons.add, kCreateStory, 'Usta hesabınla paylaş',
+                        '/stories/new'),
                   ],
                   Divider(height: 1, color: sc.borderSubtle),
-                  item(Icons.description_outlined, 'Taslaklar',
-                      localSample ? '2 kayıt' : 'Kayıtlı taslaklar', kDraftsPath),
+                  item(
+                      Icons.description_outlined,
+                      'Taslaklar',
+                      localSample ? '2 kayıt' : 'Kayıtlı taslaklar',
+                      kDraftsPath),
                   const SizedBox(height: 16),
                   FilledButton(
                     onPressed: () => Navigator.of(sheet).pop(null),

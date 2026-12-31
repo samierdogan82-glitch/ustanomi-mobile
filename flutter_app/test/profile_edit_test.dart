@@ -61,16 +61,13 @@ void main() {
         <String>['warrantyMonths']);
     expect(
         const ProfileUpdate(
-                fullName: 'Ali Can',
-                professionTitle: 'Rastgele Meslek')
+                fullName: 'Ali Can', professionTitle: 'Rastgele Meslek')
             .validate(isPro: true)
             .keys,
         <String>['professionTitle']);
     expect(
         const ProfileUpdate(
-                fullName: 'Ali Can',
-                workMode: 'WORKSHOP',
-                workshopAddress: '')
+                fullName: 'Ali Can', workMode: 'WORKSHOP', workshopAddress: '')
             .validate(isPro: true)
             .keys,
         <String>['workshopAddress']);

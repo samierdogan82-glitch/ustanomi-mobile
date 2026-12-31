@@ -299,18 +299,25 @@ class AuthController extends Notifier<AuthState> {
   /// Unlike silent profile refresh, the review screen must expose failed reads.
   Future<void> reloadProReview() async {
     final owner = state.user;
-    if (!state.isLoggedIn || owner == null || state.isSuspended || state.needsConsent) {
+    if (!state.isLoggedIn ||
+        owner == null ||
+        state.isSuspended ||
+        state.needsConsent) {
       throw ApiException('Oturumunu kontrol et.');
     }
     final fresh = await _repo.currentUser();
-    if (!ref.mounted || !identical(state.user,owner) || fresh == null ||
-        fresh.id != owner.id || !fresh.isPro ||
-        !(fresh.kycPending || fresh.kycRejected ||
+    if (!ref.mounted ||
+        !identical(state.user, owner) ||
+        fresh == null ||
+        fresh.id != owner.id ||
+        !fresh.isPro ||
+        !(fresh.kycPending ||
+            fresh.kycRejected ||
             (fresh.kycStatus == 'APPROVED' && fresh.isVerifiedMaster))) {
       throw ApiException('Durum doğrulanamadı.');
     }
-    state = state.copyWith(user:fresh);
-    await _persist(fresh,state.phone,state.leadId);
+    state = state.copyWith(user: fresh);
+    await _persist(fresh, state.phone, state.leadId);
   }
 
   /// Submits the pro application; on success the signed-in user becomes a
@@ -318,13 +325,21 @@ class AuthController extends Notifier<AuthState> {
   Future<void> becomePro(ProApplication application) async {
     final AuthUser? current = state.user;
     if (current == null) throw ApiException('Önce giriş yapın.');
-    if (!state.isLoggedIn || state.isSuspended || state.needsConsent ||
-        !current.canApplyForPro || application.validate().isNotEmpty) {
+    if (!state.isLoggedIn ||
+        state.isSuspended ||
+        state.needsConsent ||
+        !current.canApplyForPro ||
+        application.validate().isNotEmpty) {
       throw ApiException('Başvuru için bilgilerini ve oturumunu kontrol et.');
     }
     final AuthUser saved = await _repo.becomePro(application);
-    if (!ref.mounted || !identical(state.user, current) || !state.isLoggedIn ||
-        saved.id != current.id || !saved.isPro || saved.isVerifiedMaster || !saved.kycPending) {
+    if (!ref.mounted ||
+        !identical(state.user, current) ||
+        !state.isLoggedIn ||
+        saved.id != current.id ||
+        !saved.isPro ||
+        saved.isVerifiedMaster ||
+        !saved.kycPending) {
       throw ApiException('Başvuru durumu doğrulanamadı.');
     }
     final AuthUser merged = current.copyWith(

@@ -95,8 +95,8 @@ class ServerNotConfiguredPage extends StatelessWidget {
                   child: Column(
                     children: <Widget>[
                       ListTile(
-                        leading:
-                            Icon(Icons.info_outline_rounded, color: c.textMuted),
+                        leading: Icon(Icons.info_outline_rounded,
+                            color: c.textMuted),
                         title: const Text('Sunucu ayarları eksik'),
                         subtitle: const Text('Kod U-01'),
                       ),
@@ -122,7 +122,8 @@ class ServerNotConfiguredPage extends StatelessWidget {
                 FilledButton(
                   onPressed: () {
                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                        content: Text('Sunucu bağlantısı henüz yapılandırılmadı.')));
+                        content:
+                            Text('Sunucu bağlantısı henüz yapılandırılmadı.')));
                   },
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(52),

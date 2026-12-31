@@ -107,7 +107,9 @@ class _RequestPhotosScreenState extends ConsumerState<RequestPhotosScreen> {
                     height: 150,
                     child: Row(
                       children: <Widget>[
-                        for (int i = 0; i < _photos.length && i < 2; i++) ...<Widget>[
+                        for (int i = 0;
+                            i < _photos.length && i < 2;
+                            i++) ...<Widget>[
                           if (i > 0) const SizedBox(width: 10),
                           Expanded(
                             child: Stack(
@@ -124,8 +126,8 @@ class _RequestPhotosScreenState extends ConsumerState<RequestPhotosScreen> {
                                   top: 6,
                                   right: 6,
                                   child: InkWell(
-                                    onTap: () => setState(
-                                        () => _photos.removeAt(i)),
+                                    onTap: () =>
+                                        setState(() => _photos.removeAt(i)),
                                     child: Container(
                                       padding: const EdgeInsets.all(4),
                                       decoration: BoxDecoration(
@@ -179,8 +181,8 @@ class _RequestPhotosScreenState extends ConsumerState<RequestPhotosScreen> {
                           endIndent: 16,
                           color: c.borderSubtle),
                       ListTile(
-                        leading: Icon(Icons.videocam_outlined,
-                            color: c.textMuted),
+                        leading:
+                            Icon(Icons.videocam_outlined, color: c.textMuted),
                         title: const Text('Fotoğraf çek',
                             style: TextStyle(fontWeight: FontWeight.w700)),
                         trailing: Icon(Icons.chevron_right_rounded,
@@ -276,8 +278,7 @@ class _RequestScheduleScreenState extends State<RequestScheduleScreen> {
   ];
 
   static const List<({String label, String from, String until, String urgency})>
-      _slots =
-      <({String label, String from, String until, String urgency})>[
+      _slots = <({String label, String from, String until, String urgency})>[
     (
       label: '10.00 – 14.00',
       from: '10:00',
@@ -591,10 +592,11 @@ class _RequestReviewScreenState extends ConsumerState<RequestReviewScreen> {
                   child: Column(
                     children: <Widget>[
                       ListTile(
-                        leading:
-                            Icon(Icons.location_on_outlined, color: c.textMuted),
+                        leading: Icon(Icons.location_on_outlined,
+                            color: c.textMuted),
                         title: Text(widget.areaLabel,
-                            style: const TextStyle(fontWeight: FontWeight.w600)),
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600)),
                       ),
                       Divider(
                           height: 1,
@@ -605,7 +607,8 @@ class _RequestReviewScreenState extends ConsumerState<RequestReviewScreen> {
                         leading:
                             Icon(Icons.access_time_rounded, color: c.textMuted),
                         title: Text(widget.scheduleLabel,
-                            style: const TextStyle(fontWeight: FontWeight.w600)),
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600)),
                       ),
                       Divider(
                           height: 1,
@@ -613,10 +616,11 @@ class _RequestReviewScreenState extends ConsumerState<RequestReviewScreen> {
                           endIndent: 16,
                           color: c.borderSubtle),
                       ListTile(
-                        leading:
-                            Icon(Icons.person_outline_rounded, color: c.textMuted),
+                        leading: Icon(Icons.person_outline_rounded,
+                            color: c.textMuted),
                         title: Text(widget.visibilityTitle,
-                            style: const TextStyle(fontWeight: FontWeight.w700)),
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w700)),
                         subtitle: Text(widget.visibilitySubtitle,
                             style: TextStyle(color: c.textMuted, fontSize: 13)),
                       ),
@@ -626,8 +630,8 @@ class _RequestReviewScreenState extends ConsumerState<RequestReviewScreen> {
                           endIndent: 16,
                           color: c.borderSubtle),
                       ListTile(
-                        leading:
-                            Icon(Icons.credit_card_outlined, color: c.textMuted),
+                        leading: Icon(Icons.credit_card_outlined,
+                            color: c.textMuted),
                         title: const Text('Talep ücreti',
                             style: TextStyle(fontWeight: FontWeight.w600)),
                         subtitle: Text('0 TL',
@@ -798,8 +802,8 @@ class RequestWaitingScreen extends StatelessWidget {
                           trailing: Icon(Icons.chevron_right_rounded,
                               color: c.textMuted),
                           onTap: (lead.targetProHandle ?? '').isNotEmpty
-                              ? () => context
-                                  .push('/pro/${lead.targetProHandle!}')
+                              ? () =>
+                                  context.push('/pro/${lead.targetProHandle!}')
                               : null,
                         ),
                         Divider(
@@ -833,8 +837,7 @@ class RequestWaitingScreen extends StatelessWidget {
                           trailing: Icon(Icons.chevron_right_rounded,
                               color: c.textMuted),
                           onTap: () async {
-                            final bool? createGeneral =
-                                await showDialog<bool>(
+                            final bool? createGeneral = await showDialog<bool>(
                               context: context,
                               useRootNavigator: true,
                               builder: (BuildContext ctx) => AlertDialog(

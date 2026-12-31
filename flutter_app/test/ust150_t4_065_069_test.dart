@@ -77,7 +77,8 @@ Widget _wrap(
 }
 
 void main() {
-  testWidgets('065 BankPreview065Screen has no password/card inputs and navigates to 066',
+  testWidgets(
+      '065 BankPreview065Screen has no password/card inputs and navigates to 066',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       _wrap(
@@ -96,8 +97,7 @@ void main() {
     expect(find.byType(TextField), findsNothing);
     expect(find.byType(TextFormField), findsNothing);
     expect(
-      find.text(
-          'Temsili banka geçişi. Bu belge şifre istemez ve para çekmez.'),
+      find.text('Temsili banka geçişi. Bu belge şifre istemez ve para çekmez.'),
       findsOneWidget,
     );
     expect(find.text('2.750 TL'), findsOneWidget);
@@ -169,8 +169,7 @@ void main() {
     expect(find.text('Pano yenileme · US-9001'), findsOneWidget);
   });
 
-  testWidgets('066 explicit failed routes to 067',
-      (WidgetTester tester) async {
+  testWidgets('066 explicit failed routes to 067', (WidgetTester tester) async {
     await tester.pumpWidget(
       _wrap(
         const PaymentChecking066Screen(
@@ -192,7 +191,8 @@ void main() {
         findsOneWidget);
   });
 
-  testWidgets('067 disables retry unless definitively failed, and retries 053 with exact selected offer',
+  testWidgets(
+      '067 disables retry unless definitively failed, and retries 053 with exact selected offer',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       _wrap(
@@ -297,7 +297,8 @@ void main() {
 
     final EscrowJob working = _syntheticJob(status: 'WORK_IN_PROGRESS');
     expect(
-      job069ActionsFor(working, isPro: false).map((Job069ActionItem e) => e.kind),
+      job069ActionsFor(working, isPro: false)
+          .map((Job069ActionItem e) => e.kind),
       <Job069ActionKind>[
         Job069ActionKind.visitInfo,
         Job069ActionKind.receipt,
@@ -374,8 +375,7 @@ void main() {
 
     expect(find.byKey(const Key('job-069-action-inspectDelivery')),
         findsOneWidget);
-    expect(
-        find.byKey(const Key('job-069-action-cancelRefund')), findsNothing);
+    expect(find.byKey(const Key('job-069-action-cancelRefund')), findsNothing);
     expect(find.byKey(const Key('job-069-back-cta')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('job-069-back-cta')));
@@ -385,7 +385,8 @@ void main() {
     expect(find.text('DURUM TAKİBİ'), findsOneWidget);
   });
 
-  testWidgets('Demo isolation: bare 065-068 screens without localSample never leak demo records',
+  testWidgets(
+      'Demo isolation: bare 065-068 screens without localSample never leak demo records',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       _wrap(const BankPreview065Screen(), localSample: false),

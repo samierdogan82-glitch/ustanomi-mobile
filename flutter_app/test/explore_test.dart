@@ -532,7 +532,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Kapağı yüklenmeyen ilan'), findsOneWidget);
     final Finder card = find.byKey(const Key('explore-card-9'));
-    expect(find.descendant(of: card, matching: find.byType(Icon)), findsOneWidget,
+    expect(
+        find.descendant(of: card, matching: find.byType(Icon)), findsOneWidget,
         reason: 'the placeholder stays under a cover that failed');
   });
 

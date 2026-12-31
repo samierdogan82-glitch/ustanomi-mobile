@@ -44,7 +44,8 @@ String? _proSampleAvatar(Offer offer) {
   return null;
 }
 
-List<Offer> _syntheticOffers049(int leadId, {required bool accepted}) => <Offer>[
+List<Offer> _syntheticOffers049(int leadId, {required bool accepted}) =>
+    <Offer>[
       Offer(
         offerId: 501,
         leadId: leadId,
@@ -271,9 +272,8 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
                 color: c.textPrimary,
               ),
             ),
-            trailing: active
-                ? Icon(Icons.check_rounded, color: c.amberText)
-                : null,
+            trailing:
+                active ? Icon(Icons.check_rounded, color: c.amberText) : null,
             onTap: () => Navigator.of(ctx).pop(s),
           );
         }
@@ -358,8 +358,7 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
       if (leadError || offers.hasError) {
         return _SpecialOfferUnavailable(
           title: 'Özel teklif doğrulanamadı',
-          message:
-              'Talep hedefi doğrulanamadığı için teklif gösterilmiyor.',
+          message: 'Talep hedefi doğrulanamadığı için teklif gösterilmiyor.',
           onRetry: () {
             ref.invalidate(leadsProvider);
             ref.invalidate(offersProvider(widget.leadId));
@@ -392,8 +391,9 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
       return OfferDetailScreen(
         offer: matchedSpecial,
         mode: OfferDetailMode.specialOffer,
-        leadTitle:
-            widget.leadTitle ?? resolvedLead?.serviceTitle ?? matchedSpecial.leadTitle,
+        leadTitle: widget.leadTitle ??
+            resolvedLead?.serviceTitle ??
+            matchedSpecial.leadTitle,
       );
     }
 
@@ -772,9 +772,8 @@ class _OfferCard extends StatelessWidget {
     final Color border = offer.isAccepted
         ? c.accentSecondary
         : (selected ? c.cta : c.borderSubtle);
-    final Color cardFill = selected
-        ? c.accentAmber.withValues(alpha: 0.10)
-        : c.bgSurface;
+    final Color cardFill =
+        selected ? c.accentAmber.withValues(alpha: 0.10) : c.bgSurface;
     final String initial = offer.proDisplayName.trim().isEmpty
         ? '?'
         : offer.proDisplayName.trim().characters.first.toUpperCase();
@@ -870,8 +869,7 @@ class _OfferCard extends StatelessWidget {
                                         const Icon(Icons.verified,
                                             size: 16,
                                             color: UstanomiTokens.verified,
-                                            semanticLabel:
-                                                'Doğrulanmış uzman'),
+                                            semanticLabel: 'Doğrulanmış uzman'),
                                       ],
                                     ],
                                   ),
@@ -896,7 +894,8 @@ class _OfferCard extends StatelessWidget {
                     ],
                   ),
                   if (offer.isAccepted ||
-                      (!compactCompare && (isCheapest || isTopRated))) ...<Widget>[
+                      (!compactCompare &&
+                          (isCheapest || isTopRated))) ...<Widget>[
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
@@ -979,8 +978,8 @@ class _OfferCard extends StatelessWidget {
                           key: Key('offer-card-inspect-${offer.offerId}'),
                           tooltip: 'Ayrıntıyı incele',
                           onPressed: onInspect,
-                          constraints: const BoxConstraints(
-                              minWidth: 44, minHeight: 44),
+                          constraints:
+                              const BoxConstraints(minWidth: 44, minHeight: 44),
                           padding: EdgeInsets.zero,
                           visualDensity: VisualDensity.compact,
                           icon: Icon(Icons.chevron_right_rounded,

@@ -53,7 +53,8 @@ class ServicesPricingScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final UstanomiColors c = context.colors;
     final TextTheme t = Theme.of(context).textTheme;
-    final AsyncValue<ProProfile> profile = ref.watch(proProfileProvider(handle));
+    final AsyncValue<ProProfile> profile =
+        ref.watch(proProfileProvider(handle));
     final bool localSample = ref.watch(localSampleMediaProvider);
     final ProProfile? p = profile.value;
     final List<PriceItem> menu = p?.details?.priceMenu ?? const <PriceItem>[];
@@ -145,7 +146,9 @@ class ServicesPricingScreen extends ConsumerWidget {
                               child: Column(
                                 children: <Widget>[
                                   if (menu.isNotEmpty) ...<Widget>[
-                                    for (int i = 0; i < menu.length; i++) ...<Widget>[
+                                    for (int i = 0;
+                                        i < menu.length;
+                                        i++) ...<Widget>[
                                       if (i > 0)
                                         Divider(
                                             height: 1,
@@ -182,7 +185,8 @@ class ServicesPricingScreen extends ConsumerWidget {
                                       ),
                                     ],
                                     if (localSample &&
-                                        p?.handle == 'emre.marangoz') ...<Widget>[
+                                        p?.handle ==
+                                            'emre.marangoz') ...<Widget>[
                                       Divider(
                                           height: 1,
                                           indent: 16,
@@ -361,7 +365,8 @@ class BusinessDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final UstanomiColors c = context.colors;
     final TextTheme t = Theme.of(context).textTheme;
-    final AsyncValue<ProProfile> profile = ref.watch(proProfileProvider(handle));
+    final AsyncValue<ProProfile> profile =
+        ref.watch(proProfileProvider(handle));
     final bool localSample = ref.watch(localSampleMediaProvider);
     final ProProfile? p = profile.value;
     final BusinessProfile? b = p?.business;
@@ -438,138 +443,146 @@ class BusinessDetailScreen extends ConsumerWidget {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: <Widget>[
-                            if (localSample) ...<Widget>[
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(18),
-                                child: AspectRatio(
-                                  aspectRatio: 1.5,
-                                  child: Image.asset(
-                                    'assets/brand/ustanomi_sample_dolap.png',
-                                    fit: BoxFit.cover,
+                                if (localSample) ...<Widget>[
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(18),
+                                    child: AspectRatio(
+                                      aspectRatio: 1.5,
+                                      child: Image.asset(
+                                        'assets/brand/ustanomi_sample_dolap.png',
+                                        fit: BoxFit.cover,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                ],
+                                Text(
+                                  b?.serviceArea.isNotEmpty == true
+                                      ? '${b!.serviceArea} bölgesinde yerinde hizmet.'
+                                      : 'Selçuklu ve Karatay’da yerinde hizmet.',
+                                  style: t.titleMedium?.copyWith(
+                                    color: c.textPrimary,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                              ),
-                              const SizedBox(height: 16),
-                            ],
-                            Text(
-                              b?.serviceArea.isNotEmpty == true
-                                  ? '${b!.serviceArea} bölgesinde yerinde hizmet.'
-                                  : 'Selçuklu ve Karatay’da yerinde hizmet.',
-                              style: t.titleMedium?.copyWith(
-                                color: c.textPrimary,
-                                fontWeight: FontWeight.w700,
-                              ),
+                                const SizedBox(height: 12),
+                                Material(
+                                  color: c.bgSurface,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    side: BorderSide(color: c.borderSubtle),
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: Column(
+                                    children: <Widget>[
+                                      ListTile(
+                                        leading: Icon(
+                                            Icons.work_outline_rounded,
+                                            color: c.amberText),
+                                        title: const Text('Atölye bilgileri',
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.w700)),
+                                        subtitle: Text(hours),
+                                      ),
+                                      Divider(height: 1, color: c.borderSubtle),
+                                      ListTile(
+                                        leading: Icon(Icons.build_outlined,
+                                            color: c.amberText),
+                                        title: Text(
+                                          p?.professionTitle.isNotEmpty == true
+                                              ? p!.professionTitle
+                                              : 'Mobilya ve montaj',
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w700),
+                                        ),
+                                        subtitle: const Text(
+                                            'Hizmet kategorisini seç'),
+                                        trailing: Icon(
+                                            Icons.chevron_right_rounded,
+                                            color: c.textMuted),
+                                        onTap: () async {
+                                          final bool loggedIn = ref
+                                              .read(authControllerProvider)
+                                              .isLoggedIn;
+                                          if (b != null &&
+                                              b.categories.isNotEmpty) {
+                                            final BusinessCategory? picked =
+                                                await showBusinessServicePickerSheet(
+                                                    context,
+                                                    business: b);
+                                            if (picked == null ||
+                                                !context.mounted) {
+                                              return;
+                                            }
+                                            startQuoteFlow(
+                                              context,
+                                              loggedIn: loggedIn,
+                                              serviceTitle:
+                                                  '${picked.label} – ${b.displayName}',
+                                              category: picked.requestCategory,
+                                              city: p?.city,
+                                              proUserId:
+                                                  p != null && p.userId > 0
+                                                      ? p.userId
+                                                      : null,
+                                              handle: handle,
+                                            );
+                                          } else {
+                                            startQuoteFlow(
+                                              context,
+                                              loggedIn: loggedIn,
+                                              serviceTitle: p?.professionTitle
+                                                          .isNotEmpty ==
+                                                      true
+                                                  ? '${p!.professionTitle} – ${p.displayName}'
+                                                  : title,
+                                              category: p?.professionTitle,
+                                              city: p?.city,
+                                              proUserId:
+                                                  p != null && p.userId > 0
+                                                      ? p.userId
+                                                      : null,
+                                              handle: handle,
+                                            );
+                                          }
+                                        },
+                                      ),
+                                      Divider(height: 1, color: c.borderSubtle),
+                                      const ListTile(
+                                        leading: Icon(
+                                            Icons.check_circle_rounded,
+                                            color: Color(0xFF1F6B4E)),
+                                        title: Text('Kimlik doğrulandı',
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.w700)),
+                                        subtitle: Text(
+                                            'İşçilik garantisi ayrıca belirtilir'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 12),
-                            Material(
-                              color: c.bgSurface,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                side: BorderSide(color: c.borderSubtle),
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: Column(
-                                children: <Widget>[
-                                  ListTile(
-                                    leading: Icon(Icons.work_outline_rounded,
-                                        color: c.amberText),
-                                    title: const Text('Atölye bilgileri',
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.w700)),
-                                    subtitle: Text(hours),
-                                  ),
-                                  Divider(height: 1, color: c.borderSubtle),
-                                  ListTile(
-                                    leading: Icon(Icons.build_outlined,
-                                        color: c.amberText),
-                                    title: Text(
-                                      p?.professionTitle.isNotEmpty == true
-                                          ? p!.professionTitle
-                                          : 'Mobilya ve montaj',
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w700),
-                                    ),
-                                    subtitle: const Text('Hizmet kategorisini seç'),
-                                    trailing: Icon(Icons.chevron_right_rounded,
-                                        color: c.textMuted),
-                                    onTap: () async {
-                                      final bool loggedIn = ref
-                                          .read(authControllerProvider)
-                                          .isLoggedIn;
-                                      if (b != null && b.categories.isNotEmpty) {
-                                        final BusinessCategory? picked =
-                                            await showBusinessServicePickerSheet(
-                                                context,
-                                                business: b);
-                                        if (picked == null ||
-                                            !context.mounted) {
-                                          return;
-                                        }
-                                        startQuoteFlow(
-                                          context,
-                                          loggedIn: loggedIn,
-                                          serviceTitle:
-                                              '${picked.label} – ${b.displayName}',
-                                          category: picked.requestCategory,
-                                          city: p?.city,
-                                          proUserId: p != null && p.userId > 0
-                                              ? p.userId
-                                              : null,
-                                          handle: handle,
-                                        );
-                                      } else {
-                                        startQuoteFlow(
-                                          context,
-                                          loggedIn: loggedIn,
-                                          serviceTitle: p?.professionTitle
-                                                      .isNotEmpty ==
-                                                  true
-                                              ? '${p!.professionTitle} – ${p.displayName}'
-                                              : title,
-                                          category: p?.professionTitle,
-                                          city: p?.city,
-                                          proUserId: p != null && p.userId > 0
-                                              ? p.userId
-                                              : null,
-                                          handle: handle,
-                                        );
-                                      }
-                                    },
-                                  ),
-                                  Divider(height: 1, color: c.borderSubtle),
-                                  const ListTile(
-                                    leading: Icon(Icons.check_circle_rounded,
-                                        color: Color(0xFF1F6B4E)),
-                                    title: Text('Kimlik doğrulandı',
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.w700)),
-                                    subtitle: Text(
-                                        'İşçilik garantisi ayrıca belirtilir'),
-                                  ),
-                                ],
+                            Padding(
+                              padding: const EdgeInsets.only(top: 16),
+                              child: FilledButton(
+                                onPressed: () =>
+                                    _openMessageWithGuestGuard(context, ref, p),
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(52),
+                                  backgroundColor: c.cta,
+                                  foregroundColor: c.onCta,
+                                  shape: const StadiumBorder(),
+                                  textStyle: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700),
+                                ),
+                                child: const Text('Ustaya yaz'),
                               ),
                             ),
                           ],
                         ),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 16),
-                          child: FilledButton(
-                            onPressed: () =>
-                                _openMessageWithGuestGuard(context, ref, p),
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(52),
-                              backgroundColor: c.cta,
-                              foregroundColor: c.onCta,
-                              shape: const StadiumBorder(),
-                              textStyle: const TextStyle(
-                                  fontSize: 16, fontWeight: FontWeight.w700),
-                            ),
-                            child: const Text('Ustaya yaz'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                      ),
                       if (b != null) ...<Widget>[
                         const SizedBox(height: 24),
                         BusinessCard(
@@ -582,9 +595,8 @@ class BusinessDetailScreen extends ConsumerWidget {
                             serviceTitle: '${cat.label} – ${b.displayName}',
                             category: cat.requestCategory,
                             city: p?.city,
-                            proUserId: p != null && p.userId > 0
-                                ? p.userId
-                                : null,
+                            proUserId:
+                                p != null && p.userId > 0 ? p.userId : null,
                             handle: handle,
                           ),
                         ),
@@ -628,7 +640,8 @@ class ProReviewsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final UstanomiColors c = context.colors;
     final TextTheme t = Theme.of(context).textTheme;
-    final AsyncValue<ProProfile> profile = ref.watch(proProfileProvider(handle));
+    final AsyncValue<ProProfile> profile =
+        ref.watch(proProfileProvider(handle));
     final ProProfile? p = profile.value;
     final double avg = p?.ratingAvg ?? 4.9;
     final int count = p?.ratingCount ?? 0;

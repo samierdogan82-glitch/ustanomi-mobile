@@ -138,7 +138,9 @@ class _SyntheticFeedRepo extends FeedRepository {
 
   @override
   Future<FeedPage> fetchPage(
-          {FeedScope scope = FeedScope.forYou, String? cursor, String? tag}) async =>
+          {FeedScope scope = FeedScope.forYou,
+          String? cursor,
+          String? tag}) async =>
       FeedPage(scope == FeedScope.forYou ? _items : const <FeedVideo>[]);
 }
 
@@ -285,8 +287,7 @@ void main() {
     expect(created!.isTargetedTo(kDemoProUserId), isFalse);
 
     // Other verified pro (#2) MUST NOT receive Emre's (#101) private request.
-    final List<Lead> otherProLeads =
-        (await tester.runAsync(repo.proLeads))!;
+    final List<Lead> otherProLeads = (await tester.runAsync(repo.proLeads))!;
     expect(
       otherProLeads.any((Lead l) => l.leadId == created!.leadId),
       isFalse,
@@ -395,8 +396,8 @@ void main() {
 
     expect(find.text('Teklif al'), findsOneWidget);
     expect(find.text('Seçilen usta'), findsOneWidget);
-    expect(
-        find.text('Bu talebi yalnız seçtiğiniz usta görebilir.'), findsOneWidget);
+    expect(find.text('Bu talebi yalnız seçtiğiniz usta görebilir.'),
+        findsOneWidget);
     expect(find.text('Hizmet ve ayrıntılar'), findsOneWidget);
     expect(find.text('Hizmet bölgesi'), findsOneWidget);
     expect(find.text('Fotoğraf ekle'), findsOneWidget);
@@ -492,8 +493,9 @@ void main() {
     expect(find.textContaining('Kimlik doğrulandı'), findsNothing);
 
     // 4) Hiç güvenilir veri yok (URL verified=1 tek başına rozet açmaz)
-    c.read(routerProvider).go(
-        '/requests/new?proUserId=888&handle=bilinmeyen.usta&verified=1');
+    c
+        .read(routerProvider)
+        .go('/requests/new?proUserId=888&handle=bilinmeyen.usta&verified=1');
     await tester.pumpAndSettle();
     expect(find.textContaining('Kimlik doğrulandı'), findsNothing);
     expect(find.textContaining('Emre'), findsNothing);
@@ -667,7 +669,8 @@ void main() {
     expect(find.byKey(const Key('offer-inspect')), findsOneWidget);
 
     // T1K: Fiyat sağ üstte isimle aynı satırda ve kartlar filtre menüsünden sıralanabilir.
-    final Offset emreNamePos = tester.getTopLeft(find.text('Emre Yılmaz').first);
+    final Offset emreNamePos =
+        tester.getTopLeft(find.text('Emre Yılmaz').first);
     final Offset emrePricePos =
         tester.getTopLeft(find.byKey(const Key('offer-card-price-501')));
     expect((emreNamePos.dy - emrePricePos.dy).abs(), lessThan(8.0));
@@ -800,9 +803,7 @@ void main() {
     expect(find.textContaining('Emre Yılmaz'), findsWidgets);
     expect(find.textContaining('2.500,00'), findsWidgets);
     expect(
-      tester
-          .widget<Checkbox>(find.byKey(const Key('consent-pre-info')))
-          .value,
+      tester.widget<Checkbox>(find.byKey(const Key('consent-pre-info'))).value,
       isFalse,
     );
     expect(

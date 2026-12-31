@@ -310,9 +310,12 @@ void main() {
       '088-093 pure guards enforce guest gate, customer/pro separation, draft privacy & owner-only post management',
       () {
     const AuthState guest = AuthState();
-    const AuthState customer = AuthState(step: OtpStep.verified, user: _customer);
-    const AuthState proOwner = AuthState(step: OtpStep.verified, user: _proOwner);
-    const AuthState otherPro = AuthState(step: OtpStep.verified, user: _otherPro);
+    const AuthState customer =
+        AuthState(step: OtpStep.verified, user: _customer);
+    const AuthState proOwner =
+        AuthState(step: OtpStep.verified, user: _proOwner);
+    const AuthState otherPro =
+        AuthState(step: OtpStep.verified, user: _otherPro);
     final SyntheticProfilePost p1 = _args().posts.first;
 
     expect(routeRequiresAuth(kProfilePreviewGuestPath), isFalse);
@@ -344,13 +347,15 @@ void main() {
     final ProfilePreviewArgs? removed =
         removePostLocally093(auth: proOwner, current: _args(), postId: 'p1');
     expect(removed, isNotNull);
-    expect(removed!.posts.map((SyntheticProfilePost p) => p.id), <String>['p2']);
+    expect(
+        removed!.posts.map((SyntheticProfilePost p) => p.id), <String>['p2']);
     expect(removed.totalPostsCount, 11);
     expect(removed.preservedJobs.single.requestCode, 'US-2048');
     expect(removed.lastRemovedJobCode, 'US-2048');
   });
 
-  testWidgets('088 guest preview allows explore & login, blocks 089/090/091 personal routes',
+  testWidgets(
+      '088 guest preview allows explore & login, blocks 089/090/091 personal routes',
       (WidgetTester tester) async {
     final _RecordingSocialRepository socialRepo = _RecordingSocialRepository();
     final _RecordingAccountRepository accountRepo =
@@ -401,7 +406,8 @@ void main() {
       expect(find.textContaining('2 taslak'), findsNothing);
       expect(find.text('Taslaklar'), findsNothing);
       expect(find.textContaining('Usta panelim'), findsNothing);
-      expect(find.byKey(const Key('profile-preview-guard-cta')), findsOneWidget);
+      expect(
+          find.byKey(const Key('profile-preview-guard-cta')), findsOneWidget);
     }
 
     expect(socialRepo.calls, isEmpty);
@@ -546,13 +552,15 @@ void main() {
 
     expect(find.byKey(const Key('posts-091-tile-p1')), findsNothing);
     expect(find.text('11 paylaşım · 2 taslak'), findsOneWidget);
-    expect(find.byKey(const Key('posts-091-job-preserved-label')), findsOneWidget);
+    expect(
+        find.byKey(const Key('posts-091-job-preserved-label')), findsOneWidget);
     expect(socialRepo.calls, isEmpty);
     expect(accountRepo.calls, isEmpty);
     expect(jobsRepo.calls, isEmpty);
   });
 
-  testWidgets('Demo isolation: bare 089-091 without localSample never leak demo records',
+  testWidgets(
+      'Demo isolation: bare 089-091 without localSample never leak demo records',
       (WidgetTester tester) async {
     final _RecordingSocialRepository socialRepo = _RecordingSocialRepository();
     final _RecordingAccountRepository accountRepo =
@@ -707,7 +715,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('posts-091-tile-p2')), findsOneWidget);
     expect(find.text('12 paylaşım · 2 taslak'), findsOneWidget);
-    expect(find.byKey(const Key('posts-091-job-preserved-label')), findsNothing);
+    expect(
+        find.byKey(const Key('posts-091-job-preserved-label')), findsNothing);
 
     // 2) A -> B -> A synchronously in the same frame while 093 is open on p2
     await tester.tap(find.byKey(const Key('posts-091-tile-p2')));
@@ -724,7 +733,8 @@ void main() {
     expect(find.byKey(const Key('post-093-confirm-cta')), findsNothing);
     expect(find.byKey(const Key('posts-091-tile-p2')), findsOneWidget);
     expect(find.text('12 paylaşım · 2 taslak'), findsOneWidget);
-    expect(find.byKey(const Key('posts-091-job-preserved-label')), findsNothing);
+    expect(
+        find.byKey(const Key('posts-091-job-preserved-label')), findsNothing);
 
     // 3) A -> B -> A while 092 sheet is open on p2
     await tester.tap(find.byKey(const Key('posts-091-tile-p2')));
@@ -848,8 +858,7 @@ void main() {
     // Route 2: Root with no history (/profile/preview/guest -> back arrow goes to guest /feed, login not skipped)
     final GoRouter rootRouter = GoRouter(
       initialLocation: kProfilePreviewGuestPath,
-      redirect: (_, GoRouterState st) =>
-          appRedirect(const AuthState(), st.uri),
+      redirect: (_, GoRouterState st) => appRedirect(const AuthState(), st.uri),
       routes: <RouteBase>[
         GoRoute(
           path: '/feed',

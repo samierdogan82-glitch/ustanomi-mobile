@@ -69,7 +69,8 @@ class _QuotePanelState extends ConsumerState<QuotePanel> {
   @override
   Widget build(BuildContext context) {
     final Offer o = widget.offer;
-    final bool withdrawn = o.state == 'WITHDRAWN' || o.quote?.status == 'WITHDRAWN';
+    final bool withdrawn =
+        o.state == 'WITHDRAWN' || o.quote?.status == 'WITHDRAWN';
     final OfferQuote? q = o.quote;
     if (q == null) return const Text('Geçerli sürüm yok. Teklif yenilenmeli.');
     final OfferQuote? p = o.proposal;

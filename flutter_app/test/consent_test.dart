@@ -117,7 +117,8 @@ void main() {
     });
 
     test('kLegalVersion is a date with an optional same-day revision', () {
-      expect(RegExp(r'^\d{4}-\d{2}-\d{2}(?:\.\d+)?$').hasMatch(kLegalVersion), isTrue);
+      expect(RegExp(r'^\d{4}-\d{2}-\d{2}(?:\.\d+)?$').hasMatch(kLegalVersion),
+          isTrue);
     });
   });
 
@@ -444,7 +445,8 @@ void main() {
       expect(find.text('Koşullar güncellendi'), findsNothing);
     });
 
-    testWidgets('UST-150 004 MembershipConsentSheet keeps marketing independent',
+    testWidgets(
+        'UST-150 004 MembershipConsentSheet keeps marketing independent',
         (WidgetTester tester) async {
       bool? completed;
       await tester.pumpWidget(MaterialApp(

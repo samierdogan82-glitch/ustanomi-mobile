@@ -243,8 +243,7 @@ void main() {
 
       final _FixedAuthController auth = _FixedAuthController(_kCustomerUser);
       final _RecordingSocialRepository social = _RecordingSocialRepository();
-      final _RecordingAccountRepository account =
-          _RecordingAccountRepository();
+      final _RecordingAccountRepository account = _RecordingAccountRepository();
 
       await tester.pumpWidget(_wrapWithSize(
         const SettingsPreview098Screen(),
@@ -348,8 +347,8 @@ void main() {
     // Tap row -> opens confirmation dialog; cancel keeps user blocked.
     await tester.tap(find.byKey(const Key('blocked-100-user-101')));
     await tester.pumpAndSettle();
-    expect(
-        find.byKey(const Key('blocked-100-confirm-dialog-101')), findsOneWidget);
+    expect(find.byKey(const Key('blocked-100-confirm-dialog-101')),
+        findsOneWidget);
 
     await tester.tap(find.byKey(const Key('blocked-100-cancel-101')));
     await tester.pumpAndSettle();
@@ -471,7 +470,8 @@ void main() {
               key: const Key('open-104-rejected'),
               onPressed: () => showDeleteAccount104Sheet(
                 ctx,
-                onSubmitDeleteRequest: () async => const DeleteRequestReceipt105(
+                onSubmitDeleteRequest: () async =>
+                    const DeleteRequestReceipt105(
                   serverConfirmed: false,
                   requestCode: 'HS-142',
                   serverMessage: 'Sunucu silme onayını doğrulamadı.',
@@ -487,7 +487,8 @@ void main() {
               key: const Key('open-104-confirmed'),
               onPressed: () => showDeleteAccount104Sheet(
                 ctx,
-                onSubmitDeleteRequest: () async => const DeleteRequestReceipt105(
+                onSubmitDeleteRequest: () async =>
+                    const DeleteRequestReceipt105(
                   serverConfirmed: true,
                   requestCode: 'SRV-9042',
                 ),
@@ -541,7 +542,8 @@ void main() {
       textScale: 1.3,
     ));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('delete-105-unconfirmed-guard')), findsOneWidget);
+    expect(
+        find.byKey(const Key('delete-105-unconfirmed-guard')), findsOneWidget);
     expect(find.byKey(const Key('delete-105-confirmed-badge')), findsNothing);
     expect(find.textContaining('HS-142'), findsNothing);
 
@@ -928,7 +930,8 @@ void main() {
     // 089 -> 098
     await tester.tap(find.byKey(const Key('profile-089-settings-icon')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('settings-098-account-switch')), findsOneWidget);
+    expect(
+        find.byKey(const Key('settings-098-account-switch')), findsOneWidget);
 
     // 090 -> 098 (requires Pro user per route/role guard)
     auth.setAuth(const AuthState(step: OtpStep.verified, user: _kProUser));
@@ -937,7 +940,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('profile-090-settings-icon')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('settings-098-account-switch')), findsOneWidget);
+    expect(
+        find.byKey(const Key('settings-098-account-switch')), findsOneWidget);
 
     // 087 -> 099
     router.go('/notifications/preview');
@@ -1002,11 +1006,13 @@ void main() {
         ),
         GoRoute(
           path: '/jobs',
-          builder: (_, __) => const Scaffold(body: Center(child: Text('JOBS_PAGE'))),
+          builder: (_, __) =>
+              const Scaffold(body: Center(child: Text('JOBS_PAGE'))),
         ),
         GoRoute(
           path: '/login',
-          builder: (_, __) => const Scaffold(body: Center(child: Text('LOGIN_PAGE'))),
+          builder: (_, __) =>
+              const Scaffold(body: Center(child: Text('LOGIN_PAGE'))),
         ),
       ],
     );
@@ -1063,7 +1069,8 @@ void main() {
     await tester.pumpAndSettle();
     router.go(kSettingsPreviewDeleteReceivedPath);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('delete-105-unconfirmed-guard')), findsOneWidget);
+    expect(
+        find.byKey(const Key('delete-105-unconfirmed-guard')), findsOneWidget);
     await tester.tap(find.byKey(const Key('delete-105-support')));
     await tester.pumpAndSettle();
     expect(find.textContaining('destek ekibi'), findsOneWidget);

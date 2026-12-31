@@ -79,7 +79,8 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('060->064->044 cancel flow supports Vazgeç, transitions to closed without recharge, and protects paid jobs',
+  testWidgets(
+      '060->064->044 cancel flow supports Vazgeç, transitions to closed without recharge, and protects paid jobs',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -107,7 +108,8 @@ void main() {
         GoRoute(
           path: '/requests/new',
           builder: (_, GoRouterState s) => Scaffold(
-            body: Text('044 Yeni talep ${s.uri.queryParameters['title'] ?? ''}'),
+            body:
+                Text('044 Yeni talep ${s.uri.queryParameters['title'] ?? ''}'),
           ),
         ),
       ],
@@ -126,7 +128,9 @@ void main() {
     await tester.tap(find.byKey(const Key('customer-cancel-active-row')));
     await _settle(tester);
     expect(find.text('Talep iptal edilsin mi?'), findsOneWidget);
-    expect(find.text('Bu talep kapanır ve bekleyen teklifler geçerliliğini kaybeder.'),
+    expect(
+        find.text(
+            'Bu talep kapanır ve bekleyen teklifler geçerliliğini kaybeder.'),
         findsOneWidget);
     await tester.tap(find.byKey(const Key('cancel-lead-dismiss-row')));
     await _settle(tester);
@@ -262,7 +266,8 @@ void main() {
     expect(leadsRepo.cancelCalls, 0);
   });
 
-  testWidgets('059->061->062->056 free offer shows commission/net payout and 062->063->055 withdraws cleanly',
+  testWidgets(
+      '059->061->062->056 free offer shows commission/net payout and 062->063->055 withdraws cleanly',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -359,7 +364,8 @@ void main() {
     expect(find.text('Teklif bedeli'), findsOneWidget);
     expect(find.text('2.500 TL'), findsOneWidget);
     expect(find.text('2.500,00 ₺'), findsNothing);
-    expect(find.byKey(const Key('offer-sent-escrow-guard-note')), findsOneWidget);
+    expect(
+        find.byKey(const Key('offer-sent-escrow-guard-note')), findsOneWidget);
     expect(find.text('İşe başla'), findsNothing);
     expect(find.text('Ödemeyi al'), findsNothing);
 
@@ -396,7 +402,8 @@ void main() {
     expect(find.text('İlk talebi incele'), findsOneWidget);
   });
 
-  testWidgets('063 withdrawn offer cannot be selected or checked out on 049/051',
+  testWidgets(
+      '063 withdrawn offer cannot be selected or checked out on 049/051',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -458,7 +465,8 @@ void main() {
     expect(checkoutBtn.onPressed, isNull);
   });
 
-  testWidgets('061 and 062 preserve fractional kurus in single amount formatting',
+  testWidgets(
+      '061 and 062 preserve fractional kurus in single amount formatting',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;

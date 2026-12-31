@@ -218,19 +218,16 @@ void main() {
     await tester.pumpAndSettle();
 
     // Matches 069 reference PNG items + height (~74% of 844)
-    expect(
-        find.byKey(const Key('job-069-action-visitInfo')), findsOneWidget);
+    expect(find.byKey(const Key('job-069-action-visitInfo')), findsOneWidget);
     expect(find.byKey(const Key('job-069-action-inspectDelivery')),
         findsOneWidget);
     expect(find.byKey(const Key('job-069-action-receipt')), findsOneWidget);
-    expect(find.byKey(const Key('job-069-action-reportIssue')),
-        findsOneWidget);
+    expect(find.byKey(const Key('job-069-action-reportIssue')), findsOneWidget);
     expect(find.byKey(const Key('job-069-action-support')), findsOneWidget);
     expect(find.byKey(const Key('job-069-action-cancelRefund')), findsNothing);
     expect(find.byKey(const Key('job-069-back-cta')), findsOneWidget);
 
-    final double sheetTop =
-        tester.getTopLeft(find.byType(BottomSheet)).dy;
+    final double sheetTop = tester.getTopLeft(find.byType(BottomSheet)).dy;
     final double sheetHeightRatio = (844.0 - sheetTop) / 844.0;
     expect(sheetHeightRatio, greaterThanOrEqualTo(0.70));
 
@@ -279,10 +276,10 @@ void main() {
     await tester.tap(find.byKey(const Key('job-068-actions-cta')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('job-069-action-cancelRefund')),
-        findsOneWidget);
-    expect(find.byKey(const Key('job-069-action-inspectDelivery')),
-        findsNothing);
+    expect(
+        find.byKey(const Key('job-069-action-cancelRefund')), findsOneWidget);
+    expect(
+        find.byKey(const Key('job-069-action-inspectDelivery')), findsNothing);
 
     await tester.tap(find.byKey(const Key('job-069-action-cancelRefund')));
     await tester.pumpAndSettle();

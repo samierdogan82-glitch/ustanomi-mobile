@@ -120,7 +120,8 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
 
   bool _isDemoEmre(bool localSample) {
     if (!localSample) return false;
-    final String h = (widget.targetProHandle ?? '').trim().replaceFirst('@', '');
+    final String h =
+        (widget.targetProHandle ?? '').trim().replaceFirst('@', '');
     return h == 'emre.marangoz' || widget.targetProUserId == 101;
   }
 
@@ -128,7 +129,8 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
     final String? n = widget.targetProName?.trim();
     if (n != null && n.isNotEmpty) return n;
     if (_isDemoEmre(localSample)) return 'Emre Yılmaz';
-    final String h = (widget.targetProHandle ?? '').trim().replaceFirst('@', '');
+    final String h =
+        (widget.targetProHandle ?? '').trim().replaceFirst('@', '');
     return h.isNotEmpty ? '@$h' : '';
   }
 
@@ -324,7 +326,8 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _openAreaAndScheduleSheet({required bool includeSchedule}) async {
+  Future<void> _openAreaAndScheduleSheet(
+      {required bool includeSchedule}) async {
     await showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
@@ -718,8 +721,10 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
       return (isVerified: false, trustedName: null, trustedAvatar: null);
     }
 
-    final String cleanHandle =
-        (widget.targetProHandle ?? '').trim().replaceFirst('@', '').toLowerCase();
+    final String cleanHandle = (widget.targetProHandle ?? '')
+        .trim()
+        .replaceFirst('@', '')
+        .toLowerCase();
 
     final AsyncValue<ProProfile>? profileAsync = cleanHandle.isNotEmpty
         ? ref.watch(proProfileProvider(cleanHandle))
@@ -841,24 +846,28 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
     final GoRouter? router = GoRouter.maybeOf(context);
     final bool localSample = ref.watch(localSampleMediaProvider);
     final bool isDemoEmre = _isDemoEmre(localSample);
-    final ({bool isVerified, String? trustedName, String? trustedAvatar})
-        trustedPro = widget.isDirect
-            ? _resolveTrustedProData(localSample)
-            : (isVerified: false, trustedName: null, trustedAvatar: null);
+    final ({
+      bool isVerified,
+      String? trustedName,
+      String? trustedAvatar
+    }) trustedPro = widget.isDirect
+        ? _resolveTrustedProData(localSample)
+        : (isVerified: false, trustedName: null, trustedAvatar: null);
     final String? poster = _resolvedPoster(localSample);
     final String fallbackProName = _resolvedProName(localSample);
-    final String proName = fallbackProName.isNotEmpty &&
-            !fallbackProName.startsWith('@')
-        ? fallbackProName
-        : (trustedPro.trustedName ?? fallbackProName);
+    final String proName =
+        fallbackProName.isNotEmpty && !fallbackProName.startsWith('@')
+            ? fallbackProName
+            : (trustedPro.trustedName ?? fallbackProName);
     final String firstProName = proName.replaceFirst('@', '').trim().isNotEmpty
         ? proName.replaceFirst('@', '').trim().split(' ').first
         : _proFirstName(localSample);
     final String displayProName = proName.isNotEmpty ? proName : 'Seçilen usta';
     final bool isVerifiedPro = trustedPro.isVerified;
-    final String? proAvatar = (widget.targetProAvatarUrl ?? '').trim().isNotEmpty
-        ? widget.targetProAvatarUrl!.trim()
-        : trustedPro.trustedAvatar;
+    final String? proAvatar =
+        (widget.targetProAvatarUrl ?? '').trim().isNotEmpty
+            ? widget.targetProAvatarUrl!.trim()
+            : trustedPro.trustedAvatar;
     final String proCatDisplay = _category.isNotEmpty
         ? _category
         : ((widget.initialCategory ?? '').trim().isNotEmpty
@@ -1166,7 +1175,8 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
                 ],
                 if (_submitError != null) ...<Widget>[
                   const SizedBox(height: 10),
-                  Semantics(liveRegion: true, child: _FieldError(_submitError!)),
+                  Semantics(
+                      liveRegion: true, child: _FieldError(_submitError!)),
                 ],
               ],
             ),
@@ -1175,9 +1185,8 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
             color: c.bgPrimary,
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
             child: FilledButton(
-              key: Key(widget.isDirect
-                  ? 'direct-submit-cta'
-                  : 'request-review-cta'),
+              key: Key(
+                  widget.isDirect ? 'direct-submit-cta' : 'request-review-cta'),
               onPressed: _busy
                   ? null
                   : (widget.isDirect ? _submit : _openReviewScreen),
@@ -1186,8 +1195,8 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
                 backgroundColor: c.cta,
                 foregroundColor: c.onCta,
                 shape: const StadiumBorder(),
-                textStyle: const TextStyle(
-                    fontWeight: FontWeight.w800, fontSize: 16),
+                textStyle:
+                    const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
               ),
               child: _busy
                   ? SizedBox(
@@ -1195,8 +1204,7 @@ class _RequestFormScreenState extends ConsumerState<RequestFormScreen> {
                       height: 22,
                       child: CircularProgressIndicator(
                           strokeWidth: 2.5, color: c.onCta))
-                  : Text(
-                      widget.isDirect ? 'Talebi gönder' : 'Talebi incele'),
+                  : Text(widget.isDirect ? 'Talebi gönder' : 'Talebi incele'),
             ),
           ),
         ],

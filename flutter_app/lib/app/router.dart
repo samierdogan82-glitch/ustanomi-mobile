@@ -445,7 +445,8 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
         path: '/jobs/:jobId',
         builder: (_, GoRouterState state) => JobTracking068Screen(
           jobId: int.tryParse(state.pathParameters['jobId'] ?? '') ?? 0,
-          initialJob: state.extra is EscrowJob ? state.extra! as EscrowJob : null,
+          initialJob:
+              state.extra is EscrowJob ? state.extra! as EscrowJob : null,
           isSyntheticPreview: state.uri.queryParameters['preview'] == '1',
         ),
       ),
@@ -714,9 +715,10 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
             GoRoute(
                 path: '/requests',
                 builder: (_, GoRouterState state) => RequestsScreen(
-                  initialTab:
-                      int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0,
-                )),
+                      initialTab: int.tryParse(
+                              state.uri.queryParameters['tab'] ?? '') ??
+                          0,
+                    )),
           ]),
           StatefulShellBranch(routes: <RouteBase>[
             GoRoute(

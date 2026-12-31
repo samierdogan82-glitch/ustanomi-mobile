@@ -183,17 +183,15 @@ class HashtagScreen extends ConsumerWidget {
               ),
               data: (FeedPage p) {
                 final bool localSample = ref.watch(localSampleMediaProvider);
-                final List<FeedVideo> items =
-                    localSample && p.items.length < 6
-                        ? _kLocalSixTagSamples
-                        : p.items;
+                final List<FeedVideo> items = localSample && p.items.length < 6
+                    ? _kLocalSixTagSamples
+                    : p.items;
                 final String area =
                     items.isNotEmpty && items.first.city.isNotEmpty
                         ? items.first.city
                         : 'Selçuklu';
                 return LayoutBuilder(
-                  builder:
-                      (BuildContext context, BoxConstraints constraints) {
+                  builder: (BuildContext context, BoxConstraints constraints) {
                     final double minHeight = (constraints.maxHeight - 24)
                         .clamp(0.0, double.infinity);
                     return SingleChildScrollView(
@@ -211,8 +209,8 @@ class HashtagScreen extends ConsumerWidget {
                                   p.hasMore
                                       ? '${items.length}+ video'
                                       : '${items.length} video',
-                                  style:
-                                      TextStyle(color: c.textMuted, fontSize: 13),
+                                  style: TextStyle(
+                                      color: c.textMuted, fontSize: 13),
                                 ),
                                 const SizedBox(height: 10),
                                 VideoGrid(

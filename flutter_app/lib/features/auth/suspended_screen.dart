@@ -103,8 +103,8 @@ class SuspendedScreen extends ConsumerWidget {
                   child: Column(
                     children: <Widget>[
                       ListTile(
-                        leading:
-                            Icon(Icons.description_outlined, color: c.textMuted),
+                        leading: Icon(Icons.description_outlined,
+                            color: c.textMuted),
                         title: const Text('Kararı incele'),
                         subtitle: const Text('Kayıtlı telefon numaranı belirt'),
                         trailing: const Icon(Icons.chevron_right_rounded),

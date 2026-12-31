@@ -124,8 +124,7 @@ DeleteRequestReceipt105 parseDeleteRequestReceipt105(Object? payload) {
   if (payload is! Map) {
     return const DeleteRequestReceipt105(
       serverConfirmed: false,
-      serverMessage:
-          'Sunucudan doğrulanmış bir silme talebi yanıtı alınamadı.',
+      serverMessage: 'Sunucudan doğrulanmış bir silme talebi yanıtı alınamadı.',
     );
   }
   final String status = '${payload['status'] ?? ''}'.trim().toLowerCase();
@@ -1288,8 +1287,8 @@ class _NotificationPrefsPreview099ScreenState
                             value: _draft.newOffers,
                             onChanged: busy
                                 ? null
-                                : (bool v) => setState(
-                                    () => _draft = _draft.copyWith(newOffers: v)),
+                                : (bool v) => setState(() =>
+                                    _draft = _draft.copyWith(newOffers: v)),
                           ),
                           Divider(height: 1, color: c.borderSubtle),
                           _switchRow(
@@ -1299,8 +1298,8 @@ class _NotificationPrefsPreview099ScreenState
                             value: _draft.messages,
                             onChanged: busy
                                 ? null
-                                : (bool v) => setState(
-                                    () => _draft = _draft.copyWith(messages: v)),
+                                : (bool v) => setState(() =>
+                                    _draft = _draft.copyWith(messages: v)),
                           ),
                           Divider(height: 1, color: c.borderSubtle),
                           _switchRow(
@@ -1321,9 +1320,8 @@ class _NotificationPrefsPreview099ScreenState
                             value: _draft.paymentAndDisputeResults,
                             onChanged: busy
                                 ? null
-                                : (bool v) => setState(() => _draft =
-                                    _draft.copyWith(
-                                        paymentAndDisputeResults: v)),
+                                : (bool v) => setState(() => _draft = _draft
+                                    .copyWith(paymentAndDisputeResults: v)),
                           ),
                           Divider(height: 1, color: c.borderSubtle),
                           _switchRow(
@@ -1450,9 +1448,7 @@ class _BlockedUsersPreview100ScreenState
     );
     if (next != null) {
       setState(() => _localOverride = next);
-      ref
-          .read(syntheticSettingsPreviewProvider.notifier)
-          .setBlockedData(next);
+      ref.read(syntheticSettingsPreviewProvider.notifier).setBlockedData(next);
       widget.onUnblocked?.call(target);
     }
   }
@@ -1584,23 +1580,23 @@ class _BlockedUsersPreview100ScreenState
                                         CircleAvatar(
                                           radius: 22,
                                           backgroundColor: c.bgElevated,
-                                          backgroundImage:
-                                              data.users[i].avatarAsset != null
-                                                  ? AssetImage(data
-                                                      .users[i].avatarAsset!)
-                                                  : null,
-                                          child:
-                                              data.users[i].avatarAsset == null
-                                                  ? Text(
-                                                      data.users[i].displayName
-                                                          .substring(0, 1),
-                                                      style: TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                        color: c.textPrimary,
-                                                      ),
-                                                    )
-                                                  : null,
+                                          backgroundImage: data
+                                                      .users[i].avatarAsset !=
+                                                  null
+                                              ? AssetImage(
+                                                  data.users[i].avatarAsset!)
+                                              : null,
+                                          child: data.users[i].avatarAsset ==
+                                                  null
+                                              ? Text(
+                                                  data.users[i].displayName
+                                                      .substring(0, 1),
+                                                  style: TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                    color: c.textPrimary,
+                                                  ),
+                                                )
+                                              : null,
                                         ),
                                         const SizedBox(width: 12),
                                         Expanded(
@@ -1846,8 +1842,7 @@ class _AccountSwitch101SheetBodyState
                           );
                           if (result != null) {
                             ref
-                                .read(
-                                    syntheticSettingsPreviewProvider.notifier)
+                                .read(syntheticSettingsPreviewProvider.notifier)
                                 .applyAccountSwitch(result);
                           }
                           Navigator.of(context).pop(result);
@@ -1865,9 +1860,7 @@ class _AccountSwitch101SheetBodyState
                                     : null,
                                 child: accounts[i].avatarAsset == null
                                     ? Text(
-                                        accounts[i]
-                                            .displayName
-                                            .substring(0, 1),
+                                        accounts[i].displayName.substring(0, 1),
                                         style: TextStyle(
                                           fontWeight: FontWeight.w700,
                                           color: c.textPrimary,
@@ -2550,8 +2543,9 @@ class _DeleteAccount104DialogBodyState
               _destructiveCoralCta(
                 context,
                 buttonKey: const Key('delete-104-proceed'),
-                label:
-                    _submitting ? 'Kontrol ediliyor...' : 'Silme talebine devam et',
+                label: _submitting
+                    ? 'Kontrol ediliyor...'
+                    : 'Silme talebine devam et',
                 onPressed: _submitting ? null : () => _handleProceed(preview),
               ),
             ],

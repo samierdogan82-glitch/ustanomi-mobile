@@ -185,7 +185,8 @@ void main() {
     expect(published.single.isPhoto, isTrue);
   });
 
-  testWidgets('UST-150 014 BeforeAfterScreen shows photo, pro card and Teklif al',
+  testWidgets(
+      'UST-150 014 BeforeAfterScreen shows photo, pro card and Teklif al',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;

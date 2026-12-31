@@ -143,8 +143,7 @@ void main() {
   });
 
   test('LeadDraft enforces 30-day maximum slot duration', () {
-    final int start =
-        (DateTime.now().millisecondsSinceEpoch ~/ 1000) + 7200;
+    final int start = (DateTime.now().millisecondsSinceEpoch ~/ 1000) + 7200;
     LeadDraft makeDraft(int durationSeconds) => LeadDraft(
           serviceTitle: 'Klima bakımı',
           category: 'Klima & İklimlendirme',

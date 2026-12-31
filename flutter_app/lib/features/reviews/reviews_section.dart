@@ -75,9 +75,8 @@ class ReviewsSection extends ConsumerWidget {
                         _GroupedReviewRow(
                           review: r.reviews[i],
                           canReply: isOwner && !r.reviews[i].hasReply,
-                          canReport: auth.isLoggedIn &&
-                              !isOwner &&
-                              !r.reviews[i].mine,
+                          canReport:
+                              auth.isLoggedIn && !isOwner && !r.reviews[i].mine,
                           onReplied: () =>
                               ref.invalidate(proReviewsProvider(proUserId)),
                         ),
@@ -115,8 +114,8 @@ String? _demoReviewerAsset(String name) => switch (name) {
       _ => null,
     };
 
-Future<void> _replyToReview(
-    BuildContext context, WidgetRef ref, JobReview review, VoidCallback? onReplied) async {
+Future<void> _replyToReview(BuildContext context, WidgetRef ref,
+    JobReview review, VoidCallback? onReplied) async {
   final String? text = await showReplyDialog(context, review: review);
   if (text == null || !context.mounted) return;
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);

@@ -177,7 +177,8 @@ Widget _wrap(
 }
 
 void main() {
-  test('094-097 pure guards enforce separate checks, no private leak, separate scope & price unit',
+  test(
+      '094-097 pure guards enforce separate checks, no private leak, separate scope & price unit',
       () {
     const AuthState proAuth = AuthState(step: OtpStep.verified, user: _pro);
 
@@ -357,7 +358,8 @@ void main() {
       expect(find.byKey(const Key('edit-095-privacy-error')), findsNothing);
 
       // Edit location -> cancel back arrow leaves savedProfile == null
-      await tester.ensureVisible(find.byKey(const Key('edit-095-location-card')));
+      await tester
+          .ensureVisible(find.byKey(const Key('edit-095-location-card')));
       await tester.tap(find.byKey(const Key('edit-095-location-card')));
       await tester.pumpAndSettle();
       await tester.enterText(
@@ -441,7 +443,8 @@ void main() {
         expect(find.byKey(const Key('edit-095-privacy-error')), findsOneWidget,
             reason: 'Expected privacy error for bio="$badBio" at $viewport');
         expect(savedProfile, isNull,
-            reason: 'Expected onSaved not called for bio="$badBio" at $viewport');
+            reason:
+                'Expected onSaved not called for bio="$badBio" at $viewport');
       }
 
       // Restore clean bio before checking the remaining 3 fields individually
@@ -548,8 +551,8 @@ void main() {
       expect(find.text('Marangoz'), findsOneWidget);
 
       // Scroll to add-price row and open 097
-      await tester.ensureVisible(
-          find.byKey(const Key('services-096-add-price-row')));
+      await tester
+          .ensureVisible(find.byKey(const Key('services-096-add-price-row')));
       await tester.tap(find.byKey(const Key('services-096-add-price-row')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('price-097-sheet-surface')), findsOneWidget);
@@ -563,8 +566,8 @@ void main() {
       expect(find.text('Menteşe ayarı'), findsNothing);
 
       // Fresh open 097 -> cycle unit -> Birim başına -> add to 096 -> verify unit & save -> 090
-      await tester.ensureVisible(
-          find.byKey(const Key('services-096-add-price-row')));
+      await tester
+          .ensureVisible(find.byKey(const Key('services-096-add-price-row')));
       await tester.tap(find.byKey(const Key('services-096-add-price-row')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('price-097-unit-row')));
@@ -605,9 +608,8 @@ void main() {
         value,
       );
       await tester.tap(
-        find.byKey(Key(cancel
-            ? 'price-097-dialog-cancel'
-            : 'price-097-dialog-apply')),
+        find.byKey(
+            Key(cancel ? 'price-097-dialog-cancel' : 'price-097-dialog-apply')),
       );
       await tester.pumpAndSettle();
     }
@@ -636,8 +638,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
-      await tester.ensureVisible(
-          find.byKey(const Key('services-096-add-price-row')));
+      await tester
+          .ensureVisible(find.byKey(const Key('services-096-add-price-row')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('services-096-add-price-row')));
       await tester.pumpAndSettle();
@@ -693,7 +695,8 @@ void main() {
       expect(find.byKey(const Key('price-097-sheet-surface')), findsNothing);
       expect(find.text('2.500 TL’den itibaren · Saatlik'), findsOneWidget);
 
-      await tester.ensureVisible(find.byKey(const Key('services-096-save-cta')));
+      await tester
+          .ensureVisible(find.byKey(const Key('services-096-save-cta')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('services-096-save-cta')));
       await tester.pumpAndSettle();
@@ -707,7 +710,8 @@ void main() {
     expect(jobsRepo.calls, isEmpty);
   });
 
-  testWidgets('Demo isolation: bare 094-096 without localSample never leak demo records',
+  testWidgets(
+      'Demo isolation: bare 094-096 without localSample never leak demo records',
       (WidgetTester tester) async {
     final _RecordingSocialRepository socialRepo = _RecordingSocialRepository();
     final _RecordingAccountRepository accountRepo =

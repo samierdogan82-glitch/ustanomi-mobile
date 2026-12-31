@@ -77,10 +77,8 @@ void main() {
 
   testWidgets('monochrome variant punches transparent cutouts',
       (WidgetTester tester) async {
-    final read = await _raster(
-        tester,
-        const UstanomiMark(size: 512, color: Colors.white, cutout: true),
-        128);
+    final read = await _raster(tester,
+        const UstanomiMark(size: 512, color: Colors.white, cutout: true), 128);
     final (int r, int g, int b, int a) = read(64, 38);
     expect(a, 255);
     expect(r == g && g == b, isTrue, reason: 'white bubble');

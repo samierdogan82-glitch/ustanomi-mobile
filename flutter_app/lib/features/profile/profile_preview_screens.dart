@@ -332,8 +332,7 @@ Widget _menuRow({
     child: Center(
       child: ListTile(
         key: key,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
         leading: Icon(icon, color: iconColor ?? c.textMuted, size: 22),
         title: Text(
           title,
@@ -455,8 +454,7 @@ class GuestProfilePreview088Screen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final UstanomiColors c = context.colors;
     final GoRouter? router = GoRouter.maybeOf(context);
-    final bool hasPhoto =
-        showLocalPhoto && ref.watch(localSampleMediaProvider);
+    final bool hasPhoto = showLocalPhoto && ref.watch(localSampleMediaProvider);
 
     return Scaffold(
       backgroundColor: c.bgPrimary,
@@ -654,7 +652,8 @@ class CustomerProfilePreview089Screen extends ConsumerWidget {
         title: 'Müşteri profili',
         messageKey: const Key('profile-089-guest-guard'),
         emptyTitle: 'Kişisel profil için giriş gerekir.',
-        emptyMessage: 'Misafir keşfetmeye devam edebilir; talepler ve iş kayıtları için giriş yapın.',
+        emptyMessage:
+            'Misafir keşfetmeye devam edebilir; talepler ve iş kayıtları için giriş yapın.',
         actionLabel: 'Giriş yap',
         onAction: () => router?.push('/login'),
       );
@@ -665,7 +664,8 @@ class CustomerProfilePreview089Screen extends ConsumerWidget {
         title: 'Müşteri profili',
         messageKey: const Key('profile-089-role-guard'),
         emptyTitle: 'Müşteri hesabı görünümü.',
-        emptyMessage: 'Bu ekran müşteri hesabı akışı içindir; usta hesabı Usta profilini kullanır.',
+        emptyMessage:
+            'Bu ekran müşteri hesabı akışı içindir; usta hesabı Usta profilini kullanır.',
       );
     }
     if (data == null) {
@@ -674,7 +674,8 @@ class CustomerProfilePreview089Screen extends ConsumerWidget {
         title: 'Müşteri profili',
         messageKey: const Key('profile-089-empty-data'),
         emptyTitle: 'Önizleme verisi bulunamadı.',
-        emptyMessage: 'Yerel örnek modu kapalıyken demo müşteri profili gösterilmez.',
+        emptyMessage:
+            'Yerel örnek modu kapalıyken demo müşteri profili gösterilmez.',
       );
     }
 
@@ -802,8 +803,8 @@ class CustomerProfilePreview089Screen extends ConsumerWidget {
                           icon: Icons.star_border_rounded,
                           title: 'Kaydettiklerim',
                           minHeight: rowMinH,
-                          onTap: () => ScaffoldMessenger.maybeOf(context)
-                              ?.showSnackBar(
+                          onTap: () =>
+                              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                             const SnackBar(
                               content: Text(
                                 'Temsili önizleme: kaydedilenler yerel listede gösterilir.',
@@ -899,7 +900,8 @@ class ProProfilePreview090Screen extends ConsumerWidget {
         title: 'Usta profili',
         messageKey: const Key('profile-090-guest-guard'),
         emptyTitle: 'Usta ekranı için giriş gerekir.',
-        emptyMessage: 'Misafir keşfetmeye devam edebilir; usta paneli ve kazanç yolları için giriş yapın.',
+        emptyMessage:
+            'Misafir keşfetmeye devam edebilir; usta paneli ve kazanç yolları için giriş yapın.',
         actionLabel: 'Giriş yap',
         onAction: () => router?.push('/login'),
       );
@@ -910,7 +912,8 @@ class ProProfilePreview090Screen extends ConsumerWidget {
         title: 'Usta profili',
         messageKey: const Key('profile-090-role-guard'),
         emptyTitle: 'Müşteri ve usta hesapları ayrıdır.',
-        emptyMessage: 'Usta paneli, hizmet düzenleme ve ödeme bilgileri yalnız usta hesabında görünür.',
+        emptyMessage:
+            'Usta paneli, hizmet düzenleme ve ödeme bilgileri yalnız usta hesabında görünür.',
       );
     }
     if (data == null) {
@@ -919,7 +922,8 @@ class ProProfilePreview090Screen extends ConsumerWidget {
         title: 'Usta profili',
         messageKey: const Key('profile-090-empty-data'),
         emptyTitle: 'Önizleme verisi bulunamadı.',
-        emptyMessage: 'Yerel örnek modu kapalıyken demo usta profili gösterilmez.',
+        emptyMessage:
+            'Yerel örnek modu kapalıyken demo usta profili gösterilmez.',
       );
     }
 
@@ -1053,8 +1057,8 @@ class ProProfilePreview090Screen extends ConsumerWidget {
                           iconColor: const Color(0xFF1C7C45),
                           title: 'Doğrulama durumu',
                           minHeight: rowMinH,
-                          onTap: () => ScaffoldMessenger.maybeOf(context)
-                              ?.showSnackBar(
+                          onTap: () =>
+                              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                             const SnackBar(
                               content: Text(
                                 'Doğrulama durumu (094) bir sonraki gruptadır.',
@@ -1068,8 +1072,8 @@ class ProProfilePreview090Screen extends ConsumerWidget {
                           icon: Icons.edit_outlined,
                           title: 'Hizmetleri düzenle',
                           minHeight: rowMinH,
-                          onTap: () => ScaffoldMessenger.maybeOf(context)
-                              ?.showSnackBar(
+                          onTap: () =>
+                              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                             const SnackBar(
                               content: Text(
                                 'Hizmetleri düzenle (096) bir sonraki gruptadır.',
@@ -1083,8 +1087,8 @@ class ProProfilePreview090Screen extends ConsumerWidget {
                           icon: Icons.credit_card_outlined,
                           title: 'Ödeme bilgileri',
                           minHeight: rowMinH,
-                          onTap: () => ScaffoldMessenger.maybeOf(context)
-                              ?.showSnackBar(
+                          onTap: () =>
+                              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                             const SnackBar(
                               content: Text(
                                 'Ödeme bilgileri (131) sonraki gruplardadır; gerçek banka çağrısı yapılmaz.',
@@ -1234,7 +1238,8 @@ class _MyPostsPreview091ScreenState
         title: 'Gönderilerim',
         messageKey: const Key('posts-091-guest-guard'),
         emptyTitle: 'Gönderiler için giriş gerekir.',
-        emptyMessage: 'Misafir keşfetmeye devam edebilir; taslaklar ve yönetim menüsü kapalıdır.',
+        emptyMessage:
+            'Misafir keşfetmeye devam edebilir; taslaklar ve yönetim menüsü kapalıdır.',
         actionLabel: 'Giriş yap',
         onAction: () => router?.push('/login'),
       );
@@ -1246,7 +1251,8 @@ class _MyPostsPreview091ScreenState
         title: 'Gönderilerim',
         messageKey: const Key('posts-091-empty-data'),
         emptyTitle: 'Önizleme verisi bulunamadı.',
-        emptyMessage: 'Yerel örnek modu kapalıyken demo gönderi ızgarası gösterilmez.',
+        emptyMessage:
+            'Yerel örnek modu kapalıyken demo gönderi ızgarası gösterilmez.',
       );
     }
 
@@ -1261,7 +1267,8 @@ class _MyPostsPreview091ScreenState
         title: 'Gönderilerim',
         messageKey: const Key('posts-091-owner-guard'),
         emptyTitle: 'Yalnız gönderi sahibi erişebilir.',
-        emptyMessage: 'Taslaklar ve gönderi silme/düzenleme işlemleri gizli tutulur.',
+        emptyMessage:
+            'Taslaklar ve gönderi silme/düzenleme işlemleri gizli tutulur.',
       );
     }
 
@@ -1586,13 +1593,14 @@ class _PostActions092SheetBodyState
     ref.listen<AuthState>(authControllerProvider,
         (AuthState? prev, AuthState next) {
       if (_authSessionKey091(next) != _initialSessionKey ||
-          (prev != null && _authSessionKey091(prev) != _authSessionKey091(next))) {
+          (prev != null &&
+              _authSessionKey091(prev) != _authSessionKey091(next))) {
         _invalidateAndClose();
       }
     });
     final AuthState liveAuth = ref.watch(authControllerProvider);
-    final bool canManage =
-        !_isStale(liveAuth) && canManagePost092(auth: liveAuth, post: widget.post);
+    final bool canManage = !_isStale(liveAuth) &&
+        canManagePost092(auth: liveAuth, post: widget.post);
     final double vh = MediaQuery.sizeOf(context).height;
     final double minSheetH = (vh * 0.54).clamp(0.0, vh * 0.78);
     final double rowPad = vh >= 720 ? 8.0 : 4.0;
@@ -1676,8 +1684,8 @@ class _PostActions092SheetBodyState
                           key: const Key('post-092-share-row'),
                           contentPadding:
                               EdgeInsets.symmetric(vertical: rowPad),
-                          leading: Icon(Icons.ios_share_rounded,
-                              color: c.amberText),
+                          leading:
+                              Icon(Icons.ios_share_rounded, color: c.amberText),
                           title: const Text('Paylaş',
                               style: TextStyle(fontWeight: FontWeight.w700)),
                           trailing: Icon(Icons.chevron_right_rounded,
@@ -1874,7 +1882,8 @@ class _DeletePost093DialogBodyState
     ref.listen<AuthState>(authControllerProvider,
         (AuthState? prev, AuthState next) {
       if (_authSessionKey091(next) != _initialSessionKey ||
-          (prev != null && _authSessionKey091(prev) != _authSessionKey091(next))) {
+          (prev != null &&
+              _authSessionKey091(prev) != _authSessionKey091(next))) {
         _invalidateAndClose();
       }
     });
@@ -1964,8 +1973,7 @@ class _DeletePost093DialogBodyState
               leading: Icon(Icons.arrow_back_rounded, color: c.textMuted),
               title: const Text('Vazgeç',
                   style: TextStyle(fontWeight: FontWeight.w700)),
-              trailing:
-                  Icon(Icons.chevron_right_rounded, color: c.textMuted),
+              trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
               onTap: () => Navigator.of(context).pop(false),
             ),
             const SizedBox(height: 14),

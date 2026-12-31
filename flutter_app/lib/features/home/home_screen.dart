@@ -147,8 +147,7 @@ class _HomeHeader extends StatelessWidget {
               child: const SizedBox(
                   width: 28,
                   height: 28,
-                  child: CustomPaint(
-                      painter: UstanomiMarkPainter())),
+                  child: CustomPaint(painter: UstanomiMarkPainter())),
             ),
             Expanded(
               // Scales down on narrow phones instead of overflowing.

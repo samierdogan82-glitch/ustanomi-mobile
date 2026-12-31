@@ -81,7 +81,8 @@ bool _matchesReturnBase(Uri target, String baseUrl) {
 
 bool isPaymentReturnUrl(String url, String apiBase, {String? publicBase}) {
   final target = _https(url);
-  if (target == null || paymentReturnResult(url) == PaymentReturnResult.unknown) {
+  if (target == null ||
+      paymentReturnResult(url) == PaymentReturnResult.unknown) {
     return false;
   }
   return _matchesReturnBase(target, apiBase) ||

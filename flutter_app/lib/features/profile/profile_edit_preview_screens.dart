@@ -162,8 +162,8 @@ class _TextPromptDialog094State extends State<_TextPromptDialog094> {
     final UstanomiColors c = context.colors;
     return AlertDialog(
       backgroundColor: c.bgPrimary,
-      title:
-          Text(widget.title, style: const TextStyle(fontWeight: FontWeight.w800)),
+      title: Text(widget.title,
+          style: const TextStyle(fontWeight: FontWeight.w800)),
       content: TextField(
         key: widget.inputKey,
         controller: _ctrl,
@@ -374,7 +374,9 @@ class ServicePriceItem097 {
       if (i > 0 && (whole.length - i) % 3 == 0) out.write('.');
       out.write(whole[i]);
     }
-    if (showAsStartingPrice && unit == PriceUnit097.perJob && amountTl >= 2000) {
+    if (showAsStartingPrice &&
+        unit == PriceUnit097.perJob &&
+        amountTl >= 2000) {
       return '$out TL’den itibaren';
     }
     return showAsStartingPrice
@@ -502,7 +504,8 @@ class VerificationStatusPreview094Screen extends ConsumerWidget {
         title: 'Doğrulama durumu',
         messageKey: const Key('verify-094-guest-guard'),
         emptyTitle: 'Doğrulama için giriş gerekir.',
-        emptyMessage: 'Hesap doğrulama kontrolleri yalnızca oturum sahibine gösterilir.',
+        emptyMessage:
+            'Hesap doğrulama kontrolleri yalnızca oturum sahibine gösterilir.',
       );
     }
     if (!canOpenProDashboard090(auth)) {
@@ -511,7 +514,8 @@ class VerificationStatusPreview094Screen extends ConsumerWidget {
         title: 'Doğrulama durumu',
         messageKey: const Key('verify-094-role-guard'),
         emptyTitle: 'Usta doğrulama alanı.',
-        emptyMessage: 'Meslek belgesi ve ödeme uygunluğu yalnızca usta hesabında görüntülenir.',
+        emptyMessage:
+            'Meslek belgesi ve ödeme uygunluğu yalnızca usta hesabında görüntülenir.',
       );
     }
 
@@ -522,7 +526,8 @@ class VerificationStatusPreview094Screen extends ConsumerWidget {
         title: 'Doğrulama durumu',
         messageKey: const Key('verify-094-empty-data'),
         emptyTitle: 'Önizleme verisi bulunamadı.',
-        emptyMessage: 'Yerel örnek modu kapalıyken demo doğrulama durumu gösterilmez.',
+        emptyMessage:
+            'Yerel örnek modu kapalıyken demo doğrulama durumu gösterilmez.',
       );
     }
 
@@ -717,7 +722,8 @@ class VerificationStatusPreview094Screen extends ConsumerWidget {
                               router?.push('/requests?tab=pro');
                             }
                           }
-                        : () => ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        : () =>
+                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                               const SnackBar(
                                 key: Key('verify-094-incomplete-notice'),
                                 content: Text(
@@ -728,8 +734,7 @@ class VerificationStatusPreview094Screen extends ConsumerWidget {
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(50),
                       backgroundColor: canOpenPanel ? c.cta : c.bgElevated,
-                      foregroundColor:
-                          canOpenPanel ? c.onCta : c.textMuted,
+                      foregroundColor: canOpenPanel ? c.onCta : c.textMuted,
                       shape: const StadiumBorder(),
                       textStyle: const TextStyle(
                           fontWeight: FontWeight.w800, fontSize: 16),
@@ -777,7 +782,8 @@ class _EditProfilePreview095ScreenState
 
     ref.listen<AuthState>(authControllerProvider,
         (AuthState? prev, AuthState next) {
-      if (prev != null && _authSessionKey094(prev) != _authSessionKey094(next)) {
+      if (prev != null &&
+          _authSessionKey094(prev) != _authSessionKey094(next)) {
         // Hesap değişince kaydedilmemiş taslak sıfırlanır; diğer hesaba taşınmaz.
         setState(() {
           _draft = null;
@@ -808,7 +814,8 @@ class _EditProfilePreview095ScreenState
         title: 'Profili düzenle',
         messageKey: const Key('edit-095-role-guard'),
         emptyTitle: 'Müşteri profili düzenleme.',
-        emptyMessage: 'Bu ekran müşteri görünür bilgilerini düzenlemek içindir.',
+        emptyMessage:
+            'Bu ekran müşteri görünür bilgilerini düzenlemek içindir.',
       );
     }
 
@@ -1001,8 +1008,8 @@ class _EditProfilePreview095ScreenState
                     SizedBox(height: gap),
                     fieldCard(
                       key: const Key('edit-095-location-card'),
-                      leading: Icon(Icons.location_on_outlined,
-                          color: c.textMuted),
+                      leading:
+                          Icon(Icons.location_on_outlined, color: c.textMuted),
                       label: 'Konum',
                       value: active.location,
                       showChevron: true,
@@ -1015,8 +1022,8 @@ class _EditProfilePreview095ScreenState
                     SizedBox(height: gap),
                     fieldCard(
                       key: const Key('edit-095-bio-card'),
-                      leading: Icon(Icons.description_outlined,
-                          color: c.textMuted),
+                      leading:
+                          Icon(Icons.description_outlined, color: c.textMuted),
                       label: 'Hakkımda',
                       value: active.bio,
                       onTap: () => editField(
@@ -1051,34 +1058,34 @@ class _EditProfilePreview095ScreenState
                       width: double.infinity,
                       child: FilledButton(
                         key: const Key('edit-095-save-cta'),
-                    onPressed: () {
-                      final PublicProfile095Data? validated =
-                          validatePublicProfile095(active);
-                      if (validated == null) {
-                        setState(() {
-                          _validationError = containsPrivateDocumentLeak095(
-                                  active)
-                              ? 'Ödeme veya kimlik belgesi bilgisi herkese açık profil alanına eklenemez.'
-                              : 'Ad soyad ve kullanıcı adı boş bırakılamaz.';
-                        });
-                        return;
-                      }
-                      if (widget.onSaved != null) {
-                        widget.onSaved!(validated);
-                      } else if (router != null) {
-                        router.go(kProfilePreviewCustomerPath);
-                      }
-                    },
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(50),
-                      backgroundColor: c.cta,
-                      foregroundColor: c.onCta,
-                      shape: const StadiumBorder(),
-                      textStyle: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 16),
-                    ),
-                    child: const Text('Kaydet'),
-                  ),
+                        onPressed: () {
+                          final PublicProfile095Data? validated =
+                              validatePublicProfile095(active);
+                          if (validated == null) {
+                            setState(() {
+                              _validationError = containsPrivateDocumentLeak095(
+                                      active)
+                                  ? 'Ödeme veya kimlik belgesi bilgisi herkese açık profil alanına eklenemez.'
+                                  : 'Ad soyad ve kullanıcı adı boş bırakılamaz.';
+                            });
+                            return;
+                          }
+                          if (widget.onSaved != null) {
+                            widget.onSaved!(validated);
+                          } else if (router != null) {
+                            router.go(kProfilePreviewCustomerPath);
+                          }
+                        },
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(50),
+                          backgroundColor: c.cta,
+                          foregroundColor: c.onCta,
+                          shape: const StadiumBorder(),
+                          textStyle: const TextStyle(
+                              fontWeight: FontWeight.w800, fontSize: 16),
+                        ),
+                        child: const Text('Kaydet'),
+                      ),
                     ),
                   ],
                 ),
@@ -1129,7 +1136,8 @@ class _EditServicesPreview096ScreenState
 
     ref.listen<AuthState>(authControllerProvider,
         (AuthState? prev, AuthState next) {
-      if (prev != null && _authSessionKey094(prev) != _authSessionKey094(next)) {
+      if (prev != null &&
+          _authSessionKey094(prev) != _authSessionKey094(next)) {
         _sessionEpoch.value = _sessionEpoch.value + 1;
         setState(() {
           _draft = null;
@@ -1160,7 +1168,8 @@ class _EditServicesPreview096ScreenState
         title: 'Hizmetleri düzenle',
         messageKey: const Key('services-096-role-guard'),
         emptyTitle: 'Yalnız usta hesabı erişebilir.',
-        emptyMessage: 'Hizmet kapsamı ve fiyat kalemleri usta hesabına özeldir.',
+        emptyMessage:
+            'Hizmet kapsamı ve fiyat kalemleri usta hesabına özeldir.',
       );
     }
 
@@ -1362,11 +1371,11 @@ class _EditServicesPreview096ScreenState
                       onTap: () => editScopeField(
                         'Çalışma saatleri',
                         active.workingHours,
-                        (String v) =>
-                            _draft = active.copyWith(workingHours: v),
+                        (String v) => _draft = active.copyWith(workingHours: v),
                       ),
                     ),
-                    for (final ServicePriceItem097 item in active.priceItems) ...<Widget>[
+                    for (final ServicePriceItem097 item
+                        in active.priceItems) ...<Widget>[
                       SizedBox(height: gap),
                       infoCard(
                         key: Key('services-096-price-${item.id}'),
@@ -1374,8 +1383,8 @@ class _EditServicesPreview096ScreenState
                         label: item.serviceName,
                         value: item.formattedSubtitle,
                         showChevron: true,
-                        onTap: () => ScaffoldMessenger.maybeOf(context)
-                            ?.showSnackBar(
+                        onTap: () =>
+                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                           SnackBar(
                             content: Text(
                               '${item.serviceName}: ${item.formattedSubtitle}',
@@ -1434,30 +1443,30 @@ class _EditServicesPreview096ScreenState
                       width: double.infinity,
                       child: FilledButton(
                         key: const Key('services-096-save-cta'),
-                    onPressed: () {
-                      if (!hasSeparateServiceScope096(active)) {
-                        setState(() {
-                          _validationError =
-                              'Meslek kapsamı, hizmet bölgeleri ve çalışma saatleri boş bırakılamaz.';
-                        });
-                        return;
-                      }
-                      if (widget.onSaved != null) {
-                        widget.onSaved!(active);
-                      } else if (router != null) {
-                        router.go(kProfilePreviewProPath);
-                      }
-                    },
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(50),
-                      backgroundColor: c.cta,
-                      foregroundColor: c.onCta,
-                      shape: const StadiumBorder(),
-                      textStyle: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 16),
-                    ),
-                    child: const Text('Kaydet'),
-                  ),
+                        onPressed: () {
+                          if (!hasSeparateServiceScope096(active)) {
+                            setState(() {
+                              _validationError =
+                                  'Meslek kapsamı, hizmet bölgeleri ve çalışma saatleri boş bırakılamaz.';
+                            });
+                            return;
+                          }
+                          if (widget.onSaved != null) {
+                            widget.onSaved!(active);
+                          } else if (router != null) {
+                            router.go(kProfilePreviewProPath);
+                          }
+                        },
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(50),
+                          backgroundColor: c.cta,
+                          foregroundColor: c.onCta,
+                          shape: const StadiumBorder(),
+                          textStyle: const TextStyle(
+                              fontWeight: FontWeight.w800, fontSize: 16),
+                        ),
+                        child: const Text('Kaydet'),
+                      ),
                     ),
                   ],
                 ),
@@ -1479,8 +1488,7 @@ int? parseWholeTlAmount097(String raw) {
       .trim();
   if (s.isEmpty) return null;
   final bool validPlain = RegExp(r'^[1-9]\d*$').hasMatch(s);
-  final bool validGrouped =
-      RegExp(r'^[1-9]\d{0,2}(?:\.\d{3})+$').hasMatch(s);
+  final bool validGrouped = RegExp(r'^[1-9]\d{0,2}(?:\.\d{3})+$').hasMatch(s);
   if (!validPlain && !validGrouped) return null;
   final int? parsed = int.tryParse(s.replaceAll('.', ''));
   if (parsed == null || parsed <= 0) return null;
@@ -1499,7 +1507,8 @@ Future<ServicePriceItem097?> showPriceItem097Sheet(
   if (sessionEpoch != null && sessionEpoch.value != targetEpoch) return null;
   if (!canOpenProDashboard090(auth)) return null;
 
-  final ServicePriceItem097? res = await showModalBottomSheet<ServicePriceItem097>(
+  final ServicePriceItem097? res =
+      await showModalBottomSheet<ServicePriceItem097>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
@@ -1618,7 +1627,8 @@ class _PriceItem097SheetBodyState
       initialValue: numeric
           ? (_amountTl != null ? '$_amountTl' : (_invalidAmountDraft ?? ''))
           : _serviceName,
-      inputKey: Key(numeric ? 'price-097-amount-input' : 'price-097-name-input'),
+      inputKey:
+          Key(numeric ? 'price-097-amount-input' : 'price-097-name-input'),
       cancelKey: const Key('price-097-dialog-cancel'),
       applyKey: const Key('price-097-dialog-apply'),
       keyboardType: numeric ? TextInputType.number : TextInputType.text,
@@ -1647,8 +1657,8 @@ class _PriceItem097SheetBodyState
 
   void _cycleUnit() {
     setState(() {
-      final int nextIdx = (PriceUnit097.values.indexOf(_unit) + 1) %
-          PriceUnit097.values.length;
+      final int nextIdx =
+          (PriceUnit097.values.indexOf(_unit) + 1) % PriceUnit097.values.length;
       _unit = PriceUnit097.values[nextIdx];
     });
   }
@@ -1659,7 +1669,8 @@ class _PriceItem097SheetBodyState
     ref.listen<AuthState>(authControllerProvider,
         (AuthState? prev, AuthState next) {
       if (_authSessionKey094(next) != _initialSessionKey ||
-          (prev != null && _authSessionKey094(prev) != _authSessionKey094(next))) {
+          (prev != null &&
+              _authSessionKey094(prev) != _authSessionKey094(next))) {
         _invalidateAndClose();
       }
     });
@@ -1730,9 +1741,8 @@ class _PriceItem097SheetBodyState
                               ? '$_amountTl TL'
                               : 'Geçersiz tutar (${_invalidAmountDraft ?? '-'})',
                           style: TextStyle(
-                            color: _amountTl != null
-                                ? c.textMuted
-                                : c.accentCoral,
+                            color:
+                                _amountTl != null ? c.textMuted : c.accentCoral,
                           ),
                         ),
                         onTap: () => _editTextOrAmount(numeric: true),
@@ -1741,8 +1751,7 @@ class _PriceItem097SheetBodyState
                       ListTile(
                         key: const Key('price-097-unit-row'),
                         contentPadding: EdgeInsets.symmetric(vertical: rowPad),
-                        leading:
-                            Icon(Icons.build_outlined, color: c.amberText),
+                        leading: Icon(Icons.build_outlined, color: c.amberText),
                         title: const Text('Birim',
                             style: TextStyle(fontWeight: FontWeight.w700)),
                         subtitle: Text(_unit.label,
@@ -1763,8 +1772,8 @@ class _PriceItem097SheetBodyState
                         ),
                         title: const Text('Başlangıç fiyatı olarak göster',
                             style: TextStyle(fontWeight: FontWeight.w700)),
-                        onTap: () => setState(() =>
-                            _showAsStartingPrice = !_showAsStartingPrice),
+                        onTap: () => setState(
+                            () => _showAsStartingPrice = !_showAsStartingPrice),
                       ),
                     ],
                   ),

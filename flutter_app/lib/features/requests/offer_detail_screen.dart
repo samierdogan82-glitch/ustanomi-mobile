@@ -38,7 +38,9 @@ String _tl(int kurus) {
 
 String _formatSlot(int? start, int? end, String fallbackDuration) {
   if (start == null) {
-    return fallbackDuration.isNotEmpty ? fallbackDuration : 'Yarın · 10.00 – 12.00';
+    return fallbackDuration.isNotEmpty
+        ? fallbackDuration
+        : 'Yarın · 10.00 – 12.00';
   }
   final DateTime from = DateTime.fromMillisecondsSinceEpoch(start * 1000);
   final DateTime to = end != null
@@ -87,7 +89,8 @@ class OfferDetailScreen extends StatelessWidget {
   String get _subHeading => switch (mode) {
         OfferDetailMode.specialOffer =>
           '${offer.proDisplayName} · ${(leadTitle ?? '').isNotEmpty ? leadTitle! : offer.category}',
-        OfferDetailMode.detail || OfferDetailMode.alternative =>
+        OfferDetailMode.detail ||
+        OfferDetailMode.alternative =>
           '${offer.proDisplayName} · ${offer.proVerified ? 'Doğrulanmış usta' : offer.category}',
       };
 
@@ -287,10 +290,9 @@ class OfferDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildCardRows(
-      BuildContext context, UstanomiColors c, OfferQuote? q) {
-    Widget divider() => Divider(
-        height: 1, indent: 16, endIndent: 16, color: c.borderSubtle);
+  Widget _buildCardRows(BuildContext context, UstanomiColors c, OfferQuote? q) {
+    Widget divider() =>
+        Divider(height: 1, indent: 16, endIndent: 16, color: c.borderSubtle);
     if (mode == OfferDetailMode.specialOffer) {
       return Column(
         children: <Widget>[
@@ -323,7 +325,8 @@ class OfferDetailScreen extends StatelessWidget {
           ),
           divider(),
           ListTile(
-            leading: Icon(Icons.chat_bubble_outline_rounded, color: c.textMuted),
+            leading:
+                Icon(Icons.chat_bubble_outline_rounded, color: c.textMuted),
             title: const Text('Ayrıntıları sor',
                 style: TextStyle(fontWeight: FontWeight.w600)),
             trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),

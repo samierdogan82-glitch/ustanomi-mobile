@@ -348,8 +348,7 @@ void main() {
       overrides: [
         socialRepositoryProvider.overrideWithValue(DemoSocialRepository()),
       ],
-      child:
-          const MaterialApp(home: ProReviewsScreen(handle: 'emre.marangoz')),
+      child: const MaterialApp(home: ProReviewsScreen(handle: 'emre.marangoz')),
     ));
     await tester.pumpAndSettle();
     expect(find.text('Değerlendirmeler'), findsOneWidget);
@@ -362,15 +361,16 @@ void main() {
       overrides: [
         socialRepositoryProvider.overrideWithValue(DemoSocialRepository()),
       ],
-      child:
-          const MaterialApp(home: BusinessDetailScreen(handle: 'emre.marangoz')),
+      child: const MaterialApp(
+          home: BusinessDetailScreen(handle: 'emre.marangoz')),
     ));
     await tester.pumpAndSettle();
     expect(find.text('Servis talebi oluştur'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Ustaya yaz'), findsOneWidget);
   });
 
-  testWidgets('023 handles resolve to the matching pro profile and 3 work items',
+  testWidgets(
+      '023 handles resolve to the matching pro profile and 3 work items',
       (WidgetTester tester) async {
     final DemoSocialRepository repo = DemoSocialRepository();
     final ProProfile emre = await repo.profile('emre.marangoz');
@@ -435,7 +435,8 @@ void main() {
     ]);
     addTearDown(ownContainer.dispose);
     await tester.runAsync(() async {
-      final AuthController auth = ownContainer.read(authControllerProvider.notifier);
+      final AuthController auth =
+          ownContainer.read(authControllerProvider.notifier);
       await auth.requestCode(rawPhone: '5551234567');
       await auth.verify(kDemoOtp, ageConfirmed: true);
     });

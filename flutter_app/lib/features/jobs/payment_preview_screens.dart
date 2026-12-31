@@ -201,7 +201,8 @@ class BankPreview065Screen extends ConsumerWidget {
               child: EmptyState(
                 icon: Icons.lock_outline_rounded,
                 title: 'Önizleme verisi bulunamadı.',
-                message: 'Geçerli bir teklif seçilmeden ödeme önizlemesi açılmaz.',
+                message:
+                    'Geçerli bir teklif seçilmeden ödeme önizlemesi açılmaz.',
               ),
             )
           : Column(
@@ -253,8 +254,8 @@ class BankPreview065Screen extends ConsumerWidget {
                               ),
                               subtitle: Text(
                                 'Banka onayı bekleniyor',
-                                style: TextStyle(
-                                    color: c.textMuted, fontSize: 13),
+                                style:
+                                    TextStyle(color: c.textMuted, fontSize: 13),
                               ),
                             ),
                             Divider(
@@ -272,8 +273,8 @@ class BankPreview065Screen extends ConsumerWidget {
                               subtitle: Text(
                                 _formatAmount(data.offer.priceKurus),
                                 key: const Key('bank-preview-amount'),
-                                style: TextStyle(
-                                    color: c.textMuted, fontSize: 13),
+                                style:
+                                    TextStyle(color: c.textMuted, fontSize: 13),
                               ),
                             ),
                             Divider(
@@ -485,8 +486,8 @@ class _PaymentChecking066ScreenState
                               subtitle: Text(
                                 data.txRef,
                                 key: const Key('checking-tx-ref'),
-                                style: TextStyle(
-                                    color: c.textMuted, fontSize: 13),
+                                style:
+                                    TextStyle(color: c.textMuted, fontSize: 13),
                               ),
                             ),
                             Divider(
@@ -504,8 +505,8 @@ class _PaymentChecking066ScreenState
                               subtitle: Text(
                                 _formatAmount(data.offer.priceKurus),
                                 key: const Key('checking-amount'),
-                                style: TextStyle(
-                                    color: c.textMuted, fontSize: 13),
+                                style:
+                                    TextStyle(color: c.textMuted, fontSize: 13),
                               ),
                             ),
                             Divider(
@@ -607,8 +608,9 @@ class PaymentFailed067Screen extends ConsumerWidget {
       args,
     );
     final bool localSample = ref.watch(localSampleMediaProvider);
-    final PaymentPreviewOutcome effectiveOutcome =
-        args == null && localSample ? PaymentPreviewOutcome.failed : data.outcome;
+    final PaymentPreviewOutcome effectiveOutcome = args == null && localSample
+        ? PaymentPreviewOutcome.failed
+        : data.outcome;
     final bool hasOffer = data.offer.offerId > 0;
     final bool canRetry =
         hasOffer && effectiveOutcome == PaymentPreviewOutcome.failed;
@@ -695,8 +697,8 @@ class PaymentFailed067Screen extends ConsumerWidget {
                               subtitle: Text(
                                 _formatAmount(data.offer.priceKurus),
                                 key: const Key('failed-preview-amount'),
-                                style: TextStyle(
-                                    color: c.textMuted, fontSize: 13),
+                                style:
+                                    TextStyle(color: c.textMuted, fontSize: 13),
                               ),
                               trailing: data.offer.proDisplayName.isEmpty
                                   ? null

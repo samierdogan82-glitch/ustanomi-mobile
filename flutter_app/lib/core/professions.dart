@@ -550,7 +550,8 @@ bool isKnownProfession(String title) =>
 String clusterOfProfession(String profession) {
   final String canonical = canonicalProfession(profession);
   for (final ProfessionCluster c in kProfessionClusters) {
-    if (c.professions.contains(profession) || c.professions.contains(canonical)) {
+    if (c.professions.contains(profession) ||
+        c.professions.contains(canonical)) {
       return c.code;
     }
   }

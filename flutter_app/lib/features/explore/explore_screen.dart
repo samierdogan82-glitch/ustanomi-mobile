@@ -196,8 +196,9 @@ class ExploreScreen extends ConsumerWidget {
         child: CustomScrollView(slivers: <Widget>[
           SliverToBoxAdapter(
             child: _ExploreHeader(
-              areaLabel:
-                  localSample && search.area.isAll ? 'Konya' : search.area.label,
+              areaLabel: localSample && search.area.isAll
+                  ? 'Konya'
+                  : search.area.label,
               isAll: search.area.isAll,
               onPickArea: pickArea,
               onClearArea: () => ctl.setArea(const Area.all()),
@@ -208,8 +209,8 @@ class ExploreScreen extends ConsumerWidget {
             sliver: SliverToBoxAdapter(
               child: SearchBar(
                 hintText: 'Usta veya hizmet ara',
-                leading: Icon(Icons.search_rounded,
-                    color: context.colors.textMuted),
+                leading:
+                    Icon(Icons.search_rounded, color: context.colors.textMuted),
                 trailing: <Widget>[
                   if (results.isLoading)
                     const Padding(
@@ -267,8 +268,8 @@ class ExploreScreen extends ConsumerWidget {
             ExploreTab.quick => <Widget>[
                 _QuickTab(
                   onToday: () {
-                    ctl.update((MarketplaceSearch s) =>
-                        s.copyWith(onlyOpen: true));
+                    ctl.update(
+                        (MarketplaceSearch s) => s.copyWith(onlyOpen: true));
                     showPros();
                   },
                   onNearMe: () async {
@@ -405,8 +406,8 @@ class _ExploreHeader extends StatelessWidget {
                   visualDensity: VisualDensity.compact,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                 ),
-                child: const Text(kAllTurkeyLabel,
-                    style: TextStyle(fontSize: 12)),
+                child:
+                    const Text(kAllTurkeyLabel, style: TextStyle(fontSize: 12)),
               ),
             ),
           ConstrainedBox(
@@ -713,13 +714,14 @@ class _QuickTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<({
-      String keyName,
-      IconData icon,
-      Color? iconColor,
-      String title,
-      VoidCallback onTap
-    })> items = <({
+    final List<
+        ({
+          String keyName,
+          IconData icon,
+          Color? iconColor,
+          String title,
+          VoidCallback onTap
+        })> items = <({
       String keyName,
       IconData icon,
       Color? iconColor,
@@ -800,8 +802,8 @@ class _QuickTab extends StatelessWidget {
                       children: <Widget>[
                         Icon(items[i].icon,
                             size: 20,
-                            color: items[i].iconColor ??
-                                context.colors.textMuted),
+                            color:
+                                items[i].iconColor ?? context.colors.textMuted),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
@@ -1411,8 +1413,8 @@ Future<void> _openFilterSheet(
               child: ListTile(
                 key: const Key('filter-profession'),
                 dense: true,
-                leading: Icon(Icons.build_outlined,
-                    color: context.colors.amberText),
+                leading:
+                    Icon(Icons.build_outlined, color: context.colors.amberText),
                 title: Text(profession ?? 'Tüm meslekler',
                     style: const TextStyle(fontWeight: FontWeight.w600)),
                 subtitle: const Text('Uzmanlık alanı seçmek için dokun',
@@ -1736,7 +1738,9 @@ Future<void> _openSortSheet(
                   style: TextStyle(color: c.textMuted, fontSize: 13),
                 ),
                 const SizedBox(height: 12),
-                for (int i = 0; i < MarketplaceSort.values.length; i++) ...<Widget>[
+                for (int i = 0;
+                    i < MarketplaceSort.values.length;
+                    i++) ...<Widget>[
                   if (i > 0) Divider(height: 1, color: c.borderSubtle),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -1750,8 +1754,7 @@ Future<void> _openSortSheet(
                     ),
                     title: Text(MarketplaceSort.values[i].label,
                         style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: c.textPrimary)),
+                            fontWeight: FontWeight.w600, color: c.textPrimary)),
                     onTap: () {
                       ctl.setSort(MarketplaceSort.values[i]);
                       Navigator.of(ctx).pop();
@@ -1856,9 +1859,8 @@ Future<String?> _openProfessionPickerSheet(
                             active
                                 ? Icons.check_circle_rounded
                                 : Icons.build_outlined,
-                            color: active
-                                ? const Color(0xFF1F6B4E)
-                                : c.amberText,
+                            color:
+                                active ? const Color(0xFF1F6B4E) : c.amberText,
                           ),
                           title: Text(p,
                               style: TextStyle(
@@ -2069,8 +2071,8 @@ class _SkeletonList extends StatelessWidget {
           (BuildContext _, int __) => Semantics(
             label: 'Ustalar yükleniyor',
             excludeSemantics: true,
-            child: const ShimmerBox(
-                height: 180, radius: UstanomiTokens.radiusMd),
+            child:
+                const ShimmerBox(height: 180, radius: UstanomiTokens.radiusMd),
           ),
           childCount: cols * 2,
         ),
@@ -2094,8 +2096,7 @@ class _ProGridCard extends StatelessWidget {
     final String place = item.district.isNotEmpty ? item.district : item.city;
     return Semantics(
       button: item.handle.isNotEmpty,
-      label:
-          '$primaryName, ${item.category}, $place'
+      label: '$primaryName, ${item.category}, $place'
           '${item.ratingCount > 0 ? ', puan ${formatRating(item.ratingAvg)}' : ''}'
           '${item.verifiedKyc ? ', onaylı' : ''}',
       excludeSemantics: true,

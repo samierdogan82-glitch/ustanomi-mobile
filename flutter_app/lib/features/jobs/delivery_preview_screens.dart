@@ -235,9 +235,8 @@ class JobAppointment070Screen extends ConsumerWidget {
     final bool verifiedFund =
         job.escrowStatus == 'FUNDS_HELD_IN_POOL' && !job.visit.refundPending;
     final bool canStart = canStartJob070(job, viewerUserId: viewerUserId);
-    final String place = job.district.isEmpty
-        ? job.city
-        : '${job.district}, ${job.city}';
+    final String place =
+        job.district.isEmpty ? job.city : '${job.district}, ${job.city}';
 
     return Scaffold(
       backgroundColor: c.bgPrimary,
@@ -290,8 +289,7 @@ class JobAppointment070Screen extends ConsumerWidget {
                   child: Column(
                     children: <Widget>[
                       ListTile(
-                        leading:
-                            Icon(Icons.place_outlined, color: c.textMuted),
+                        leading: Icon(Icons.place_outlined, color: c.textMuted),
                         title: Text(place,
                             style:
                                 const TextStyle(fontWeight: FontWeight.w700)),
@@ -331,9 +329,7 @@ class JobAppointment070Screen extends ConsumerWidget {
                               : 'Ödeme doğrulanmadı',
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
-                            color: verifiedFund
-                                ? c.textPrimary
-                                : c.accentCoral,
+                            color: verifiedFund ? c.textPrimary : c.accentCoral,
                           ),
                         ),
                       ),
@@ -352,8 +348,8 @@ class JobAppointment070Screen extends ConsumerWidget {
                         ),
                         trailing: Icon(Icons.chevron_right_rounded,
                             color: c.textMuted),
-                        onTap: () => ScaffoldMessenger.maybeOf(context)
-                            ?.showSnackBar(
+                        onTap: () =>
+                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                           SnackBar(
                             content: Text(
                               'Temsili önizleme: müşteri mesajı gerçek ağ açmaz (${job.requestCode}).',
@@ -390,35 +386,35 @@ class JobAppointment070Screen extends ConsumerWidget {
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
-                key: const Key('job-070-start-cta'),
-                onPressed: canStart
-                    ? () {
-                        final DeliveryPreviewArgs started = data.copyWith(
-                          job: job.withStatus('WORK_IN_PROGRESS'),
-                        );
-                        if (onStarted != null) {
-                          onStarted!(started);
-                        } else {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  JobInProgress071Screen(args: started),
-                            ),
-                          );
-                        }
-                      }
-                    : null,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(50),
-                  backgroundColor: c.cta,
-                  foregroundColor: c.onCta,
-                  shape: const StadiumBorder(),
-                  textStyle: const TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 16),
+                    key: const Key('job-070-start-cta'),
+                    onPressed: canStart
+                        ? () {
+                            final DeliveryPreviewArgs started = data.copyWith(
+                              job: job.withStatus('WORK_IN_PROGRESS'),
+                            );
+                            if (onStarted != null) {
+                              onStarted!(started);
+                            } else {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      JobInProgress071Screen(args: started),
+                                ),
+                              );
+                            }
+                          }
+                        : null,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(50),
+                      backgroundColor: c.cta,
+                      foregroundColor: c.onCta,
+                      shape: const StadiumBorder(),
+                      textStyle: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 16),
+                    ),
+                    child: const Text('İşi başlat'),
+                  ),
                 ),
-                child: const Text('İşi başlat'),
-              ),
-            ),
               ],
             ),
           ),
@@ -505,9 +501,11 @@ class JobInProgress071Screen extends ConsumerWidget {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    Expanded(child: _roundedPhoto(_kDolapPhotoAsset, height: 152)),
+                    Expanded(
+                        child: _roundedPhoto(_kDolapPhotoAsset, height: 152)),
                     const SizedBox(width: 10),
-                    Expanded(child: _roundedPhoto(_kProPhotoAsset, height: 152)),
+                    Expanded(
+                        child: _roundedPhoto(_kProPhotoAsset, height: 152)),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -530,8 +528,7 @@ class JobInProgress071Screen extends ConsumerWidget {
                   child: Column(
                     children: <Widget>[
                       ListTile(
-                        leading:
-                            Icon(Icons.edit_outlined, color: c.textMuted),
+                        leading: Icon(Icons.edit_outlined, color: c.textMuted),
                         title: const Text('Teslim notu',
                             style: TextStyle(fontWeight: FontWeight.w700)),
                         subtitle: Text(
@@ -763,8 +760,8 @@ class InspectDelivery072Screen extends ConsumerWidget {
                         ),
                         trailing: Icon(Icons.chevron_right_rounded,
                             color: c.textMuted),
-                        onTap: () => ScaffoldMessenger.maybeOf(context)
-                            ?.showSnackBar(
+                        onTap: () =>
+                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                           SnackBar(
                             content: Text(
                               '${job.proName ?? 'Usta'} · ${job.title} (${job.requestCode})',
@@ -967,13 +964,10 @@ class _CompleteConfirm073BodyState extends State<_CompleteConfirm073Body> {
                 height: 26,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: _receivedConfirmed
-                      ? c.accentSecondary
-                      : c.bgSurface,
+                  color: _receivedConfirmed ? c.accentSecondary : c.bgSurface,
                   border: Border.all(
-                    color: _receivedConfirmed
-                        ? c.accentSecondary
-                        : c.borderSubtle,
+                    color:
+                        _receivedConfirmed ? c.accentSecondary : c.borderSubtle,
                     width: 1.5,
                   ),
                 ),
@@ -999,8 +993,7 @@ class _CompleteConfirm073BodyState extends State<_CompleteConfirm073Body> {
                 style: TextStyle(
                     fontWeight: FontWeight.w700, color: c.accentCoral),
               ),
-              trailing:
-                  Icon(Icons.chevron_right_rounded, color: c.textMuted),
+              trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
               onTap: () {
                 Navigator.of(context).pop(false);
                 widget.onIssueSelected?.call();
@@ -1022,8 +1015,8 @@ class _CompleteConfirm073BodyState extends State<_CompleteConfirm073Body> {
                 backgroundColor: c.cta,
                 foregroundColor: c.onCta,
                 shape: const StadiumBorder(),
-                textStyle: const TextStyle(
-                    fontWeight: FontWeight.w800, fontSize: 16),
+                textStyle:
+                    const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
               ),
               child: const Text('Teslimi onayla'),
             ),
@@ -1162,8 +1155,7 @@ class TransactionSummary074Screen extends ConsumerWidget {
                   child: Column(
                     children: <Widget>[
                       ListTile(
-                        leading:
-                            Icon(Icons.build_outlined, color: c.textMuted),
+                        leading: Icon(Icons.build_outlined, color: c.textMuted),
                         title: Text(
                           job.title,
                           style: const TextStyle(fontWeight: FontWeight.w700),
@@ -1222,8 +1214,8 @@ class TransactionSummary074Screen extends ConsumerWidget {
                         ),
                         trailing: Icon(Icons.chevron_right_rounded,
                             color: c.textMuted),
-                        onTap: () => ScaffoldMessenger.maybeOf(context)
-                            ?.showSnackBar(
+                        onTap: () =>
+                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                           const SnackBar(
                             content: Text(
                               'Bu işlem özeti örnektir ve resmî fatura yerine geçmez.',
@@ -1249,8 +1241,8 @@ class TransactionSummary074Screen extends ConsumerWidget {
               width: double.infinity,
               child: FilledButton(
                 key: const Key('summary-074-review-cta'),
-                onPressed: () => ScaffoldMessenger.maybeOf(context)
-                    ?.showSnackBar(
+                onPressed: () =>
+                    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                   SnackBar(
                     key: const Key('summary-074-review-notice'),
                     content: Text(

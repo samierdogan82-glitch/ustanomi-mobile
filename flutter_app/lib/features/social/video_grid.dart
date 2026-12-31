@@ -107,8 +107,8 @@ void openVideoList(BuildContext context, List<FeedVideo> videos, int index) {
             ),
           ),
         ),
-        body: FeedPager(
-            videos: videos, initialIndex: index, isGridViewer: true),
+        body:
+            FeedPager(videos: videos, initialIndex: index, isGridViewer: true),
         bottomNavigationBar: router == null
             ? null
             : FloatingNavBar(

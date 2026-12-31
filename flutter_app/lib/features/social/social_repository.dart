@@ -450,7 +450,8 @@ class DemoSocialRepository implements SocialRepository {
         professionTitle: first.category,
         city: first.city,
         isVerifiedPro: first.verifiedKyc,
-        followersCount: 120 + userId * 37 + (_following.contains(userId) ? 1 : 0),
+        followersCount:
+            120 + userId * 37 + (_following.contains(userId) ? 1 : 0),
         postsCount: posts.length,
         likesTotal:
             posts.fold<int>(0, (int a, FeedVideo v) => a + v.likesCount),
@@ -486,8 +487,8 @@ class DemoSocialRepository implements SocialRepository {
         followersCount:
             rec.followersCount + (_following.contains(userId) ? 1 : 0),
         postsCount: rec.posts.length,
-        likesTotal: rec.posts
-            .fold<int>(0, (int a, FeedVideo v) => a + v.likesCount),
+        likesTotal:
+            rec.posts.fold<int>(0, (int a, FeedVideo v) => a + v.likesCount),
         isFollowing: _following.contains(userId),
         isBlocked: _blocked.contains(userId),
         isMe: false,
@@ -513,8 +514,7 @@ class DemoSocialRepository implements SocialRepository {
         completedJobsCount: m.hiresCount,
         ratingAvg: m.ratingAvg,
         ratingCount: m.ratingCount,
-        followersCount:
-            120 + i * 29 + (_following.contains(userId) ? 1 : 0),
+        followersCount: 120 + i * 29 + (_following.contains(userId) ? 1 : 0),
         postsCount: 1,
         likesTotal: m.likesCount,
         isFollowing: _following.contains(userId),
@@ -575,7 +575,9 @@ class DemoSocialRepository implements SocialRepository {
                 handle: '@${demoFeed[id - 1].handle}')
           else if (_kSynthetic023ById[id] case final _DemoProRecord rec)
             BlockedUser(
-                userId: id, displayName: rec.displayName, handle: '@${rec.handle}'),
+                userId: id,
+                displayName: rec.displayName,
+                handle: '@${rec.handle}'),
       ];
 
   @override
@@ -775,13 +777,9 @@ const _DemoProRecord _kEmreProRecord = _DemoProRecord(
     openNow: true,
     priceMenu: <PriceItem>[
       PriceItem(
-          title: 'Dolap montajı',
-          priceTl: 2500,
-          pricingType: 'STARTING_FROM'),
+          title: 'Dolap montajı', priceTl: 2500, pricingType: 'STARTING_FROM'),
       PriceItem(
-          title: 'Menteşe ayarı',
-          priceTl: 650,
-          pricingType: 'STARTING_FROM'),
+          title: 'Menteşe ayarı', priceTl: 650, pricingType: 'STARTING_FROM'),
     ],
   ),
 );

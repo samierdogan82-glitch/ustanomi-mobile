@@ -578,8 +578,8 @@ class InboxPreview081Screen extends ConsumerWidget {
                         ),
                         trailing: Icon(Icons.chevron_right_rounded,
                             color: c.textMuted),
-                        onTap: () => ScaffoldMessenger.maybeOf(context)
-                            ?.showSnackBar(
+                        onTap: () =>
+                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                           SnackBar(
                             content: Text(
                               '${data.job.title} (${data.job.requestCode}) için teklifler hazır.',
@@ -679,8 +679,8 @@ class InboxPreview081Screen extends ConsumerWidget {
                         ),
                         trailing: Icon(Icons.chevron_right_rounded,
                             color: c.textMuted),
-                        onTap: () => ScaffoldMessenger.maybeOf(context)
-                            ?.showSnackBar(
+                        onTap: () =>
+                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                           const SnackBar(
                             content: Text(
                               'Temsili önizleme: Ayşe Demir ile örnek sohbet.',
@@ -899,8 +899,8 @@ class MessageRequestsPreview082Screen extends ConsumerWidget {
                         ),
                         trailing: Icon(Icons.chevron_right_rounded,
                             color: c.textMuted),
-                        onTap: () => ScaffoldMessenger.maybeOf(context)
-                            ?.showSnackBar(
+                        onTap: () =>
+                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                           const SnackBar(
                             content: Text(
                               'Temsili önizleme: bildirim gerçek şikâyet göndermez.',
@@ -989,8 +989,7 @@ class _ChatPreview083ScreenState extends ConsumerState<ChatPreview083Screen> {
   String _threadKeyFor(MessagingPreviewArgs data, int? viewerId) =>
       '${viewerId ?? 0}:${data.job.id}:${data.job.customerId}:${data.job.masterId}:${data.peerUserId}';
 
-  void _pinValidSelectionIfNeeded(
-      MessagingPreviewArgs data, int? viewerId) {
+  void _pinValidSelectionIfNeeded(MessagingPreviewArgs data, int? viewerId) {
     if (_pinnedSelection != null && _pinnedSelection!.jobId == data.job.id) {
       return;
     }
@@ -1088,8 +1087,8 @@ class _ChatPreview083ScreenState extends ConsumerState<ChatPreview083Screen> {
         appBar: AppBar(
           leading: backOrHome(context),
           backgroundColor: c.bgPrimary,
-          title:
-              const Text('Sohbet', style: TextStyle(fontWeight: FontWeight.w800)),
+          title: const Text('Sohbet',
+              style: TextStyle(fontWeight: FontWeight.w800)),
         ),
         body: const Center(
           child: EmptyState(
@@ -1107,8 +1106,8 @@ class _ChatPreview083ScreenState extends ConsumerState<ChatPreview083Screen> {
         appBar: AppBar(
           leading: backOrHome(context),
           backgroundColor: c.bgPrimary,
-          title:
-              const Text('Sohbet', style: TextStyle(fontWeight: FontWeight.w800)),
+          title: const Text('Sohbet',
+              style: TextStyle(fontWeight: FontWeight.w800)),
         ),
         bottomNavigationBar: _messagesNavBar(context),
         body: Center(
@@ -1293,8 +1292,8 @@ class _ChatPreview083ScreenState extends ConsumerState<ChatPreview083Screen> {
                           const SizedBox(height: 4),
                           Text(
                             b.timeLabel,
-                            style: TextStyle(
-                                color: c.textMuted, fontSize: 11.5),
+                            style:
+                                TextStyle(color: c.textMuted, fontSize: 11.5),
                           ),
                         ],
                       ),
@@ -1605,8 +1604,7 @@ Future<bool> showDeleteChat085Dialog(
       final UstanomiColors c = dlgCtx.colors;
       return Dialog(
         backgroundColor: c.bgPrimary,
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         insetPadding: const EdgeInsets.symmetric(horizontal: 24),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
@@ -1666,12 +1664,10 @@ Future<bool> showDeleteChat085Dialog(
               ListTile(
                 key: const Key('delete-085-cancel-row'),
                 contentPadding: EdgeInsets.zero,
-                leading:
-                    Icon(Icons.arrow_back_rounded, color: c.textMuted),
+                leading: Icon(Icons.arrow_back_rounded, color: c.textMuted),
                 title: const Text('Vazgeç',
                     style: TextStyle(fontWeight: FontWeight.w700)),
-                trailing:
-                    Icon(Icons.chevron_right_rounded, color: c.textMuted),
+                trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
                 onTap: () => Navigator.of(dlgCtx).pop(false),
               ),
               const SizedBox(height: 14),
@@ -1791,16 +1787,15 @@ Future<void> showChatAttachment086Sheet(
                           key: const Key('attach-086-camera-row'),
                           contentPadding:
                               EdgeInsets.symmetric(vertical: rowPad),
-                          leading: Icon(Icons.videocam_outlined,
-                              color: c.amberText),
+                          leading:
+                              Icon(Icons.videocam_outlined, color: c.amberText),
                           title: const Text('Kamera',
                               style: TextStyle(fontWeight: FontWeight.w700)),
                           trailing: Icon(Icons.chevron_right_rounded,
                               color: c.textMuted),
                           enabled: allowed,
-                          onTap: allowed
-                              ? () => selectAttachment('Kamera')
-                              : null,
+                          onTap:
+                              allowed ? () => selectAttachment('Kamera') : null,
                         ),
                         Divider(height: 1, color: c.borderSubtle),
                         ListTile(
@@ -1823,8 +1818,8 @@ Future<void> showChatAttachment086Sheet(
                           key: const Key('attach-086-offer-row'),
                           contentPadding:
                               EdgeInsets.symmetric(vertical: rowPad),
-                          leading: Icon(Icons.build_outlined,
-                              color: c.amberText),
+                          leading:
+                              Icon(Icons.build_outlined, color: c.amberText),
                           title: const Text('Teklif kartı',
                               style: TextStyle(fontWeight: FontWeight.w700)),
                           trailing: Icon(Icons.chevron_right_rounded,
@@ -1967,14 +1962,13 @@ class NotificationsPreview087Screen extends ConsumerWidget {
                               endIndent: 16,
                               color: c.borderSubtle),
                         ListTile(
-                          key: Key(
-                              'notif-087-item-${data.notifications[i].id}'),
+                          key:
+                              Key('notif-087-item-${data.notifications[i].id}'),
                           leading: Icon(data.notifications[i].icon,
                               color: c.amberText),
                           title: Text(
                             data.notifications[i].title,
-                            style:
-                                const TextStyle(fontWeight: FontWeight.w700),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           subtitle: Text(
                             data.notifications[i].subtitle,
@@ -1987,8 +1981,7 @@ class NotificationsPreview087Screen extends ConsumerWidget {
                                 data.notifications[i];
                             if (!canOpenNotification087(item,
                                 viewerUserId: viewerId)) {
-                              ScaffoldMessenger.maybeOf(context)
-                                  ?.showSnackBar(
+                              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                                 const SnackBar(
                                   key: Key('notif-087-access-denied'),
                                   content: Text(
@@ -2001,11 +1994,9 @@ class NotificationsPreview087Screen extends ConsumerWidget {
                             if (onNotificationOpened != null) {
                               onNotificationOpened!(item);
                             } else {
-                              ScaffoldMessenger.maybeOf(context)
-                                  ?.showSnackBar(
+                              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                                 SnackBar(
-                                  key: Key(
-                                      'notif-087-opened-${item.id}'),
+                                  key: Key('notif-087-opened-${item.id}'),
                                   content: Text(
                                     'Yetki doğrulandı: "${item.title}" kaydı açılabilir (${item.targetRoute}).',
                                   ),

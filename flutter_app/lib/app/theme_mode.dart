@@ -134,7 +134,8 @@ class _ThemePickerSheetState extends State<_ThemePickerSheet> {
                   Navigator.of(context).pop();
                 },
               ),
-              if (m != ThemeMode.dark) Divider(height: 1, color: c.borderSubtle),
+              if (m != ThemeMode.dark)
+                Divider(height: 1, color: c.borderSubtle),
             ],
             const SizedBox(height: 14),
             FilledButton(

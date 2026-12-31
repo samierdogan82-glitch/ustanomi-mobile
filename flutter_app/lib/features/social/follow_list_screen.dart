@@ -134,8 +134,7 @@ class FollowListScreen extends StatelessWidget {
               onPressed: () {
                 ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                   const SnackBar(
-                    content:
-                        Text('Takip listesi güven puanını değiştirmez.'),
+                    content: Text('Takip listesi güven puanını değiştirmez.'),
                   ),
                 );
               },

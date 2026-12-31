@@ -526,8 +526,7 @@ class DisputeTrackingPreview076Screen extends ConsumerWidget {
     }
 
     final EscrowJob job = data.job;
-    final bool held =
-        data.payoutHeldInReview || job.escrowStatus == 'DISPUTED';
+    final bool held = data.payoutHeldInReview || job.escrowStatus == 'DISPUTED';
 
     return Scaffold(
       backgroundColor: c.bgPrimary,
@@ -562,8 +561,8 @@ class DisputeTrackingPreview076Screen extends ConsumerWidget {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
                       color: c.accentSecondary.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(20),
@@ -610,9 +609,8 @@ class DisputeTrackingPreview076Screen extends ConsumerWidget {
                   active: true,
                   icon: Icons.access_time_rounded,
                   title: 'İnceleme sürüyor',
-                  subtitle: held
-                      ? 'İlgili aktarım bekliyor'
-                      : 'Dosya inceleniyor',
+                  subtitle:
+                      held ? 'İlgili aktarım bekliyor' : 'Dosya inceleniyor',
                   showLineAfter: true,
                 ),
                 const _Timeline076Row(
@@ -927,8 +925,8 @@ class PartialRefund077Screen extends ConsumerWidget {
                           endIndent: 16,
                           color: c.borderSubtle),
                       ListTile(
-                        leading: Icon(Icons.arrow_back_rounded,
-                            color: c.textMuted),
+                        leading:
+                            Icon(Icons.arrow_back_rounded, color: c.textMuted),
                         title: const Text('Doğrulanan iade',
                             style: TextStyle(fontWeight: FontWeight.w700)),
                         subtitle: Text(
@@ -968,8 +966,8 @@ class PartialRefund077Screen extends ConsumerWidget {
                             style: TextStyle(fontWeight: FontWeight.w700)),
                         trailing: Icon(Icons.chevron_right_rounded,
                             color: c.textMuted),
-                        onTap: () => ScaffoldMessenger.maybeOf(context)
-                            ?.showSnackBar(
+                        onTap: () =>
+                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                           SnackBar(
                             key: const Key('refund-077-split-notice'),
                             content: Text(
@@ -1183,8 +1181,7 @@ class _RateService078ScreenState extends ConsumerState<RateService078Screen> {
                   child: Column(
                     children: <Widget>[
                       ListTile(
-                        leading:
-                            Icon(Icons.edit_outlined, color: c.textMuted),
+                        leading: Icon(Icons.edit_outlined, color: c.textMuted),
                         title: const Text('Yorumun',
                             style: TextStyle(fontWeight: FontWeight.w700)),
                         subtitle: Text(
@@ -1247,7 +1244,8 @@ class _RateService078ScreenState extends ConsumerState<RateService078Screen> {
                         : 'Tamamlanan işin müşterisi yalnız bir değerlendirme yapabilir.',
                     key: const Key('rate-078-guard-note'),
                     style: TextStyle(
-                      color: alreadyReviewed ? c.accentSecondary : c.accentCoral,
+                      color:
+                          alreadyReviewed ? c.accentSecondary : c.accentCoral,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1262,8 +1260,7 @@ class _RateService078ScreenState extends ConsumerState<RateService078Screen> {
                         ? () {
                             setState(() => _submitted = true);
                             if (widget.onSubmitted != null) {
-                              widget.onSubmitted!(
-                                  job, _stars, data.reviewText);
+                              widget.onSubmitted!(job, _stars, data.reviewText);
                             } else {
                               Navigator.of(context).push(
                                 MaterialPageRoute<void>(
@@ -1445,8 +1442,8 @@ class ProPayouts079Screen extends ConsumerWidget {
                     children: <Widget>[
                       const Text(
                         'Teklif tutarı',
-                        style: TextStyle(
-                            color: Color(0xFFD5CFC4), fontSize: 13.5),
+                        style:
+                            TextStyle(color: Color(0xFFD5CFC4), fontSize: 13.5),
                       ),
                       const SizedBox(height: 6),
                       Text(
@@ -1539,8 +1536,8 @@ class ProPayouts079Screen extends ConsumerWidget {
                           endIndent: 16,
                           color: c.borderSubtle),
                       ListTile(
-                        leading: Icon(Icons.access_time_rounded,
-                            color: c.textMuted),
+                        leading:
+                            Icon(Icons.access_time_rounded, color: c.textMuted),
                         title: const Text('Aktarım bekleniyor',
                             style: TextStyle(fontWeight: FontWeight.w700)),
                         subtitle: Text(
@@ -1561,8 +1558,8 @@ class ProPayouts079Screen extends ConsumerWidget {
                             style: TextStyle(fontWeight: FontWeight.w700)),
                         trailing: Icon(Icons.chevron_right_rounded,
                             color: c.textMuted),
-                        onTap: () => ScaffoldMessenger.maybeOf(context)
-                            ?.showSnackBar(
+                        onTap: () =>
+                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                           SnackBar(
                             content: Text(
                               'Hesap ${data.payoutAccountTail} · Hesaplanan pay ${_formatTl075(split.proPayoutKurus)}.',
@@ -1701,15 +1698,17 @@ class PayoutCompleted080Screen extends ConsumerWidget {
       payoutHeldInReview: data.payoutHeldInReview,
     );
     final int netKurus =
-        UstanomiDomain.calculateEscrowSplitKurus(job.amountKurus).proPayoutKurus;
+        UstanomiDomain.calculateEscrowSplitKurus(job.amountKurus)
+            .proPayoutKurus;
 
     if (!matched) {
       final bool blockedByHold =
           data.payoutHeldInReview || job.visit.refundPending;
       final bool pendingBank = data.bankMatch == null ||
           data.bankMatch!.status == BankPayoutMatchStatus.pending;
-      final String appBarTitle =
-          blockedByHold || pendingBank ? 'Aktarım beklemede' : 'Aktarım eşleşmedi';
+      final String appBarTitle = blockedByHold || pendingBank
+          ? 'Aktarım beklemede'
+          : 'Aktarım eşleşmedi';
       final String emptyTitle = blockedByHold
           ? 'Aktarım incelemede veya iade sürecinde.'
           : (pendingBank
@@ -1855,8 +1854,8 @@ class PayoutCompleted080Screen extends ConsumerWidget {
                             style: TextStyle(fontWeight: FontWeight.w700)),
                         trailing: Icon(Icons.chevron_right_rounded,
                             color: c.textMuted),
-                        onTap: () => ScaffoldMessenger.maybeOf(context)
-                            ?.showSnackBar(
+                        onTap: () =>
+                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                           SnackBar(
                             content: Text(
                               'Örnek kayıt ${bank.bankRecordCode}: ${_formatTl075(netKurus)} ödendi.',

@@ -295,8 +295,7 @@ void main() {
     // 072 dispute notice stays isolated
     await tester.tap(find.byKey(const Key('inspect-072-report-issue-row')));
     await tester.pumpAndSettle();
-    expect(
-        find.byKey(const Key('inspect-072-dispute-notice')), findsOneWidget);
+    expect(find.byKey(const Key('inspect-072-dispute-notice')), findsOneWidget);
     expect(repo.calls, isEmpty);
     ScaffoldMessenger.maybeOf(
       tester.element(find.byKey(const Key('inspect-072-approve-cta'))),
@@ -362,8 +361,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('summary-074-review-cta')));
     await tester.pumpAndSettle();
-    expect(
-        find.byKey(const Key('summary-074-review-notice')), findsOneWidget);
+    expect(find.byKey(const Key('summary-074-review-notice')), findsOneWidget);
     expect(repo.calls, isEmpty);
   });
 

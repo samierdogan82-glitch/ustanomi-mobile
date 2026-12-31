@@ -134,7 +134,8 @@ void main() {
     expect(find.text('Hesap engellendi.'), findsOneWidget);
   });
 
-  testWidgets('UST-150 039 actions & 040 block cancel returns cleanly unblocked',
+  testWidgets(
+      'UST-150 039 actions & 040 block cancel returns cleanly unblocked',
       (WidgetTester tester) async {
     _phone(tester);
     final DemoSocialRepository social = DemoSocialRepository();

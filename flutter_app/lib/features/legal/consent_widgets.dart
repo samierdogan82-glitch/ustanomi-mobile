@@ -143,7 +143,8 @@ class _MembershipConsentSheetState extends State<MembershipConsentSheet> {
               child: Column(
                 children: <Widget>[
                   ListTile(
-                    leading: Icon(Icons.description_outlined, color: c.amberText),
+                    leading:
+                        Icon(Icons.description_outlined, color: c.amberText),
                     title: const Text('Üyelik sözleşmesi'),
                     subtitle: const Text('Metni aç'),
                     trailing: const Icon(Icons.chevron_right_rounded),
@@ -151,7 +152,8 @@ class _MembershipConsentSheetState extends State<MembershipConsentSheet> {
                   ),
                   Divider(height: 1, color: c.borderSubtle),
                   ListTile(
-                    leading: Icon(Icons.description_outlined, color: c.amberText),
+                    leading:
+                        Icon(Icons.description_outlined, color: c.amberText),
                     title: const Text('Kişisel veri aydınlatması'),
                     subtitle: const Text('Metni aç'),
                     trailing: const Icon(Icons.chevron_right_rounded),

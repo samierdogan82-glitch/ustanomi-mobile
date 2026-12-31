@@ -52,8 +52,9 @@ class BeforeAfterScreen extends ConsumerWidget {
             else if (ref.watch(localSampleMediaProvider))
               'assets/brand/ustanomi_sample_dolap.png'
           ];
-    final String proInitial =
-        item.proName.trim().isEmpty ? 'U' : item.proName.trim()[0].toUpperCase();
+    final String proInitial = item.proName.trim().isEmpty
+        ? 'U'
+        : item.proName.trim()[0].toUpperCase();
     final String locationLine = item.city.isNotEmpty
         ? '${item.category} · ${item.city}'
         : item.category;

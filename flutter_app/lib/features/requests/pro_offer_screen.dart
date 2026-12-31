@@ -303,8 +303,8 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
                                         sync(() => _duration = v);
                                       }
                                     },
-                                    dropdownMenuEntries:
-                                        <DropdownMenuEntry<String>>[
+                                    dropdownMenuEntries: <DropdownMenuEntry<
+                                        String>>[
                                       for (final String d in kOfferDurations)
                                         DropdownMenuEntry<String>(
                                             value: d, label: d),
@@ -321,8 +321,8 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
                                         sync(() => _warranty = v);
                                       }
                                     },
-                                    dropdownMenuEntries:
-                                        <DropdownMenuEntry<String>>[
+                                    dropdownMenuEntries: <DropdownMenuEntry<
+                                        String>>[
                                       for (final String w in kOfferWarranties)
                                         DropdownMenuEntry<String>(
                                             value: w, label: w),
@@ -367,8 +367,9 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
                                         ..remove('note')),
                                   minLines: 3,
                                   maxLines: 6,
-                                  maxLength:
-                                      _editing == null ? OfferDraft.maxNote : 500,
+                                  maxLength: _editing == null
+                                      ? OfferDraft.maxNote
+                                      : 500,
                                   decoration: InputDecoration(
                                     labelText: _editing == null
                                         ? 'Teklif açıklaması'
@@ -503,7 +504,8 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
         ref.invalidate(offersProvider(widget.leadId));
         _edit(null);
         messenger.showSnackBar(
-          const SnackBar(content: Text('Yeni fiyat müşteri onayına gönderildi.')),
+          const SnackBar(
+              content: Text('Yeni fiyat müşteri onayına gönderildi.')),
         );
       }
     } on ApiException catch (e) {
@@ -540,8 +542,9 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
         myId != null &&
         lead.ownerCustomerId > 0 &&
         lead.ownerCustomerId == myId;
-    final bool isForeignPrivateLead =
-        lead != null && lead.isTargeted && (myId == null || lead.targetProUserId != myId);
+    final bool isForeignPrivateLead = lead != null &&
+        lead.isTargeted &&
+        (myId == null || lead.targetProUserId != myId);
     final AsyncValue<List<Offer>> mine =
         ref.watch(myOffersProvider(widget.leadId));
     // Opened from a notification without the lead: the pro's own offers
@@ -563,7 +566,8 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
     final Offer? pending = mine.value?.where((o) => o.isPending).firstOrNull;
     final bool canBid = open;
     final bool hasRouter = GoRouter.maybeOf(context) != null;
-    final bool showSent062 = _showComposer && _submittedOffer != null && _editing == null;
+    final bool showSent062 =
+        _showComposer && _submittedOffer != null && _editing == null;
     final String appBarTitle = showSent062
         ? 'Teklifin gönderildi'
         : _showComposer
@@ -615,7 +619,9 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
                     selectedIcon: Icons.home,
                     label: 'Ana Sayfa'),
                 FloatingNavItem(
-                    icon: Icons.search, selectedIcon: Icons.search, label: 'Keşfet'),
+                    icon: Icons.search,
+                    selectedIcon: Icons.search,
+                    label: 'Keşfet'),
                 FloatingNavItem(
                     icon: Icons.chat_bubble_outline_rounded,
                     selectedIcon: Icons.chat_bubble_rounded,
@@ -627,7 +633,12 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
               ],
               selectedIndex: 2,
               onSelect: (int index) => context.go(
-                const <String>['/feed', '/explore', '/requests', '/profile'][index],
+                const <String>[
+                  '/feed',
+                  '/explore',
+                  '/requests',
+                  '/profile'
+                ][index],
               ),
               onAction: () => showCreateSheet(context),
               actionTooltip: 'Oluştur',
@@ -681,100 +692,104 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: <Widget>[
-                              if (isOwnLead)
-                                const _Banner(
-                                    text: 'Kendi talebine teklif veremezsin.')
-                              else if (!open) ...<Widget>[
-                                _Banner(
-                                    text: _closedNotice ??
-                                        'Bu talep yeni tekliflere kapalı (${lead?.stateLabel ?? 'kapalı'}).'),
-                                const SizedBox(height: 16),
-                              ] else if (pending == null || _editing != null)
-                                _OfferForm(
-                                  lead: lead,
-                                  localSample: localSample,
-                                  isDemoRepo: ref.watch(leadsRepositoryProvider)
-                                      is DemoLeadsRepository,
-                                  hours: _hours,
-                                  editing: _editing,
-                                  note: _note,
-                                  duration: _duration,
-                                  errors: _errors,
-                                  priceKurus: _priceKurus,
-                                  onEditDetails: _openOfferDetailsSheet,
-                                ),
-                              if (pending != null || (mine.value?.isNotEmpty ?? false)) ...<Widget>[
-                                const SizedBox(height: 16),
-                                const Text('Tekliflerim',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 16)),
-                                const SizedBox(height: 8),
-                              ] else if (!localSample) ...<Widget>[
-                                const SizedBox(height: 8),
-                              ],
-                              ...switch (mine) {
-                                AsyncValue<List<Offer>>(
-                                  hasValue: true,
-                                  :final value
-                                )
-                                    when value != null =>
-                                  value.isEmpty
-                                      ? (localSample
-                                          ? const <Widget>[]
-                                          : <Widget>[
-                                              Text(
-                                                'Bu talebe henüz teklif vermediniz.',
-                                                style: TextStyle(
-                                                    color: c.textMuted,
-                                                    fontSize: 12.5),
-                                              ),
-                                            ])
-                                      : <Widget>[
-                                          for (final Offer o in value) ...<Widget>[
-                                            _MyOfferTile(
-                                              offer: o,
-                                              onWithdraw: o.isPending &&
-                                                      _editing == null &&
-                                                      !_sending
-                                                  ? () async {
-                                                      final bool withdrew =
-                                                          await _withdraw(
-                                                        context,
-                                                        ref,
-                                                        o,
-                                                        leadTitle:
-                                                            lead?.serviceTitle,
-                                                      );
-                                                      if (withdrew &&
-                                                          context.mounted &&
-                                                          hasRouter) {
-                                                        context.go(
-                                                            '/requests?tab=0');
+                                if (isOwnLead)
+                                  const _Banner(
+                                      text: 'Kendi talebine teklif veremezsin.')
+                                else if (!open) ...<Widget>[
+                                  _Banner(
+                                      text: _closedNotice ??
+                                          'Bu talep yeni tekliflere kapalı (${lead?.stateLabel ?? 'kapalı'}).'),
+                                  const SizedBox(height: 16),
+                                ] else if (pending == null || _editing != null)
+                                  _OfferForm(
+                                    lead: lead,
+                                    localSample: localSample,
+                                    isDemoRepo:
+                                        ref.watch(leadsRepositoryProvider)
+                                            is DemoLeadsRepository,
+                                    hours: _hours,
+                                    editing: _editing,
+                                    note: _note,
+                                    duration: _duration,
+                                    errors: _errors,
+                                    priceKurus: _priceKurus,
+                                    onEditDetails: _openOfferDetailsSheet,
+                                  ),
+                                if (pending != null ||
+                                    (mine.value?.isNotEmpty ??
+                                        false)) ...<Widget>[
+                                  const SizedBox(height: 16),
+                                  const Text('Tekliflerim',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 16)),
+                                  const SizedBox(height: 8),
+                                ] else if (!localSample) ...<Widget>[
+                                  const SizedBox(height: 8),
+                                ],
+                                ...switch (mine) {
+                                  AsyncValue<List<Offer>>(
+                                    hasValue: true,
+                                    :final value
+                                  )
+                                      when value != null =>
+                                    value.isEmpty
+                                        ? (localSample
+                                            ? const <Widget>[]
+                                            : <Widget>[
+                                                Text(
+                                                  'Bu talebe henüz teklif vermediniz.',
+                                                  style: TextStyle(
+                                                      color: c.textMuted,
+                                                      fontSize: 12.5),
+                                                ),
+                                              ])
+                                        : <Widget>[
+                                            for (final Offer o
+                                                in value) ...<Widget>[
+                                              _MyOfferTile(
+                                                offer: o,
+                                                onWithdraw: o.isPending &&
+                                                        _editing == null &&
+                                                        !_sending
+                                                    ? () async {
+                                                        final bool withdrew =
+                                                            await _withdraw(
+                                                          context,
+                                                          ref,
+                                                          o,
+                                                          leadTitle: lead
+                                                              ?.serviceTitle,
+                                                        );
+                                                        if (withdrew &&
+                                                            context.mounted &&
+                                                            hasRouter) {
+                                                          context.go(
+                                                              '/requests?tab=0');
+                                                        }
                                                       }
-                                                    }
-                                                  : null,
-                                            ),
-                                            QuotePanel(offer: o),
-                                            if (open &&
-                                                o.canRevise &&
-                                                _editing == null)
-                                              OutlinedButton(
-                                                  onPressed: () => _edit(o),
-                                                  child: const Text(
-                                                      'Yeni fiyat öner')),
+                                                    : null,
+                                              ),
+                                              QuotePanel(offer: o),
+                                              if (open &&
+                                                  o.canRevise &&
+                                                  _editing == null)
+                                                OutlinedButton(
+                                                    onPressed: () => _edit(o),
+                                                    child: const Text(
+                                                        'Yeni fiyat öner')),
+                                            ],
                                           ],
-                                        ],
-                                AsyncValue<List<Offer>>(
-                                  hasError: true,
-                                  :final error
-                                ) =>
-                                  <Widget>[
-                                    Text(userMessage(error),
-                                        style: TextStyle(color: c.textMuted))
-                                  ],
-                                _ => const <Widget>[ShimmerBox(height: 48)],
-                              },
+                                  AsyncValue<List<Offer>>(
+                                    hasError: true,
+                                    :final error
+                                  ) =>
+                                    <Widget>[
+                                      Text(userMessage(error),
+                                          style: TextStyle(color: c.textMuted))
+                                    ],
+                                  _ => const <Widget>[ShimmerBox(height: 48)],
+                                },
                               ],
                             ),
                           ),
@@ -794,7 +809,8 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
                                   foregroundColor: c.onCta,
                                   shape: const StadiumBorder(),
                                   textStyle: const TextStyle(
-                                      fontWeight: FontWeight.w800, fontSize: 16),
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 16),
                                 ),
                                 child: _sending
                                     ? const SizedBox(
@@ -811,60 +827,61 @@ class _ProOfferScreenState extends ConsumerState<ProOfferScreen> {
                           ),
                       ],
                     )
-              : Column(
-                  children: <Widget>[
-                    Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                        children: <Widget>[
-                          if (lead != null)
-                            _Lead059Body(
-                              lead: lead,
-                              localSample: localSample,
-                              isDemoRepo: ref.watch(leadsRepositoryProvider)
-                                  is DemoLeadsRepository,
-                            )
-                          else
-                            _Banner(
-                              text: 'Talep #${widget.leadId} için ayrıntı bulunamadı.',
-                            ),
-                          if (isOwnLead) ...<Widget>[
-                            const SizedBox(height: 12),
-                            const _Banner(
-                                text: 'Kendi talebine teklif veremezsin.'),
-                          ] else if (!open) ...<Widget>[
-                            const SizedBox(height: 12),
-                            _Banner(
-                              text: _closedNotice ??
-                                  'Bu talep yeni tekliflere kapalı (${lead?.stateLabel ?? 'kapalı'}).',
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: FilledButton(
-                          key: const Key('lead-prepare-offer-cta'),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size.fromHeight(50),
-                            backgroundColor: c.cta,
-                            foregroundColor: c.onCta,
-                            shape: const StadiumBorder(),
-                            textStyle: const TextStyle(
-                                fontWeight: FontWeight.w800, fontSize: 16),
+                  : Column(
+                      children: <Widget>[
+                        Expanded(
+                          child: ListView(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                            children: <Widget>[
+                              if (lead != null)
+                                _Lead059Body(
+                                  lead: lead,
+                                  localSample: localSample,
+                                  isDemoRepo: ref.watch(leadsRepositoryProvider)
+                                      is DemoLeadsRepository,
+                                )
+                              else
+                                _Banner(
+                                  text:
+                                      'Talep #${widget.leadId} için ayrıntı bulunamadı.',
+                                ),
+                              if (isOwnLead) ...<Widget>[
+                                const SizedBox(height: 12),
+                                const _Banner(
+                                    text: 'Kendi talebine teklif veremezsin.'),
+                              ] else if (!open) ...<Widget>[
+                                const SizedBox(height: 12),
+                                _Banner(
+                                  text: _closedNotice ??
+                                      'Bu talep yeni tekliflere kapalı (${lead?.stateLabel ?? 'kapalı'}).',
+                                ),
+                              ],
+                            ],
                           ),
-                          onPressed: canBid
-                              ? () => setState(() => _showComposer = true)
-                              : null,
-                          child: const Text('Teklif hazırla'),
                         ),
-                      ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: FilledButton(
+                              key: const Key('lead-prepare-offer-cta'),
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size.fromHeight(50),
+                                backgroundColor: c.cta,
+                                foregroundColor: c.onCta,
+                                shape: const StadiumBorder(),
+                                textStyle: const TextStyle(
+                                    fontWeight: FontWeight.w800, fontSize: 16),
+                              ),
+                              onPressed: canBid
+                                  ? () => setState(() => _showComposer = true)
+                                  : null,
+                              child: const Text('Teklif hazırla'),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
     );
   }
 }
@@ -919,10 +936,9 @@ class _Lead059Body extends StatelessWidget {
       if (lead.serviceTitle.trim().isNotEmpty) lead.serviceTitle.trim(),
       if (lead.details.trim().isNotEmpty) lead.details.trim(),
     ].join(' · ');
-    final String customerName =
-        localSample && isDemoRepo && lead.leadId == 101
-            ? 'Elif Kaya'
-            : 'Müşteri';
+    final String customerName = localSample && isDemoRepo && lead.leadId == 101
+        ? 'Elif Kaya'
+        : 'Müşteri';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -960,7 +976,8 @@ class _Lead059Body extends StatelessWidget {
           child: Column(
             children: <Widget>[
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                 child: Row(
                   children: <Widget>[
                     localSample && isDemoRepo && lead.leadId == 101
@@ -1010,7 +1027,8 @@ class _Lead059Body extends StatelessWidget {
               ),
               Divider(height: 1, thickness: 1, color: c.borderSubtle),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                 child: Row(
                   children: <Widget>[
                     Icon(Icons.percent_outlined, size: 19, color: c.textMuted),
@@ -1085,10 +1103,9 @@ Future<bool> _withdraw(
   String? leadTitle,
 }) async {
   final UstanomiColors c = context.colors;
-  final String title =
-      (leadTitle ?? o.leadTitle ?? '').trim().isNotEmpty
-          ? (leadTitle ?? o.leadTitle!).trim()
-          : 'Talep #${o.leadId}';
+  final String title = (leadTitle ?? o.leadTitle ?? '').trim().isNotEmpty
+      ? (leadTitle ?? o.leadTitle!).trim()
+      : 'Talep #${o.leadId}';
   final bool? ok = await showDialog<bool>(
     context: context,
     useRootNavigator: true,
@@ -1143,8 +1160,8 @@ Future<bool> _withdraw(
                 child: Column(
                   children: <Widget>[
                     ListTile(
-                      leading: Icon(Icons.credit_card_outlined,
-                          color: dc.textMuted),
+                      leading:
+                          Icon(Icons.credit_card_outlined, color: dc.textMuted),
                       title: Text(
                         title,
                         style: const TextStyle(fontWeight: FontWeight.w800),
@@ -1314,8 +1331,8 @@ class _Offer062SentView extends StatelessWidget {
                         'Teklifini güncelle',
                         style: TextStyle(fontWeight: FontWeight.w700),
                       ),
-                      trailing: Icon(Icons.chevron_right_rounded,
-                          color: c.textMuted),
+                      trailing:
+                          Icon(Icons.chevron_right_rounded, color: c.textMuted),
                       onTap: onUpdate,
                     ),
                     Divider(
@@ -1325,8 +1342,7 @@ class _Offer062SentView extends StatelessWidget {
                         color: c.borderSubtle),
                     ListTile(
                       key: const Key('offer-sent-withdraw-row'),
-                      leading:
-                          Icon(Icons.close_rounded, color: c.accentCoral),
+                      leading: Icon(Icons.close_rounded, color: c.accentCoral),
                       title: Text(
                         'Geri çek',
                         style: TextStyle(
@@ -1334,8 +1350,8 @@ class _Offer062SentView extends StatelessWidget {
                           color: c.accentCoral,
                         ),
                       ),
-                      trailing: Icon(Icons.chevron_right_rounded,
-                          color: c.textMuted),
+                      trailing:
+                          Icon(Icons.chevron_right_rounded, color: c.textMuted),
                       onTap: onWithdraw,
                     ),
                   ],
@@ -1633,7 +1649,10 @@ class _OfferForm extends StatelessWidget {
                   ),
                 ),
                 Divider(
-                    height: 1, indent: 16, endIndent: 16, color: c.borderSubtle),
+                    height: 1,
+                    indent: 16,
+                    endIndent: 16,
+                    color: c.borderSubtle),
                 ListTile(
                   key: const Key('offer-schedule-row'),
                   dense: true,
@@ -1647,7 +1666,10 @@ class _OfferForm extends StatelessWidget {
                   ),
                 ),
                 Divider(
-                    height: 1, indent: 16, endIndent: 16, color: c.borderSubtle),
+                    height: 1,
+                    indent: 16,
+                    endIndent: 16,
+                    color: c.borderSubtle),
                 ListTile(
                   key: const Key('offer-validity-row'),
                   dense: true,

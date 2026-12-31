@@ -330,10 +330,10 @@ void main() {
     await tester.tap(find.text('Yanıtla'));
     await tester.pumpAndSettle();
     expect(find.text('Yoruma yanıt ver'), findsOneWidget);
-    expect(find.text('E'), findsOneWidget, reason: 'monogram fallback for Elif S.');
+    expect(find.text('E'), findsOneWidget,
+        reason: 'monogram fallback for Elif S.');
 
-    final double sheetHeight =
-        tester.getSize(find.byType(BottomSheet)).height;
+    final double sheetHeight = tester.getSize(find.byType(BottomSheet)).height;
     expect(sheetHeight / 844, inInclusiveRange(0.49, 0.56),
         reason: '038 panel ~52% of 844px viewport');
 

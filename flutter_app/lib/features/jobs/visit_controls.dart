@@ -59,7 +59,8 @@ class VisitControls extends StatelessWidget {
         '${_localTime(proposal!)} için onay istenecek. Öneri sonuçlanana kadar iş başlatılamaz.',
       VisitAction.accept =>
         'Yeni randevu ${_localTime(job.visit.offerAt!)} olarak kaydedilecek. Ödeme, iş onaylanana kadar PayTR\'de bekler.',
-      _ => 'Önceki randevu durumu korunacak. Ödeme, iş onaylanana kadar PayTR\'de bekler.',
+      _ =>
+        'Önceki randevu durumu korunacak. Ödeme, iş onaylanana kadar PayTR\'de bekler.',
     };
     final bool? confirmed = await showDialog<bool>(
         context: context,

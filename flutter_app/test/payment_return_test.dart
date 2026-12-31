@@ -30,8 +30,7 @@ void main() {
               '$base/v1/payment/return?result=fail', '$base/v1/'),
           isTrue);
       expect(
-          isPaymentReturnUrl(
-              'https://ustanomi.com/payment/return?result=ok',
+          isPaymentReturnUrl('https://ustanomi.com/payment/return?result=ok',
               'https://api.ustanomi.com',
               publicBase: 'https://ustanomi.com'),
           isTrue);
@@ -42,7 +41,8 @@ void main() {
       const path = '/odeme/guvenli/token_123';
       expect(isPaymentStartUrl('https://www.paytr.com$path'), isTrue);
       expect(isPaymentNavigationUrl('https://www.paytr.com/next'), isTrue);
-      expect(isPaymentNavigationUrl('https://acs.bank.example.com/3ds/challenge'),
+      expect(
+          isPaymentNavigationUrl('https://acs.bank.example.com/3ds/challenge'),
           isTrue);
       expect(isPaymentStartUrl('https://acs.bank.example.com$path'), isFalse);
       expect(isPaymentStartUrl('https://www.paytr.com/next'), isFalse);

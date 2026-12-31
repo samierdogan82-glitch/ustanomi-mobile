@@ -31,7 +31,8 @@ class _SyntheticLeadsRepo implements LeadsRepository {
   Future<List<Lead>> proLeads() async => pro;
 
   @override
-  Future<Lead> cancel(int leadId) async => mine.firstWhere((l) => l.leadId == leadId);
+  Future<Lead> cancel(int leadId) async =>
+      mine.firstWhere((l) => l.leadId == leadId);
 
   @override
   Future<Lead> create(LeadDraft draft) => throw UnimplementedError();
@@ -58,8 +59,7 @@ Future<ProviderContainer> _signedInContainer({
     sessionStoreProvider.overrideWithValue(MemorySessionStore()),
     authRepositoryProvider.overrideWithValue(DemoAuthRepository()),
     localSampleMediaProvider.overrideWith((_) => localSample),
-    if (leadsRepo != null)
-      leadsRepositoryProvider.overrideWithValue(leadsRepo),
+    if (leadsRepo != null) leadsRepositoryProvider.overrideWithValue(leadsRepo),
     if (jobsRepo != null) jobsRepositoryProvider.overrideWithValue(jobsRepo),
     payoutProfileRepositoryProvider.overrideWithValue(
       DemoPayoutProfileRepository(initial: kDemoReadyPayoutProfile),
@@ -79,7 +79,9 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
-  test('filterValidProOpportunities excludes cancelled, expired, own, and foreign targeted leads', () {
+  test(
+      'filterValidProOpportunities excludes cancelled, expired, own, and foreign targeted leads',
+      () {
     final DateTime past = DateTime.now().subtract(const Duration(days: 1));
     final DateTime future = DateTime.now().add(const Duration(days: 5));
     final List<Lead> input = <Lead>[
@@ -164,7 +166,8 @@ void main() {
     expect(out.map((Lead l) => l.leadId), <int>[1, 3, 7]);
   });
 
-  testWidgets('054 customer inbox renders reference structure without demo leak when demo is off',
+  testWidgets(
+      '054 customer inbox renders reference structure without demo leak when demo is off',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -196,7 +199,8 @@ void main() {
     expect(find.text('Menteşe ayarı'), findsNothing);
   });
 
-  testWidgets('055->059 preserves selected lead and isolates pro tabs 056/057/058',
+  testWidgets(
+      '055->059 preserves selected lead and isolates pro tabs 056/057/058',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -290,7 +294,8 @@ void main() {
         city: 'Konya',
         district: 'Meram',
         title: 'Pro Kendi Müşteri Siparişi',
-        description: 'Ustanın müşteri olarak verdiği iş 057 listesinde görünmemeli.',
+        description:
+            'Ustanın müşteri olarak verdiği iş 057 listesinde görünmemeli.',
         amountKurus: 95000,
         escrowStatus: 'FUNDS_HELD_IN_POOL',
         proName: 'Başka Usta',
@@ -369,7 +374,8 @@ void main() {
     await _settle(tester);
     expect(find.text('Talep ayrıntısı'), findsOneWidget);
     expect(
-      find.textContaining('Seçilen ikinci fırsat · İkinci seçilen talep detayı.'),
+      find.textContaining(
+          'Seçilen ikinci fırsat · İkinci seçilen talep detayı.'),
       findsOneWidget,
     );
     expect(find.text('Çankaya, Ankara'), findsOneWidget);
@@ -377,7 +383,8 @@ void main() {
     expect(find.byKey(const Key('lead-address-privacy-note')), findsOneWidget);
   });
 
-  testWidgets('059 privacy, role guards, and demo isolation', (WidgetTester tester) async {
+  testWidgets('059 privacy, role guards, and demo isolation',
+      (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -424,7 +431,8 @@ void main() {
     await _settle(tester);
     expect(find.text('Sana özel · Selçuklu, Konya'), findsOneWidget);
     expect(find.textContaining('0532 999 88 77'), findsNothing);
-    expect(find.text('Açık adres, iş kesinleştikten sonra paylaşılır.'), findsOneWidget);
+    expect(find.text('Açık adres, iş kesinleştikten sonra paylaşılır.'),
+        findsOneWidget);
 
     // 3) Negative: foreign private lead cannot be viewed or bid on
     const Lead foreignLead = Lead(
@@ -472,12 +480,13 @@ void main() {
     );
     await _settle(tester);
     expect(find.text('Kendi talebine teklif veremezsin.'), findsOneWidget);
-    final FilledButton cta =
-        tester.widget<FilledButton>(find.byKey(const Key('lead-prepare-offer-cta')));
+    final FilledButton cta = tester
+        .widget<FilledButton>(find.byKey(const Key('lead-prepare-offer-cta')));
     expect(cta.onPressed, isNull);
   });
 
-  testWidgets('055 _ProOpportunityRow prioritizes Turkey slotStart, timed urgency, area fallback, and preserves area privacy on general rows',
+  testWidgets(
+      '055 _ProOpportunityRow prioritizes Turkey slotStart, timed urgency, area fallback, and preserves area privacy on general rows',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;

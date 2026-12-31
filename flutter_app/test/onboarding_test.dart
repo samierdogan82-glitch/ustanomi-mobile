@@ -76,7 +76,8 @@ void main() {
     expect(c.read(onboardingProvider), isFalse);
   });
 
-  testWidgets('real app, fresh install: UST-150 001 welcome screen flows to login',
+  testWidgets(
+      'real app, fresh install: UST-150 001 welcome screen flows to login',
       (WidgetTester tester) async {
     _phone(tester);
     final MemorySessionStore store = MemorySessionStore();
@@ -96,7 +97,8 @@ void main() {
     expect(await store.read(kOnboardingSeenKey), '1');
   });
 
-  testWidgets('real app: "Üye olmadan keşfet" goes straight to the feed and is remembered',
+  testWidgets(
+      'real app: "Üye olmadan keşfet" goes straight to the feed and is remembered',
       (WidgetTester tester) async {
     _phone(tester);
     final MemorySessionStore store = MemorySessionStore();

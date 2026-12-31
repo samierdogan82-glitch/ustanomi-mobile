@@ -41,7 +41,8 @@ void main() {
 
   test('the public profile notice describes visibility and removal', () {
     final String profile = kPrivacyPolicy.sections
-        .singleWhere((LegalSection s) => s.heading == 'Açık usta profilleri (/pro)')
+        .singleWhere(
+            (LegalSection s) => s.heading == 'Açık usta profilleri (/pro)')
         .body;
     for (final String phrase in <String>[
       'tam kullanıcı adıyla',

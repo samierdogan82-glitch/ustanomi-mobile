@@ -286,7 +286,9 @@ void main() {
       String label,
       AuthUser? viewer,
       MessagingPreviewArgs first,
-      Future<void> Function(WidgetTester, List<Offer>, void Function(MessagingPreviewArgs)) verify,
+      Future<void> Function(
+              WidgetTester, List<Offer>, void Function(MessagingPreviewArgs))
+          verify,
     ) {
       testWidgets('QA50 083 $label $size', (tester) async {
         tester.view.devicePixelRatio = 1;
@@ -301,7 +303,9 @@ void main() {
         late void Function(MessagingPreviewArgs) update;
         await tester.pumpWidget(_wrap(
           StatefulBuilder(builder: (_, refresh) {
-            update = (next) => refresh(() { current = next; });
+            update = (next) => refresh(() {
+                  current = next;
+                });
             return ChatPreview083Screen(args: current, onOpenOffer: opened.add);
           }),
           user: viewer,
@@ -341,9 +345,11 @@ void main() {
       expect(find.text('H1 özel yanıt'), findsNothing);
       expect(find.byKey(inputKey), findsNothing);
     }
+
     check('guest', null, _thread(), noAccess);
     check('unrelated account', _otherUser, _thread(), noAccess);
-    check('peer ID inconsistent with job', _customer, _thread(peer: 3), blocked);
+    check(
+        'peer ID inconsistent with job', _customer, _thread(peer: 3), blocked);
     check('same name, wrong owner', _customer, _thread(offerOwner: 3), blocked);
     check('invalid offer identity', _customer, _thread(offerId: 0), blocked);
     check('same name, change recipient in place', _customer, _thread(),
@@ -354,7 +360,8 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('H1 özel yanıt'), findsNothing);
       expect(find.text('H2 özel yanıt'), findsOneWidget);
-      expect(t.widget<TextField>(find.byKey(inputKey)).controller!.text, isEmpty);
+      expect(
+          t.widget<TextField>(find.byKey(inputKey)).controller!.text, isEmpty);
       await t.tap(find.byKey(offerKey));
       await t.pumpAndSettle();
       expect(opened.single.offerId, 502);

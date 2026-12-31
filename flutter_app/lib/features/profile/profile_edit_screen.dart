@@ -230,7 +230,8 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
               const SizedBox(height: 6),
               Text(
                 'Mevcut mesleğiniz katalogla eşleşmiyor; talep almak için listeden seçin.',
-                style: TextStyle(color: context.colors.accentAmber, fontSize: 12),
+                style:
+                    TextStyle(color: context.colors.accentAmber, fontSize: 12),
               ),
             ],
             const SizedBox(height: 16),

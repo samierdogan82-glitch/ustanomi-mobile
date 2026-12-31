@@ -760,8 +760,7 @@ List<Job069ActionItem> job069ActionsFor(
       danger: true,
     ));
   }
-  if (!isPro &&
-      ((held && !job.visit.refundPending) || inProgress)) {
+  if (!isPro && ((held && !job.visit.refundPending) || inProgress)) {
     out.add(const Job069ActionItem(
       kind: Job069ActionKind.reportIssue,
       label: 'Sorun bildir',
@@ -1012,9 +1011,7 @@ class JobTracking068Screen extends ConsumerWidget {
 
   bool _isSyntheticMode(bool localSample) =>
       isSyntheticPreview ||
-      (localSample &&
-          initialJob == null &&
-          (jobId == 2048 || jobId == 2049));
+      (localSample && initialJob == null && (jobId == 2048 || jobId == 2049));
 
   EscrowJob? _syntheticPreviewJob(int id, bool localSample) {
     if (!localSample) return null;
@@ -1102,7 +1099,8 @@ class JobTracking068Screen extends ConsumerWidget {
           child: EmptyState(
             icon: Icons.verified_user_outlined,
             title: 'İş kaydı bulunamadı.',
-            message: 'Güncel iş durumunu görmek için işler listesini yenileyin.',
+            message:
+                'Güncel iş durumunu görmek için işler listesini yenileyin.',
           ),
         ),
       );
@@ -1115,17 +1113,15 @@ class JobTracking068Screen extends ConsumerWidget {
     final bool halted =
         job.escrowStatus == 'DISPUTED' || job.escrowStatus == 'REFUNDED';
 
-    final String badgeLabel = released
-        ? 'TAMAMLANDI'
-        : (halted ? 'DURDURULDU' : 'DURUM TAKİBİ');
-    final String scheduleSub =
-        syntheticMode &&
-                (job.id == 2048 || job.id == 2049) &&
-                job.visit.at == null
-            ? 'Yarın 10.00 · ${job.proName ?? 'Usta'}'
-            : (job.visit.at != null
-                ? '${_date(job.visit.at!)} · ${job.proName ?? 'Usta'}'
-                : (job.proName ?? 'Randevu planlandı'));
+    final String badgeLabel =
+        released ? 'TAMAMLANDI' : (halted ? 'DURDURULDU' : 'DURUM TAKİBİ');
+    final String scheduleSub = syntheticMode &&
+            (job.id == 2048 || job.id == 2049) &&
+            job.visit.at == null
+        ? 'Yarın 10.00 · ${job.proName ?? 'Usta'}'
+        : (job.visit.at != null
+            ? '${_date(job.visit.at!)} · ${job.proName ?? 'Usta'}'
+            : (job.proName ?? 'Randevu planlandı'));
     final String progressSub = held
         ? (job.visit.refundPending
             ? 'İade talebi inceleniyor'
@@ -1146,9 +1142,7 @@ class JobTracking068Screen extends ConsumerWidget {
     final int? other = _otherId(job, viewerIsPro);
     final int reached = released
         ? 4
-        : (inProgress && job.workDoneAt != null
-            ? 3
-            : (inProgress ? 2 : 1));
+        : (inProgress && job.workDoneAt != null ? 3 : (inProgress ? 2 : 1));
 
     return Scaffold(
       backgroundColor: c.bgPrimary,
@@ -1183,7 +1177,9 @@ class JobTracking068Screen extends ConsumerWidget {
                     selectedIcon: Icons.home,
                     label: 'Ana Sayfa'),
                 FloatingNavItem(
-                    icon: Icons.search, selectedIcon: Icons.search, label: 'Keşfet'),
+                    icon: Icons.search,
+                    selectedIcon: Icons.search,
+                    label: 'Keşfet'),
                 FloatingNavItem(
                     icon: Icons.chat_bubble_outline_rounded,
                     selectedIcon: Icons.chat_bubble_rounded,
@@ -1219,8 +1215,8 @@ class JobTracking068Screen extends ConsumerWidget {
                   alignment: Alignment.centerLeft,
                   child: Container(
                     key: const Key('job-068-status-badge'),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
                       color: (halted ? c.accentCoral : c.accentSecondary)
                           .withValues(alpha: 0.16),
@@ -1381,9 +1377,8 @@ class _Timeline068Step extends StatelessWidget {
     final Color borderColor = done
         ? c.accentSecondary
         : (alert ? c.accentCoral : (active ? c.amberText : c.borderSubtle));
-    final Color iconColor = done
-        ? Colors.white
-        : (alert ? c.accentCoral : c.amberText);
+    final Color iconColor =
+        done ? Colors.white : (alert ? c.accentCoral : c.amberText);
 
     return IntrinsicHeight(
       child: Row(

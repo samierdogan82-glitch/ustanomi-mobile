@@ -53,7 +53,9 @@ Future<BusinessCategory?> showBusinessServicePickerSheet(
                       Text(business.displayName,
                           style: TextStyle(color: c.textMuted, fontSize: 14)),
                       const SizedBox(height: 22),
-                      for (int i = 0; i < business.categories.length; i++) ...<Widget>[
+                      for (int i = 0;
+                          i < business.categories.length;
+                          i++) ...<Widget>[
                         if (i > 0) Divider(height: 1, color: c.borderSubtle),
                         InkWell(
                           onTap: () {

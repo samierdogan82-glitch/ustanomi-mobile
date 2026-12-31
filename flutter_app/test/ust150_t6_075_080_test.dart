@@ -134,7 +134,9 @@ Widget _wrap(
 }
 
 void main() {
-  test('077 partial refund requires provider verification and splits strictly from remaining', () {
+  test(
+      '077 partial refund requires provider verification and splits strictly from remaining',
+      () {
     final PartialRefundCalculation unverified = calculatePartialRefund077(
       250000,
       50000,
@@ -157,7 +159,9 @@ void main() {
     expect(verified.remainingSplit.proPayoutKurus, 176000);
   });
 
-  test('078 and 079/080 pure guards enforce single-review and bank-match constraints', () {
+  test(
+      '078 and 079/080 pure guards enforce single-review and bank-match constraints',
+      () {
     final EscrowJob released =
         _syntheticJob(status: 'CUSTOMER_APPROVED_RELEASED');
     final EscrowJob working = _syntheticJob(status: 'WORK_IN_PROGRESS');
@@ -425,7 +429,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('2.200 TL hesaplanan paydır. Banka sonucu henüz gelmemiştir.'),
+    expect(
+        find.text(
+            '2.200 TL hesaplanan paydır. Banka sonucu henüz gelmemiştir.'),
         findsOneWidget);
     expect(
       tester
@@ -475,7 +481,8 @@ void main() {
             ),
           ),
           onMatchedTransition: (SettlementPreviewArgs matched) {
-            Navigator.of(tester.element(find.byKey(const Key('payout-079-result-cta'))))
+            Navigator.of(tester
+                    .element(find.byKey(const Key('payout-079-result-cta'))))
                 .push(
               MaterialPageRoute<void>(
                 builder: (_) => PayoutCompleted080Screen(

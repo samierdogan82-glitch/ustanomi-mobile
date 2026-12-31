@@ -627,8 +627,7 @@ class _ProfileBody extends ConsumerWidget {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: <Widget>[
-                                Icon(Icons.block,
-                                    size: 18, color: c.textMuted),
+                                Icon(Icons.block, size: 18, color: c.textMuted),
                                 const SizedBox(width: 6),
                                 Text('Bu hesabı engellediniz',
                                     style: TextStyle(color: c.textMuted)),
@@ -762,8 +761,8 @@ class _ProfileBody extends ConsumerWidget {
                                     ),
                                     trailing: Icon(Icons.chevron_right_rounded,
                                         color: c.textMuted),
-                                    onTap: () =>
-                                        context.push('/pro/${p.handle}/reviews'),
+                                    onTap: () => context
+                                        .push('/pro/${p.handle}/reviews'),
                                   ),
                                 ],
                               ),
@@ -772,18 +771,14 @@ class _ProfileBody extends ConsumerWidget {
                       ],
                     ],
                   ),
-                  if (!isOwnProfile &&
-                      !blocked &&
-                      p.isPro &&
-                      p.isVerifiedPro)
+                  if (!isOwnProfile && !blocked && p.isPro && p.isVerifiedPro)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                       child: FilledButton(
                         key: const Key('pro-quote-cta'),
                         onPressed: () => startQuoteFlow(
                           context,
-                          loggedIn:
-                              ref.read(authControllerProvider).isLoggedIn,
+                          loggedIn: ref.read(authControllerProvider).isLoggedIn,
                           serviceTitle:
                               '${p.professionTitle} – ${p.displayName}',
                           category: p.professionTitle,

@@ -136,21 +136,20 @@ class _CustomerRequestsBody extends ConsumerWidget {
             data: (List<Lead> raw) {
               final bool useDemoRows = localSample &&
                   ref.watch(leadsRepositoryProvider) is DemoLeadsRepository;
-              final List<Lead> displayLeads = useDemoRows
-                  ? _demoCustomer054Leads(raw)
-                  : raw;
+              final List<Lead> displayLeads =
+                  useDemoRows ? _demoCustomer054Leads(raw) : raw;
               final List<Lead> openLeads = displayLeads
                   .where((Lead l) => l.isOpen)
                   .toList(growable: false);
               final List<Lead> closedLeads = displayLeads
                   .where((Lead l) => l.isCancelled || l.isExpired)
                   .toList(growable: false);
-              final int? myId = ref
-                  .watch(authControllerProvider.select((AuthState s) => s.user?.id));
+              final int? myId = ref.watch(
+                  authControllerProvider.select((AuthState s) => s.user?.id));
               final List<EscrowJob>? jobs = ref.watch(jobsProvider).value;
               final Lead? cancellableLead = openLeads
-                  .where((Lead l) =>
-                      !isLeadProtectedByPaidJob(l, jobs: jobs, customerId: myId))
+                  .where((Lead l) => !isLeadProtectedByPaidJob(l,
+                      jobs: jobs, customerId: myId))
                   .firstOrNull;
 
               return RefreshIndicator(
@@ -184,7 +183,9 @@ class _CustomerRequestsBody extends ConsumerWidget {
                         clipBehavior: Clip.antiAlias,
                         child: Column(
                           children: <Widget>[
-                            for (int i = 0; i < openLeads.length; i++) ...<Widget>[
+                            for (int i = 0;
+                                i < openLeads.length;
+                                i++) ...<Widget>[
                               if (i > 0) _rowDivider(c),
                               _CustomerLeadRow(
                                 lead: openLeads[i],
@@ -205,8 +206,7 @@ class _CustomerRequestsBody extends ConsumerWidget {
                                 onTap: null,
                               ),
                             ],
-                            if (openLeads.isNotEmpty ||
-                                closedLeads.isNotEmpty)
+                            if (openLeads.isNotEmpty || closedLeads.isNotEmpty)
                               _rowDivider(c),
                             ListTile(
                               key: const Key('customer-expired-leads-row'),
@@ -388,9 +388,8 @@ Future<void> _showClosedLeadsSheet(
 }
 
 List<Lead> _demoCustomer054Leads(List<Lead> existing) {
-  final List<Lead> extra = existing
-      .where((Lead l) => l.leadId != 1)
-      .toList(growable: false);
+  final List<Lead> extra =
+      existing.where((Lead l) => l.leadId != 1).toList(growable: false);
   return <Lead>[
     ...extra,
     const Lead(
@@ -536,7 +535,8 @@ Future<void> confirmCancelLeadFlow(
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                      fontWeight: FontWeight.w800, fontSize: 15),
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
@@ -688,7 +688,9 @@ class LeadClosedScreen extends ConsumerWidget {
                     selectedIcon: Icons.home,
                     label: 'Ana Sayfa'),
                 FloatingNavItem(
-                    icon: Icons.search, selectedIcon: Icons.search, label: 'Keşfet'),
+                    icon: Icons.search,
+                    selectedIcon: Icons.search,
+                    label: 'Keşfet'),
                 FloatingNavItem(
                     icon: Icons.chat_bubble_outline_rounded,
                     selectedIcon: Icons.chat_bubble_rounded,
@@ -773,7 +775,8 @@ class LeadClosedScreen extends ConsumerWidget {
                         ),
                         onTap: router == null
                             ? null
-                            : () => router.push('/requests/${lead.leadId}/offers',
+                            : () => router.push(
+                                '/requests/${lead.leadId}/offers',
                                 extra: lead),
                       ),
                       _rowDivider(c),
@@ -875,10 +878,10 @@ class _ProHomeState extends ConsumerState<_ProHome>
           indicatorColor: c.cta,
           isScrollable: false,
           labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-          labelStyle: const TextStyle(
-              fontWeight: FontWeight.w800, fontSize: 12.5),
-          unselectedLabelStyle: const TextStyle(
-              fontWeight: FontWeight.w600, fontSize: 12.5),
+          labelStyle:
+              const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+          unselectedLabelStyle:
+              const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
           tabs: const <Widget>[
             Tab(text: 'İş fırsatları'),
             Tab(text: 'Tekliflerim'),
@@ -946,9 +949,8 @@ class _ProOpportunitiesTabState extends ConsumerState<_ProOpportunitiesTab> {
       data: (List<Lead> raw) {
         final bool useDemo055 = localSample &&
             ref.watch(leadsRepositoryProvider) is DemoLeadsRepository;
-        final List<Lead> source = useDemo055
-            ? _demo055Opportunities(raw, viewerProId: myId)
-            : raw;
+        final List<Lead> source =
+            useDemo055 ? _demo055Opportunities(raw, viewerProId: myId) : raw;
         final List<Lead> valid = filterValidProOpportunities(
           source,
           viewerProUserId: myId,
@@ -1000,7 +1002,9 @@ class _ProOpportunitiesTabState extends ConsumerState<_ProOpportunitiesTab> {
                             clipBehavior: Clip.antiAlias,
                             child: Column(
                               children: <Widget>[
-                                for (int i = 0; i < valid.length; i++) ...<Widget>[
+                                for (int i = 0;
+                                    i < valid.length;
+                                    i++) ...<Widget>[
                                   if (i > 0) _rowDivider(c),
                                   _ProOpportunityRow(
                                     lead: valid[i],
@@ -1119,8 +1123,7 @@ class _ProOpportunityRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (selected)
-              Icon(Icons.chevron_right_rounded, color: c.textMuted),
+            if (selected) Icon(Icons.chevron_right_rounded, color: c.textMuted),
           ],
         ),
       ),
@@ -1212,8 +1215,7 @@ class _MyOffersList extends ConsumerWidget {
               final bool useDemo056 = localSample &&
                   raw.isEmpty &&
                   ref.watch(offersRepositoryProvider) is DemoOffersRepository;
-              final List<Offer> list =
-                  useDemo056 ? _demo056Offers() : raw;
+              final List<Offer> list = useDemo056 ? _demo056Offers() : raw;
               return RefreshIndicator(
                 onRefresh: () => ref.refresh(myAllOffersProvider.future),
                 child: list.isEmpty
@@ -1258,7 +1260,9 @@ class _MyOffersList extends ConsumerWidget {
                             clipBehavior: Clip.antiAlias,
                             child: Column(
                               children: <Widget>[
-                                for (int i = 0; i < list.length; i++) ...<Widget>[
+                                for (int i = 0;
+                                    i < list.length;
+                                    i++) ...<Widget>[
                                   if (i > 0) _rowDivider(c),
                                   _ProOfferRow(
                                     offer: list[i],
@@ -1313,7 +1317,8 @@ class _ProOfferRow extends StatelessWidget {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       onTap: () => context.push('/requests/${offer.leadId}/offer?compose=1'),
-      leading: _LeadThumb(photoUrl: samplePhoto, photosForStrip: const <String>[]),
+      leading:
+          _LeadThumb(photoUrl: samplePhoto, photosForStrip: const <String>[]),
       title: Text(
         offer.leadTitle ?? 'Talep #${offer.leadId}',
         maxLines: 1,
@@ -1423,7 +1428,8 @@ class _ProJobsTab extends ConsumerWidget {
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 6),
                             leading: const _LeadThumb(
-                              photoUrl: 'assets/brand/ustanomi_sample_dolap.png',
+                              photoUrl:
+                                  'assets/brand/ustanomi_sample_dolap.png',
                               photosForStrip: <String>[],
                             ),
                             title: const Text('Dolap montajı',
@@ -1544,8 +1550,7 @@ class _OwnLeadsTab extends ConsumerWidget {
             data: (List<Lead> raw) {
               final bool useDemo058 = localSample &&
                   ref.watch(leadsRepositoryProvider) is DemoLeadsRepository;
-              final List<Lead> list =
-                  useDemo058 ? _demo058OwnLeads(raw) : raw;
+              final List<Lead> list = useDemo058 ? _demo058OwnLeads(raw) : raw;
               return RefreshIndicator(
                 onRefresh: ref.read(leadsProvider.notifier).refresh,
                 child: ListView(

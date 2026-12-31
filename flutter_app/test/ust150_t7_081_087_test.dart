@@ -204,8 +204,8 @@ Widget _wrap(
   required _RecordingMessagesRepository msgRepo,
   required _RecordingNotificationsRepository notifRepo,
   required _RecordingJobsRepository jobsRepo,
-    _FixedAuthController? authController,
-    bool localSample = false,
+  _FixedAuthController? authController,
+  bool localSample = false,
 }) {
   return ProviderScope(
     key: UniqueKey(),
@@ -232,7 +232,9 @@ Widget _wrap(
 }
 
 void main() {
-  test('086 attachment and 087 notification access guards enforce strict ownership', () {
+  test(
+      '086 attachment and 087 notification access guards enforce strict ownership',
+      () {
     final MessagingPreviewArgs a = _args();
 
     // 086: participant pairs only & matching job id
@@ -496,8 +498,7 @@ void main() {
       _wrap(
         NotificationsPreview087Screen(
           args: _args(),
-          onNotificationOpened: (SyntheticNotificationItem i) =>
-              openedItem = i,
+          onNotificationOpened: (SyntheticNotificationItem i) => openedItem = i,
         ),
         user: _otherUser,
         msgRepo: msgRepo,
@@ -517,8 +518,7 @@ void main() {
       _wrap(
         NotificationsPreview087Screen(
           args: _args(),
-          onNotificationOpened: (SyntheticNotificationItem i) =>
-              openedItem = i,
+          onNotificationOpened: (SyntheticNotificationItem i) => openedItem = i,
         ),
         user: _customer,
         msgRepo: msgRepo,
@@ -540,7 +540,8 @@ void main() {
     expect(jobsRepo.calls, isEmpty);
   });
 
-  testWidgets('Demo isolation: bare 081-083 and 087 without localSample never leak demo records',
+  testWidgets(
+      'Demo isolation: bare 081-083 and 087 without localSample never leak demo records',
       (WidgetTester tester) async {
     final _RecordingMessagesRepository msgRepo = _RecordingMessagesRepository();
     final _RecordingNotificationsRepository notifRepo =
@@ -673,18 +674,21 @@ void main() {
       await tester.pumpAndSettle();
 
       // Account switch A -> B (_otherUser) hides everything
-      authCtrl.setAuth(const AuthState(step: OtpStep.verified, user: _otherUser));
+      authCtrl
+          .setAuth(const AuthState(step: OtpStep.verified, user: _otherUser));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('chat-083-access-guard')), findsOneWidget);
       expect(find.text('A özel balon'), findsNothing);
       expect(find.byKey(const Key('chat-083-input')), findsNothing);
 
       // Account switch B -> A (_customer) resets cleanly with no carried-over bubble or draft
-      authCtrl.setAuth(const AuthState(step: OtpStep.verified, user: _customer));
+      authCtrl
+          .setAuth(const AuthState(step: OtpStep.verified, user: _customer));
       await tester.pumpAndSettle();
       expect(find.text('A özel balon'), findsNothing);
       expect(
-        tester.widget<TextField>(find.byKey(const Key('chat-083-input')))
+        tester
+            .widget<TextField>(find.byKey(const Key('chat-083-input')))
             .controller!
             .text,
         isEmpty,
@@ -722,7 +726,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<FilledButton>(find.byKey(const Key('chat-083-open-offer-cta')))
+            .widget<FilledButton>(
+                find.byKey(const Key('chat-083-open-offer-cta')))
             .onPressed,
         isNull,
       );
@@ -803,8 +808,7 @@ void main() {
                     find.byKey(const Key('chat-083-open-offer-cta')))
                 .onPressed,
             isNull,
-            reason:
-                'Job 2048 must reject offer $oId/lead $lId at $viewport',
+            reason: 'Job 2048 must reject offer $oId/lead $lId at $viewport',
           );
           expect(opened, isEmpty);
         }
@@ -825,8 +829,8 @@ void main() {
         _wrap(
           StatefulBuilder(
             builder: (BuildContext _, StateSetter setState) {
-              updateArgs =
-                  (MessagingPreviewArgs next) => setState(() => activeArgs = next);
+              updateArgs = (MessagingPreviewArgs next) =>
+                  setState(() => activeArgs = next);
               return ChatPreview083Screen(
                 args: activeArgs,
                 onOpenOffer: openedRefresh.add,

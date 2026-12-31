@@ -117,7 +117,8 @@ void main() {
       expect(find.text('#boya'), findsWidgets);
       expect(find.text('1 video'), findsOneWidget);
       expect(find.text('Ustaları keşfet'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, 'Talep oluştur'), findsOneWidget);
+      expect(
+          find.widgetWithText(FilledButton, 'Talep oluştur'), findsOneWidget);
     });
 
     testWidgets('empty tag', (WidgetTester tester) async {

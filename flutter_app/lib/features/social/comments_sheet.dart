@@ -295,198 +295,205 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
     final VideoComment? to = _replyTo;
     final UstanomiColors c = context.colors;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                list == null ? 'Yorumlar' : '$total yorum',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 22,
-                  color: c.textPrimary,
-                ),
-              ),
-              if (widget.subtitle != null &&
-                  widget.subtitle!.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 2),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
                 Text(
-                  widget.subtitle!,
-                  style: TextStyle(color: c.textMuted, fontSize: 13),
+                  list == null ? 'Yorumlar' : '$total yorum',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 22,
+                    color: c.textPrimary,
+                  ),
                 ),
+                if (widget.subtitle != null &&
+                    widget.subtitle!.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 2),
+                  Text(
+                    widget.subtitle!,
+                    style: TextStyle(color: c.textMuted, fontSize: 13),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
-        Divider(height: 1, color: c.borderSubtle),
-      Expanded(
-        child: _error != null
-            ? Center(
-                child: Text(_error!,
-                    style: TextStyle(color: context.colors.textMuted)))
-            : list == null
-                ? const Center(child: CircularProgressIndicator())
-                : list.isEmpty
-                    ? Center(
-                        child: Text('İlk yorumu sen yaz.',
-                            style: TextStyle(color: context.colors.textMuted)))
-                    : ListView.builder(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        itemCount: list.length,
-                        itemBuilder: (BuildContext context, int i) {
-                          final VideoComment c = list[i];
-                          final List<VideoComment>? replies = _replies[c.id];
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              _tile(c),
-                              if (replies != null)
-                                for (final VideoComment r in replies)
-                                  Padding(
-                                    padding: const EdgeInsets.only(left: 44),
-                                    child: _tile(r),
-                                  ),
-                              if (c.repliesCount > 0)
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 60),
-                                  child: TextButton(
-                                    onPressed: () => _toggleReplies(c),
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: context.colors.textMuted,
-                                      visualDensity: VisualDensity.compact,
+          Divider(height: 1, color: c.borderSubtle),
+          Expanded(
+            child: _error != null
+                ? Center(
+                    child: Text(_error!,
+                        style: TextStyle(color: context.colors.textMuted)))
+                : list == null
+                    ? const Center(child: CircularProgressIndicator())
+                    : list.isEmpty
+                        ? Center(
+                            child: Text('İlk yorumu sen yaz.',
+                                style:
+                                    TextStyle(color: context.colors.textMuted)))
+                        : ListView.builder(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            itemCount: list.length,
+                            itemBuilder: (BuildContext context, int i) {
+                              final VideoComment c = list[i];
+                              final List<VideoComment>? replies =
+                                  _replies[c.id];
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  _tile(c),
+                                  if (replies != null)
+                                    for (final VideoComment r in replies)
+                                      Padding(
+                                        padding:
+                                            const EdgeInsets.only(left: 44),
+                                        child: _tile(r),
+                                      ),
+                                  if (c.repliesCount > 0)
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 60),
+                                      child: TextButton(
+                                        onPressed: () => _toggleReplies(c),
+                                        style: TextButton.styleFrom(
+                                          foregroundColor:
+                                              context.colors.textMuted,
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                        child: _loadingReplies.contains(c.id)
+                                            ? const SizedBox(
+                                                width: 14,
+                                                height: 14,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                        strokeWidth: 2))
+                                            : Text(replies == null
+                                                ? '${c.repliesCount} yanıtı gör'
+                                                : 'Yanıtları gizle'),
+                                      ),
                                     ),
-                                    child: _loadingReplies.contains(c.id)
-                                        ? const SizedBox(
-                                            width: 14,
-                                            height: 14,
-                                            child: CircularProgressIndicator(
-                                                strokeWidth: 2))
-                                        : Text(replies == null
-                                            ? '${c.repliesCount} yanıtı gör'
-                                            : 'Yanıtları gizle'),
-                                  ),
-                                ),
-                            ],
-                          );
-                        },
-                      ),
-      ),
-      const Divider(height: 1),
-      if (to != null)
-        Container(
-          color: context.colors.bgElevated,
-          padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
-          child: Row(children: <Widget>[
-            Expanded(
-              child: Text(
-                '${to.authorHandle ?? to.authorName} kişisine yanıt veriliyor',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: context.colors.textMuted, fontSize: 12),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Yanıtı iptal et',
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.close, size: 16),
-              onPressed: () => setState(() => _replyTo = null),
-            ),
-          ]),
-        ),
-      // One-tap reactions: the emoji lands in the box, send stays explicit.
-      SizedBox(
-        height: 40,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          children: <Widget>[
-            for (final String e in kQuickReactions)
-              Semantics(
-                button: true,
-                label: 'Tepki $e',
-                child: InkResponse(
-                  radius: 22,
-                  onTap: () {
-                    final String t = _input.text;
-                    _input.text =
-                        t.isEmpty || t.endsWith(' ') ? '$t$e' : '$t $e';
-                    _input.selection =
-                        TextSelection.collapsed(offset: _input.text.length);
-                    _focus.requestFocus();
-                    setState(() {});
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 9),
-                    child: Center(
-                        child: Text(e, style: const TextStyle(fontSize: 22))),
+                                ],
+                              );
+                            },
+                          ),
+          ),
+          const Divider(height: 1),
+          if (to != null)
+            Container(
+              color: context.colors.bgElevated,
+              padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+              child: Row(children: <Widget>[
+                Expanded(
+                  child: Text(
+                    '${to.authorHandle ?? to.authorName} kişisine yanıt veriliyor',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        color: context.colors.textMuted, fontSize: 12),
                   ),
                 ),
-              ),
-          ],
-        ),
-      ),
-      SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Row(children: <Widget>[
-                Icon(Icons.create_outlined, size: 18, color: c.amberText),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: _input,
-                    focusNode: _focus,
-                    maxLength: 500,
-                    minLines: 1,
-                    maxLines: 3,
-                    textCapitalization: TextCapitalization.sentences,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: to == null ? 'Yorumunu yaz…' : 'Yanıt yaz…',
-                      counterText: '',
-                      filled: false,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      isDense: true,
-                    ),
-                  ),
+                IconButton(
+                  tooltip: 'Yanıtı iptal et',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.close, size: 16),
+                  onPressed: () => setState(() => _replyTo = null),
                 ),
               ]),
-              const SizedBox(height: 8),
-              Tooltip(
-                message: 'Gönder',
-                child: FilledButton(
-                  onPressed:
-                      _input.text.trim().isEmpty || _sending ? null : _send,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(50),
-                    backgroundColor: c.cta,
-                    foregroundColor: c.onCta,
-                    shape: const StadiumBorder(),
-                    textStyle: const TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+          // One-tap reactions: the emoji lands in the box, send stays explicit.
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              children: <Widget>[
+                for (final String e in kQuickReactions)
+                  Semantics(
+                    button: true,
+                    label: 'Tepki $e',
+                    child: InkResponse(
+                      radius: 22,
+                      onTap: () {
+                        final String t = _input.text;
+                        _input.text =
+                            t.isEmpty || t.endsWith(' ') ? '$t$e' : '$t $e';
+                        _input.selection =
+                            TextSelection.collapsed(offset: _input.text.length);
+                        _focus.requestFocus();
+                        setState(() {});
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 9),
+                        child: Center(
+                            child:
+                                Text(e, style: const TextStyle(fontSize: 22))),
+                      ),
+                    ),
                   ),
-                  child: _sending
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Text('Gönder'),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ),
-    ]);
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(children: <Widget>[
+                    Icon(Icons.create_outlined, size: 18, color: c.amberText),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _input,
+                        focusNode: _focus,
+                        maxLength: 500,
+                        minLines: 1,
+                        maxLines: 3,
+                        textCapitalization: TextCapitalization.sentences,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          hintText: to == null ? 'Yorumunu yaz…' : 'Yanıt yaz…',
+                          counterText: '',
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 8),
+                  Tooltip(
+                    message: 'Gönder',
+                    child: FilledButton(
+                      onPressed:
+                          _input.text.trim().isEmpty || _sending ? null : _send,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(50),
+                        backgroundColor: c.cta,
+                        foregroundColor: c.onCta,
+                        shape: const StadiumBorder(),
+                        textStyle: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w700),
+                      ),
+                      child: _sending
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Text('Gönder'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ]);
   }
 }
 

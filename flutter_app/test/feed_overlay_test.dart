@@ -155,8 +155,8 @@ void main() {
         (WidgetTester tester) async {
       await _pumpPage(tester);
       await _openMore(tester);
-      await tester.ensureVisible(
-          find.widgetWithText(ListTile, 'Gönderiyi bildir'));
+      await tester
+          .ensureVisible(find.widgetWithText(ListTile, 'Gönderiyi bildir'));
       await tester.tap(find.widgetWithText(ListTile, 'Gönderiyi bildir'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
@@ -294,7 +294,8 @@ void main() {
     expect(find.byIcon(Icons.star_rounded), findsNothing);
   });
 
-  testWidgets('UST-150 011 localSampleMediaProvider renders local carpenter art',
+  testWidgets(
+      'UST-150 011 localSampleMediaProvider renders local carpenter art',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;

@@ -96,7 +96,8 @@ class AuthUser {
 
   /// Customers, and pros whose application was rejected, may apply.
   bool get canApplyForPro =>
-      (role == 'CUSTOMER' || isPro) && !isVerifiedMaster &&
+      (role == 'CUSTOMER' || isPro) &&
+      !isVerifiedMaster &&
       (kycStatus == KycStatus.none || kycRejected);
 
   factory AuthUser.fromJson(Map<String, Object?> j) => AuthUser(
@@ -414,8 +415,9 @@ class ApiAuthRepository implements AuthRepository {
         r is Map && r['message'] is String
             ? r['message'] as String
             : 'Kod doğrulanamadı.',
-        errorCode:
-            r is Map && r['errorCode'] is String ? r['errorCode'] as String : null,
+        errorCode: r is Map && r['errorCode'] is String
+            ? r['errorCode'] as String
+            : null,
       );
     }
     return OtpVerification(

@@ -68,12 +68,13 @@ const LegalDoc kPrivacyPolicy = LegalDoc(
         'Hesap verileri: telefon numarası, ad-soyad, kullanıcı adı, şehir, usta hesaplarında meslek ve belge bilgileri.\n\nİçerik: yüklediğiniz videolar, hikâyeler, yorumlar, beğeniler, talepler, teklifler ve mesajlar.\n\nİşlem verileri: ödeme işlemleri, ödeme referansları (kart bilgileri Platform\'da saklanmaz; ödeme kuruluşunda kalır).\n\nTeknik veriler: cihaz türü, uygulama sürümü, IP adresi, çökme ve hata kayıtları.'),
     LegalSection('Verileri ne için kullanırız',
         'Hesabınızı oluşturmak ve SMS ile doğrulamak; müşteri ile usta arasında talep, teklif ve ödeme akışını yürütmek; içerikleri göstermek ve sıralamak; dolandırıcılık, spam ve kötüye kullanımı önlemek; yasal yükümlülükleri (fatura, vergi, kolluk talepleri) yerine getirmek; size hizmet bildirimleri göndermek.'),
-    LegalSection('Açık usta profilleri (/pro)',
+    LegalSection(
+        'Açık usta profilleri (/pro)',
         'Bir ustanın herkese açık profili yalnızca tam kullanıcı adıyla açılır. '
-        'Profilde görünen ad (pilotta kullanıcı adı), kullanıcı adı, meslek başlığı, '
-        'il ve ilçe, çalışma saatleri, onay rozeti, ortalama yanıt süresi ve vitrin fiyat listesi yer alır.\n\n'
-        'Telefon numarası, tam adres, IBAN, kimlik ve belge bilgileri gösterilmez. '
-        'Profil arama motorlarına kapalıdır. Hesap silindiğinde veya askıya alındığında profil yayından kalkar.'),
+            'Profilde görünen ad (pilotta kullanıcı adı), kullanıcı adı, meslek başlığı, '
+            'il ve ilçe, çalışma saatleri, onay rozeti, ortalama yanıt süresi ve vitrin fiyat listesi yer alır.\n\n'
+            'Telefon numarası, tam adres, IBAN, kimlik ve belge bilgileri gösterilmez. '
+            'Profil arama motorlarına kapalıdır. Hesap silindiğinde veya askıya alındığında profil yayından kalkar.'),
     LegalSection('Paylaşım',
         'Ödeme işlemleri için PayTR ile, doğrulama kodları için SMS sağlayıcısıyla ve barındırma hizmeti için sunucu sağlayıcısıyla yalnızca gerekli verileri paylaşırız. Yasal zorunluluk hâlinde yetkili kurumlara bilgi veririz. Verileriniz reklam amacıyla üçüncü kişilere satılmaz.'),
     LegalSection('Saklama süresi',
@@ -103,16 +104,17 @@ const LegalDoc kKvkkNotice = LegalDoc(
         'Ödeme kuruluşları, SMS ve barındırma hizmeti sağlayıcıları, mali müşavir ve hukuk danışmanları ile yetkili kamu kurum ve kuruluşlarına; KVKK m.8 ve m.9 kapsamında ve amaçla sınırlı olarak aktarılabilir. Sunucular Türkiye\'de barındırılır.'),
     LegalSection('Toplama yöntemi',
         'Veriler uygulama ve web sitesi üzerinden, SMS doğrulaması, formlar, mesajlaşma ve otomatik log kayıtları yoluyla elektronik ortamda toplanır.'),
-    LegalSection('KVKK m.11 kapsamındaki haklarınız',
+    LegalSection(
+        'KVKK m.11 kapsamındaki haklarınız',
         'Kişisel verilerinizin işlenip işlenmediğini öğrenme; işlenmişse bilgi talep etme; amacını ve amacına uygun kullanılıp kullanılmadığını öğrenme; aktarıldığı üçüncü kişileri bilme; eksik veya yanlış işlenmişse düzeltilmesini isteme; silinmesini veya yok edilmesini isteme; bu işlemlerin aktarılan üçüncü kişilere bildirilmesini isteme; verilerinizin yalnızca otomatik sistemlerle analiz edilmesi sonucu aleyhinize alınan kararlara itiraz etme; zarara uğramanız hâlinde tazminat talep etme.\n\n'
-        'Veri Sorumlusuna Başvuru Usul ve Esasları Hakkında Tebliğ uyarınca '
-        'imzalı başvurunuzu yazılı olarak $kLegalAddress adresine iletebilirsiniz. '
-        'Dilerseniz kayıtlı elektronik posta (KEP) yoluyla da başvurabilirsiniz.\n\n'
-        'Başvurunuzu güvenli elektronik imza veya mobil imza ile imzalayıp $kLegalEmail adresine gönderebilirsiniz. '
-        'Ayrıca bize daha önce bildirdiğiniz ve sistemimizde kayıtlı e-posta adresinizden aynı adrese başvurabilirsiniz.\n\n'
-        'Başvurunuzu en kısa sürede ve en geç 30 gün içinde ücretsiz olarak sonuçlandırırız. '
-        'İşlem ek bir maliyet gerektirirse yalnızca Tebliğdeki tarifeye göre ücret alınabilir.\n\n'
-        'Son güncelleme: $kLegalUpdated'),
+            'Veri Sorumlusuna Başvuru Usul ve Esasları Hakkında Tebliğ uyarınca '
+            'imzalı başvurunuzu yazılı olarak $kLegalAddress adresine iletebilirsiniz. '
+            'Dilerseniz kayıtlı elektronik posta (KEP) yoluyla da başvurabilirsiniz.\n\n'
+            'Başvurunuzu güvenli elektronik imza veya mobil imza ile imzalayıp $kLegalEmail adresine gönderebilirsiniz. '
+            'Ayrıca bize daha önce bildirdiğiniz ve sistemimizde kayıtlı e-posta adresinizden aynı adrese başvurabilirsiniz.\n\n'
+            'Başvurunuzu en kısa sürede ve en geç 30 gün içinde ücretsiz olarak sonuçlandırırız. '
+            'İşlem ek bir maliyet gerektirirse yalnızca Tebliğdeki tarifeye göre ücret alınabilir.\n\n'
+            'Son güncelleme: $kLegalUpdated'),
   ],
 );
 
@@ -151,13 +153,14 @@ const LegalDoc kAccountDeletion = LegalDoc(
         '1. Profil sekmesini açın.\n\n2. Ayarlar bölümüne girin.\n\n3. "Hesabımı sil" seçeneğine dokunun.\n\n4. Onay kutusunu işaretleyip silmeyi onaylayın.\n\nHesabınız anında kapatılır; oturumunuz sonlandırılır.'),
     LegalSection('Uygulamaya erişemiyorsanız',
         'Kayıtlı telefon numaranızla $kLegalEmail adresine "hesap silme" konulu bir e-posta gönderin. Kimlik doğrulaması sonrasında talebiniz en geç 30 gün içinde tamamlanır.'),
-    LegalSection('Silinen ve saklanan veriler',
+    LegalSection(
+        'Silinen ve saklanan veriler',
         'Hesabınız silindiğinde profil bilgileriniz, videolarınız, hikâyeleriniz, yorumlarınız, '
-        'beğenileriniz, takipleriniz, mesajlarınız ve bildirimleriniz silinir.\n\n'
-        '$_paymentRetention Bu belgeler aktif hesabınızdan ayrılarak yalnızca yasal yükümlülüklerin '
-        'yerine getirilmesi için tutulur. Güvenlik olay kayıtları en fazla 2 yıl saklanır.\n\n'
-        'Hesabınızı silebilmeniz için PayTR üzerinden devam eden ödeme işlemlerinin '
-        'tamamlanması veya iptal edilmesi gerekir.\n\nSon güncelleme: $kLegalUpdated'),
+            'beğenileriniz, takipleriniz, mesajlarınız ve bildirimleriniz silinir.\n\n'
+            '$_paymentRetention Bu belgeler aktif hesabınızdan ayrılarak yalnızca yasal yükümlülüklerin '
+            'yerine getirilmesi için tutulur. Güvenlik olay kayıtları en fazla 2 yıl saklanır.\n\n'
+            'Hesabınızı silebilmeniz için PayTR üzerinden devam eden ödeme işlemlerinin '
+            'tamamlanması veya iptal edilmesi gerekir.\n\nSon güncelleme: $kLegalUpdated'),
   ],
 );
 
@@ -193,8 +196,7 @@ const LegalDoc kPreInfoForm = LegalDoc(
         'Toplam tutar: $kPhTutar (vergiler dâhil). Teklif kabul edildiğinde ödeme alınır. Ödeme, iş onaylanana kadar PayTR\'de bekler.\n\nTutarın %88\'i ($kPhUstaPayi) ustaya aktarılır, %12\'si ($kPhPlatformPayi) Ustanomi hizmet bedelidir. Hesaplama kuruş hassasiyetiyle yapılır; iki pay toplamı daima toplam tutara eşittir.\n\nKart bilgileri Platform\'da saklanmaz; ödeme kuruluşunda kalır.'),
     LegalSection('İfa ve teslim',
         'Usta işe başladığında uygulamada "İş başladı" bildirimi görürsünüz. İş tamamlandığında ödemeyi serbest bırakır ya da 14 gün içinde itiraz edersiniz. Süresinde işlem yapılmazsa destek ekibi tarafları dinleyerek karar verir.'),
-    LegalSection('Cayma ve iptal',
-        kVisitTerms),
+    LegalSection('Cayma ve iptal', kVisitTerms),
     LegalSection('Şikâyet ve uyuşmazlık',
         'Önce uygulamadaki "İtiraz et" adımını kullanın; kanıt (fotoğraf, mesaj) ekleyebilirsiniz. Ödeme dondurulur, destek ekibi 7 iş günü içinde karar verir.\n\nSonuçtan memnun kalmazsanız $kLegalEmail adresine başvurabilir; ayrıca ikametgâhınızdaki Tüketici Hakem Heyeti veya Tüketici Mahkemesi\'ne başvurma hakkınız saklıdır.\n\nSon güncelleme: $kLegalUpdated'),
   ],
@@ -212,8 +214,7 @@ const LegalDoc kDistanceContract = LegalDoc(
         'Hizmet bedeli $kPhTutar\'dir. Alıcı bedeli teklifi kabul ettiğinde öder. Ödeme, iş onaylanana kadar PayTR\'de bekler.\n\nAlıcı işi onayladığında bedelin %88\'i ($kPhUstaPayi) Usta\'ya aktarılır, %12\'si ($kPhPlatformPayi) Ustanomi\'nin aracılık hizmet bedeli olarak kesilir. Usta bu kesintiyi kabul eder ve Alıcı\'dan ayrıca ücret talep edemez.\n\nPlatform dışında ödeme istenmesi veya yapılması sözleşmeye aykırıdır.'),
     LegalSection('Tarafların yükümlülükleri',
         'Usta: Hizmeti teklifte belirtilen süre ve kalitede, mevzuata uygun şekilde ve kendi ekipmanıyla ifa eder; talep edilirse fatura/serbest meslek makbuzu düzenler; işin başladığını ve bittiğini uygulamadan bildirir.\n\nAlıcı: Hizmet yerine erişimi sağlar, teklifte belirtilen malzeme veya ön hazırlığı yerine getirir, iş bitince 14 gün içinde ödemeyi serbest bırakır ya da itiraz eder.'),
-    LegalSection('Cayma hakkı ve iptal',
-        kVisitTerms),
+    LegalSection('Cayma hakkı ve iptal', kVisitTerms),
     LegalSection('Garanti ve ayıplı hizmet',
         '$kPhGaranti\n\nEk garanti yasal hakları sınırlamaz. Ayıplı hizmette 6502 sayılı Kanun uyarınca tüketici, 15. maddedeki koşullara göre sağlayıcıdan hizmetin yeniden görülmesini, ortaya çıkan eserin ücretsiz onarımını veya bedel indirimi isteyebilir ya da sözleşmeden dönebilir.'),
     LegalSection('Uyuşmazlık çözümü',
