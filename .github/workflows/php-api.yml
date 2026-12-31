@@ -108,6 +108,20 @@ jobs:
       - name: Money E2E tests (UC-G-02 §8.3)
         run: |
           set -euo pipefail
+          MONEY_APP="/tmp/ustanomi-money-app"
+          rm -rf "$MONEY_APP"
+          cp -a "$PWD" "$MONEY_APP"
+          php -r '
+            $f = $argv[1] . "/includes/payments/gateway_factory.php";
+            $s = file_get_contents($f);
+            $needle = "    $provider = strtolower(";
+            if (substr_count($s, $needle) !== 1) { exit(2); }
+            $hook = "    if (is_file(getenv(\x27E2E_TMP\x27) . \x27/mock-paytr\x27)) {\n"
+                  . "        require_once __DIR__ . \x27/../../tests/e2e/mock_paytr.php\x27;\n"
+                  . "        return fixture_paytr();\n"
+                  . "    }\n";
+            file_put_contents($f, str_replace($needle, $hook . $needle, $s));
+          ' "$MONEY_APP"
           for m in payments_http.php settlement_http.php job_completion_http.php; do
             echo "== tests/e2e/$m"
             E2E_DB="ustanomi_e2e_$(openssl rand -hex 5)"
@@ -120,20 +134,21 @@ jobs:
               rm -f /tmp/mock-paytr
             fi
             DB_NAME="$E2E_DB" \
+            USTANOMI_UPLOAD_ROOT="$MONEY_APP/uploads" \
             E2E_BASE="http://127.0.0.1:8101" \
             T1_BASE_URL="http://127.0.0.1:8101" \
             E2E_PHONES="+905559999991,+905559999992,+905559999993" \
             E2E_OTP="246810" \
             USTANOMI_REVIEW_PHONES="+905559999999,+905559999991,+905559999992,+905559999993" \
             USTANOMI_REVIEW_OTP="246810" \
-            PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8101 -t . > /tmp/php-money.log 2>&1 &
+            PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8101 -t "$MONEY_APP" > /tmp/php-money.log 2>&1 &
             SRV_PID=$!
             for i in $(seq 1 20); do
               if curl -fsS http://127.0.0.1:8101/api/csrf.php > /dev/null; then break; fi
               sleep 0.5
             done
             set +e
-            out="$(DB_NAME="$E2E_DB" E2E_BASE="http://127.0.0.1:8101" T1_BASE_URL="http://127.0.0.1:8101" E2E_PHONES="+905559999991,+905559999992,+905559999993" E2E_OTP="246810" USTANOMI_REVIEW_PHONES="+905559999999,+905559999991,+905559999992,+905559999993" USTANOMI_REVIEW_OTP="246810" php "tests/e2e/$m" 2>&1)"
+            out="$(DB_NAME="$E2E_DB" USTANOMI_UPLOAD_ROOT="$MONEY_APP/uploads" E2E_BASE="http://127.0.0.1:8101" T1_BASE_URL="http://127.0.0.1:8101" E2E_PHONES="+905559999991,+905559999992,+905559999993" E2E_OTP="246810" USTANOMI_REVIEW_PHONES="+905559999999,+905559999991,+905559999992,+905559999993" USTANOMI_REVIEW_OTP="246810" php "$MONEY_APP/tests/e2e/$m" 2>&1)"
             rc=$?
             set -e
             kill "$SRV_PID" 2>/dev/null || true
@@ -142,9 +157,10 @@ jobs:
             rm -f /tmp/mock-paytr /tmp/tokens /tmp/refunds
             echo "$out" | tail -n 10
             if [ "$rc" -ne 0 ] || echo "$out" | grep -q '^SKIPPED'; then
-              echo "FAIL money E2E $m (rc=$rc or SKIPPED)"; tail -n 40 /tmp/php-money.log; exit 1
+              echo "FAIL money E2E $m (rc=$rc or SKIPPED)"; tail -n 40 /tmp/php-money.log; rm -rf "$MONEY_APP"; exit 1
             fi
           done
+          rm -rf "$MONEY_APP"
       - name: Backup & restore age E2E
         run: USTANOMI_REQUIRE_AGE=1 php tests/e2e/backup_restore_age_test.php
       - name: Server log (on failure)
