@@ -464,6 +464,9 @@ class DemoSocialRepository implements SocialRepository {
       );
     }
 
+    if (demoFeed.any((FeedVideo v) => v.handle.toLowerCase() == clean)) {
+      throw ApiException('Uzman bulunamadı.');
+    }
     final ProProfile? sample = _syntheticOrMarketplaceProfile(clean);
     if (sample != null) return sample;
     throw ApiException('Uzman bulunamadı.');

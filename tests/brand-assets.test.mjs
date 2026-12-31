@@ -10,7 +10,7 @@ const file = (...p) => path.join(root, ...p);
 describe("Ustanomi brand assets", () => {
 	it("keeps the vector sources in sync with the single geometry definition", () => {
 		const builder = fs.readFileSync(file("scripts/build-brand.mjs"), "utf8");
-		assert.equal(builder.includes('const U_PATH = "M360 262V542'), true);
+		assert.equal(builder.includes("M50 32H150A28 28"), true);
 		for (const svg of [
 			"assets/brand/ustanomi-icon.svg",
 			"assets/brand/ustanomi-mark.svg",
@@ -18,8 +18,9 @@ describe("Ustanomi brand assets", () => {
 		]) {
 			const text = fs.readFileSync(file(svg), "utf8");
 			assert.equal(
-				text.includes("M360 262V542A152 152 0 0 0 664 542V262"),
+				text.includes("M50 32H150A28 28"),
 				true,
+				`${svg} must use approved bubble mark geometry`,
 			);
 			assert.equal(
 				text.includes("<text"),
@@ -79,7 +80,7 @@ describe("Ustanomi brand assets", () => {
 		const manifest = JSON.parse(
 			fs.readFileSync(file("www/manifest.json"), "utf8"),
 		);
-		assert.equal(manifest.theme_color, "#FFFFFF");
+		assert.equal(manifest.theme_color, "#15120E");
 		const purposes = manifest.icons.map((i) => i.purpose);
 		assert.equal(purposes.includes("maskable"), true);
 		for (const icon of manifest.icons) {
